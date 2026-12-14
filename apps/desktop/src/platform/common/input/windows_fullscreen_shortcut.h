@@ -13,6 +13,9 @@
 
 namespace crossdesk {
 
+// Private thread message shared by the capture worker and the UI message hook.
+inline constexpr UINT kWindowsKeyboardInputReady = WM_APP + 73;
+
 class WindowsFullscreenShortcut {
  public:
   bool InProgress() const { return owns_f_; }

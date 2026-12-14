@@ -176,7 +176,7 @@ int HandleServiceCliCommand(const std::string& command) {
     return 0;
   }
 
-  if (command == "--service-install" || command == "--service-repair") {
+  if (command == "--service-repair") {
     std::filesystem::path service_path = GetSiblingServiceExecutablePath();
     if (service_path.empty()) {
       std::cerr << "Failed to locate crossdesk_service.exe" << std::endl;
@@ -188,9 +188,7 @@ int HandleServiceCliCommand(const std::string& command) {
       return 1;
     }
 
-    bool success = command == "--service-repair"
-                       ? crossdesk::RepairCrossDeskService(service_path.wstring())
-                       : crossdesk::InstallCrossDeskService(service_path.wstring());
+    const bool success = crossdesk::RepairCrossDeskService(service_path.wstring());
     std::cout << (success ? "install ok" : "install failed") << std::endl;
     return success ? 0 : 1;
   }
@@ -297,11 +295,11 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
   auto path_manager = std::make_unique<crossdesk::PathManager>("CrossDesk");
   crossdesk::InitLogger(path_manager->GetLogPath());
 
-#ifdef _WIN32
-#if CROSSDESK_PORTABLE
   // The first configuration save runs before the GUI creates its cache.
-  path_manager->CreateDirectories(path_manager->GetCachePath());
-#endif
+  const auto cache_path = path_manager->GetCachePath();
+  path_manager->CreateDirectories(cache_path);
+
+#ifdef _WIN32
   crossdesk::get_logger()->info(
       "CrossDesk executable: {}",
       std::filesystem::path(crossdesk::platform::CurrentExecutablePath()).u8string());
@@ -318,8 +316,8 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 #endif
 
   // Keep the startup configuration: loading it also repairs invalid settings.
-  auto config = std::make_unique<crossdesk::ConfigCenter>(
-      path_manager->GetCachePath() / "config.ini");
+  auto config =
+      std::make_unique<crossdesk::ConfigCenter>(cache_path / "config.ini");
   bool enable_daemon = config->IsEnableDaemon();
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   if (!config->MigrateAutostart()) {
@@ -500,6 +498,9 @@ int main(int argc, char* argv[]) {
   }
   if (argc > 1 && IsServiceCliCommand(argv[1])) {
     EnsureConsoleForCli();
+    if (std::strcmp(argv[1], "--service-install") == 0) {
+      return crossdesk::RunServiceInstallCommand(GetSiblingServiceExecutablePath().wstring());
+    }
     crossdesk::platform::SingleInstanceGuard cli_instance;
     // Unattended changes acquire this lease in the shared GUI/CLI entry point.
     const bool unattended_change = std::strcmp(argv[1], "--unattended-enable") == 0 ||

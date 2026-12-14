@@ -3,6 +3,7 @@
 #include <remote_action.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include <X11/Xlib.h>
@@ -19,6 +20,10 @@
 #include "rd_log.h"
 
 namespace crossdesk {
+namespace {
+// X11 reserves buttons 4 through 7 for vertical and horizontal scrolling.
+constexpr std::array<unsigned, kMouseButtonCount> kX11Buttons{1, 3, 2, 8, 9};
+}  // namespace
 
 PlatformMouseController::PlatformMouseController() {}
 
@@ -27,12 +32,13 @@ PlatformMouseController::~PlatformMouseController() { Destroy(); }
 int PlatformMouseController::Init(std::vector<DisplayInfo> display_info_list) {
   display_info_list_ = display_info_list;
 
-  if (IsWaylandSession()) {
+  if (require_shared_wayland_session_ || IsWaylandSession()) {
     if (InitWaylandPortal()) {
       use_wayland_portal_ = true;
       LOG_INFO("Mouse controller initialized with Wayland portal backend");
       return 0;
     }
+    if (require_shared_wayland_session_) return 1;
     LOG_WARN(
         "Wayland mouse control init failed, falling back to X11/XTest backend");
   }
@@ -94,19 +100,18 @@ int PlatformMouseController::Destroy() {
 }
 
 unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
-  mask &= 7;
+  mask &= kAllMouseButtons;
   const unsigned pressed = pressed_buttons_ & mask;
-  for (unsigned i = 0; i < 3; ++i) {
+  for (unsigned i = 0; i < kMouseButtonCount; ++i) {
     const unsigned bit = 1u << i;
     if (!(pressed & bit)) continue;
     bool released = false;
     if (use_wayland_portal_) {
       Mouse up{};
-      up.flag = static_cast<MouseFlag>(2 + i * 2);
+      up.flag = kMouseButtonUps[i];
       released = SendWaylandMouseCommand(up, 0) == 0;
     } else if (display_) {
-      const unsigned buttons[] = {1, 3, 2};
-      released = XTestFakeButtonEvent(display_, buttons[i], False, CurrentTime) != 0;
+      released = XTestFakeButtonEvent(display_, kX11Buttons[i], False, CurrentTime) != 0;
       XFlush(display_);
     }
     if (released) pressed_buttons_ &= ~bit;
@@ -121,9 +126,9 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   Mouse& mouse = remote_action.m;
-  const int flag = static_cast<int>(mouse.flag);
-  const bool button = flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up;
-  const bool down = button && (flag & 1);
+  const int index = MouseButtonIndex(mouse.flag);
+  const bool button = index >= 0;
+  const bool down = button && !IsMouseButtonUp(mouse.flag);
   if (mouse.relative && mouse.flag == MouseFlag::move) {
     if (!std::isfinite(mouse.dx) || !std::isfinite(mouse.dy)) return -1;
     mouse.dx = std::clamp(mouse.dx, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta);
@@ -156,8 +161,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   } else {
     if (!display_) return -1;
     if (button) {
-      constexpr unsigned x11_buttons[] = {1, 3, 2};  // Left, right, middle.
-      if (!XTestFakeButtonEvent(display_, x11_buttons[(flag - 1) / 2], down,
+      if (!XTestFakeButtonEvent(display_, kX11Buttons[index], down,
                                 CurrentTime)) return -1;
       XFlush(display_);
     } else if (mouse.flag == MouseFlag::wheel_vertical) {
@@ -170,7 +174,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   if (button) {
-    const unsigned bit = 1u << ((flag - 1) / 2);
+    const unsigned bit = 1u << index;
     if (down) pressed_buttons_ |= bit;
     else pressed_buttons_ &= ~bit;
   }

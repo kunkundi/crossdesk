@@ -1,5 +1,7 @@
 #include "terminal_io.h"
 #include "agent.h"
+#include "common/filesystem_utf8.h"
+#include "path_manager.h"
 #include <algorithm>
 #include <cerrno>
 #include <clocale>
@@ -1136,6 +1138,7 @@ int main(int argc, char **argv) {
     options.proxy_username = Env("CROSSDESK_PROXY_USERNAME");
     options.proxy_password = Env("CROSSDESK_PROXY_PASSWORD");
     options.diagnostic_directory = DiagnosticDirectory();
+    options.cache_directory = PathToUtf8(PathManager("CrossDesk").GetCachePath());
     bool last_failure = false;
     std::string renderer = "auto", device;
     AnsiDetail detail = AnsiDetail::Quadrant;

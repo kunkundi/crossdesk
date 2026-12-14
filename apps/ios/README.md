@@ -20,13 +20,17 @@ Open **Game mode** in the floating session menu. The stick defaults to WASD and 
 
 On a host that supports touch input, tap a waypoint outside the controls in **Game mode**, even while holding the stick. Swipe open space to turn. To drag the map or pinch to zoom, also turn on **Native touch**. The game then handles gestures outside the controls, and you can drag LMB or RMB to turn on hosts with relative mouse input.
 
-In the floating menu, tap **Edit game controls** next to **Exit game mode**. Tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. Tap the checkmark to finish editing and resume play. The **Layout profiles** menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
+In the floating menu, tap **Edit game controls** next to **Exit game mode**. Tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. Each profile can have as many action buttons as you need. Drag buttons or the stick to the top edge of the screen. If the toolbar covers a control, tap the up and down arrows to move the toolbar between the top and bottom. Tap the checkmark to resume play. The **Layout profiles** menu lets you duplicate, name and switch between up to 12 profiles on this device.
 
 ## Trusted device authentication
 
 Open **Settings → This device’s pairing info** to view the fingerprint and copy the public pairing information. Import it under **Manage trusted devices → Add a trusted device** on the controlled desktop and compare fingerprints. Once trusted, this iPhone or iPad can connect with **Only allow trusted devices** enabled. The connection password is still required.
 
 The controller responds to the shared Ed25519 challenge protocol. Its signing seed is stored in a separate, non-synchronizing, device-only Keychain item, never in caches, logs or the exported pairing information. Restarting, clearing caches and changing signaling servers or login IDs preserve the same key. An unavailable, corrupt or unexpectedly missing identity fails initialization instead of silently generating a replacement. A new installation on another device needs its own pairing.
+
+## Unlock Windows when connecting
+
+Select **Remember password** for the connection. When the remote Windows desktop is locked, enter the Windows account password and select **Sign in automatically next time**. After Windows accepts it, the app saves the password in a separate device-only Keychain item. Future foreground connections can unlock the same device and account automatically. [PIN, passwordless accounts and removal](../../docs/USER_GUIDE_EN.md#unlock-windows-when-connecting)
 
 ## Remote privacy screen
 
@@ -291,11 +295,18 @@ Resizing preserves the connection fields and active session. iPhone retains its
 portrait home screen and two-column recent-connection grid.
 
 On iPhone, connecting hides the status bar and lets the Home indicator fade.
-Leaving the session restores the system bars.
+When an iPad session window fills its display, CrossDesk asks iPadOS to hide
+the status bar and Home indicator. Video and touch input use the full display,
+while floating controls stay inside the safe area. The video keeps its aspect
+ratio, so black bars can remain if the remote desktop has a different shape.
+Resizing to a smaller window restores the windowed layout. When you maximize
+the window again, iPadOS may overlay the status bar on the video. Leaving the
+session restores the system bars.
 
 On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
-Turn it off to keep the session in landscape. Change it from the session control
-menu or from Settings → Session settings → Screen orientation. Both use the
+Turning it off locks the current landscape orientation. If the phone is in
+portrait, the session rotates to landscape and locks there. Change this setting
+from the session control menu or Settings → Session settings → Screen orientation. Both use the
 selected device’s preferences when enabled and the global defaults otherwise.
 Leaving a session restores portrait. iPad keeps its system orientation.
 
@@ -304,6 +315,13 @@ Leaving a session restores portrait. iPad keeps its system orientation.
 With the remote desktop visible, use an attached keyboard directly. Key presses,
 releases and shortcuts go to the remote computer. Open the system keyboard panel
 to use the iPad or iPhone input method for text composition.
+
+When controlling Windows or Linux, turn on **Swap Ctrl and Cmd** in the
+floating menu to send Command as Ctrl and Control as Win or Super. For example,
+Command+C sends Ctrl+C. The switch is off by default and affects only external
+keyboards. CrossDesk saves it in the active device profile or in the global
+preferences if the device has no profile.
+
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
 
@@ -635,11 +653,14 @@ a data-channel problem:
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.
-5. **Files:** choose **发送文件** (Send file) from the floating menu to pick a
-   small file, then send a file back
-   from the desktop. Progress is ACK-driven. Received files are stored in the
-   app's `Documents/Received` directory and can be exported with the share
-   button beside the transfer status or Finder's Files tab.
+5. Open **File transfers** in the floating menu on iPhone or iPad.
+   Choose **Remote files** to browse the computer’s home folder or drives,
+   select up to 256 files from one folder, and tap **Download**. Choose
+   **Send file** to queue local documents. The transfer list shows progress
+   for each file and lets you retry failed sends. The queue continues after
+   a failure. Send two files with the same name back
+   from the desktop and verify that both appear in `Documents/Received`
+   under distinct names. Each entry can be saved or shared separately.
 6. **Ctrl+Alt+Del:** when connected to Windows, open the remote keyboard and
    select **More → System → Security options**. This sends the command when the
    remote Windows service is available. If the service is unavailable, the

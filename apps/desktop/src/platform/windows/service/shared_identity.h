@@ -17,13 +17,14 @@
 namespace crossdesk {
 
 // Credential snapshots live in the administrator/SYSTEM-only machine root.
-// Each process imports them into its own user-only identity store. Only SYSTEM
-// takes the exclusive network lease. The GUI marker records frontend presence.
+// Each process imports them into its own user-only identity store. SYSTEM
+// or a standalone GUI can take the exclusive network lease. The GUI marker records its role.
 class SharedHostIdentity {
  public:
   ~SharedHostIdentity();
   static bool Configured();
-  static bool GuiPresent();
+  static bool GuiPresent(bool* owns_registration = nullptr);
+  bool OwnsRegistration() const { return lease_ != INVALID_HANDLE_VALUE; }
   static std::filesystem::path LanDirectory();
   static std::shared_ptr<void> ClaimLanListeners();
   static std::string ReadLanFile(const std::filesystem::path& path);

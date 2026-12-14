@@ -84,6 +84,7 @@ def write_about_resources(output, version):
             seen.add(name)
     components.sort(key=lambda item: (item['id'] != 'crossdesk', item['name'].lower()))
     data = json.dumps({'components': components, 'revision': revision[:12],
+                       'releaseNotes': json.loads((ROOT / 'apps/desktop/resources/release-notes.json').read_text()),
                        'sourceURL': source,
                        'buildURL': f'{repository}/blob/{revision or "main"}/apps/harmony/README.md'},
                       ensure_ascii=False, sort_keys=True).encode()
@@ -96,8 +97,16 @@ def write_about_resources(output, version):
           'inline constexpr unsigned char kAboutResources[] = {\n' + body + '\n};\n\n#endif\n')
 
 
+def desktop_app_scope():
+    """Share the mobile project's version and resources, but retain the registered PC identity."""
+    scope = json.loads((APP / 'AppScope/app.json5').read_text())
+    scope['app']['bundleName'] = 'com.chunkdash.crossdesk'
+    return scope
+
+
 def main():
-    bundle = json.loads((APP / 'AppScope/app.json5').read_text())['app']['bundleName']
+    app_scope = desktop_app_scope()
+    bundle = app_scope['app']['bundleName']
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse-runtime', action='store_true', help='Skip an already completed Rust runtime build')
     parser.add_argument('--install', action='store_true', help='Install/start the desktop app')
@@ -115,7 +124,7 @@ def main():
     parser.add_argument('--signing-config', type=Path,
                         help='Private JSON file containing one DevEco signingConfigs entry; use absolute material paths')
     parser.add_argument('--bundle-name', choices=[bundle],
-                        help='Compatibility option; PC and mobile use the shared AppScope bundle name (requires --signing-config)')
+                        help='Compatibility option; only the registered PC bundle name is accepted (requires --signing-config)')
     args = parser.parse_args()
     if sys.version_info < (3, 12):
         parser.error('Use Python >= 3.12 (for example /opt/homebrew/bin/python3).')
@@ -192,7 +201,7 @@ def main():
     generated.mkdir(exist_ok=True)
     cpp_files = [generated / f'crossdesk_ui_{index}.cpp' for index in range(4)]
     command = [compiler, ROOT / 'apps/desktop/src/gui/ui/crossdesk_ui.slint', '-f', 'cpp',
-               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent-light',
+               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent',
                '--embed-resources=embed-files', '--cpp-namespace', 'crossdesk::ui']
     for path in cpp_files:
         command += ['--cpp-file', path]
@@ -224,8 +233,9 @@ def main():
     for name in ['build-profile.json5', 'hvigorfile.ts', 'hvigor/hvigor-config.json5', 'entry/hvigorfile.ts',
                  'entry/src/main/resources/base/profile/main_pages.json',
                  'entry/src/main/resources/base/element/color.json', 'AppScope/resources/base/media/app_icon.png',
-                 'AppScope/app.json5', 'AppScope/resources/base/element/string.json']:
+                 'AppScope/resources/base/element/string.json']:
         copy(APP / name, PROJECT / name)
+    write_json(PROJECT / 'AppScope/app.json5', app_scope)
     profile = json.loads((APP / 'build-profile.json5').read_text())
     # The PC project contains only its own Index page.
     write_json(PROJECT / 'entry/src/main/resources/base/profile/main_pages.json', {'src': ['pages/Index']})
@@ -290,6 +300,16 @@ def main():
     copy(SOURCE / f'target/{TARGET}/release/libslint_cpp.so', runtime)
     def quote(path):
         return '"' + str(path).replace('\\', '/') + '"'
+    # Only use the package builds selected by this Xmake project. Other
+    # revisions of the same headers and archives can coexist in the cache.
+    packages = json.loads(subprocess.check_output([
+        xmake, 'lua', '-c', 'import("core.cache.localcache"); import("core.base.json"); '
+        'print(json.encode(localcache.get("references", "packages") or {}))'
+    ], cwd=APP / 'native', env=env, text=True))
+    manifests = sorted(Path(package) / 'manifest.txt' for package in packages
+                       if (Path(package) / 'manifest.txt').is_file())
+    if not any(path.parents[2].name == 'crossdesk-harmony-curl' for path in manifests):
+        raise SystemExit('Build the PC dependencies with apps/harmony/scripts/build.py --native-only first.')
     cmake = f'''cmake_minimum_required(VERSION 3.16)
 project(crossdesk_slint_desktop LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -305,6 +325,7 @@ target_include_directories(slint_desktop PRIVATE
   {quote(ROOT / 'apps/desktop/src/gui/assets/localization')}
   {quote(ROOT / 'apps/desktop/src/gui/assets/fonts')})
 target_link_libraries(slint_desktop PRIVATE slint_cpp ace_napi.z hilog_ndk.z EGL GLESv3 native_window)
+set(PACKAGE_MANIFESTS {' '.join(map(quote, manifests))})
 '''
     cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(SLINT_DESKTOP_DEPS {quote(deps)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
     write(PROJECT / 'entry/src/main/cpp/CMakeLists.txt', cmake)

@@ -1,9 +1,11 @@
 import { tr } from './Localization';
-import { MobileTheme, MobileSegment } from './MobileWidgets';
+import { MobileTheme } from './MobileTheme';
+import { MobileSegment } from './MobileWidgets';
 import { RemoteShortcut, RemoteShortcuts } from './RemoteShortcuts';
 
 @Component
 export struct RemoteShortcutPanel {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
   store?: RemoteShortcuts;
   @Prop @Watch('reload') platform: string = 'unknown';
   @Prop @Watch('reload') revision: number = 0;
@@ -31,15 +33,15 @@ export struct RemoteShortcutPanel {
         Column({ space: 4 }) {
           if (!this.filtered().length) {
             Text(tr(this.platform === 'unknown' ? '等待远端平台信息' : this.group === 2 && this.platform === 'linux' ? '选择桌面方案以加载系统预设' : '还没有自定义快捷键'))
-              .fontSize(12).fontColor(MobileTheme.secondary).padding(12)
+              .fontSize(12).fontColor(this.theme.secondary).padding(12)
           }
           GridRow({ columns: 3, gutter: 4 }) {
             ForEach(this.filtered().slice(this.page * 6, this.page * 6 + 6), (item: RemoteShortcut) => {
               GridCol() {
                 Column({ space: 3 }) {
-                  Text(item.title()).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text(item.chord()).fontSize(10).fontColor(MobileTheme.secondary).maxLines(1)
-                }.width('100%').height(48).justifyContent(FlexAlign.Center).borderRadius(7).backgroundColor(Color.White)
+                  Text(item.title()).fontColor(this.theme.ink).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(item.chord()).fontSize(10).fontColor(this.theme.secondary).maxLines(1)
+                }.width('100%').height(48).justifyContent(FlexAlign.Center).borderRadius(7).backgroundColor(this.theme.surface)
                   .accessibilityLevel('yes').accessibilityText(`${item.title()}, ${item.chord()}`).onClick(() => this.send(item))
               }
             }, (item: RemoteShortcut) => item.id)
@@ -59,6 +61,7 @@ export struct RemoteShortcutPanel {
 
 @Component
 export struct RemoteShortcutManager {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
   store?: RemoteShortcuts;
   platform: string = 'unknown';
   close: () => void = () => {};
@@ -98,8 +101,8 @@ export struct RemoteShortcutManager {
   Item(item: RemoteShortcut, pinned: boolean) {
     Column({ space: 4 }) {
       Row() {
-        Text(item.title()).fontSize(15).fontColor(MobileTheme.ink).layoutWeight(1).maxLines(2)
-        Text(item.chord()).fontSize(12).fontColor(MobileTheme.secondary).maxLines(2)
+        Text(item.title()).fontSize(15).fontColor(this.theme.ink).layoutWeight(1).maxLines(2)
+        Text(item.chord()).fontSize(12).fontColor(this.theme.secondary).maxLines(2)
       }.width('100%')
       Row({ space: 6 }) {
         if (pinned) {
@@ -109,11 +112,11 @@ export struct RemoteShortcutManager {
           Button(tr('添加到常用栏')).fontSize(12).height(36).enabled(!this.pinned.some((value: RemoteShortcut) => value.id === item.id)).onClick(() => this.setPinned(item, true))
           if (item.custom) {
             Button(tr('编辑')).fontSize(12).height(36).onClick(() => this.edit(item))
-            Button(tr('删除')).fontSize(12).height(36).backgroundColor(MobileTheme.red).onClick(() => { this.store?.remove(item.id); this.reload(); })
+            Button(tr('删除')).fontSize(12).height(36).backgroundColor(this.theme.dangerFill).onClick(() => { this.store?.remove(item.id); this.reload(); })
           }
         }
       }.width('100%')
-    }.padding(12).width('100%').borderRadius(10).backgroundColor(Color.White)
+    }.padding(12).width('100%').borderRadius(10).backgroundColor(this.theme.surface)
   }
   build() {
     Column({ space: 12 }) {
@@ -122,12 +125,12 @@ export struct RemoteShortcutManager {
         Text(tr(this.editing ? this.itemId ? '编辑快捷键' : '新建快捷键' : '管理快捷键')).fontSize(17).fontWeight(600).layoutWeight(1).textAlign(TextAlign.Center)
         Button(tr(this.editing ? '保存' : '新建')).fontSize(14).height(44).onClick(() => { if (this.editing) this.save(); else this.edit(); })
       }.width('100%')
-      Text(tr('本地编辑，输入不会发送到远端')).fontSize(12).fontColor(MobileTheme.secondary)
-      if (this.error) { Text(this.error).fontSize(13).fontColor(MobileTheme.red) }
+      Text(tr('本地编辑，输入不会发送到远端')).fontSize(12).fontColor(this.theme.secondary)
+      if (this.error) { Text(this.error).fontSize(13).fontColor(this.theme.red) }
       Scroll() {
         Column({ space: 12 }) {
           if (this.editing) {
-            TextInput({ placeholder: tr('名称'), text: this.name }).maxLength(64).onChange((value: string) => this.name = value)
+            TextInput({ placeholder: tr('名称'), text: this.name }).backgroundColor(this.theme.input).fontColor(this.theme.ink).placeholderColor(this.theme.secondary).maxLength(64).onChange((value: string) => this.name = value)
             Text(tr('适用远端')).width('100%').fontSize(13)
             Select(RemoteShortcuts.platforms.map((os: string): SelectOption => ({ value: RemoteShortcuts.platformName(os) })))
               .selected(RemoteShortcuts.platforms.indexOf(this.target)).value(RemoteShortcuts.platformName(this.target))
@@ -140,7 +143,7 @@ export struct RemoteShortcutManager {
             Row({ space: 6 }) {
               ForEach(RemoteShortcuts.modifiers, (key: number) => {
                 Button(RemoteShortcuts.modifierName(key, this.target)).layoutWeight(1).height(44)
-                  .backgroundColor(this.modifiers.includes(key) ? MobileTheme.blue : MobileTheme.secondary)
+                  .backgroundColor(this.modifiers.includes(key) ? this.theme.primary : (this.theme.dark ? this.theme.control : this.theme.secondary))
                   .accessibilitySelected(this.modifiers.includes(key)).onClick(() => this.modifiers = this.modifiers.includes(key) ? this.modifiers.filter((value: number) => value !== key) : RemoteShortcuts.normalize(this.modifiers.concat([key])))
               }, (key: number) => `${key}-${this.target}`)
             }.width('100%')
@@ -157,6 +160,6 @@ export struct RemoteShortcutManager {
           }
         }.width('100%').padding({ bottom: 24 })
       }.layoutWeight(1).width('100%')
-    }.padding(16).width('100%').height('100%').backgroundColor(MobileTheme.background)
+    }.padding(16).width('100%').height('100%').backgroundColor(this.theme.background)
   }
 }

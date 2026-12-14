@@ -35,11 +35,11 @@ connection. macOS and HarmonyOS PC inherit the shared desktop switch. MCP's
 existing CLI invocations remain automatic unless they pass the CLI option; no
 MCP protocol or Flutter migration is included.
 
-A browser controller is a separate `crossdesk-web-client` repository. Its current
-version-1 session parser passes the supplied transports to browser WebRTC with
-`iceTransportPolicy: "all"`; browser ICE and VPN routing are not implemented by
-MiniRTC/libnice. The host side of a browser connection is covered above. Native
-UDP preference values must not be presented as browser-specific guarantees.
+The separate `crossdesk-web-client` uses `iceTransportPolicy: "all"` with STUN
+servers only. The signaling server withholds TURN credentials from Web identities.
+Only the native host gathers relay candidates. The browser can connect directly
+or reach a host relay candidate over UDP, even if the host uses TURN/TCP.
+The browser cannot infer the host's TURN transport from its own UDP leg.
 
 ## Native change boundaries
 

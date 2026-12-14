@@ -1,4 +1,5 @@
 import { tr } from './Localization';
+import { SelectedFile } from './MobileTransfers';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { common, wantAgent } from '@kit.AbilityKit';
 import { PiPWindow, window, display } from '@kit.ArkUI';
@@ -28,6 +29,9 @@ export class MobilePlatform {
   private autoPictureInPicture: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
+  private windowChanged: () => void = () => {
+    if (this.foreground && !this.pipActive) this.updateWindow();
+  };
   private foreground: boolean = true;
   choosing: boolean = false;
   pipActive: boolean = false;
@@ -43,6 +47,11 @@ export class MobilePlatform {
   constructor(context: common.UIAbilityContext, ended: (reason: string) => void, release: () => void, feedback: (message: string) => void) {
     this.context = context; this.ended = ended; this.release = release; this.feedback = feedback;
     try { backgroundTaskManager.on('continuousTaskCancel', this.backgroundCancelled); } catch {}
+    try {
+      const win = context.windowStage.getMainWindowSync();
+      win.on('windowSizeChange', this.windowChanged);
+      win.on('windowStatusChange', this.windowChanged);
+    } catch { /* Window events may be unavailable. */ }
   }
   async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true): Promise<void> {
     if (this.active) return;
@@ -127,7 +136,15 @@ export class MobilePlatform {
     this.pipActive = false;
     try { await this.pip?.stopPiP(); } catch { /* Already restored or closed. */ }
   }
-  dispose(): void { this.disconnect(); try { backgroundTaskManager.off('continuousTaskCancel', this.backgroundCancelled); } catch {} }
+  dispose(): void {
+    this.disconnect();
+    try { backgroundTaskManager.off('continuousTaskCancel', this.backgroundCancelled); } catch {}
+    try {
+      const win = this.context.windowStage.getMainWindowSync();
+      win.off('windowSizeChange', this.windowChanged);
+      win.off('windowStatusChange', this.windowChanged);
+    } catch { /* The main window may already be gone. */ }
+  }
   disconnect(): void {
     this.active = false; this.choosing = false; this.generation++; this.cancelRequests();
     const pip = this.pip; this.pip = undefined; this.pipActive = false;
@@ -159,10 +176,13 @@ export class MobilePlatform {
         const rect = win.getWindowProperties().windowRect;
         const narrow = Math.min(rect.width, rect.height) / display.getDefaultDisplaySync().densityPixels < 600;
         const fullScreen = win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN;
-        const orientation = !session && phone && narrow && fullScreen ? window.Orientation.PORTRAIT :
-          session && !this.autoRotate && phone && narrow && fullScreen ?
-            window.Orientation.AUTO_ROTATION_LANDSCAPE : window.Orientation.AUTO_ROTATION;
-        await win.setPreferredOrientation(orientation);
+        let orientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
+        if (phone && narrow && fullScreen) {
+          if (!session) orientation = window.Orientation.PORTRAIT;
+          else if (this.autoRotate) orientation = window.Orientation.AUTO_ROTATION;
+          else orientation = rect.width > rect.height ? window.Orientation.LOCKED : window.Orientation.LANDSCAPE;
+        }
+        if (win.getPreferredOrientation() !== orientation) await win.setPreferredOrientation(orientation);
       } catch { /* Window may already be going away. */ }
     });
   }
@@ -170,36 +190,61 @@ export class MobilePlatform {
     this.choosing = value; this.release();
     try { this.pip?.setAutoStartEnabled(!value); } catch { /* No PiP controller. */ }
   }
-  async choose(directory: string): Promise<PreparedFile | undefined> {
-    if (this.choosing) return undefined;
-    this.setChoosing(true); const generation = this.generation; let path = '';
-    try {
-      await this.dismissPiP();
-      if (generation !== this.generation || !this.active) return undefined;
-      const uris = await new picker.DocumentViewPicker(this.context).select({ maxSelectNumber: 1 });
-      if (!uris.length || generation !== this.generation || !this.active) return undefined;
-      const name = new fileUri.FileUri(uris[0]).name || 'received-file';
-      path = `${directory}/outgoing/${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
-      const input = await fs.open(uris[0], fs.OpenMode.READ_ONLY);
-      try { await fs.copyFile(input.fd, path); } finally { await fs.close(input); }
-      if (generation !== this.generation || !this.active) { await fs.unlink(path); return undefined; }
-      return { path: path, name: name };
-    } catch { if (path) try { await fs.unlink(path); } catch {} this.feedback(tr("无法读取所选文件或存储空间不足")); return undefined; }
-    finally { if (generation === this.generation) this.setChoosing(false); }
-  }
-  async save(path: string, name: string): Promise<void> {
-    if (this.choosing || !this.active) return;
+  async choose(): Promise<SelectedFile[]> {
+    if (this.choosing || !this.active) return [];
     this.setChoosing(true); const generation = this.generation;
     try {
       await this.dismissPiP();
-      if (generation !== this.generation || !this.active) return;
+      if (generation !== this.generation || !this.active) return [];
+      const uris = await new picker.DocumentViewPicker(this.context).select();
+      if (generation !== this.generation || !this.active) return [];
+      const files: SelectedFile[] = [];
+      const seen = new Set<string>();
+      for (const uri of uris) {
+        if (!uri || seen.has(uri)) continue;
+        seen.add(uri);
+        let name = 'received-file';
+        try { name = new fileUri.FileUri(uri).name || name; } catch {}
+        files.push({ uri: uri, name: name });
+      }
+      return files;
+    } catch {
+      if (generation === this.generation) this.feedback(tr("无法读取所选文件或存储空间不足"));
+      return [];
+    } finally { if (generation === this.generation) this.setChoosing(false); }
+  }
+  async prepareFile(uri: string, directory: string): Promise<string | undefined> {
+    if (!this.active) return undefined;
+    const generation = this.generation;
+    const path = `${directory}/outgoing/${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
+    try {
+      const input = await fs.open(uri, fs.OpenMode.READ_ONLY);
+      try { await fs.copyFile(input.fd, path); } finally { await fs.close(input); }
+      if (generation === this.generation && this.active) return path;
+    } catch {
+      if (generation === this.generation) this.feedback(tr("无法读取所选文件或存储空间不足"));
+    }
+    try { await fs.unlink(path); } catch {}
+    return undefined;
+  }
+  async save(path: string, name: string): Promise<boolean | undefined> {
+    if (this.choosing || !this.active) return undefined;
+    this.setChoosing(true); const generation = this.generation;
+    try {
+      await this.dismissPiP();
+      if (generation !== this.generation || !this.active) return undefined;
       const uris = await new picker.DocumentViewPicker(this.context).save({ newFileNames: [name] });
-      if (!uris.length || generation !== this.generation || !this.active) return;
+      if (!uris.length || generation !== this.generation || !this.active) return undefined;
       const output = await fs.open(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       try { await fs.copyFile(path, output.fd); } finally { await fs.close(output); }
-      if (generation === this.generation) this.feedback(tr("文件已保存"));
-    } catch { if (generation === this.generation) this.feedback(tr("文件保存失败，请重试")); }
-    finally { if (generation === this.generation) this.setChoosing(false); }
+      if (generation !== this.generation) return undefined;
+      this.feedback(tr("文件已保存"));
+      return true;
+    } catch {
+      if (generation !== this.generation) return undefined;
+      this.feedback(tr("文件保存失败，请重试"));
+      return false;
+    } finally { if (generation === this.generation) this.setChoosing(false); }
   }
   async version(): Promise<string | undefined> {
     const request = http.createHttp(); this.requests.push(request);
@@ -219,4 +264,3 @@ export class MobilePlatform {
     this.context.startAbility({ action: 'ohos.want.action.viewData', uri: url }).catch(() => this.feedback(tr("无法打开网页")));
   }
 }
-export interface PreparedFile { path: string; name: string; }

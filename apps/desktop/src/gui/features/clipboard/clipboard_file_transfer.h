@@ -9,6 +9,8 @@
 
 #include <file_transfer_core.h>
 #include "clipboard_file_promise.h"
+#include "clipboard_image.h"
+#include "clipboard_write_receipt.h"
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -22,8 +24,8 @@ namespace crossdesk {
 class ClipboardFileTransfer {
  public:
   using Files = ClipboardFilePromise::Files;
-  using Send = std::function<bool(const std::string&)>;
-  using Begin = std::function<std::optional<uint64_t>()>;
+  using Send = std::function<int(const std::string&)>;
+  using Begin = std::function<std::optional<uint64_t>(bool image)>;
   using Offer = std::function<void(std::shared_ptr<ClipboardFilePromise>, uint64_t, uint32_t)>;
   using Progress = std::function<void(uint32_t, const std::string&, uint64_t, uint64_t,
                                      file_transfer::Status)>;
@@ -36,9 +38,15 @@ class ClipboardFileTransfer {
   };
   using OnReceiveProgress = std::function<void(const ReceiveProgress&)>;
   ClipboardFileTransfer(Send send, Begin begin, Offer offer, Progress progress = {},
-                        OnReceiveProgress receive_progress = {});
+                        OnReceiveProgress receive_progress = {}, bool folders = false);
   ~ClipboardFileTransfer();
-  void Copy(std::vector<std::string> paths);
+  struct ImageReceipt : ClipboardWriteReceipt {
+    using ClipboardWriteReceipt::ClipboardWriteReceipt;
+    std::atomic<bool> paste_requested{false};
+  };
+  std::shared_ptr<ImageReceipt> Copy(std::vector<std::string> paths,
+                                     ClipboardImage image = {}, uint64_t revision = 0);
+  void Published(uint32_t token);
   void Receive(const char* data, size_t size);
   void Paste(uint32_t token);
   void CancelReceive(uint32_t token);
@@ -48,6 +56,7 @@ class ClipboardFileTransfer {
   // Withdraw advertised files and cancel pastes without losing the negotiated channel.
   void Revoke();
   static bool IsRevocation(const std::string& packet);
+  static std::string RelayFailure(const char* data, size_t size);
   void Stop();
 
  private:
@@ -55,18 +64,28 @@ class ClipboardFileTransfer {
     uint32_t id;
     std::string path, name;
     uint64_t size;
+    size_t depth;
     file_transfer::Status status = file_transfer::Status::Idle;
   };
   void Run();
   void RevokeLocked();
-  void StartCopy(const std::vector<std::string>& paths);
+  struct LocalCopy {
+    std::vector<std::string> paths;
+    ClipboardImage image;
+    std::shared_ptr<ImageReceipt> receipt;
+    uint32_t token = 0;
+  };
+  void StartCopy(LocalCopy copy);
+  void PumpImage(uint32_t published);
+  void SendOffer();
   void Handle(const std::string& packet);
-  bool SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
+  int SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
   void ResetIncoming();
   void ResetOutgoing(file_transfer::Status status = file_transfer::Status::Cancelled);
   void ReportOutgoing();
   void StartNext();
   void StartReceive(uint32_t token);
+  void CompleteReceive();
   void FinishApplied();
   void FinishReceive(file_transfer::ReceiveStatus status);
   Send send_;
@@ -74,6 +93,7 @@ class ClipboardFileTransfer {
   Offer offer_;
   Progress progress_;
   OnReceiveProgress receive_progress_;
+  const bool folders_;
   std::mutex mutex_, stop_mutex_;
   std::condition_variable wake_;
   bool stopping_ = false;
@@ -83,16 +103,24 @@ class ClipboardFileTransfer {
   size_t queued_bytes_ = 0;
   std::deque<std::string> packets_;
   std::deque<uint32_t> cancellations_;
-  std::optional<std::vector<std::string>> copy_;
+  std::optional<LocalCopy> copy_;
+  uint32_t published_ = 0;
   uint32_t paste_ = 0;
   std::thread worker_;
   std::atomic<uint32_t> current_receive_token_{0};
   // Worker thread only below.
   std::unique_ptr<file_transfer::Session> outgoing_, incoming_;
+  std::shared_ptr<Files> image_cache_;
+  std::shared_ptr<ImageReceipt> image_receipt_;
+  bool acknowledge_image_ = false, image_published_ = false;
+  bool pending_published_ = false, prefetch_ = false;
   std::vector<Item> items_;
   size_t next_ = 0;
   uint32_t send_token_ = 0, receive_token_ = 0, offered_send_token_ = 0;
   uint32_t latest_receive_token_ = 0, offered_token_ = 0;
+  std::string pending_offer_;
+  uint8_t offer_type_ = 0;
+  bool pending_ready_ = false;
   bool ready_ = false;
   bool applied_ = false;
   std::map<uint32_t, uint64_t> expected_;

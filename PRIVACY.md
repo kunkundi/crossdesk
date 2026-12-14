@@ -1,12 +1,12 @@
 # CrossDesk Privacy Policy
 
-Last updated: December 9, 2026
+Last updated: December 14, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 9 日
+更新日期：2026 年 12 月 14 日
 
 CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提供远程桌面服务时如何处理相关信息，以及您可以如何管理授权、保存的内容和数据请求。请在使用前阅读并了解本政策。
 
@@ -45,6 +45,8 @@ CrossDesk 未集成广告投放、广告追踪或用户行为分析功能。客�
 **客户端本地数据。** 软件会在本机保存连接设置、用户偏好、最近连接记录及必要的运行日志，以支持后续使用和故障排查。iOS 中的本机登录凭据及您选择记住的远程连接密码保存在系统钥匙串中，不通过 iCloud 钥匙串同步；旧版偏好中的本机登录凭据在成功迁入钥匙串后删除。
 
 Android 中的设备身份及您选择保存的访问密码使用 Android Keystore 密钥加密后保存在本机，应用本地数据不纳入设备备份。
+
+**移动端 Windows 自动解锁。** 在 Android、iOS / iPadOS 和鸿蒙移动端，您可以在解锁窗口单独选择“下次直接登录”。Windows 验证成功后，应用将锁屏密码与该账号绑定。您也可以在最近连接中编辑本机保存的连接密码和锁屏密码。两种密码分别保存在本机安全存储中。尚未绑定账号的锁屏密码需在解锁时确认后才会发送。下次从前台连接同一设备和账号时，应用会将密码加密发送给该设备以请求解锁。删除最近连接记录会同时删除相应的锁屏密码。
 
 **远程画面预览。** iOS 与 Android 默认不保存远程画面预览。只有您在“设置 → 隐私”单独开启并确认后，才会从下一次连接起，每次连接保存一张远程画面，用于最近连接预览。预览仅保存在本机，不上传，并设置为不纳入设备备份。您可以单独清除预览；关闭保存或撤回隐私授权也会清除已有预览。旧版本未经此选择保存的预览会在升级后清理。
 
@@ -94,7 +96,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 ## English
 
-Updated: December 9, 2026
+Updated: December 14, 2026
 
 CrossDesk respects your privacy. This policy explains how information is processed when we provide remote desktop services and how you can manage consent, locally saved content and data requests. Please read this policy before using the software.
 
@@ -133,6 +135,8 @@ Self-hosted servers are managed by the operator you choose. If you change the co
 **Local client data.** The software stores connection settings, preferences, recent connections and necessary operational logs on the device for subsequent use and troubleshooting. On iOS, local login credentials and remote connection passwords you choose to remember are stored in the system Keychain without iCloud Keychain synchronization. Legacy local login credentials in preferences are removed after successful migration to the Keychain.
 
 On Android, device identities and access passwords you choose to save are encrypted with Android Keystore keys and stored locally. The app's local data is excluded from device backups.
+
+**Automatic Windows unlock on mobile.** On Android, iOS, iPadOS and HarmonyOS mobile, you can select “Sign in automatically next time” in the unlock dialog. After Windows accepts the password, the app links it to that account. You can also edit the saved connection and lock-screen passwords in recent connections. The app keeps them separately in local secure storage. If the lock-screen password is not yet linked to an account, the app asks you to confirm before sending it. When you reconnect to the same device and account in the foreground, the app sends the encrypted password to that device to request an unlock. Removing the recent connection also deletes its saved Windows password.
 
 **Remote desktop previews.** Saving previews is off by default on iOS and Android. Only after you separately enable and confirm it in Settings → Privacy will the app save one remote frame per connection, starting with the next connection, for recent-connection previews. Previews remain local, are not uploaded and are marked as excluded from device backups. You can clear them separately. Disabling saving or withdrawing network consent also clears them. Previews saved by older versions without this choice are cleared on upgrade.
 

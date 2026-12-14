@@ -16,11 +16,11 @@ namespace crossdesk {
 class SessionMicrophoneDefaults {
  public:
   void Recover();
-  void SetConnected(bool connected);
+  void SetSharing(bool sharing);
   void Refresh();
 
  private:
-  bool connected_ = false;
+  bool sharing_ = false;
   std::array<bool, 3> selected_roles_{};
   // Cable endpoint ID followed by the original console, multimedia and
   // communications IDs.

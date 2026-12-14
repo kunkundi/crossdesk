@@ -8,6 +8,7 @@
 #define _LAN_TRANSPORT_H_
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,9 +23,10 @@ class Transport {
   struct Channel;
   using ChannelPtr = std::shared_ptr<Channel>;
   struct Event {
-    enum Kind { Open, Message, Closed } kind;
+    enum Kind { Open, Message, Closed, ListenerStopped } kind;
     ChannelPtr channel;
     std::string payload;
+    uint64_t listener = 0;
   };
   Transport();
   ~Transport();
@@ -38,17 +40,22 @@ class Transport {
   Listener Listen(const Identity& identity, const std::string& address,
                   unsigned port);
   void StopAccept(uint64_t listener);
+#ifdef _WIN32
+  bool ClaimMachineListeners();
+  void ReleaseMachineListeners();
+#endif
   ChannelPtr Connect(const DialEndpoint& target,
                      const std::string& expected_key);
   bool Send(const ChannelPtr& channel, std::string message,
             bool discard_on_close = false);
-  void Authenticated(const ChannelPtr& channel);
+  void Authenticated(const ChannelPtr& channel, std::function<bool()> media_active);
   void Close(const ChannelPtr& channel);
   std::vector<Event> Poll();
   void Shutdown();
   struct Channel {
     uint64_t id = 0, listener = 0;
     bool incoming = false;
+    bool Closing() const;
     // Published by Open, immutable thereafter.
     std::string local_address, remote_address, peer_fingerprint,
         dial_diagnostic, unlock_channel_binding;

@@ -22,12 +22,30 @@
 #include <string>
 #include <vector>
 
+#include "keep_awake_mode.h"
 #include "proxy_settings.h"
 #include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
+#include "theme_preference.h"
 
 namespace crossdesk {
+
+// An empty address denotes the built-in public service. Names are local labels.
+struct SignalServer {
+  std::string name;
+  std::string host;
+  int port = 0;
+
+  bool Public() const { return host.empty(); }
+  std::string Key() const;
+  static std::optional<SignalServer> Parse(const std::string& address, int port,
+                                           std::string name = {});
+  bool operator==(const SignalServer& other) const {
+    return host == other.host && port == other.port && name == other.name;
+  }
+  bool operator!=(const SignalServer& other) const { return !(*this == other); }
+};
 
 class ConfigCenter {
  public:
@@ -71,6 +89,7 @@ class ConfigCenter {
   // write config
   int SetLanguage(LANGUAGE language);
   int SetSlintBackend(SlintBackendPreference backend);
+  int SetThemePreference(ThemePreference theme);
   int SetConnectionMode(CONNECTION_MODE mode);
   int SetNetworkAccess(bool enable_ip, bool ip_only);
   // The Windows transport host stores this even though it has no LAN listener.
@@ -89,7 +108,13 @@ class ConfigCenter {
   HttpProxyRoute GetUpdateProxy() const;
   int SetProxySettings(ProxySettings draft, const std::optional<std::string>& new_password = {});
   bool GetProxyPassword(const ProxySettings& proxy, std::string& password) const;
-  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec) const;
+  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec,
+                                 std::optional<bool> self_hosted = {}) const;
+  SignalServer ActiveServer() const;
+  const std::vector<SignalServer>& SavedServers() const { return saved_servers_; }
+  bool ServerListValid() const { return server_list_valid_; }
+  bool SaveServers(const std::vector<SignalServer>& servers);
+  bool SelectServer(const SignalServer& server, const std::function<bool()>& publish = {});
   int SetSignalingProxy(const std::string& proxy);
   int SetServerEndpoint(const std::string& address, int port);
   int SetSelfHosted(bool enable_self_hosted);
@@ -114,14 +139,24 @@ class ConfigCenter {
 #endif
   int SetMuteLocalAudio(bool enabled);
   bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
+#ifdef _WIN32
+  int SetCaptureAllAudioOutputs(bool enabled);
+  bool IsCaptureAllAudioOutputsEnabled() const { return capture_all_audio_outputs_.load(); }
+#endif
   int SetLockOnDisconnect(bool enabled);
+  int SetKeepAwakeMode(KeepAwakeMode mode);
   int SetTrustedDevicesOnly(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
   int SetUseRemoteCursor(bool enabled);
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
+  int SetWheelInverted(const std::string& device, bool inverted);
   int SetSwapMacosCtrlCmd(bool enabled);
+#ifdef _WIN32
+  int SetGlobalKeyboardHook(bool enabled);
+  bool IsGlobalKeyboardHookEnabled() const { return global_keyboard_hook_.load(); }
+#endif
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
   int SetPortableServicePromptSuppressed(bool suppressed);
@@ -132,6 +167,7 @@ class ConfigCenter {
 
   LANGUAGE GetLanguage() const;
   SlintBackendPreference GetSlintBackend() const;
+  ThemePreference GetThemePreference() const { return theme_preference_.load(); }
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
   bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
@@ -140,8 +176,8 @@ class ConfigCenter {
   MiniRtcVideoCodec GetPreferredVideoCodec() const;
   bool IsDesktopRealtimeRateControlEnabled() const { return desktop_realtime_rate_control_.load(); }
   MiniRtcDesktopEncodingMode GetDesktopEncodingMode() const {
-    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingMode::LowLoad
-                                                : MiniRtcDesktopEncodingMode::EncoderDefault;
+    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingModeLowLoad
+                                                : MiniRtcDesktopEncodingModeEncoderDefault;
   }
   TURN_MODE GetTurnMode() const;
   int GetDirectStartBitrateBps() const;
@@ -174,6 +210,7 @@ class ConfigCenter {
   static constexpr PrivacyScreenMode GetPrivacyScreenMode() { return PrivacyScreenMode::black; }
 #endif
   bool IsLockOnDisconnect() const;
+  KeepAwakeMode GetKeepAwakeMode() const { return keep_awake_.load(); }
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
@@ -183,6 +220,7 @@ class ConfigCenter {
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
+  bool IsWheelInverted(const std::string& device) const;
   std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
   bool IsPortableServicePromptSuppressed() const;
   std::string GetLastPresentedRelease() const;
@@ -190,7 +228,7 @@ class ConfigCenter {
 
   int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
-  // Only connection/admission preferences cross into the SYSTEM host profile.
+  // Share host settings with the SYSTEM process, keeping UI preferences local.
   std::string ExportSharedHostConfig(std::optional<bool> ip_only = {},
                                      std::optional<bool> enable_ip = {}) const;
   // The protected machine snapshot is authoritative for the SYSTEM host.
@@ -201,7 +239,8 @@ class ConfigCenter {
   }
   int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
-                            bool import_ip_policy = false, bool apply_lan_availability = false);
+                            bool import_ip_policy = false, bool apply_lan_availability = false,
+                            bool allow_server_change = true);
 
  private:
   int CommitIni(bool warn_only = false);
@@ -213,6 +252,7 @@ class ConfigCenter {
   const char* section_ = "Settings";
 
   LANGUAGE language_ = LANGUAGE::SYSTEM;
+  std::atomic<ThemePreference> theme_preference_{ThemePreference::system};
   CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   bool enable_ip_direct_ = true;
   std::atomic<bool> ip_direct_only_{false};
@@ -227,6 +267,8 @@ class ConfigCenter {
   bool disable_receiver_padding_probing_ = kDefaultDisableReceiverPaddingProbing;
   mutable std::mutex proxy_mutex_;
   ProxySettings proxy_;
+  std::vector<SignalServer> saved_servers_;
+  bool server_list_valid_ = true;
   std::string signal_server_host_ = "";
   std::string signal_server_host_default_ = "api.crossdesk.cn";
   int signal_server_port_ = 0;
@@ -244,13 +286,20 @@ class ConfigCenter {
   std::atomic<bool> macos_immersive_fullscreen_{true};
 #endif
   std::atomic<bool> mute_local_audio_{false};
+#ifdef _WIN32
+  std::atomic<bool> capture_all_audio_outputs_{false};
+#endif
   std::atomic<bool> lock_on_disconnect_{false};
+  std::atomic<KeepAwakeMode> keep_awake_{KeepAwakeMode::off};
   std::atomic<bool> trusted_devices_only_{false};
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
-  std::atomic<bool> swap_macos_ctrl_cmd_{false};
+  std::atomic<bool> swap_macos_ctrl_cmd_{true};
+#ifdef _WIN32
+  std::atomic<bool> global_keyboard_hook_{true};
+#endif
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

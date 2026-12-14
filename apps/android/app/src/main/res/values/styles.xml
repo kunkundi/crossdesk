@@ -1,12 +1,27 @@
-<resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <attr name="appDarkTheme" format="boolean" />
+    <color name="app_background_light">#F2F2F7</color>
+    <color name="app_background_dark">#18191B</color>
+
+    <style name="AppTheme" parent="AppThemeLight" />
+    <style name="AppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="appDarkTheme">false</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#2E7ADB</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:windowBackground">@color/app_background_light</item>
     </style>
-    <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:forceDarkAllowed">false</item>
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="appDarkTheme">true</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#82ADFF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:windowBackground">@color/app_background_dark</item>
     </style>
 </resources>

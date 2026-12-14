@@ -7,6 +7,10 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("主题模式", R.string.text_44fb814b166ed6ae);
+        IDS.put("跟随系统主题", R.string.text_484092c739e4a3f9);
+        IDS.put("亮色", R.string.text_300cb577254eaa90);
+        IDS.put("暗色", R.string.text_29edc1452effafa6);
         IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
         IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
@@ -142,6 +146,13 @@ final class LocalizationKeys {
         IDS.put("数据", R.string.text_5440f7424f2865bf);
         IDS.put("文件保存失败，请重试", R.string.text_94244f41d0a41378);
         IDS.put("文件已保存", R.string.text_2553a785fef2a405);
+        IDS.put("文件传输", R.string.text_f3c32e652f6592d1);
+        IDS.put("等待发送", R.string.text_f35129ee041021b1);
+        IDS.put("已完成", R.string.text_f28461bb49c85647);
+        IDS.put("失败", R.string.text_28384d7afd2e4fa6);
+        IDS.put("正在保存…", R.string.text_6bdb4435095e5d28);
+        IDS.put("已处理 {0}/{1} 项", R.string.text_98bf23eaa25755d3);
+        IDS.put("{0} 项失败", R.string.text_7a8c946f6070b30c);
         IDS.put("文件选择已超时，会话已结束", R.string.text_d573b3f9a810ea04);
         IDS.put("文本超过 128 KB", R.string.text_985a5c380be49f4f);
         IDS.put("断开", R.string.text_f33ac04eece6a6a6);
@@ -237,6 +248,7 @@ final class LocalizationKeys {
         IDS.put("虚拟鼠标", R.string.text_dffd0c12b8f27247);
         IDS.put("固定虚拟鼠标指针", R.string.text_f19f31f1b0abe41d);
         IDS.put("固定指针", R.string.text_0650ffea68a34cf3);
+        IDS.put("翻转滚轮方向", R.string.text_2e567e3045bf92aa);
         IDS.put("拖动虚拟鼠标", R.string.text_537f1d58c460e682);
         IDS.put("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", R.string.text_62c199f37bf95869);
         IDS.put("被控端版本过低，请升级到最新版本。", R.string.text_a569ce729c1d6e19);
@@ -399,6 +411,14 @@ final class LocalizationKeys {
         IDS.put("分组", R.string.text_399ee69347726cee);
         IDS.put("修改名称", R.string.text_88f4625eade235b7);
         IDS.put("修改分组", R.string.text_663ba1c006b1f12b);
+        IDS.put("修改连接密码", R.string.text_fadb1cd6229d3aee);
+        IDS.put("修改锁屏密码", R.string.text_16626407276da961);
+        IDS.put("请输入 1–6 位英文字母或数字密码", R.string.text_4245a5c3538c7dd2);
+        IDS.put("访问密码必须为 6 位英文字母或数字，区分大小写。", R.string.text_cf5aed850da24113);
+        IDS.put("请先通过此域名连接并勾选「保存密码」，以确认设备身份。", R.string.text_98874e2d43f106db);
+        IDS.put("确认使用已填写的密码解锁此 Windows 账号", R.string.text_36e1671c92084544);
+        IDS.put("无法保存密码，请检查系统凭据库后重试。", R.string.text_aeb20e126961be55);
+        IDS.put("下次连接时请勾选「保存密码」，才能使用锁屏密码。", R.string.text_78d080e88e501132);
         IDS.put("未分组", R.string.text_e86ea3f280d920a2);
         IDS.put("新建分组（可选）", R.string.text_1e5709f1b7a405da);
         IDS.put("该分组暂无近期连接", R.string.text_24c9c756f833ce88);
@@ -433,11 +453,14 @@ final class LocalizationKeys {
         IDS.put("请检查同一局域网、本地名称解析和本地网络权限", R.string.text_8d6b894fd86867bb);
         IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
         IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标", R.string.text_c82836c9ca9b3b38);
+        IDS.put("无法捕获游戏鼠标", R.string.text_8e12e4cc7831176f);
         IDS.put("编辑游戏按键", R.string.text_c8f69c743398c634);
         IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
         IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
         IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
         IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("上下切换编辑栏", R.string.text_d536afe77907ed12);
         IDS.put("重命名", R.string.text_0d0cbac2eee54113);
         IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
@@ -488,6 +511,30 @@ final class LocalizationKeys {
         IDS.put("已复制远端文本", R.string.text_7f0fc27034b520a0);
         IDS.put("尚未收到远端文本", R.string.text_2cf2fd55b6881321);
         IDS.put("双指滚动远程页面。放大后可用三指拖动画面。", R.string.text_22eedb0c11e246f8);
+        IDS.put("远端 Windows 已锁屏", R.string.text_1bf57f669878ccd8);
+        IDS.put("Windows 账号密码", R.string.text_97fc2b6662998620);
+        IDS.put("在 Windows 登录界面使用 PIN", R.string.text_0ac54aad5a72790d);
+        IDS.put("此账号未设置密码", R.string.text_5c1aeb0a14f91cb4);
+        IDS.put("下次直接登录", R.string.text_81246e8192d8257f);
+        IDS.put("解锁", R.string.text_70fba17fffb72f1a);
+        IDS.put("无法提交 Windows 密码。", R.string.text_924b2fb6ad4b55d9);
+        IDS.put("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。", R.string.text_1ed6f914cf7c7f0d);
+        IDS.put("无法更新本机保存的 Windows 密码。", R.string.text_6093cc0f76fa7643);
+        IDS.put("保存在本机，供解锁此设备上的账号时使用。", R.string.text_b11cda782c2e1622);
+        IDS.put("请在远端登录界面完成解锁。", R.string.text_6da8ff97c7e512b0);
+        IDS.put("加载失败，点击重试", R.string.text_4421bcd0ad937f6c);
+        IDS.put("远端文件", R.string.text_114d0f9ac6993d81);
+        IDS.put("下载", R.string.text_4673a23061656125);
+        IDS.put("磁盘", R.string.text_de7b72a3f8525fba);
+        IDS.put("上级目录", R.string.text_963f3b5d1c4fa20a);
+        IDS.put("刷新", R.string.text_aee88743413144a2);
+        IDS.put("空文件夹", R.string.text_8413b6cec2bea3f4);
+        IDS.put("主目录", R.string.text_6bff6a717a8c4fe8);
+        IDS.put("远端不支持文件浏览，请从电脑发送文件。", R.string.text_163a0d24c50fcbf2);
+        IDS.put("下载失败，请重试", R.string.text_45f5dfb2c9262c74);
+        IDS.put("传输记录", R.string.text_589de1433cbfdab4);
+        IDS.put("暂无传输记录", R.string.text_990f283d1b1d7b57);
+        IDS.put("已选 {0} 项", R.string.text_95d30bca39245514);
     }
     private LocalizationKeys() {}
 }

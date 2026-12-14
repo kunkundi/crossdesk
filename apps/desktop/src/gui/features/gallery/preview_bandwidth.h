@@ -11,22 +11,28 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include <screen_bitrate.h>
+
+#include <minirtc.h>
 
 namespace crossdesk::gallery {
 struct PreviewBandwidthDemand {
-  int desired_bps = 0;
+  int width = 0;
+  int height = 0;
+  int fps = 0;  // Zero excludes this stream from the shared budget.
+  MiniRtcVideoQuality quality = MiniRtcVideoQualityLow;
   bool foreground = false;
 
   bool operator==(const PreviewBandwidthDemand& other) const {
-    return desired_bps == other.desired_bps && foreground == other.foreground;
+    return width == other.width && height == other.height && fps == other.fps &&
+           quality == other.quality && foreground == other.foreground;
   }
 
-  static int Estimate(int width, int height, int fps, MiniRtcVideoQuality quality) {
-    const int64_t quality_pixels = minirtc::ScreenQualityMaxPixels(quality);
-    const int64_t pixels = width > 0 && height > 0
-        ? std::min(quality_pixels, int64_t(width) * height) : quality_pixels;
-    const auto rates = minirtc::ScreenBitratesForPixels(pixels, fps);
+  int Estimate() const {
+    if (fps <= 0) return 0;
+    const bool sized = width > 0 && height > 0;
+    const auto rates = MiniRtcEstimateVideoBitrate(
+        MiniRtcVideoContentTypeScreenContent, quality,
+        sized ? width : 0, sized ? height : 0, fps);
     // DeskHub shares a transport budget. Reserve 25% over the payload ceiling
     // for RTP and repair, rounded up to the next 50 kbps.
     const int demand = (rates.maximum_bps * 5 / 4 + 49'999) / 50'000 * 50'000;
@@ -36,39 +42,38 @@ struct PreviewBandwidthDemand {
 
 inline std::vector<int> AllocatePreviewBandwidth(
     const std::vector<PreviewBandwidthDemand>& demands, int budget_bps) {
-  std::vector<int> result(demands.size(), 0);
-  int remaining = std::max(0, budget_bps);
+  std::vector<int> desired(demands.size(), 0);
+  if (budget_bps <= 0) return desired;
   int active = 0;
   int64_t desired_total = 0;
-  for (const auto& demand : demands) {
-    active += demand.desired_bps > 0;
-    desired_total += std::max(0, demand.desired_bps);
+  for (std::size_t i = 0; i < demands.size(); ++i) {
+    desired[i] = demands[i].Estimate();
+    active += desired[i] > 0;
+    desired_total += desired[i];
   }
-  if (!active || !remaining) return result;
-  if (desired_total <= remaining) {
-    for (std::size_t i = 0; i < demands.size(); ++i)
-      result[i] = std::max(0, demands[i].desired_bps);
-    return result;
-  }
+  if (desired_total <= budget_bps) return desired;
+
+  int remaining = budget_bps;
+  std::vector<int> result(demands.size(), 0);
   // First preserve a small fair share for every visible device, then perform
   // weighted max-min allocation. Satisfied devices return unused capacity.
   const int baseline = std::min(100'000, remaining / active);
   for (std::size_t i = 0; i < demands.size(); ++i) {
-    result[i] = std::min(std::max(0, demands[i].desired_bps), baseline);
+    result[i] = std::min(desired[i], baseline);
     remaining -= result[i];
   }
   while (remaining > 0) {
     int weights = 0;
     for (std::size_t i = 0; i < demands.size(); ++i)
-      if (result[i] < demands[i].desired_bps)
+      if (result[i] < desired[i])
         weights += demands[i].foreground ? 4 : 1;
     if (!weights) break;
     const int available = remaining;
     for (std::size_t i = 0; i < demands.size() && remaining > 0; ++i) {
-      if (result[i] >= demands[i].desired_bps) continue;
+      if (result[i] >= desired[i]) continue;
       const int share = int(int64_t(available) *
                             (demands[i].foreground ? 4 : 1) / weights);
-      const int extra = std::min({remaining, demands[i].desired_bps - result[i],
+      const int extra = std::min({remaining, desired[i] - result[i],
                                   std::max(1, share)});
       result[i] += extra;
       remaining -= extra;
@@ -77,8 +82,8 @@ inline std::vector<int> AllocatePreviewBandwidth(
   return result;
 }
 
-// UI refreshes much more often than video demand changes. Keep the previous
-// result while membership, dimensions, cadence, priority and budget are stable.
+// Compare inputs before querying MiniRTC so an unchanged UI refresh skips
+// both bitrate estimation and allocation.
 class PreviewBandwidthAllocator {
  public:
   const std::vector<int>& Allocate(

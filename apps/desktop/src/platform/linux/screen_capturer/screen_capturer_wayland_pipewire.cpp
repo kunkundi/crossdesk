@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <thread>
@@ -166,23 +167,26 @@ const PipeWireDynamicApi* GetPipeWireApi() {
   return api.available ? &api : nullptr;
 }
 
-const char* PipeWireFormatName(uint32_t spa_format) {
-  switch (spa_format) {
-    case SPA_VIDEO_FORMAT_BGRx:
-      return "BGRx";
-    case SPA_VIDEO_FORMAT_BGRA:
-      return "BGRA";
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    case SPA_VIDEO_FORMAT_RGBx:
-      return "RGBx";
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    case SPA_VIDEO_FORMAT_RGBA:
-      return "RGBA";
-#endif
-    default:
-      return "unsupported";
+struct PipeWirePixelFormat {
+  uint32_t id;
+  const char* name;
+  decltype(&libyuv::ARGBToNV12) to_nv12;
+};
+
+// SPA names describe byte order. libyuv names the same packed pixels in
+// register order, so COSMIC's RGBA shared-memory frames need ABGRToNV12.
+constexpr PipeWirePixelFormat kPixelFormats[] = {
+    {SPA_VIDEO_FORMAT_BGRx, "BGRx", libyuv::ARGBToNV12},
+    {SPA_VIDEO_FORMAT_BGRA, "BGRA", libyuv::ARGBToNV12},
+    {SPA_VIDEO_FORMAT_RGBx, "RGBx", libyuv::ABGRToNV12},
+    {SPA_VIDEO_FORMAT_RGBA, "RGBA", libyuv::ABGRToNV12},
+};
+
+const PipeWirePixelFormat* FindPixelFormat(uint32_t id) {
+  for (const auto& format : kPixelFormats) {
+    if (format.id == id) return &format;
   }
+  return nullptr;
 }
 
 const char* PipeWireConnectModeName(
@@ -442,22 +446,6 @@ std::string LookupPipeWireTargetObjectSerial(pw_core* core,
   return state.found ? state.object_serial : "";
 }
 
-int BytesPerPixel(uint32_t spa_format) {
-  switch (spa_format) {
-    case SPA_VIDEO_FORMAT_BGRx:
-    case SPA_VIDEO_FORMAT_BGRA:
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    case SPA_VIDEO_FORMAT_RGBx:
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    case SPA_VIDEO_FORMAT_RGBA:
-#endif
-      return 4;
-    default:
-      return 0;
-  }
-}
-
 }  // namespace
 
 bool ScreenCapturerWayland::EnsurePipeWireRuntimeAvailable() const {
@@ -612,40 +600,26 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
         self->pipewire_failed_ = true;
         return;
       }
-      self->spa_video_format_ = info.format;
+      const auto* format = FindPixelFormat(info.format);
+      if (!format) {
+        LOG_ERROR("Unsupported PipeWire pixel format: {}", static_cast<uint32_t>(info.format));
+        self->pipewire_failed_ = true;
+        return;
+      }
+
+      // The buffer size and stride below are signed SPA integers.
+      if (info.size.width < 2 || info.size.height < 2 ||
+          info.size.width > INT32_MAX / 4u / info.size.height) {
+        LOG_ERROR("Invalid PipeWire frame layout: format={}, size={}x{}",
+                  format->name, info.size.width, info.size.height);
+        self->pipewire_failed_ = true;
+        return;
+      }
+
+      self->spa_video_format_ = format->id;
       self->frame_width_ = static_cast<int>(info.size.width);
       self->frame_height_ = static_cast<int>(info.size.height);
-      self->frame_stride_ = static_cast<int>(info.size.width) * 4;
-
-      bool supported_format =
-          (self->spa_video_format_ == SPA_VIDEO_FORMAT_BGRx) ||
-          (self->spa_video_format_ == SPA_VIDEO_FORMAT_BGRA);
-#ifdef SPA_VIDEO_FORMAT_RGBx
-      supported_format = supported_format ||
-                         (self->spa_video_format_ == SPA_VIDEO_FORMAT_RGBx);
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-      supported_format = supported_format ||
-                         (self->spa_video_format_ == SPA_VIDEO_FORMAT_RGBA);
-#endif
-      if (!supported_format) {
-        LOG_ERROR("Unsupported PipeWire pixel format: {}",
-                  PipeWireFormatName(self->spa_video_format_));
-        self->pipewire_failed_ = true;
-        return;
-      }
-
-      const int bytes_per_pixel = BytesPerPixel(self->spa_video_format_);
-      if (bytes_per_pixel <= 0 || self->frame_width_ <= 0 ||
-          self->frame_height_ <= 0) {
-        LOG_ERROR("Invalid PipeWire frame layout: format={}, size={}x{}",
-                  PipeWireFormatName(self->spa_video_format_),
-                  self->frame_width_, self->frame_height_);
-        self->pipewire_failed_ = true;
-        return;
-      }
-
-      self->frame_stride_ = self->frame_width_ * bytes_per_pixel;
+      self->frame_stride_ = self->frame_width_ * 4;
 
       uint8_t buffer[1024];
       spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
@@ -717,7 +691,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
       LOG_INFO(
           "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
           "scale {:.4f}x{:.4f})",
-          PipeWireFormatName(self->spa_video_format_), self->frame_width_,
+          format->name, self->frame_width_,
           self->frame_height_, self->frame_stride_, pointer_width,
           pointer_height, observed_scale_x, observed_scale_y);
     };
@@ -744,7 +718,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
 
   uint8_t buffer[4096];
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-  const spa_pod* params[8];
+  const spa_pod* params[std::size(kPixelFormats)];
   int param_count = 0;
   const spa_rectangle fixed_size{
       static_cast<uint32_t>(logical_width_ > 0 ? logical_width_
@@ -758,31 +732,20 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
   // running stream can stall fixed-rate producers or retire the last image.
   const spa_fraction preferred_rate{kVideoFrameRates.back(), 1}, min_rate{0, 1}, max_rate{INT32_MAX, 1};
   if (!relaxed_connect) {
-    auto add_format_param = [&](uint32_t spa_format) {
-      if (param_count >= static_cast<int>(sizeof(params) / sizeof(params[0]))) {
-        return;
-      }
-      params[param_count++] =
+    for (const auto& format : kPixelFormats) {
+      const auto* param =
           reinterpret_cast<const spa_pod*>(spa_pod_builder_add_object(
               &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
               SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
               SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-              SPA_FORMAT_VIDEO_format, SPA_POD_Id(spa_format),
+              SPA_FORMAT_VIDEO_format, SPA_POD_Id(format.id),
               SPA_FORMAT_VIDEO_size,
               SPA_POD_CHOICE_RANGE_Rectangle(&fixed_size, &min_size,
                                              &max_size),
               SPA_FORMAT_VIDEO_maxFramerate,
               SPA_POD_CHOICE_RANGE_Fraction(&preferred_rate, &min_rate, &max_rate)));
-    };
-
-    add_format_param(SPA_VIDEO_FORMAT_BGRx);
-    add_format_param(SPA_VIDEO_FORMAT_BGRA);
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    add_format_param(SPA_VIDEO_FORMAT_RGBx);
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    add_format_param(SPA_VIDEO_FORMAT_RGBA);
-#endif
+      if (param) params[param_count++] = param;
+    }
 
     if (param_count == 0) {
       LOG_ERROR("No valid PipeWire format params were built");
@@ -1015,7 +978,8 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
     return;
   }
 
-  if (frame_width_ <= 1 || frame_height_ <= 1) {
+  const auto* format = FindPixelFormat(spa_video_format_);
+  if (!pipewire_format_ready_ || !format) {
     requeue();
     return;
   }
@@ -1048,8 +1012,8 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
   auto* y = nv12_.data();
   auto* uv = y + y_size;
 
-  const int result = libyuv::ARGBToNV12(src, stride, y, even_width, uv, even_width,
-                                        even_width, even_height);
+  const int result = format->to_nv12(src, stride, y, even_width, uv, even_width,
+                                     even_width, even_height);
   requeue();
   if (result != 0) return;
 

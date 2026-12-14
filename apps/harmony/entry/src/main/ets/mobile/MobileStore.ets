@@ -10,7 +10,7 @@ import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; fixedPicture: boolean;
-  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean;
+  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean; invertWheel?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {
@@ -24,8 +24,11 @@ export class MobileStore {
   readonly directory: string;
   readonly previewDirectory: string;
   private previewEpoch: number = 0;
+  static preferences(context: common.UIAbilityContext): preferences.Preferences {
+    return preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+  }
   constructor(context: common.UIAbilityContext) {
-    this.data = preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+    this.data = MobileStore.preferences(context);
     this.directory = `${context.filesDir}/mobile`;
     this.previewDirectory = `${context.cacheDir}/mobile-previews`;
     try { fs.mkdirSync(this.previewDirectory, true); } catch {}
@@ -107,6 +110,49 @@ export class MobileStore {
     const key = scope + '/' + id, next = (this.mutations.get(key) ?? 0) + 1;
     this.mutations.set(key, next); return next;
   }
+  static windowsKey(scope: string, id: string): string { return 'windows-unlock-v1:' + scope + '/' + id; }
+  static readonly pendingUnlock: string = 'pending:';
+  static supportsWindowsUnlock(platform: string): boolean {
+    return !platform || platform === 'unknown' || platform === 'windows';
+  }
+  static validUnlockPassword(password: string, blank: boolean): boolean {
+    return blank === (password === '') && !password.includes('\0') &&
+      new util.TextEncoder().encodeInto(password).length <= 1024;
+  }
+  async editPassword(scope: string, id: string, lock: boolean, password: string, blank: boolean): Promise<string> {
+    const device = this.recent(scope).find((d: RecentDevice) => d.id === id);
+    if (!device) return tr("保存失败，请重试");
+    if (lock) {
+      if (!MobileStore.supportsWindowsUnlock(device.platform) || (blank && device.platform !== 'windows') ||
+        !MobileStore.validUnlockPassword(password, blank)) return tr("无法提交 Windows 密码。");
+      const key = MobileStore.windowsKey(scope, id);
+      const previous = await this.secret(key);
+      const target = previous.substring(0, previous.indexOf(':'));
+      // Never bind an offline edit to an account that has not been confirmed.
+      const prefix = !blank && /^CrossDesk\/WindowsUnlock\/viewer\/[0-9a-f]{64}$/.test(target) ?
+        target + ':' : MobileStore.pendingUnlock;
+      await this.saveSecret(key, prefix + (blank ? 'B' : 'P' + password));
+      return '';
+    }
+    const direct = id.includes(':');
+    if (direct && !/^[A-Za-z0-9]{6}$/.test(password)) return tr("访问密码必须为 6 位英文字母或数字，区分大小写。");
+    if (blank || !/^[A-Za-z0-9]{1,6}$/.test(password)) return tr("请输入 1–6 位英文字母或数字密码");
+    if (direct && bridge.mobileDirectEndpoint(id, true)) {
+      if (!device.credentialRef || !device.fingerprint || !/^[0-9a-f]{64}$/.test(device.fingerprint))
+        return tr("请先通过此域名连接并勾选「保存密码」，以确认设备身份。");
+      await this.saveSecret('domain-v1:' + scope + ':' + id + ':' + device.credentialRef, device.fingerprint + ':' + password);
+    } else {
+      await this.saveSecret('password:' + scope + ':' + id, password);
+    }
+    if (!device.remember) {
+      const entries = this.recent(scope);
+      const updated = entries.find((d: RecentDevice) => d.id === id);
+      if (!updated) return tr("保存失败，请重试");
+      updated.remember = true;
+      this.put('recent:' + scope, JSON.stringify(entries));
+    }
+    return '';
+  }
   async saveRecent(scope: string, device: RecentDevice, password: string, fingerprint: string = ''): Promise<void> {
     const revision = this.revision(scope, device.id);
     const domain = device.id.includes(':') && !!bridge.mobileDirectEndpoint(device.id, true);
@@ -136,8 +182,10 @@ export class MobileStore {
       if (device.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`);
       throw error as Error;
     }
+    if (!device.remember) await this.removeSecret(MobileStore.windowsKey(scope, device.id));
     if (previous?.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${previous.credentialRef}`);
     for (const dropped of old.filter((d: RecentDevice) => !next.some((n: RecentDevice) => n.id === d.id))) {
+      await this.removeSecret(MobileStore.windowsKey(scope, dropped.id));
       if (dropped.credentialRef) await this.removeSecret(`domain-v1:${scope}:${dropped.id}:${dropped.credentialRef}`);
       await this.removeSecret(`password:${scope}:${dropped.id}`); this.removePreview(dropped.preview);
     }
@@ -179,6 +227,7 @@ export class MobileStore {
     this.revision(scope, id);
     const old = this.recent(scope), ref = old.find((d: RecentDevice) => d.id === id)?.credentialRef;
     this.put(`recent:${scope}`, JSON.stringify(old.filter((d: RecentDevice) => d.id !== id)));
+    await this.removeSecret(MobileStore.windowsKey(scope, id));
     if (ref) await this.removeSecret(`domain-v1:${scope}:${id}:${ref}`);
     await this.removeSecret(`password:${scope}:${id}`);
     this.removePreview(old.find((d: RecentDevice) => d.id === id)?.preview ?? '');

@@ -20,6 +20,27 @@
 namespace crossdesk {
 
 namespace {
+// X buttons carry their identity in mouseData, which is also used by wheels.
+void SetButtonInput(MOUSEINPUT& input, MouseFlag flag) {
+  switch (flag) {
+    case MouseFlag::left_down: input.dwFlags = MOUSEEVENTF_LEFTDOWN; break;
+    case MouseFlag::left_up: input.dwFlags = MOUSEEVENTF_LEFTUP; break;
+    case MouseFlag::right_down: input.dwFlags = MOUSEEVENTF_RIGHTDOWN; break;
+    case MouseFlag::right_up: input.dwFlags = MOUSEEVENTF_RIGHTUP; break;
+    case MouseFlag::middle_down: input.dwFlags = MOUSEEVENTF_MIDDLEDOWN; break;
+    case MouseFlag::middle_up: input.dwFlags = MOUSEEVENTF_MIDDLEUP; break;
+    case MouseFlag::back_down:
+    case MouseFlag::back_up:
+    case MouseFlag::forward_down:
+    case MouseFlag::forward_up:
+      input.dwFlags = IsMouseButtonUp(flag) ? MOUSEEVENTF_XUP : MOUSEEVENTF_XDOWN;
+      input.mouseData = flag == MouseFlag::back_down || flag == MouseFlag::back_up
+                            ? XBUTTON1 : XBUTTON2;
+      break;
+    default: break;
+  }
+}
+
 const auto user32 = GetModuleHandleW(L"user32.dll");
 const auto create_touch = reinterpret_cast<decltype(&CreateSyntheticPointerDevice)>(
     GetProcAddress(user32, "CreateSyntheticPointerDevice"));
@@ -225,25 +246,27 @@ int PlatformMouseController::Destroy() {
   touch_device_ = nullptr;
   if (pen_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(pen_device_));
   pen_device_ = nullptr;
-  return ReleasePressedButtons() == 7 ? 0 : -1;
+  return ReleasePressedButtons() == kAllMouseButtons ? 0 : -1;
 }
 
 unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
-  mask &= 7;
+  mask &= kAllMouseButtons;
   const unsigned pressed = pressed_buttons_.load() & mask;
   if (!pressed) return mask;
   INPUT input{};
   input.type = INPUT_MOUSE;
   input.mi.dwExtraInfo = kInjectedMouseInputMarker;
-  if (pressed & 1) input.mi.dwFlags |= MOUSEEVENTF_LEFTUP;
-  if (pressed & 2) input.mi.dwFlags |= MOUSEEVENTF_RIGHTUP;
-  if (pressed & 4) input.mi.dwFlags |= MOUSEEVENTF_MIDDLEUP;
-  if (SendInputOnUserDesktop(input) != 1) {
-    LOG_WARN("Release remote mouse buttons failed, error={}", GetLastError());
-    return mask & ~pressed;
+  for (unsigned i = 0; i < kMouseButtonCount; ++i) {
+    const unsigned bit = 1u << i;
+    if (!(pressed & bit)) continue;
+    SetButtonInput(input.mi, kMouseButtonUps[i]);
+    if (SendInputOnUserDesktop(input) == 1) {
+      pressed_buttons_.fetch_and(~bit);
+    } else {
+      LOG_WARN("Release remote mouse button failed, button={}, error={}", i, GetLastError());
+    }
   }
-  pressed_buttons_.fetch_and(~pressed);
-  return mask;
+  return mask & ~pressed_buttons_.load();
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
@@ -285,35 +308,17 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     ip.mi.dy = MouseDisplayCoordinate(remote_action.m.y, display.top, display.height);
   }
 
-  switch (remote_action.m.flag) {
-    case MouseFlag::left_down:
-      ip.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-      break;
-    case MouseFlag::left_up:
-      ip.mi.dwFlags = MOUSEEVENTF_LEFTUP;
-      break;
-    case MouseFlag::right_down:
-      ip.mi.dwFlags = MOUSEEVENTF_RIGHTDOWN;
-      break;
-    case MouseFlag::right_up:
-      ip.mi.dwFlags = MOUSEEVENTF_RIGHTUP;
-      break;
-    case MouseFlag::middle_down:
-      ip.mi.dwFlags = MOUSEEVENTF_MIDDLEDOWN;
-      break;
-    case MouseFlag::middle_up:
-      ip.mi.dwFlags = MOUSEEVENTF_MIDDLEUP;
-      break;
-    case MouseFlag::wheel_vertical:
-    case MouseFlag::wheel_horizontal:
-      ip.mi.dwFlags = remote_action.m.flag == MouseFlag::wheel_vertical
-                          ? MOUSEEVENTF_WHEEL : MOUSEEVENTF_HWHEEL;
-      ip.mi.mouseData = remote_action.m.wheel_delta != 0
-                            ? static_cast<DWORD>(remote_action.m.wheel_delta)
-                            : static_cast<DWORD>(remote_action.m.s) * WHEEL_DELTA;
-      break;
-    default:
-      break;
+  const auto flag = remote_action.m.flag;
+  const int button = MouseButtonIndex(flag);
+  if (button >= 0) {
+    SetButtonInput(ip.mi, flag);
+  } else if (flag == MouseFlag::wheel_vertical || flag == MouseFlag::wheel_horizontal) {
+    ip.mi.dwFlags = flag == MouseFlag::wheel_vertical ? MOUSEEVENTF_WHEEL : MOUSEEVENTF_HWHEEL;
+    ip.mi.mouseData = remote_action.m.wheel_delta != 0
+                          ? static_cast<DWORD>(remote_action.m.wheel_delta)
+                          : static_cast<DWORD>(remote_action.m.s) * WHEEL_DELTA;
+  } else if (flag != MouseFlag::move) {
+    return -1;
   }
 
   if (!remote_action.m.relative) {
@@ -341,12 +346,11 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     SetLastError(error);
     return -1;
   }
-  if (ip.mi.dwFlags & MOUSEEVENTF_LEFTDOWN) pressed_buttons_.fetch_or(1);
-  if (ip.mi.dwFlags & MOUSEEVENTF_RIGHTDOWN) pressed_buttons_.fetch_or(2);
-  if (ip.mi.dwFlags & MOUSEEVENTF_MIDDLEDOWN) pressed_buttons_.fetch_or(4);
-  if (ip.mi.dwFlags & MOUSEEVENTF_LEFTUP) pressed_buttons_.fetch_and(~1u);
-  if (ip.mi.dwFlags & MOUSEEVENTF_RIGHTUP) pressed_buttons_.fetch_and(~2u);
-  if (ip.mi.dwFlags & MOUSEEVENTF_MIDDLEUP) pressed_buttons_.fetch_and(~4u);
+  if (button >= 0) {
+    const unsigned bit = 1u << button;
+    if (IsMouseButtonUp(flag)) pressed_buttons_.fetch_and(~bit);
+    else pressed_buttons_.fetch_or(bit);
+  }
 
   return 0;
 }

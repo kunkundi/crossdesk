@@ -20,7 +20,6 @@ namespace crossdesk::mobile_controller {
 // The result also includes minSize, maxSize, editor choices and the updated library.
 // Only "saved" belongs in device preferences.
 std::string UpdateGameLayout(const std::string& request);
-inline constexpr int kGameButtonLimit = 12;
 
 }  // namespace crossdesk::mobile_controller
 

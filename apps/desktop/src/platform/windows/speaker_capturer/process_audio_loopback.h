@@ -20,6 +20,7 @@ namespace crossdesk {
 class ProcessAudioLoopback {
  public:
   ~ProcessAudioLoopback() { Stop(); }
+  static bool IsSupported();
   bool Start(const SpeakerCapturer::speaker_data_cb& callback);
   void Stop();
   bool IsRunning() const { return running_.load(); }

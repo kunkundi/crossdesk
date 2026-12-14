@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
+import java.util.Collection;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -32,10 +34,12 @@ final class NativeSession implements AutoCloseable {
         void videoSize(int width, int height);
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
-        default void fileTransfer(String name,double progress,boolean sending,File received) { }
+        default void filesChanged(String feedback) { }
+        default void fileBrowserChanged(JSONObject event) { }
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
+        default void windowsUnlockChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
         default void signaling(int state, String deviceId) { }
@@ -50,6 +54,7 @@ final class NativeSession implements AutoCloseable {
     private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "CrossDesk RTC"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
+    private final String cacheDirectory;
     private volatile Listener listener;
     private final SecretStore secrets;
     private final RemoteResolutionStore resolutionStore;
@@ -64,7 +69,17 @@ final class NativeSession implements AutoCloseable {
     private final String remote;
     private String password, identity = "";
     String expectedKey = "", verifiedKey = "";
-    boolean savedCredential;
+    boolean savedCredential, windowsUnlockEnabled;
+    private volatile String unlockTarget = "";
+    private String unlockToSave = "";
+    private String unlockDraft = "";
+    boolean hasUnlockDraft() { return !unlockDraft.isEmpty(); }
+    boolean hasBlankUnlockDraft() { return unlockDraft.equals("B"); }
+    private boolean unlockSubmitted, unlockFromStore;
+    boolean unlockAllowsBlank;
+    private final Runnable unlockTimeout = () -> finishWindowsUnlock("expired");
+    private volatile boolean unlockForeground;
+
     private final int port;
     private long handle;
     private boolean remoteUnresponsive;
@@ -86,9 +101,106 @@ final class NativeSession implements AutoCloseable {
     void setViewOnly(boolean value) {
         if (viewOnly == value) return;
         viewOnly = value;
-        if (value) stopMicrophone();
+        files.pauseSending(value);
+        if (value) {
+            downloadPending = false;
+            execute(() -> nFileBrowser(handle, null, false, false));
+            stopMicrophone();
+            cancelWindowsUnlock();
+            listener.windowsUnlockChanged();
+        }
         listener.disconnectLockChanged();
     }
+    void setUnlockForeground(boolean foreground) {
+        unlockForeground = foreground;
+        if (!foreground) cancelWindowsUnlock();
+    }
+    private void windowsUnlockEvent(JSONObject event) {
+        String target = event.optString("target"), state = event.optString("state");
+        if (target.isEmpty()) return;
+        if (!"offer".equals(state)) {
+            if (target.equals(unlockTarget)) finishWindowsUnlock(state);
+            return;
+        }
+        if (!windowsUnlockEnabled || viewOnly || !unlockForeground) return;
+        unlockTarget = target;
+        unlockAllowsBlank = event.optBoolean("blank");
+        main.postDelayed(unlockTimeout, 120000);
+        listener.windowsUnlockChanged();
+    }
+    boolean hasWindowsUnlockOffer() { return !unlockTarget.isEmpty() && !unlockSubmitted; }
+    private String unlockKey() { return RecentConnections.unlockKey(host + ":" + port, remote); }
+    boolean trySavedWindowsUnlock() {
+        if (!hasWindowsUnlockOffer()) return false;
+        try {
+            String saved = secrets.get(unlockKey());
+            boolean pending = saved.startsWith(RecentConnections.PENDING_UNLOCK);
+            String prefix = pending ? RecentConnections.PENDING_UNLOCK : unlockTarget + ":";
+            if (!saved.startsWith(prefix)) return false;
+            String value = saved.substring(prefix.length());
+            boolean blank = value.equals("B") && unlockAllowsBlank;
+            if (!blank && (!value.startsWith("P") || value.length() < 2)) return false;
+            if (pending) { unlockDraft = value; return false; }
+            unlockFromStore = submitWindowsUnlock(blank ? "" : value.substring(1), blank, false);
+            return unlockFromStore;
+        } catch (Exception error) {
+            listener.controlFeedback(L10n.tr("已保存密码无法读取，请重新输入"));
+            return false;
+        }
+    }
+    boolean confirmWindowsUnlock(String password, boolean blank, boolean remember, boolean useDraft) {
+        if (useDraft) {
+            if (!unlockDraft.startsWith("P")) return false;
+            password = unlockDraft.substring(1);
+        }
+        if (!submitWindowsUnlock(password, blank, remember)) return false;
+        unlockFromStore = useDraft || (blank && hasBlankUnlockDraft());
+        return true;
+    }
+    private boolean submitWindowsUnlock(String password, boolean blank, boolean remember) {
+        if (!hasWindowsUnlockOffer() || closed || !connected || viewOnly || !unlockForeground ||
+            blank != password.isEmpty() || (blank && !unlockAllowsBlank) || password.indexOf('\0') >= 0) return false;
+        byte[] bytes = password.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > 1024) {
+            java.util.Arrays.fill(bytes, (byte) 0);
+            return false;
+        }
+        String target = unlockTarget;
+        unlockSubmitted = true;
+        if (remember) unlockToSave = target + ":" + (blank ? "B" : "P" + password);
+        main.removeCallbacks(unlockTimeout);
+        main.postDelayed(unlockTimeout, 35000);
+        RTC.execute(() -> {
+            try {
+                if (closed || !connected || viewOnly || !unlockForeground || !target.equals(unlockTarget) ||
+                        !nWindowsUnlock(handle, target, bytes, blank))
+                    ui(() -> { if (target.equals(unlockTarget)) finishWindowsUnlock("failed"); });
+            } finally { java.util.Arrays.fill(bytes, (byte) 0); }
+        });
+        return true;
+    }
+    private void finishWindowsUnlock(String state) {
+        if (unlockSubmitted) {
+            if ("accepted".equals(state) && !unlockToSave.isEmpty() && !viewOnly && unlockForeground) {
+                try { secrets.put(unlockKey(), unlockToSave); }
+                catch (Exception error) { listener.controlFeedback(L10n.tr("无法更新本机保存的 Windows 密码。")); }
+            } else if ("accepted".equals(state) && hasUnlockDraft()) {
+                secrets.remove(unlockKey());
+            } else if ("rejected".equals(state)) {
+                if (unlockFromStore) secrets.remove(unlockKey());
+                listener.controlFeedback(L10n.tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
+            } else if ("failed".equals(state)) listener.controlFeedback(L10n.tr("无法提交 Windows 密码。"));
+            else if ("expired".equals(state)) listener.controlFeedback(L10n.tr("请在远端登录界面完成解锁。"));
+        }
+        cancelWindowsUnlock();
+        listener.windowsUnlockChanged();
+    }
+    void cancelWindowsUnlock() {
+        main.removeCallbacks(unlockTimeout);
+        unlockTarget = unlockToSave = unlockDraft = "";
+        unlockSubmitted = unlockFromStore = false;
+    }
+
     Boolean lockOnDisconnect;
     boolean otherControllersConnected, disconnectLockFailed;
     private long nextLockRequest, lockRequest, lockDeadline;
@@ -187,10 +299,29 @@ final class NativeSession implements AutoCloseable {
     }
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
-    private boolean sendingFile;
-    private final Runnable fileTick=new Runnable(){public void run(){
-        execute(()->{boolean sending=connected&&handle!=0&&nPumpFiles(handle);if(!closed)main.postDelayed(this,sending?10:1000);});
-    }};
+    private boolean supportsFileBrowser;
+    String remoteDirectory = "";
+    boolean downloadPending;
+    void browseFiles(JSONObject command) {
+        if (closed || !connected || viewOnly) return;
+        if (command.has("names")) {
+            if (downloadPending) return;
+            downloadPending = true;
+        }
+        byte[] request = command.toString().getBytes(StandardCharsets.UTF_8);
+        execute(() -> {
+            if (connected && !viewOnly) nFileBrowser(handle, request, false, supportsFileBrowser);
+        });
+    }
+    final SessionFiles files = new SessionFiles(this::prepareFile, feedback -> listener.filesChanged(feedback));
+    // Schedule on the RTC executor so every new file can wake the idle pump immediately.
+    private ScheduledFuture<?> fileTick;
+    private void pumpFiles() {
+        if (fileTick != null) fileTick.cancel(false);
+        if (closed || !connected || handle == 0) return;
+        boolean sending = nPumpFiles(handle);
+        fileTick = RTC.schedule(this::pumpFiles, sending ? 10 : 1000, TimeUnit.MILLISECONDS);
+    }
     private final RemoteNetworkStatistics networkStatistics=new RemoteNetworkStatistics();
     private final Runnable statisticsTick=new Runnable(){public void run(){
         if(closed)return;
@@ -203,6 +334,7 @@ final class NativeSession implements AutoCloseable {
 
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
+        cacheDirectory = this.context.getCacheDir().getAbsolutePath();
         this.host = host; this.port = port; this.remote = remote; this.password = password;
         forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(FORCE_RELAY_PREFERENCE, false);
@@ -306,12 +438,16 @@ final class NativeSession implements AutoCloseable {
     private void join(String deviceId) {
         if (handle == 0 || joining) return;
         joining = true;
-        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay)) fail(L10n.tr("无法发起远程连接"));
+        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay, windowsUnlockEnabled && !viewOnly)) fail(L10n.tr("无法发起远程连接"));
         password = "";
     }
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
     @SuppressWarnings("unused") private void onNativeEvent(int type, byte[] bytes) {
         execute(() -> {
+            if (type == 14) {
+                if (connected) nFileBrowser(handle, bytes, true, supportsFileBrowser && !viewOnly);
+                return;
+            }
             String value = new String(bytes, StandardCharsets.UTF_8);
             try {
                 if (type == 3) {
@@ -363,7 +499,8 @@ final class NativeSession implements AutoCloseable {
                         scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
                         nControl(handle, 2, 1);
-                        ui(() -> { listener.connected(); if(!closed){statisticsTick.run();fileTick.run();} });
+                        pumpFiles();
+                        ui(() -> { listener.connected(); if (!closed) statisticsTick.run(); });
                     } else if (status == 0 || status == 2) ui(() -> listener.status(L10n.tr("正在建立安全连接…")));
                     else if (status == 6) ui(() -> { listener.passwordRejected(); close(); });
                     else {
@@ -377,6 +514,8 @@ final class NativeSession implements AutoCloseable {
                         }
                         else fail(status >= 0 && status < reasons.length ? reasons[status] : L10n.tr("连接已结束"));
                     }
+                } else if (type == 13) {
+                    ui(() -> windowsUnlockEvent(event));
                 } else if (type == 12) {
                     ui(() -> {
                         if (event.optLong("request") != microphoneRequest) return;
@@ -399,6 +538,8 @@ final class NativeSession implements AutoCloseable {
                         // The first audio request can arrive before the host admits this controller.
                         AudioPlayer player = audio;
                         if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
+                        supportsFileBrowser = info.optBoolean("supports_file_browser");
+                        if (!supportsFileBrowser) nFileBrowser(handle, null, false, false);
                         supportsTextInput=info.optBoolean("supports_text_input",false);
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
@@ -444,11 +585,18 @@ final class NativeSession implements AutoCloseable {
                 else if (type == 9 && signalReady && presenceRequested) {
                     long generation=event.optLong("generation");
                     if(generation==signalGeneration)ui(()->{if(generation==signalGeneration)listener.presence(event);});
+                } else if (type == 15) {
+                    ui(() -> {
+                        String state = event.optString("state");
+                        if (state.equals("queued") || state.equals("failed") || state.equals("unsupported"))
+                            downloadPending = false;
+                        if (!viewOnly) listener.fileBrowserChanged(event);
+                    });
                 } else if(type==10){
+                    long id=event.getLong("id");
                     String name=event.getString("name"),path=event.optString("path");
                     double progress=event.getDouble("progress");boolean sending=event.getBoolean("sending");
-                    ui(()->{if(sending&&(progress<0||progress>=1))sendingFile=false;
-                        listener.fileTransfer(name,progress,sending,path.isEmpty()?null:new File(path));});
+                    ui(()->files.transfer(id,name,progress,sending,path.isEmpty()?null:new File(path)));
                 }
             } catch (Exception error) {
                 if (type == 3) fail(L10n.tr("设备身份保存失败，请检查安全存储"));
@@ -610,28 +758,33 @@ final class NativeSession implements AutoCloseable {
             ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送 Ctrl+Alt+Del") : L10n.tr("指令发送失败，请重试")));
         });
     }
-    void sendFile(android.net.Uri uri){
-        if(closed||viewOnly)return;
-        if(sendingFile){listener.controlFeedback(L10n.tr("请等待当前文件发送完成"));return;}
-        sendingFile=true;listener.fileTransfer(L10n.tr("正在读取所选文件…"),0,true,null);
+    void sendFiles(Collection<Uri> uris){
+        if(!closed&&connected&&!viewOnly)files.enqueue(uris);
+    }
+    void retryFile(SessionFiles.Transfer item) {
+        if (!closed && connected && !viewOnly) files.retry(item);
+    }
+    private void prepareFile(Uri uri){
         documents.prepare(uri,new SessionDocuments.Prepared(){
             public void ready(File file,String name){execute(()->{
                 if(viewOnly||!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){
-                    file.delete();ui(()->{sendingFile=false;listener.fileTransfer(name,-1,true,null);});
-                }
+                    file.delete();failed(name);
+                } else pumpFiles();
             });}
-            public void failed(){ui(()->{sendingFile=false;listener.fileTransfer(L10n.tr("所选文件（无法读取或空间不足）"),-1,true,null);});}
+            public void failed(String name){ui(()->files.preparationFailed(name));}
         });
     }
-    void saveFile(File file,android.net.Uri destination){
-        if(closed)return;
-        documents.save(file,destination,success->ui(()->listener.controlFeedback(success?L10n.tr("文件已保存"):L10n.tr("文件保存失败，请重试"))));
+    void saveFile(File file,Uri destination){
+        if(closed||!files.beginSave(file))return;
+        documents.save(file,destination,success->ui(()->files.finishSave(file,success)));
     }
     @Override public void close() {
         if (closed) return;
-        closed = true; main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);main.removeCallbacks(fileTick);
+        cancelWindowsUnlock();
+        closed = true; files.close(); main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);
         RTC.execute(() -> {
             main.removeCallbacks(timeout);
+            if (fileTick != null) fileTick.cancel(false);
             if (firstFrameRetry != null) firstFrameRetry.cancel(false);
             if (audio != null) { audio.close(); audio = null; }
             password = "";
@@ -650,7 +803,8 @@ final class NativeSession implements AutoCloseable {
     static native String normalizeProxy(String input, boolean full);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
-    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay);
+    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, boolean windowsUnlock);
+    private static native boolean nWindowsUnlock(long handle, String target, byte[] password, boolean blank);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
@@ -671,6 +825,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nPrivacy(long handle,int flag,boolean blockLocalInput);
     private static native void nFileDirectory(long handle,String directory);
     private static native boolean nSendFile(long handle,String path,byte[] name);
+    private static native void nFileBrowser(long handle, byte[] bytes, boolean incoming, boolean supported);
     private static native boolean nPumpFiles(long handle);
     private static native boolean nRefreshWaitingVideo(long handle);
     private static native void nSurface(long handle, Surface surface);

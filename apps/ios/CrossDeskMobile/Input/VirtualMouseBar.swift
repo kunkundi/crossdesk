@@ -1,6 +1,18 @@
 import SwiftUI
 import UIKit
 
+private enum MousePalette {
+    static let fillOpacity: CGFloat = 0.55
+    static let activeOpacity: CGFloat = 0.85
+    static let border = MobileTheme.adaptive(
+        UIColor(red: 212 / 255, green: 218 / 255, blue: 226 / 255, alpha: 1), 0x393B40)
+    static let pressed = MobileTheme.adaptive(
+        UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1), 0x3567DB)
+    static let button = MobileTheme.adaptive(UIColor(white: 194 / 255, alpha: 1), 0x727272)
+    static let ink = MobileTheme.adaptive(
+        UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 1), 0xFFFFFF)
+}
+
 /// The arrow tip and the video pixel underneath it share one normalized target.
 struct VirtualMouseLayout {
     let fixedPointer: Bool
@@ -83,10 +95,6 @@ struct VirtualMouseBar: View {
         VirtualMouseControls(input: input, fixedPointer: layout.fixedPointer, dragGrip: dragGrip, finishGripDrag: finishGripDrag)
             .frame(width: layout.size.width, height: layout.size.height)
             .reportPrivacyControlFrame()
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
-                .allowsHitTesting(false))
             .overlay(alignment: .topLeading) {
                 if shape != 1, let bitmap {
                     let scale = layout.fixedPointer ? min(1, Self.pinnedCursorExtent / max(1, bitmap.image.size.width, bitmap.image.size.height)) : 1
@@ -146,8 +154,10 @@ private final class VirtualMouseBarView: UIView {
                 VirtualMouseKey(kind: .wheel, input: input),
                 VirtualMouseKey(kind: .right, input: input)]
         super.init(frame: .zero)
+        isOpaque = false
+        contentMode = .redraw
         isMultipleTouchEnabled = true
-        gripLine.backgroundColor = .systemGray
+        gripLine.backgroundColor = MousePalette.ink
         gripLine.layer.cornerRadius = 1.5
         gripLine.isUserInteractionEnabled = false
         grip.addSubview(gripLine)
@@ -172,6 +182,19 @@ private final class VirtualMouseBarView: UIView {
             key.frame = CGRect(x: 4 + CGFloat(index) * width, y: grip.frame.maxY + 2,
                                width: width, height: max(0, bounds.height - grip.frame.height - 4))
         }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        let opacity = grip.isTracking ? MousePalette.activeOpacity : MousePalette.fillOpacity
+        // Draw into one transparent backing store so each key replaces the panel fill.
+        let panel = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25), cornerRadius: 17.75)
+        MobileTheme.document.setFill()
+        panel.fill(with: .copy, alpha: opacity)
+        MousePalette.border.setStroke()
+        panel.lineWidth = 0.5
+        panel.stroke(with: .copy, alpha: opacity)
+        for key in keys { key.drawFace(in: key.frame, panelOpacity: opacity) }
     }
 }
 
@@ -179,9 +202,11 @@ private final class VirtualMouseGrip: UIView {
     var onDrag: ((CGSize) -> Void)?
     var onDragEnded: ((Bool) -> Void)?
     private var lastPoint: CGPoint?
+    var isTracking: Bool { lastPoint != nil && !isHidden }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         lastPoint = touches.first?.location(in: window)
+        superview?.setNeedsDisplay()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -200,6 +225,7 @@ private final class VirtualMouseGrip: UIView {
     private func finishTracking(completed: Bool) {
         guard lastPoint != nil else { return }
         lastPoint = nil
+        superview?.setNeedsDisplay()
         onDragEnded?(completed)
     }
 
@@ -215,10 +241,14 @@ private final class VirtualMouseKey: UIView {
     enum Kind { case left, wheel, right }
     private let kind: Kind
     private let input: RemoteMouseInput
-    private let face = UIView()
-    private let faceMask = CAShapeLayer()
     private let wheelIcon = VirtualMouseWheelView()
-    private var trackedTouch: UITouch?
+    private var isPressed: Bool { trackedTouch != nil }
+    private var trackedTouch: UITouch? {
+        didSet {
+            wheelIcon.strokeColor = isPressed ? .white : MousePalette.ink
+            superview?.setNeedsDisplay()
+        }
+    }
     private var lastPoint = CGPoint.zero
     private var remainder: CGFloat = 0
 
@@ -231,28 +261,31 @@ private final class VirtualMouseKey: UIView {
         accessibilityTraits = kind == .wheel ? [.adjustable] : [.button]
         accessibilityLabel = kind == .left ? NSLocalizedString("鼠标左键", comment: "") : kind == .right ? NSLocalizedString("鼠标右键", comment: "") : NSLocalizedString("鼠标滚轮", comment: "")
         accessibilityHint = kind == .wheel ? NSLocalizedString("上下滑动，可滑出按键范围", comment: "") : NSLocalizedString("按住并拖动，可滑出按键范围，松开结束拖拽", comment: "")
-        face.isUserInteractionEnabled = false
-        face.layer.mask = faceMask
-        addSubview(face)
         wheelIcon.isHidden = kind != .wheel
         wheelIcon.isUserInteractionEnabled = false
         addSubview(wheelIcon)
-        highlight(false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func layoutSubviews() {
         super.layoutSubviews()
-        // All three controls keep a 44 × 44 pt hit area; only the wheel's face
-        // narrows to 18 pt. Empty gutters separate it from the two paddles.
-        face.frame = kind == .wheel
-            ? CGRect(x: (bounds.width - 18) / 2, y: (bounds.height - 30) / 2, width: 18, height: 30)
-            : bounds.insetBy(dx: 1, dy: 2)
-        let leftRadius: CGFloat = kind == .left ? 14 : 6
-        let rightRadius: CGFloat = kind == .right ? 14 : 6
-        faceMask.frame = face.bounds
-        faceMask.path = facePath(in: face.bounds, leftRadius: leftRadius, rightRadius: rightRadius).cgPath
-        wheelIcon.frame = face.frame.insetBy(dx: 3, dy: 3)
+        wheelIcon.frame = faceRect(in: bounds).insetBy(dx: 3, dy: 3)
+    }
+
+    // Only the visible face narrows. All three controls keep a 44 × 44 pt hit area.
+    private func faceRect(in rect: CGRect) -> CGRect {
+        kind == .wheel
+            ? CGRect(x: rect.midX - 9, y: rect.midY - 15, width: 18, height: 30)
+            : rect.insetBy(dx: 1, dy: 2)
+    }
+
+    func drawFace(in frame: CGRect, panelOpacity: CGFloat) {
+        // At rest the wheel treads sit directly on the panel.
+        if kind == .wheel && !isPressed { return }
+        let path = facePath(in: faceRect(in: frame),
+                            leftRadius: kind == .left ? 14 : 6, rightRadius: kind == .right ? 14 : 6)
+        (isPressed ? MousePalette.pressed : MousePalette.button).setFill()
+        path.fill(with: .copy, alpha: isPressed ? MousePalette.activeOpacity : panelOpacity)
     }
 
     private func facePath(in rect: CGRect, leftRadius: CGFloat, rightRadius: CGFloat) -> UIBezierPath {
@@ -281,7 +314,6 @@ private final class VirtualMouseKey: UIView {
         trackedTouch = touch
         lastPoint = touch.location(in: window)
         remainder = 0
-        highlight(true)
         if kind != .wheel { input.setVirtualButton(left: kind == .left, down: true) }
     }
 
@@ -318,7 +350,6 @@ private final class VirtualMouseKey: UIView {
         }
         trackedTouch = nil
         remainder = 0
-        highlight(false)
     }
 
     override func accessibilityActivate() -> Bool {
@@ -335,18 +366,11 @@ private final class VirtualMouseKey: UIView {
     override func accessibilityDecrement() {
         if kind == .wheel { wheelIcon.advance(by: -10); input.scroll(1) }
     }
-
-    private func highlight(_ pressed: Bool) {
-        face.backgroundColor = pressed ? UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1)
-            : UIColor(red: 237 / 255, green: 240 / 255, blue: 244 / 255, alpha: 1)
-        wheelIcon.strokeColor = pressed ? .white
-            : UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 0.72)
-    }
 }
 
 /// A clipped conveyor of wheel treads: follows touch movement and stops on lift.
 private final class VirtualMouseWheelView: UIView {
-    var strokeColor = UIColor.black { didSet { setNeedsDisplay() } }
+    var strokeColor = MousePalette.ink { didSet { setNeedsDisplay() } }
     private var phase: CGFloat = 2
     private let pitch: CGFloat = 5
 

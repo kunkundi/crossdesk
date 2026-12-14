@@ -158,7 +158,10 @@ void HeadlessConsole::BindSettings(ConfigCenter* config,
   if (config_) SetLanguage(static_cast<int>(config_->GetLanguage()));
 }
 
-void HeadlessConsole::Help() { NotifyKey("console_help"); }
+void HeadlessConsole::Help() {
+  NotifyKey("console_help");
+  if (servers_) Notify(servers_("help"));
+}
 
 void HeadlessConsole::ShowSettings() {
   if (!config_) { NotifyKey("console_settings_unavailable"); return; }
@@ -176,6 +179,19 @@ void HeadlessConsole::ShowSettings() {
 
 void HeadlessConsole::ChangeSetting(const std::string& key, const std::string& value) {
   if (!config_) { NotifyKey("console_settings_unavailable"); return; }
+  if (servers_ && key == "self_hosted") {
+    if (value == "off") Notify(servers_("use public"));
+    else if (value == "on") {
+      const auto server = SignalServer::Parse(config_->GetSignalServerHost(), config_->GetSignalServerPort());
+      Notify(servers_(server ? "use " + server->Key() : "help"));
+    } else NotifyKey("console_settings_invalid");
+    return;
+  }
+  if (servers_ && config_->IsSelfHosted() && (key == "server_host" || key == "server_port")) {
+    // Never connect to a partially edited endpoint with the old port or host.
+    Notify(servers_("help"));
+    return;
+  }
   const auto result = ApplyConsoleSetting(*config_, key, value,
                                          connection_busy_ && connection_busy_());
   SetLanguage(static_cast<int>(config_->GetLanguage()));
@@ -266,6 +282,12 @@ void HeadlessConsole::Command(
     input_closed_ = true;
     NotifyKey("console_quitting");
     quit();
+    return;
+  }
+  if (servers_ && (line == "server" || line.compare(0, 7, "server ") == 0)) {
+    waiting_password_ = settings_menu_ = false;
+    selected_setting_.clear();
+    Notify(servers_(line.size() > 7 ? line.substr(7) : "list"));
     return;
   }
   if (SettingsCommand(line)) return;

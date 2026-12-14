@@ -27,7 +27,6 @@
 #include "desktop_transition_policy.h"
 #include "interactive_desktop.h"
 #include "service_host.h"
-#include "unattended_config.h"
 #include "platform/windows/input/windows_input_injector.h"
 #include "platform/windows/input/windows_text_input.h"
 #endif
@@ -126,6 +125,18 @@ bool KeyboardController::IsKeyPressed(int key_code) {
   return pressed_keys_.count({key_code, false}) != 0;
 }
 
+#ifdef _WIN32
+bool KeyboardController::HasWindowPress(int key_code) {
+  // pressed_keys_ only includes forwarded keys. A pending paste and the
+  // keystrokes queued behind it must still receive their window releases.
+  for (auto it = paste_queue_.rbegin(); it != paste_queue_.rend(); ++it) {
+    const auto* event = std::get_if<CapturedKeyboardQueue::Event>(&*it);
+    if (event && event->key.key_code == key_code) return event->key.is_down;
+  }
+  return key_code == suppressed_paste_key_ || IsKeyPressed(key_code);
+}
+#endif
+
 void KeyboardController::SendText(const std::string& text) {
   if (paste_queue_.empty()) ForwardText(text);
   else QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text});
@@ -144,8 +155,7 @@ void KeyboardController::ForceReleasePressedKeys() {
   suppressed_paste_key_ = 0;
   for (const auto& event : cancelled) {
     const auto* pointer = std::get_if<DeferredPointer>(&event);
-    if (pointer && (pointer->mouse.flag == MouseFlag::left_up || pointer->mouse.flag == MouseFlag::right_up ||
-                    pointer->mouse.flag == MouseFlag::middle_up)) ReplayPointer(*pointer);
+    if (pointer && IsMouseButtonUp(pointer->mouse.flag)) ReplayPointer(*pointer);
   }
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();
@@ -296,11 +306,16 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   }
   if (is_down && IsPasteShortcut(key_code)) {
     const auto sample = owner_.clipboard_.PreparePaste();
+    if (sample.send_failed) {
+      suppressed_paste_key_ = key_code;
+      return 0;
+    }
     if (sample.reading ||
-        (sample.receipt && sample.receipt->state != ClipboardTextChannels::WriteState::Applied)) {
+        (sample.receipt && sample.receipt->state != ClipboardWriteReceipt::State::Applied)) {
       paste_receipt_ = sample.receipt;
       paste_generation_ = sample.generation;
-      paste_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      paste_sequence_ = sample.copy_sequence;
+      paste_started_ = std::chrono::steady_clock::now();
       paste_queue_.push_back(CapturedKeyboardQueue::Event{input, {}});
       FlushPendingPaste();
       return 0;
@@ -353,7 +368,7 @@ void KeyboardController::ReplayPointer(const DeferredPointer& pointer) {
 void KeyboardController::QueueAfterPaste(DeferredInput event) {
   paste_queue_.push_back(std::move(event));
   if (paste_queue_.size() > 512) {
-    owner_.clipboard_.ReportPasteFailure();
+    owner_.clipboard_.ReportPasteFailure("input queue full");
     ForceReleasePressedKeys();
     return;
   }
@@ -364,21 +379,42 @@ void KeyboardController::FlushPendingPaste() {
   if (paste_queue_.empty()) return;
   const auto sample = owner_.clipboard_.PreparePaste(!paste_receipt_);
   if (!paste_receipt_) paste_receipt_ = sample.receipt;
-  using State = ClipboardTextChannels::WriteState;
+  // A pending read or transport retry can precede the write receipt.
+  if (!paste_sequence_) paste_sequence_ = sample.copy_sequence;
+  using State = ClipboardWriteReceipt::State;
   const bool superseded = sample.generation != paste_generation_ ||
+                          (sample.copy_sequence && sample.copy_sequence != paste_sequence_) ||
                           (!sample.reading && sample.receipt != paste_receipt_);
-  const auto state = paste_receipt_ ? paste_receipt_->state.load() : State::Applied;
-  const bool busy = !superseded && (sample.reading || state == State::Pending);
-  if (busy && std::chrono::steady_clock::now() < paste_deadline_) return;
+  auto state = paste_receipt_ ? paste_receipt_->state.load() : State::Applied;
+  if (!superseded && (sample.reading || state == State::Pending)) {
+    // Allow the Windows write retry window plus a round trip. Large copies
+    // can still be in transit on a slow connection when the user pastes.
+    const auto wait = sample.image || sample.bytes > kMaxClipboardBytes
+        ? std::chrono::seconds(5)
+        : ClipboardTextChannels::kWriteTimeout + std::chrono::milliseconds(500);
+    if (std::chrono::steady_clock::now() - paste_started_ < wait) return;
+    // Do not restart the full wait on every key repeat or subsequent paste.
+    // A late ACK for this exact copy can still enable a future paste.
+    if (state == State::Pending &&
+        paste_receipt_->state.compare_exchange_strong(state, State::TimedOut))
+      state = State::TimedOut;
+  }
 
   // Heartbeats describe only forwarded keys. On failure suppress the V/Insert
   // press and repeats until release, then deliver subsequent typing in order.
   auto queued = std::exchange(paste_queue_, {});
   const auto paste_key = std::get<CapturedKeyboardQueue::Event>(queued.front()).key;
   paste_receipt_.reset();
-  if (busy || superseded || state == State::Rejected) {
+  if (sample.send_failed || sample.reading || superseded || state != State::Applied) {
     suppressed_paste_key_ = paste_key.key_code;
-    owner_.clipboard_.ReportPasteFailure();
+    if (!sample.send_failed && !superseded) {
+      if (sample.reading) {
+        owner_.clipboard_.ReportPasteFailure("local read or send timed out", paste_sequence_);
+      } else {
+        owner_.clipboard_.ReportPasteFailure(
+            state == State::Rejected ? "write rejected" : "acknowledgment timed out");
+      }
+    }
   } else {
     ForwardKey(paste_key);
   }
@@ -522,11 +558,10 @@ bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
     owner_.privacy_.SuspendForDesktop();
   }
   if (owner_.is_server_mode_ || !owner_.WindowsInputStage().empty()) {
-    static const bool process_elevated = IsAdministratorProcess();
     return DispatchDesktopInput(
         [&] {
           return ShouldTryUserDesktopInput(owner_.windows_consent_ui_.load(),
-                                           owner_.local_service_available_.load(), process_elevated);
+                                           owner_.local_service_available_.load());
         },
         [&] {
           SetLastError(ERROR_SUCCESS);
@@ -662,11 +697,10 @@ InputOutcome KeyboardController::InjectRemoteText(const std::string& text) {
   if (!BuildWindowsTextInputs(text, inputs)) return InputOutcome::failed;
   if (owner_.privacy_.Engaged() && !IsWindowsPrivacyDesktopAvailable())
     owner_.privacy_.SuspendForDesktop();
-  static const bool process_elevated = IsAdministratorProcess();
   const bool injected = DispatchDesktopInput(
       [&] {
         return ShouldTryUserDesktopInput(owner_.windows_consent_ui_.load(),
-                                         owner_.local_service_available_.load(), process_elevated);
+                                         owner_.local_service_available_.load());
       },
       [&] {
         const UINT sent = SendWindowsTextInputs(

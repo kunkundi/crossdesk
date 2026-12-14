@@ -9,9 +9,17 @@
 
 #include "interactive_desktop.h"
 #include "rd_log.h"
+#include "unattended_security.h"
 
 namespace crossdesk {
 namespace {
+
+bool IsVMwareWindow(HWND window) {
+  wchar_t name[64]{};
+  if (!window || !GetClassNameW(window, name, 64)) return false;
+  return wcscmp(name, L"VMUIFrame") == 0 || wcscmp(name, L"MKSEmbedded") == 0 ||
+         wcscmp(name, L"VMware.GuestWindow") == 0;
+}
 
 struct InputResult {
   UINT sent;
@@ -93,8 +101,21 @@ class UserDesktopInputWorker {
 
 }  // namespace
 
-bool ShouldTryUserDesktopInput(bool consent, bool service_available, bool elevated) {
-  return !consent && (elevated || !service_available) && IsDefaultDesktopReceivingInput();
+bool ShouldTryUserDesktopInput(bool consent, bool service_available,
+                               const POINT* mouse_target) {
+  if (consent) return false;
+  static const bool is_system = IsLocalSystemProcess();
+  if (service_available && !is_system) {
+    static const bool elevated = IsAdministratorProcess();
+    if (!elevated) return false;
+    // VMware's frame can own the foreground while its guest surface runs at
+    // System integrity. Even an elevated SendInput can report success without
+    // delivering the event. Choose the service before sending, never replay it.
+    if (IsVMwareWindow(GetForegroundWindow()) ||
+        (mouse_target && IsVMwareWindow(WindowFromPhysicalPoint(*mouse_target))))
+      return false;
+  }
+  return IsDefaultDesktopReceivingInput();
 }
 
 UINT SendInputOnUserDesktop(const INPUT& input) {

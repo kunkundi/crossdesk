@@ -736,7 +736,10 @@ struct OpenGlVideoRenderer::Impl {
 
   bool ScaleVideo(GLuint y, GLuint uv, int width, int height, int output_width,
                   int output_height) {
-    if (!scaling_available) {
+    // A collapsing window can briefly present 4K video at e.g. 9 x 5.
+    // Use the final linear draw instead of reallocating both intermediate
+    // textures for every reduction pass on every incoming frame.
+    if (!scaling_available || std::max(output_width, output_height) <= 64) {
       return false;
     }
     if (scaled_sequence == uploaded_sequence &&

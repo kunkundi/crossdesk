@@ -64,6 +64,7 @@ struct SessionOptions {
   std::chrono::seconds timeout{30};
   std::string diagnostic_directory;
   std::string network_proxy, proxy_username, proxy_password;
+  std::string cache_directory;
 };
 // All public methods except the destructor run on one owner thread. Call Tick
 // regularly. Library callbacks only enqueue bounded events or copy one frame.
@@ -165,7 +166,7 @@ private:
   int callback_display_ = 0;
   bool first_frame_received_ = false;
   FirstFrameRetry first_frame_retry_;
-  MiniRtcNetTrafficStats network_{};
+  MiniRtcNetTrafficStats network_ = MiniRtcEmptyNetTrafficStats();
   MiniRtcTraversalMode traversal_ = MiniRtcTraversalUnknown;
   LatestFrame frames_;
   bool audio_enabled_ = false;

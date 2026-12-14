@@ -38,7 +38,7 @@ struct LocalHostStatus {
           (!values.contains(field) || update.at(field) != values.at(field));
     };
     config_dirty |= changed("config");
-    identity_dirty |= changed("identity") || changed("self_hosted");
+    identity_dirty |= changed("identity") || changed("self_hosted") || changed("server_key");
     controllers_dirty |= changed("controllers");
     trusted_dirty |= changed("trusted");
     values.update(update);

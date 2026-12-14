@@ -45,6 +45,8 @@ class Capture {
   using Frame = std::function<void(const MiniRtcVideoFrame&)>;
   using State = std::function<void(int)>;
   using Audio = std::function<void(const char*, size_t)>;
+  enum class PickerMode { SystemDefault, SpecifiedDisplay };
+  explicit Capture(PickerMode picker = PickerMode::SystemDefault) : picker_(picker) {}
   ~Capture() { Stop(); }
   bool Start(int width, int height, uint64_t display, Frame frame, State state,
              Audio audio = {}, int fps = 30, bool persistent_permission = false,
@@ -53,6 +55,7 @@ class Capture {
   CaptureCursorMode CursorMode() const { return cursor_mode_; }
   bool CursorEmbedded() const { return CursorMode() == CaptureCursorMode::embedded; }
  private:
+  const PickerMode picker_;
   bool PrepareSurface(int width, int height);
   void ConsumeSurface();
   void Convert(OH_NativeBuffer* native, bool first_video);

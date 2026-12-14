@@ -78,6 +78,9 @@ std::string ProbeSlintRenderer(DWORD timeout_ms, SlintBackendPreference preferen
   if (!GetExitCodeProcess(process.hProcess, &exit_code)) {
     return "Unable to read renderer probe result: " + ErrorCode(GetLastError());
   }
+  if (exit_code == kSlintProbeNoFrame) {
+    return "Slint renderer probe did not complete a frame after showing the window";
+  }
   if (exit_code == kSlintProbeWindows10Radeon) {
     if (preference == SlintBackendPreference::gpu) return {};
     return "Selected software rendering to avoid toolbar flicker on Windows 10 Radeon graphics";

@@ -158,12 +158,8 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
     std::shared_ptr<PeerEventHandler> events;
     {
       std::shared_lock lock(owner_.remote_sessions_mutex_);
-      peer = props ? props->peer_ : owner_.peer_;
-      events = props ? props->peer_events_ : owner_.peer_events_;
-    }
-    if (!props && file.remote_id.rfind("lan/", 0) == 0) {
-      events = owner_.ControllerEvents(file.remote_id);
-      peer = events ? events->DirectPeer() : nullptr;
+      events = props ? props->peer_events_ : owner_.ControllerEventsLocked(file.remote_id);
+      peer = events ? events->BoundPeer(props ? props->peer_ : owner_.peer_) : nullptr;
     }
     auto session = std::make_shared<file_transfer::Session>(
         [this, peer, events, file, props](const char*, const char* data, size_t size) {
@@ -172,9 +168,9 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
           auto callback = events->EnterCallback();
           if (!callback || !events->DataAllowed()) return -1;
           const auto wire_id = events->WireId(file.remote_id);
-          return PeerSendReliableDataFrameToPeer(
-              peer, data, size, file.file_label.c_str(),
-              wire_id.data(), wire_id.size());
+          const int result = PeerSendReliableDataFrameToPeer(
+              peer, data, size, file.file_label.c_str(), wire_id.data(), wire_id.size());
+          return result == MiniRtcSendWouldBlock ? file_transfer::kRetryLater : result;
         }, file_transfer::Session::Progress{}, file_transfer::Options{false, false, 0, true});
     state.file_sent_bytes_ = 0; state.file_total_bytes_ = 0; state.file_send_rate_bps_ = 0;
     state.current_file_id_ = id;
@@ -274,6 +270,10 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
       }
     }
     if (progress.status != file_transfer::Status::Completed) {
+      if (!cancelled && progress.status == file_transfer::Status::Failed)
+        LOG_WARN("File send failed: id={} reason={} acknowledged={} total={}", id,
+                 started ? progress.failure : "start",
+                 progress.acknowledged, progress.total);
       if (!file.requested_transfer.empty() && events && events->IsActive()) {
         SendBrowser(file.remote_id, {{"type", "file_browser"}, {"version", 1}, {"op", "file_result"},
             {"id", id}, {"file_id", id}, {"transfer_id", file.requested_transfer},
@@ -393,7 +393,11 @@ void FileTransferManager::UpdateReceiveProgress(
   switch (progress.status) {
     case file_transfer::ReceiveStatus::Receiving: info.status = Status::Receiving; break;
     case file_transfer::ReceiveStatus::Completed: info.status = Status::Completed; break;
-    case file_transfer::ReceiveStatus::Failed: info.status = Status::Failed; break;
+    case file_transfer::ReceiveStatus::Failed:
+      LOG_WARN("File receive failed: id={} reason={} received={} total={}", progress.id,
+               progress.failure, progress.received, progress.total);
+      info.status = Status::Failed;
+      break;
     case file_transfer::ReceiveStatus::Cancelled: info.status = Status::Cancelled; break;
   }
   if (info.status != Status::Receiving) {
@@ -410,12 +414,8 @@ std::shared_ptr<FileReceiver> FileTransferManager::ReceiverFor(
   std::shared_ptr<PeerEventHandler> events;
   {
     std::shared_lock lock(owner_.remote_sessions_mutex_);
-    peer = props ? props->peer_ : owner_.peer_;
-    events = props ? props->peer_events_ : owner_.peer_events_;
-  }
-  if (!props && remote.rfind("lan/", 0) == 0) {
-    events = owner_.ControllerEvents(remote);
-    peer = events ? events->DirectPeer() : nullptr;
+    events = props ? props->peer_events_ : owner_.ControllerEventsLocked(remote);
+    peer = events ? events->BoundPeer(props ? props->peer_ : owner_.peer_) : nullptr;
   }
   if (!peer || !events || events.get() != handler || (props && (props->closing_ || props->view_only_))) return {};
   std::shared_ptr<FileReceiver> receiver;
@@ -441,9 +441,12 @@ std::shared_ptr<FileReceiver> FileTransferManager::ReceiverFor(
         if (!callback || !events->DataAllowed()) return -1;
         const auto bytes = EncodeFileTransferAck(ack);
         const auto wire_id = events->WireId(remote);
-        return PeerSendReliableDataFrameToPeer(
+        const int result = PeerSendReliableDataFrameToPeer(
             peer, bytes.data(), bytes.size(), kFileFeedbackStream,
             wire_id.data(), wire_id.size());
+        if (result != 0 && ack.flags == 1)
+          LOG_WARN("File completion ACK not accepted: id={} result={}", uint32_t(ack.file_id), result);
+        return result == MiniRtcSendWouldBlock ? file_transfer::kRetryLater : result;
       });
     }
     receiver = entry.session;
@@ -859,7 +862,7 @@ bool FileTransferManager::SendBrowserFrame(const std::string& remote, const char
   if (!events || (expected && expected != events.get())) return false;
   auto callback = events->EnterCallback();
   if (!callback || !events->DataAllowed()) return false;
-  MiniRtcPeerPtr* peer = events->IsDirect() ? events->DirectPeer() : props ? props->peer_ : owner_.peer_;
+  MiniRtcPeerPtr* peer = events->BoundPeer(props ? props->peer_ : owner_.peer_);
   if (!peer) return false;
   const auto wire_id = events->WireId(remote);
   return PeerSendReliableDataFrameToPeer(peer, data, size, label.c_str(), wire_id.data(), wire_id.size()) == 0;

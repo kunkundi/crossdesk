@@ -22,7 +22,7 @@ struct RemoteShortcutPanel: View {
                 dismiss: dismiss
             ) {
                 Text(NSLocalizedString("快捷键", comment: ""))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(MobileTheme.secondary)
             }
             VStack(spacing: 4) {
                 Picker(NSLocalizedString("快捷键", comment: ""), selection: $category) {
@@ -41,7 +41,7 @@ struct RemoteShortcutPanel: View {
                   ScrollView {
                     if items.isEmpty {
                         Text(NSLocalizedString(!RemoteShortcut.platforms.contains(platform) ? "等待远端平台信息" : category == "system" ? "选择桌面方案以加载系统预设" : "还没有自定义快捷键", comment: ""))
-                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .font(.footnote).foregroundStyle(MobileTheme.secondary).frame(maxWidth: .infinity).padding(.vertical, 16)
                     } else {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                             ForEach(Array(items.dropFirst(page * 6).prefix(6))) { item in
@@ -51,18 +51,18 @@ struct RemoteShortcutPanel: View {
                                 } label: {
                                     VStack(spacing: 3) {
                                         Text(item.title).font(.subheadline)
-                                        Text(item.chord).font(.caption2).foregroundStyle(.secondary)
+                                        Text(item.chord).font(.caption2).foregroundStyle(MobileTheme.secondary)
                                     }
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity, minHeight: max(44, (geometry.size.height - (session.keyboardInputStatus.isEmpty ? 6 : 34)) / 2))
-                                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 7))
+                                    .background(MobileTheme.badge, in: RoundedRectangle(cornerRadius: 7))
                                 }.disabled(!session.isConnected)
                                 .accessibilityLabel(item.title + ", " + item.chord)
                             }
                         }
                     }
                     if !session.keyboardInputStatus.isEmpty {
-                        Text(session.keyboardInputStatus).font(.caption).foregroundStyle(.secondary)
+                        Text(session.keyboardInputStatus).font(.caption).foregroundStyle(MobileTheme.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -75,7 +75,7 @@ struct RemoteShortcutPanel: View {
                         Button { page += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
                             .disabled((page + 1) * 6 >= items.count).accessibilityLabel(NSLocalizedString("下一页", comment: ""))
                     } else {
-                        Text(RemoteShortcut.platformName(platform)).font(.caption).foregroundStyle(.secondary)
+                        Text(RemoteShortcut.platformName(platform)).font(.caption).foregroundStyle(MobileTheme.secondary)
                     }
                     Spacer(minLength: 0)
                     Button(NSLocalizedString("管理与自定义", comment: ""), action: manage)
@@ -105,8 +105,9 @@ struct RemoteShortcutManager: View {
         NavigationStack {
             List {
                 Section {
-                    Text(NSLocalizedString("本地编辑，输入不会发送到远端", comment: "")).font(.footnote).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("本地编辑，输入不会发送到远端", comment: "")).font(.footnote).foregroundStyle(MobileTheme.secondary)
                 }
+                .listRowBackground(MobileTheme.surface)
                 Section(NSLocalizedString("键盘上方常用栏", comment: "")) {
                     ForEach(store.pinned(platform: platform)) { item in
                         HStack {
@@ -123,6 +124,7 @@ struct RemoteShortcutManager: View {
                         }.buttonStyle(.borderless)
                     }
                 }
+                .listRowBackground(MobileTheme.surface)
                 Section(NSLocalizedString("添加到常用栏", comment: "")) {
                     ForEach(store.items(platform: platform)) { item in
                         HStack {
@@ -144,8 +146,10 @@ struct RemoteShortcutManager: View {
                         }.buttonStyle(.borderless)
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                .listRowBackground(MobileTheme.surface)
+                if !error.isEmpty { Text(error).foregroundStyle(MobileTheme.error) }
             }
+            .mobileListBackground()
             .navigationTitle(NSLocalizedString("管理快捷键", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -160,7 +164,7 @@ struct RemoteShortcutManager: View {
         }
     }
     private func label(_ item: RemoteShortcut) -> some View {
-        VStack(alignment: .leading, spacing: 3) { Text(item.title); Text(item.chord).font(.caption).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 3) { Text(item.title); Text(item.chord).font(.caption).foregroundStyle(MobileTheme.secondary) }
     }
 }
 
@@ -184,14 +188,17 @@ private struct RemoteShortcutEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { Text(NSLocalizedString("本地编辑，输入不会发送到远端", comment: "")).font(.footnote).foregroundStyle(.secondary) }
-                TextField(NSLocalizedString("名称", comment: ""), text: $name)
-                Picker(NSLocalizedString("适用远端", comment: ""), selection: $platform) {
-                    ForEach(RemoteShortcut.platforms, id: \.self) { Text(RemoteShortcut.platformName($0)).tag($0) }
+                Group {
+                    Section { Text(NSLocalizedString("本地编辑，输入不会发送到远端", comment: "")).font(.footnote).foregroundStyle(MobileTheme.secondary) }
+                    TextField(NSLocalizedString("名称", comment: ""), text: $name)
+                    Picker(NSLocalizedString("适用远端", comment: ""), selection: $platform) {
+                        ForEach(RemoteShortcut.platforms, id: \.self) { Text(RemoteShortcut.platformName($0)).tag($0) }
+                    }
+                    Picker(NSLocalizedString("主按键", comment: ""), selection: $key) {
+                        ForEach(RemoteShortcut.keys, id: \.self) { Text(RemoteShortcut.keyName($0, platform: platform)).tag($0) }
+                    }
                 }
-                Picker(NSLocalizedString("主按键", comment: ""), selection: $key) {
-                    ForEach(RemoteShortcut.keys, id: \.self) { Text(RemoteShortcut.keyName($0, platform: platform)).tag($0) }
-                }
+                .listRowBackground(MobileTheme.surface)
                 Section(NSLocalizedString("修饰键", comment: "")) {
                     HStack(spacing: 6) {
                         ForEach(RemoteShortcut.modifierKeys, id: \.self) { code in
@@ -200,16 +207,20 @@ private struct RemoteShortcutEditor: View {
                             } label: {
                                 Text(RemoteShortcut.modifierName(code, platform: platform)).font(.subheadline)
                                     .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(modifiers.contains(code) ? Color.accentColor.opacity(0.18) : Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
+                                    .background(modifiers.contains(code) ? MobileTheme.accent.opacity(0.18) : Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
                             }.buttonStyle(.borderless)
                                 .accessibilityAddTraits(modifiers.contains(code) ? .isSelected : [])
                         }
                     }
                 }
+                .listRowBackground(MobileTheme.surface)
                 Section(NSLocalizedString("发送组合", comment: "")) { Text(preview.chord) }
+                    .listRowBackground(MobileTheme.surface)
                 Toggle(NSLocalizedString("固定到键盘上方", comment: ""), isOn: $pin)
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                    .listRowBackground(MobileTheme.surface)
+                if !error.isEmpty { Text(error).foregroundStyle(MobileTheme.error).listRowBackground(MobileTheme.surface) }
             }
+            .mobileListBackground()
             .navigationTitle(NSLocalizedString(item.custom ? "编辑快捷键" : "新建快捷键", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

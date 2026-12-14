@@ -29,10 +29,6 @@ std::string Route(const PeerEventHandler& events, const ConfigCenter& config,
   const auto [self_hosted, host, port] = GetSignalServerSettings(config);
   return json::array({"signal", self_hosted, host, port, host_id}).dump();
 }
-std::string Receipt(const unlock::Offer& offer, const std::string& outcome) {
-  const char* domain = offer.IsLinux() ? "crossdesk.linux-unlock.result.v1" : "crossdesk.windows-unlock.result.v2";
-  return json::array({domain, offer.nonce, outcome}).dump();
-}
 }  // namespace
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
@@ -102,6 +98,10 @@ void GuiRuntime::TickSessionUnlock() {
         current->route = Route(*events, *config_center_, client_id_);
         current->offer = {action.nonce, trusted_devices_->PublicKey(), current->recipient.encoded,
                           std::move(account)};
+#ifdef _WIN32
+        current->offer.allow_blank = it->second.supports_blank_password && current->console.local_account;
+        if (current->offer.allow_blank) message["blank_password"] = true;
+#endif
         const auto& offer = current->offer;
         message.update(
             json{{"op", "offer"},
@@ -132,7 +132,7 @@ void GuiRuntime::TickSessionUnlock() {
                                                                  : "expired";
         message.update(json{{"op", "result"},
                             {"status", status},
-                            {"signature", trusted_devices_->Sign(Receipt(current->offer, status))}});
+                            {"signature", trusted_devices_->Sign(current->offer.Receipt(status))}});
         it->second.unlock.reset();
       }
       lock.unlock();
@@ -176,10 +176,10 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
     auto recipient =
         std::move(exchange.recipient);  // A submission consumes the ephemeral private key.
     exchange.deadline = Clock::now();
-    unlock::Secret password;
+    unlock::Password password;
     if (!unlock::Open(recipient, exchange.offer, exchange.route, message, password)) return;
 #ifdef _WIN32
-    exchange.request = host_unlock::Request(exchange.console, nonce, password.text);
+    exchange.request = host_unlock::Request(exchange.console, nonce, password.text, password.blank);
 #else
     exchange.request = host_unlock::Request(exchange.console, password.text);
 #endif
@@ -194,6 +194,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
   if (state.expected_nonce != nonce) return;
   if (op == "offer" && state.step == Step::idle) {
     unlock::Offer offer{nonce, message.at("host"), message.at("recipient"), message.at("account")};
+    offer.allow_blank = message.value("blank_password", json{}) == true;
     if (message.at("type") != offer.MessageType() || offer.recipient.size() != 64 ||
         !offer.ValidAccount())
       return;
@@ -208,7 +209,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
     state.step = Step::offered;
   } else if (op == "result" && state.offer.nonce == nonce && message.at("type") == state.offer.MessageType()) {
     auto status = message.at("status").get<std::string>();
-    if (!TrustedDevices::VerifySignature(state.offer.host_key, Receipt(state.offer, status),
+    if (!TrustedDevices::VerifySignature(state.offer.host_key, state.offer.Receipt(status),
                                          message.at("signature")))
       return;
     if (status == "accepted" && state.step == Step::submitted)
@@ -216,7 +217,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
     else if (status == "rejected" && state.step == Step::submitted)
       state.step = Step::rejected;
     else if (status == "expired") {
-      if (state.offer.IsLinux() && state.step == Step::submitted)
+      if (state.step == Step::submitted && (state.offer.IsLinux() || state.submitted_blank))
         state.notice = "请在远端登录界面完成解锁。";
       state.to_save.reset();
       state.step = Step::done;
@@ -225,7 +226,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
 }
 
 void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
-                                     std::shared_ptr<unlock::Secret> password, bool remember) {
+                                     std::shared_ptr<unlock::Password> password, bool remember) {
   auto& state = session->unlock_;
   std::string message;
   {
@@ -238,10 +239,10 @@ void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& sessi
       state.step = Step::offered;
       return;
     }
-    if (password->text.empty() && state.saved && state.saved->confirm)
+    if (!password->HasValue() && state.saved && state.saved->confirm && !state.saved->password.blank)
       password->text = state.saved->password.text;
     try {
-      auto packet = unlock::Seal(state.offer, state.route, password->text);
+      auto packet = unlock::Seal(state.offer, state.route, *password);
       packet.update(json{{"type", state.offer.MessageType()}, {"op", "submit"}, {"nonce", state.offer.nonce}});
       message = packet.dump();
     } catch (const std::exception&) {
@@ -249,6 +250,7 @@ void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& sessi
       return;
     }
     state.step = Step::submitted;
+    state.submitted_blank = password->blank;
     state.deadline = Clock::now() + std::chrono::seconds(35);
     if (remember) state.to_save = std::move(password);
   }

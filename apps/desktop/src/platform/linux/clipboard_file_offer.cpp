@@ -4,9 +4,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include <charconv>
-#include <cstring>
 #include <map>
+#include <string_view>
 
 #include "clipboard_fuse_mount.h"
 #include "rd_log.h"
@@ -29,6 +28,30 @@ class FileMount : public clipboard_detail::FileSystem {
     std::string path = (std::filesystem::temp_directory_path() / "crossdesk-paste-XXXXXX").string();
     if (!mkdtemp(path.data())) return false;
     directory_ = path;
+    // Only roots appear on the clipboard. Model descendants locally so
+    // file manager lookups never start a download.
+    std::map<uint32_t, std::string> folders;
+    directories_["/"];
+    for (size_t i = 0; i < offer_->entries().size(); ++i) {
+      const auto& entry = offer_->entries()[i];
+      std::string parent;
+      if (entry.parent) {
+        const auto found = folders.find(entry.parent);
+        if (found == folders.end()) return false;
+        parent = found->second;
+      } else {
+        const auto number = std::to_string(i);
+        directories_["/"].push_back(number);
+        parent = "/" + number;
+      }
+      const auto node = parent + "/" + entry.name;
+      directories_[parent].push_back(entry.name);
+      if (entry.directory) {
+        folders.emplace(entry.id, node);
+        directories_[node];
+      } else files_.emplace(node, i);
+      if (!entry.parent) paths_.push_back(directory_ + node);
+    }
     bool fuse3_available = false, fuse2_available = false;
     mount_ = clipboard_detail::MountFuse3(*this, directory_, fuse3_available);
     if (!mount_) mount_ = clipboard_detail::MountFuse2(*this, directory_, fuse2_available);
@@ -38,8 +61,6 @@ class FileMount : public clipboard_detail::FileSystem {
       LOG_WARN("Clipboard file paste requires a working FUSE 2 or 3 runtime and mount permissions");
       return false;
     }
-    for (size_t i = 0; i < offer_->entries().size(); ++i)
-      paths_.push_back(directory_ + "/" + std::to_string(i) + "/" + offer_->entries()[i].name);
     return true;
   }
   const auto& paths() const { return paths_; }
@@ -47,22 +68,17 @@ class FileMount : public clipboard_detail::FileSystem {
 
   int ReadDirectory(const char* path, const std::function<int(const char*)>& fill) const override {
     if (!offer_->valid()) return -ENOENT;
+    const auto found = directories_.find(path);
+    if (found == directories_.end()) return -ENOENT;
     if (fill(".") || fill("..")) return 0;
-    if (std::strcmp(path, "/") == 0) {
-      for (size_t i = 0; i < offer_->entries().size(); ++i)
-        if (fill(std::to_string(i).c_str())) break;
-      return 0;
-    }
-    bool directory = false;
-    const int index = Index(path, directory);
-    if (index < 0 || !directory) return -ENOENT;
-    fill(offer_->entries()[index].name.c_str());
+    for (const auto& name : found->second)
+      if (fill(name.c_str())) break;
     return 0;
   }
   int Open(const char* path, int flags, uint64_t& handle) override {
-    bool directory = false;
-    const int index = Index(path, directory);
-    if (index < 0 || directory) return -ENOENT;
+    const auto found = files_.find(path);
+    if (!offer_->valid() || found == files_.end()) return -ENOENT;
+    const size_t index = found->second;
     if ((flags & O_ACCMODE) != O_RDONLY) return -EACCES;
     const auto files = offer_->Wait();
     if (!files || static_cast<size_t>(index) >= files->paths.size()) return -EIO;
@@ -100,20 +116,6 @@ class FileMount : public clipboard_detail::FileSystem {
       if (fd >= 0) close(fd);
     }
   };
-  int Index(const char* path, bool& directory) const {
-    if (!offer_->valid() || !path || *path != '/') return -1;
-    std::string_view value(path + 1);
-    const auto slash = value.find('/');
-    const auto number = value.substr(0, slash);
-    size_t index = 0;
-    const auto parsed = std::from_chars(number.data(), number.data() + number.size(), index);
-    if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size() ||
-        index >= offer_->entries().size())
-      return -1;
-    directory = slash == std::string_view::npos;
-    if (!directory && value.substr(slash + 1) != offer_->entries()[index].name) return -1;
-    return static_cast<int>(index);
-  }
   int Stat(const char* path, struct stat* out) const override {
     if (!offer_->valid()) return -ENOENT;
     *out = {};
@@ -121,17 +123,16 @@ class FileMount : public clipboard_detail::FileSystem {
     out->st_gid = getgid();
     out->st_mode = S_IFDIR | 0500;
     out->st_nlink = 2;
-    if (std::strcmp(path, "/") == 0) return 0;
-    bool directory = false;
-    const int index = Index(path, directory);
-    if (index < 0) return -ENOENT;
-    if (!directory) {
-      out->st_mode = S_IFREG | 0400;
-      out->st_nlink = 1;
-      out->st_size = static_cast<off_t>(offer_->entries()[index].size);
-    }
+    if (directories_.count(path)) return 0;
+    const auto found = files_.find(path);
+    if (found == files_.end()) return -ENOENT;
+    out->st_mode = S_IFREG | 0400;
+    out->st_nlink = 1;
+    out->st_size = static_cast<off_t>(offer_->entries()[found->second].size);
     return 0;
   }
+  std::map<std::string, std::vector<std::string>, std::less<>> directories_;
+  std::map<std::string, size_t, std::less<>> files_;
   std::shared_ptr<ClipboardFilePromise> offer_;
   std::unique_ptr<clipboard_detail::FuseMount> mount_;
   std::string directory_;
@@ -142,6 +143,30 @@ class FileMount : public clipboard_detail::FileSystem {
 };
 std::unique_ptr<FileMount> current;
 
+// Ownership is independent of transfer cancellation. Do not clear a newer
+// local copy when a remote withdrawal races the SDL cleanup callback.
+struct ImageProvider {
+  std::shared_ptr<ClipboardFilePromise> offer;
+  std::shared_ptr<ClipboardFilePromise::Files> files;
+  bool active = true;
+  static const void* SDLCALL Read(void* userdata, const char* mime, size_t* size) {
+    auto& self = *static_cast<ImageProvider*>(userdata);
+    if (!size) return nullptr;
+    *size = 0;
+    if (!mime || std::string_view(mime) != "image/png" || !self.offer->valid()) return nullptr;
+    if (!self.files) self.files = self.offer->WaitFor(std::chrono::seconds(5));
+    if (!self.files) return nullptr;  // Keep the transfer available for a retry.
+    *size = self.files->png.size();
+    return self.files->png.data();
+  }
+  static void SDLCALL Cleanup(void* userdata) {
+    auto* self = static_cast<ImageProvider*>(userdata);
+    self->active = false;
+    self->offer->Cancel();
+  }
+};
+std::unique_ptr<ImageProvider> current_image;
+
 }  // namespace
 
 bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOfferError* error) {
@@ -150,6 +175,16 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   *error = FileOfferError::PublishFailed;
   if (!offer || offer->entries().empty()) return false;
   ClearFileOffer();
+  if (offer->IsImage()) {
+    const char* types[] = {"image/png"};
+    auto image = std::make_unique<ImageProvider>();
+    image->offer = offer;
+    if (!SDL_SetClipboardData(ImageProvider::Read, ImageProvider::Cleanup, image.get(), types, 1))
+      return false;
+    current_image = std::move(image);
+    *error = FileOfferError::NoError;
+    return true;
+  }
   auto mount = std::make_unique<FileMount>(std::move(offer));
   if (!mount->Start(*error) || !SetFiles(mount->paths())) return false;
   current = std::move(mount);
@@ -157,11 +192,17 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   return true;
 }
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>& offer) {
+  if (offer && offer->IsImage())
+    return current_image && current_image->offer == offer && current_image->active;
   if (!current || current->offer() != offer) return false;
   const auto paths = GetFiles();
   return paths && *paths == current->paths();
 }
 void Clipboard::ClearFileOffer() {
+  if (current_image) {
+    if (current_image->active) SDL_ClearClipboardData();
+    current_image.reset();
+  }
   if (current && OwnsFileOffer(current->offer())) SDL_ClearClipboardData();
   current.reset();
 }

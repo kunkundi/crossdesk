@@ -38,7 +38,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private struct Layout: Decodable {
         let keys: [BindingKey]
         let saved: String, active: Int, names: [String], dirs: [Int], controls: [Control]
-        let canAdd: Bool, canCopy: Bool
+        let canCopy: Bool
         let minSize: Int, maxSize: Int
     }
     private static let stickID = 1
@@ -47,10 +47,12 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private lazy var controlMenu = UIEditMenuInteraction(delegate: self)
     private let store = UserDefaults.standard
     private let done = UIButton(type: .system), profiles = UIButton(type: .system),
-        add = UIButton(type: .system)
+        add = UIButton(type: .system), moveTools = UIButton(type: .system)
+    private var toolsAtBottom = false
     private var layout: Layout?
     private var editing = false
-    private var owners = [Int: UITouch](), last = [Int: CGPoint]()
+    private var owners = [Int: (touch: UITouch, key: Int, last: CGPoint)]()
+    private var keyLabels = [Int: String]()
     private var lookTapBegan: TimeInterval?
     private let tapSlop: CGFloat = 6
     private var stick = CGPoint.zero, previousSize = CGSize.zero
@@ -67,7 +69,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         isOpaque = false
-        for button in [done, profiles, add] {
+        for button in [done, profiles, add, moveTools] {
             button.tintColor = .white
             button.backgroundColor = UIColor(white: 0.15, alpha: 0.75)
             button.layer.cornerRadius = 14
@@ -80,6 +82,12 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         add.setImage(UIImage(systemName: "plus"), for: .normal)
         add.accessibilityLabel = tr("添加按键")
         add.showsMenuAsPrimaryAction = true
+        moveTools.setImage(UIImage(systemName: "arrow.up.arrow.down"), for: .normal)
+        moveTools.accessibilityLabel = tr("上下切换编辑栏")
+        moveTools.addAction(UIAction { [weak self] _ in
+            self?.toolsAtBottom.toggle()
+            self?.setNeedsLayout()
+        }, for: .touchUpInside)
         NotificationCenter.default.addObserver(
             self, selector: #selector(releaseInput),
             name: UIApplication.willResignActiveNotification, object: nil)
@@ -96,7 +104,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private func tr(_ key: String) -> String { NSLocalizedString(key, comment: "") }
     private func name(_ key: Int) -> String {
         if key < 0 { return key == -1 ? "LMB" : key == -2 ? "RMB" : "MMB" }
-        return layout?.keys.first { $0.key == key }?.label ?? ""
+        return keyLabels[key] ?? ""
     }
     private func apply(
         _ op: String = "", id: Int = 0, key: Int = 0, title: String = "", point: CGPoint = .zero, size: Int = 0
@@ -115,7 +123,11 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 Layout.self, from: Data(CrossDeskRTCBridge.gameLayout(text).utf8))
         else { return }
         if next.saved != saved { store.set(next.saved, forKey: "gameLayoutsV1") }
+        if keyLabels.isEmpty {
+            for key in next.keys { keyLabels[key.key] = key.label }
+        }
         if ["select", "copy", "remove", "deleteProfile"].contains(op) { clearEditGesture(); selectedID = nil }
+        if op == "add" { selectedID = next.controls.last?.id }
         layout = next
         updateTools()
         setNeedsDisplay()
@@ -138,11 +150,17 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 }
             })
     }
+    private func updateToolVisibility() {
+        let hidden = !editing || dragCenter != nil || pinchSize != nil
+        guard done.isHidden != hidden else { return }
+        done.isHidden = hidden
+        hint.isHidden = hidden
+        profiles.isHidden = hidden
+        add.isHidden = hidden
+        moveTools.isHidden = hidden
+    }
     private func updateTools() {
-        done.isHidden = !editing
-        hint.isHidden = !editing
-        profiles.isHidden = !editing
-        add.isHidden = !editing
+        updateToolVisibility()
         guard editing, let layout else { return }
         profiles.setTitle(layout.names[layout.active] + " ▾", for: .normal)
         var items: [UIMenuElement] = layout.names.enumerated().map { index, title in
@@ -160,7 +178,6 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             )
         }
         profiles.menu = UIMenu(title: tr("布局方案"), children: items)
-        add.isEnabled = layout.canAdd
         add.menu = keyMenu("add", id: 0)
     }
     private func present(_ alert: UIAlertController, at point: CGPoint? = nil) {
@@ -272,15 +289,17 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             apply()
         }
         let hintSize = hint.sizeThatFits(CGSize(width: max(0, bounds.width - 24), height: .greatestFiniteMagnitude))
-        hint.frame = CGRect(origin: CGPoint(x: 12, y: 59), size: hintSize)
-        done.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
-        profiles.frame = CGRect(x: 60, y: 12, width: min(150, max(70, bounds.width - 126)), height: 44)
-        add.frame = CGRect(x: profiles.frame.maxX + 4, y: 12, width: 44, height: 44)
+        let y = toolsAtBottom ? max(0, bounds.height - 56) : 12
+        let hintY = toolsAtBottom ? y - hintSize.height - 3 : y + 47
+        hint.frame = CGRect(origin: CGPoint(x: 12, y: hintY), size: hintSize)
+        done.frame = CGRect(x: 12, y: y, width: 44, height: 44)
+        profiles.frame = CGRect(x: 60, y: y, width: min(150, max(44, bounds.width - 168)), height: 44)
+        add.frame = CGRect(x: profiles.frame.maxX + 4, y: y, width: 44, height: 44)
+        moveTools.frame = CGRect(x: add.frame.maxX + 4, y: y, width: 44, height: 44)
     }
     @objc func releaseInput() {
         nativeInput?.touchSurface?.cancelContacts()
         owners.removeAll()
-        last.removeAll()
         lookTapBegan = nil
         stick = .zero
         clearEditGesture()
@@ -294,6 +313,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         pinchSpan = nil
         pinchSize = nil
         gestureEnded = false
+        updateToolVisibility()
     }
     private func beginEdit(_ touches: Set<UITouch>) {
         let firstDown = editFingers.isEmpty
@@ -323,7 +343,10 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         pinchSize = min(layout.maxSize, max(layout.minSize, Int(scaled.rounded())))
     }
     private func hit(_ p: CGPoint) -> Control? {
-        layout?.controls.first { hypot(p.x - $0.x, p.y - $0.y) <= $0.radius }
+        layout?.controls.last { c in
+            let dx = p.x - c.x, dy = p.y - c.y
+            return dx * dx + dy * dy <= c.radius * c.radius
+        }
     }
     private func moveStick(_ p: CGPoint) {
         guard let layout, let c = layout.controls.first else { return }
@@ -336,7 +359,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         send?(Self.stickID, stick.x, stick.y, binding)
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if editing { beginEdit(touches); setNeedsDisplay(); return }
+        if editing { beginEdit(touches); updateToolVisibility(); setNeedsDisplay(); return }
         var contacts = Set<UITouch>()
         for touch in touches {
             let p = touch.location(in: self)
@@ -347,8 +370,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             }
             let id = c?.id ?? Self.lookID
             guard owners[id] == nil else { continue }
-            owners[id] = touch
-            last[id] = p
+            owners[id] = (touch, c?.key ?? 0, p)
             if id == Self.lookID, touch.type == .direct, tapInput != nil {
                 lookTapBegan = touch.timestamp
             }
@@ -361,9 +383,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private func camera() -> Int? {
         if owners[Self.lookID] != nil { return Self.lookID }
         for key in [-1, -2] {
-            if let c = layout?.controls.first(where: { $0.key == key && owners[$0.id] != nil }) {
-                return c.id
-            }
+            if let id = owners.lazy.filter({ $0.value.key == key }).map({ $0.key }).min() { return id }
         }
         return nil
     }
@@ -376,20 +396,21 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                     dragCenter = CGPoint(x: c.x + p.x - start.x, y: c.y + p.y - start.y)
                 }
             }
+            updateToolVisibility()
         } else {
             nativeInput?.touchSurface?.forwardNativeTouches(touches, phase: 1)
             let camera = camera()
-            for (id, touch) in owners where touches.contains(touch) {
-                let p = touch.location(in: self)
+            for (id, owner) in owners where touches.contains(owner.touch) {
+                let p = owner.touch.location(in: self), old = owner.last
                 if id == Self.stickID { moveStick(p) }
-                if id == camera, let old = last[id], old != p {
+                if id == camera, old != p {
                     if id == Self.lookID, lookTapBegan != nil {
                         if hypot(p.x - old.x, p.y - old.y) <= tapSlop { continue }
                         lookTapBegan = nil
                     }
                     send?(Self.lookID, 2 * (p.x - old.x), 2 * (p.y - old.y), 0)
                 }
-                last[id] = p
+                owners[id]?.last = p
             }
         }
         setNeedsDisplay()
@@ -410,6 +431,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 }
                 gestureEnded = true
                 dragged = nil; dragCenter = nil; pinchSpan = nil; pinchSize = nil
+                updateToolVisibility()
             }
             editFingers.removeAll(where: touches.contains)
             if editFingers.isEmpty { clearEditGesture() }
@@ -423,6 +445,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             editFingers.removeAll(where: touches.contains)
             dragged = nil; dragCenter = nil; pinchSpan = nil; pinchSize = nil
             gestureEnded = !editFingers.isEmpty
+            updateToolVisibility()
             setNeedsDisplay()
         } else {
             endTouches(touches, phase: 3)
@@ -431,8 +454,9 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     }
     private func endTouches(_ touches: Set<UITouch>, phase: Int) {
         nativeInput?.touchSurface?.forwardNativeTouches(touches, phase: phase)
-        for (id, touch) in owners where touches.contains(touch) {
-            if id == Self.lookID, let began = lookTapBegan, let start = last[id] {
+        for (id, owner) in owners where touches.contains(owner.touch) {
+            if id == Self.lookID, let began = lookTapBegan {
+                let touch = owner.touch, start = owner.last
                 lookTapBegan = nil
                 let end = touch.location(in: self)
                 if phase == 2, touch.timestamp - began <= 0.4, hypot(end.x - start.x, end.y - start.y) <= tapSlop,
@@ -441,7 +465,6 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 }
             }
             owners[id] = nil
-            last[id] = nil
             if id == Self.stickID { stick = .zero }
             if id != Self.lookID { send?(id, 0, 0, 0) }
         }
@@ -489,7 +512,8 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             let percent = pinchSize ?? c.size
             let p = dragCenter ?? c.center
             let r = c.radius * CGFloat(percent) / CGFloat(c.size)
-            let badge = CGRect(x: max(0, min(bounds.width - 48, p.x - 24)), y: max(0, p.y - r - 20), width: 48, height: 20)
+            let badgeY = p.y - r >= 20 ? p.y - r - 20 : min(bounds.height - 20, p.y + r)
+            let badge = CGRect(x: max(0, min(bounds.width - 48, p.x - 24)), y: badgeY, width: 48, height: 20)
             UIColor.black.setFill()
             UIBezierPath(roundedRect: badge, cornerRadius: 6).fill()
             let text = "\(percent)%" as NSString

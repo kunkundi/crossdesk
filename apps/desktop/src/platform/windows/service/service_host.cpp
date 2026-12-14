@@ -13,17 +13,20 @@
 #include <ctime>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <type_traits>
 
 #include "interactive_state.h"
 #include "interactive_desktop.h"
 #include "desktop_transition_policy.h"
 #include "named_pipe_deadline.h"
 #include "path_manager.h"
+#include "platform/single_instance.h"
 #include "platform/windows/executable_path.h"
 #include "rd_log.h"
 #include "session_helper_shared.h"
@@ -231,11 +234,12 @@ bool HasRunningCrossDeskClientProcess() {
   return false;
 }
 
-bool GrantCrossDeskServiceStartAccessToAuthenticatedUsers(SC_HANDLE service) {
-  if (service == nullptr) {
-    return false;
-  }
+struct ServiceInstallResult {
+  DWORD error = ERROR_SUCCESS;
+  std::string step;
+};
 
+ServiceInstallResult GrantCrossDeskServiceStartAccessToAuthenticatedUsers(SC_HANDLE service) {
   PACL existing_dacl = nullptr;
   PACL updated_dacl = nullptr;
   PSECURITY_DESCRIPTOR security_descriptor = nullptr;
@@ -243,8 +247,7 @@ bool GrantCrossDeskServiceStartAccessToAuthenticatedUsers(SC_HANDLE service) {
       GetSecurityInfo(service, SE_SERVICE, DACL_SECURITY_INFORMATION, nullptr,
                       nullptr, &existing_dacl, nullptr, &security_descriptor);
   if (error != ERROR_SUCCESS) {
-    LOG_ERROR("GetSecurityInfo failed, error={}", error);
-    return false;
+    return {error, "GetSecurityInfo"};
   }
 
   BYTE sid_buffer[SECURITY_MAX_SID_SIZE] = {0};
@@ -252,9 +255,8 @@ bool GrantCrossDeskServiceStartAccessToAuthenticatedUsers(SC_HANDLE service) {
   if (!CreateWellKnownSid(WinAuthenticatedUserSid, nullptr, sid_buffer,
                           &sid_size)) {
     error = GetLastError();
-    LOG_ERROR("CreateWellKnownSid failed, error={}", error);
     LocalFree(security_descriptor);
-    return false;
+    return {error, "CreateWellKnownSid"};
   }
 
   EXPLICIT_ACCESSW access{};
@@ -268,23 +270,16 @@ bool GrantCrossDeskServiceStartAccessToAuthenticatedUsers(SC_HANDLE service) {
 
   error = SetEntriesInAclW(1, &access, existing_dacl, &updated_dacl);
   if (error != ERROR_SUCCESS) {
-    LOG_ERROR("SetEntriesInAclW failed, error={}", error);
     LocalFree(security_descriptor);
-    return false;
+    return {error, "SetEntriesInAclW"};
   }
 
   error = SetSecurityInfo(service, SE_SERVICE, DACL_SECURITY_INFORMATION,
                           nullptr, nullptr, updated_dacl, nullptr);
-  if (error != ERROR_SUCCESS) {
-    LOG_ERROR("SetSecurityInfo failed, error={}", error);
-    LocalFree(updated_dacl);
-    LocalFree(security_descriptor);
-    return false;
-  }
-
   LocalFree(updated_dacl);
   LocalFree(security_descriptor);
-  return true;
+  if (error != ERROR_SUCCESS) return {error, "SetSecurityInfo"};
+  return {};
 }
 
 std::string QueryNamedPipeMessage(const std::wstring& pipe_name,
@@ -1185,8 +1180,10 @@ void CrossDeskServiceHost::ClientProcessMonitorLoop() {
       }
     }
     const DWORD console_session = WTSGetActiveConsoleSessionId();
+    bool standalone_gui = false;
+    const bool gui_present = SharedHostIdentity::GuiPresent(&standalone_gui);
     const auto action =
-        UnattendedAction((enabled || SharedHostIdentity::GuiPresent()) &&
+        UnattendedAction(!standalone_gui && (enabled || gui_present) &&
                              SharedHostIdentity::Configured(), console_session,
                          unattended_process_ != nullptr, unattended_session_);
     if (action == UnattendedProcessAction::stop) StopUnattendedHost();
@@ -2790,58 +2787,43 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
   return ServiceRegistrationState::current;
 }
 
-bool InstallCrossDeskService(const std::wstring& binary_path) {
-  return InstallCrossDeskService(binary_path, IsUnattendedEnabled() ? SERVICE_AUTO_START
-                                                                  : SERVICE_DEMAND_START);
-}
+namespace {
 
-bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type) {
-  SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
-  if (manager == nullptr) {
-    LOG_ERROR("OpenSCManagerW failed, error={}", GetLastError());
-    return false;
+using ServiceHandle = std::unique_ptr<std::remove_pointer_t<SC_HANDLE>,
+                                      decltype(&CloseServiceHandle)>;
+
+ServiceInstallResult RegisterService(const std::wstring& binary_path, DWORD start_type) {
+  const std::wstring command = L"\"" + binary_path + L"\" --service";
+  // Updating an existing registration does not require permission to create
+  // services. Request only the rights used for configuration, ACL and recovery.
+  constexpr DWORD access = SERVICE_CHANGE_CONFIG | SERVICE_START | READ_CONTROL | WRITE_DAC;
+  ServiceHandle manager(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT),
+                        CloseServiceHandle);
+  if (!manager) return {GetLastError(), "OpenSCManagerW"};
+
+  ServiceHandle service(OpenServiceW(manager.get(), kCrossDeskServiceName, access),
+                        CloseServiceHandle);
+  if (!service) {
+    const DWORD error = GetLastError();
+    if (error != ERROR_SERVICE_DOES_NOT_EXIST) return {error, "OpenServiceW"};
+
+    ServiceHandle creator(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE),
+                          CloseServiceHandle);
+    if (!creator) return {GetLastError(), "OpenSCManagerW (create)"};
+    service.reset(CreateServiceW(
+        creator.get(), kCrossDeskServiceName, kCrossDeskServiceDisplayName,
+        access, SERVICE_WIN32_OWN_PROCESS, start_type, SERVICE_ERROR_NORMAL,
+        command.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr));
+    if (!service) return {GetLastError(), "CreateServiceW"};
+  } else if (!ChangeServiceConfigW(service.get(), SERVICE_NO_CHANGE, start_type,
+                                   SERVICE_NO_CHANGE, command.c_str(),
+                                   nullptr, nullptr, nullptr, nullptr, nullptr,
+                                   kCrossDeskServiceDisplayName)) {
+    return {GetLastError(), "ChangeServiceConfigW"};
   }
 
-  std::wstring service_command = L"\"" + binary_path + L"\" --service";
-  SC_HANDLE service = CreateServiceW(
-      manager, kCrossDeskServiceName, kCrossDeskServiceDisplayName,
-      SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, start_type,
-      SERVICE_ERROR_NORMAL, service_command.c_str(), nullptr, nullptr, nullptr,
-      nullptr, nullptr);
-
-  if (service == nullptr) {
-    DWORD error = GetLastError();
-    if (error != ERROR_SERVICE_EXISTS) {
-      LOG_ERROR("CreateServiceW failed, error={}", error);
-      CloseServiceHandle(manager);
-      return false;
-    }
-
-    service = OpenServiceW(manager, kCrossDeskServiceName,
-                           SERVICE_CHANGE_CONFIG | SERVICE_QUERY_STATUS |
-                               SERVICE_START | READ_CONTROL | WRITE_DAC);
-    if (service == nullptr) {
-      LOG_ERROR("OpenServiceW failed, error={}", GetLastError());
-      CloseServiceHandle(manager);
-      return false;
-    }
-
-    if (!ChangeServiceConfigW(service, SERVICE_NO_CHANGE, start_type,
-                              SERVICE_NO_CHANGE, service_command.c_str(),
-                              nullptr, nullptr, nullptr, nullptr, nullptr,
-                              kCrossDeskServiceDisplayName)) {
-      LOG_ERROR("ChangeServiceConfigW failed, error={}", GetLastError());
-      CloseServiceHandle(service);
-      CloseServiceHandle(manager);
-      return false;
-    }
-  }
-
-  if (!GrantCrossDeskServiceStartAccessToAuthenticatedUsers(service)) {
-    CloseServiceHandle(service);
-    CloseServiceHandle(manager);
-    return false;
-  }
+  const auto grant = GrantCrossDeskServiceStartAccessToAuthenticatedUsers(service.get());
+  if (grant.error) return grant;
 
   SC_ACTION actions[] = {{SC_ACTION_RESTART, 5000},
                          {SC_ACTION_RESTART, 15000},
@@ -2850,17 +2832,80 @@ bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type) 
   recovery.dwResetPeriod = 86400;
   recovery.cActions = static_cast<DWORD>(sizeof(actions) / sizeof(actions[0]));
   recovery.lpsaActions = actions;
-  if (!ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS,
-                             &recovery)) {
-    LOG_ERROR("Could not configure service recovery, error={}", GetLastError());
-    CloseServiceHandle(service);
-    CloseServiceHandle(manager);
-    return false;
+  if (!ChangeServiceConfig2W(service.get(), SERVICE_CONFIG_FAILURE_ACTIONS, &recovery)) {
+    return {GetLastError(), "ChangeServiceConfig2W (recovery)"};
+  }
+  return {};
+}
+
+ServiceInstallResult InstallFromCommand(const std::wstring& binary_path) {
+  if (binary_path.empty()) return {ERROR_PATH_NOT_FOUND, "Locate service executable"};
+  const std::filesystem::path service(binary_path);
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(service, ec))
+    return {ec ? static_cast<DWORD>(ec.value()) : ERROR_FILE_NOT_FOUND, "Check service executable"};
+  if (!std::filesystem::is_regular_file(service.parent_path() / L"crossdesk_session_helper.exe", ec))
+    return {ec ? static_cast<DWORD>(ec.value()) : ERROR_FILE_NOT_FOUND, "Check session helper"};
+
+  // Wait out a concurrent CLI or the final handles of a previous uninstall.
+  // Each SCM attempt releases all handles before sleeping.
+  const auto deadline = GetTickCount64() + 5000;
+  platform::SingleInstanceGuard guard;
+  std::string reason;
+  for (;;) {
+    const auto state = guard.TryAcquire(platform::InstanceRole::kServiceCli, reason);
+    if (state == platform::InstanceResult::kAcquired) break;
+    if (state == platform::InstanceResult::kError) return {ERROR_GEN_FAILURE, reason};
+    if (GetTickCount64() >= deadline) return {ERROR_BUSY, "Acquire service command lock"};
+    Sleep(100);
   }
 
-  CloseServiceHandle(service);
-  CloseServiceHandle(manager);
-  return true;
+  const DWORD start_type = IsUnattendedEnabled() ? SERVICE_AUTO_START : SERVICE_DEMAND_START;
+  for (;;) {
+    const auto result = RegisterService(binary_path, start_type);
+    if ((result.error != ERROR_SERVICE_MARKED_FOR_DELETE &&
+         result.error != ERROR_SERVICE_DATABASE_LOCKED &&
+         result.error != ERROR_SERVICE_EXISTS) || GetTickCount64() >= deadline) {
+      return result;
+    }
+    Sleep(200);
+  }
+}
+
+}  // namespace
+
+int RunServiceInstallCommand(const std::wstring& binary_path) {
+  // The installer captures console output even when the user log is unwritable.
+  std::shared_ptr<spdlog::logger> logger;
+  try {
+    PathManager paths("CrossDesk");
+    InitLogger(paths.GetLogPath(), "crossdesk-service-cli");
+    logger = get_logger();
+    logger->info("Registering CrossDesk service");
+  } catch (const std::exception& error) {
+    std::cerr << "Cannot open service command log: " << error.what() << '\n';
+  }
+
+  const auto result = InstallFromCommand(binary_path);
+  if (result.error) {
+    if (logger) logger->error("{} failed, error={}", result.step, result.error);
+    else std::cerr << result.step << " failed, error=" << result.error << '\n';
+  } else {
+    if (logger) logger->info("CrossDesk service registered");
+    std::cout << "install ok\n";
+  }
+  return static_cast<int>(result.error);
+}
+
+bool InstallCrossDeskService(const std::wstring& binary_path) {
+  return InstallCrossDeskService(binary_path, IsUnattendedEnabled() ? SERVICE_AUTO_START
+                                                                  : SERVICE_DEMAND_START);
+}
+
+bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type) {
+  const auto result = RegisterService(binary_path, start_type);
+  if (result.error) LOG_ERROR("{} failed, error={}", result.step, result.error);
+  return result.error == ERROR_SUCCESS;
 }
 
 bool SetCrossDeskServiceAutoStart(bool enabled) {

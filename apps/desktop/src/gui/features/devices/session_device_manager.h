@@ -43,6 +43,7 @@ struct tagMSG;
 
 namespace crossdesk {
 
+namespace lan { struct Session; }
 class GuiRuntime;
 class DeviceControllerFactory;
 class ScreenCapturerFactory;
@@ -59,11 +60,9 @@ public:
   void Initialize();
   void UpdateInteractions(bool window_shortcut_in_progress = false,
                           bool gallery_keyboard_active = false);
-  // Call after changing the controller map. UpdateInteractions consumes this
-  // notification on the UI thread before reading the map under its mutex.
-  void OnControllerConnectionsChanged() {
-    cursor_capture_dirty_.store(true, std::memory_order_relaxed);
-  }
+  // Called with connection_status_mutex_ held after changing the controller map.
+  void OnControllerConnectionsChanged(const std::string& id,
+                                      std::weak_ptr<lan::Session> direct = {});
   void DestroyDevices();
   void DestroyFactories();
 
@@ -73,25 +72,35 @@ public:
   int StopScreenCapturer();
   bool ReleaseRemoteMouseButtons();
   bool ReleaseRemoteMouseButtons(const std::string& remote_id,
-                                 unsigned mask = 7);
+                                 unsigned mask = kAllMouseButtons);
   template <typename Send>
   InputOutcome ApplyRemoteMouse(const std::string& remote_id, MouseFlag flag,
                                  Send send) {
+#ifdef _WIN32
+    // Focus can change between down and up. Clear both injection paths on
+    // every release, even for buttons that do not need native reconciliation.
+    if (flag == MouseFlag::right_down || IsMouseButtonUp(flag) || IsSideButton(flag))
+      return ApplyWindowsButton(remote_id, flag, std::move(send));
+#endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
   void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32
+  // Windows cancels power requests on user-initiated sleep. Reacquire them
+  // from current settings and controllers at the next UpdateInteractions.
+  void OnSystemResume() { screen_sharing_power_.Reset(); }
   void ObserveWindowKeyRelease(const tagMSG& message);
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
-  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
+  std::string SendServiceMouseCommand(int x, int y, const Mouse& mouse);
 #endif
   // Requests are asynchronous; Stop drains/revokes audio delivery before
   // returning so the connection peer can be destroyed safely.
   void StartSpeakerCapturer();
   void StopSpeakerCapturer();
+  void StopIdleSpeakerCapturer() { speaker_capture_.StopIfIdle(); }
   bool TakeLocalMuteFailure() { return speaker_capture_.TakeMuteFailure(); }
   int StartMouseController();
   // Returns 1 while background releases are pending. force is only used
@@ -160,7 +169,8 @@ public:
 
 private:
 #if defined(__linux__) && !defined(__OHOS__)
-  uint64_t wayland_failed_epoch_ = 0;
+  bool TryDetachEndedWaylandPointer();
+  std::atomic<uint64_t> wayland_failed_epoch_{0};
   unsigned long xwayland_keyboard_window_ = 0;
 #endif
   int InitializeAudioOutput();
@@ -170,6 +180,7 @@ private:
   bool ShouldCaptureCursor() const;
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
+  void UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers);
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
   struct DisplayCaptureKey {
     int slot;
@@ -218,8 +229,13 @@ private:
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
   MacKeyboardInputSource mac_keyboard_source_;
+  struct MacWindowKeyMonitor;
+  std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;
+  void MonitorMacWindowKeys();
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
+  struct CaptureDemand;
+  std::shared_ptr<CaptureDemand> capture_demand_;
   SpeakerCaptureController speaker_capture_;
   DeviceControllerFactory *device_controller_factory_ = nullptr;
   MouseController *mouse_controller_ = nullptr;
@@ -242,6 +258,11 @@ private:
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
 #ifdef _WIN32
+  InputOutcome ApplyWindowsButton(const std::string& id, MouseFlag flag,
+                                  const std::function<InputOutcome()>& send);
+  bool ReconcileWindowsButton(unsigned index);
+  void ForgetWindowsButton(unsigned bit);
+  unsigned observed_windows_buttons_ = 0;  // Protected by remote_mouse_buttons_.
   std::mutex service_mouse_mutex_;
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;

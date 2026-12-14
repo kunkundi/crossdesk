@@ -79,7 +79,9 @@ napi_value ReadCommand(napi_env env, napi_callback_info info, StringQuery query)
     napi_throw_type_error(env, nullptr, "Expected a JSON command string"); return nullptr;
   }
   size_t size = 0;
-  if (napi_get_value_string_utf8(env, argument, nullptr, 0, &size) != napi_ok || size > 1024 * 1024) {
+  // Local layout edits carry the entire profile library, even on a resize.
+  if (napi_get_value_string_utf8(env, argument, nullptr, 0, &size) != napi_ok ||
+      (query != crossdesk::harmony::MobileGameLayout && size > 1024 * 1024)) {
     napi_throw_type_error(env, nullptr, "Invalid command"); return nullptr;
   }
   std::string value(size + 1, '\0');

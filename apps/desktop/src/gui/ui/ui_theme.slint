@@ -1,0 +1,38 @@
+import { Palette } from "std-widgets.slint";
+
+export global UiTheme {
+    in-out property <ColorScheme> color-scheme <=> Palette.color-scheme;
+    // In system mode the scheme stays unknown. Fluent resolves the background
+    // from the platform and updates it when the system appearance changes.
+    private property <color> fluent-background: Palette.background;
+    out property <bool> dark: color-scheme == ColorScheme.unknown
+        ? fluent-background.red < 128 : color-scheme == ColorScheme.dark;
+    out property <color> surface: pick(white, #232427);
+    out property <color> panel: pick(#f8fafc, #202124);
+    out property <color> text: primary-text(#30343b);
+    out property <color> muted-text: secondary-text(#62666d);
+    out property <color> disabled-text: inactive-text(#8b8f95);
+    out property <color> failure-text: pick(#d92d20, #ff9d96);
+    out property <color> danger-text: pick(#b42318, #ff9799);
+
+    public pure function pick(day: color, night: color) -> color {
+        return self.dark ? night : day;
+    }
+
+    // Preserve the existing light colors while sharing the graphite palette.
+    public pure function primary-text(day: color) -> color { return pick(day, #ecedef); }
+    public pure function secondary-text(day: color) -> color { return pick(day, #b2b5bd); }
+    public pure function inactive-text(day: color) -> color { return pick(day, #878b94); }
+    public pure function error-text(day: color) -> color { return pick(day, #ffa6a8); }
+    public pure function subtle-text(day: color) -> color { return pick(day, #a5a8b0); }
+    public pure function accent-text(day: color) -> color { return pick(day, #a4c3ff); }
+    public pure function success-text(day: color) -> color { return pick(day, #9ae1bc); }
+    public pure function warning-text(day: color) -> color { return pick(day, #ffda9f); }
+
+    public pure function neutral-fill(day: color) -> color { return pick(day, #2a2c30); }
+    public pure function accent-fill(day: color) -> color { return pick(day, #24344f); }
+    public pure function success-fill(day: color) -> color { return pick(day, #20382d); }
+    public pure function warning-fill(day: color) -> color { return pick(day, #463827); }
+    public pure function error-fill(day: color) -> color { return pick(day, #43292e); }
+    public pure function scrim(day: color) -> color { return pick(day, #00000080); }
+}

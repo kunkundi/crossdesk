@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -19,6 +20,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "screen_capturer.h"
@@ -48,6 +50,8 @@ class ScreenCapturerWin : public ScreenCapturer {
   // Lifecycle calls run on the device thread. Poll from its event loop while
   // the capture thread drains callbacks. Destroy() waits for final ownership.
   std::optional<int> TryStop();
+  bool Running() const { return running_.load(); }
+  void SetCaptureNeeded(std::function<bool()> needed) { capture_needed_ = std::move(needed); }
   void SetCaptureFrameRate(int fps) override;
   const char* CaptureMethod() const override { return delivered_method_.load(); }
   // Desktop controllers draw their local pointer. Prepare a separate image for
@@ -116,6 +120,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::atomic<bool> native_output_logged_{false};
   std::atomic<bool> native_output_error_logged_{false};
   std::atomic<bool> running_{false};
+  std::function<bool()> capture_needed_;  // Set before Start.
   std::atomic<ULONGLONG> last_capture_progress_tick_{0};
   std::atomic<ULONGLONG> last_backend_delivery_tick_{0};
   std::atomic<bool> backend_reset_pending_{false};
@@ -125,6 +130,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   ULONGLONG last_capture_retry_tick_ = 0;
   HeadlessRecovery headless_recovery_;
   bool prefer_closed_panel_gdi_ = false;
+  DisplayReturnRecovery display_return_recovery_;
   // Recovery resumes after the active backend in the order used to start it.
   std::array<ScreenCaptureMethod, 3> backend_order_ = WindowsCaptureBackendOrder();
   std::atomic<bool> paused_{false};

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 
 #include <remote_action.h>
 #include <chrono>
@@ -11,6 +12,7 @@
 
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
 #include <dbus/dbus.h>
+#include <linux/input-event-codes.h>
 #endif
 
 #include "platform.h"
@@ -81,9 +83,8 @@ constexpr uint32_t kPointerPressed = 1u;
 constexpr uint32_t kPointerAxisVertical = 0u;
 constexpr uint32_t kPointerAxisHorizontal = 1u;
 
-constexpr int kBtnLeft = 0x110;
-constexpr int kBtnRight = 0x111;
-constexpr int kBtnMiddle = 0x112;
+constexpr std::array<int, kMouseButtonCount> kWaylandButtons{
+    BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA};
 
 std::string MakeToken(const char* prefix) {
   const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -445,6 +446,7 @@ bool PlatformMouseController::InitWaylandPortal() {
   if (AcquireSharedWaylandPortalSession(true, &shared_session)) {
     return attach_shared_session(shared_session);
   }
+  if (require_shared_wayland_session_) return false;
 
   const auto wait_deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
@@ -785,6 +787,12 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
     return -1;
   }
 
+  const int index = MouseButtonIndex(mouse.flag);
+  if (index >= 0) {
+    const auto state = IsMouseButtonUp(mouse.flag) ? kPointerReleased : kPointerPressed;
+    return NotifyWaylandPointerButton(kWaylandButtons[index], state) ? 0 : -3;
+  }
+
   switch (mouse.flag) {
     case MouseFlag::move: {
       if (mouse.relative) {
@@ -870,36 +878,6 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
       wayland_absolute_disabled_logged_ = false;
       return 0;
     }
-    case MouseFlag::left_down:
-      if (!NotifyWaylandPointerButton(kBtnLeft, kPointerPressed)) {
-        return -3;
-      }
-      break;
-    case MouseFlag::left_up:
-      if (!NotifyWaylandPointerButton(kBtnLeft, kPointerReleased)) {
-        return -3;
-      }
-      break;
-    case MouseFlag::right_down:
-      if (!NotifyWaylandPointerButton(kBtnRight, kPointerPressed)) {
-        return -3;
-      }
-      break;
-    case MouseFlag::right_up:
-      if (!NotifyWaylandPointerButton(kBtnRight, kPointerReleased)) {
-        return -3;
-      }
-      break;
-    case MouseFlag::middle_down:
-      if (!NotifyWaylandPointerButton(kBtnMiddle, kPointerPressed)) {
-        return -3;
-      }
-      break;
-    case MouseFlag::middle_up:
-      if (!NotifyWaylandPointerButton(kBtnMiddle, kPointerReleased)) {
-        return -3;
-      }
-      break;
     case MouseFlag::wheel_vertical: {
       if (mouse.s == 0) {
         return 0;
@@ -920,6 +898,8 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
       }
       break;
     }
+    default:
+      return -1;
   }
 
   return 0;

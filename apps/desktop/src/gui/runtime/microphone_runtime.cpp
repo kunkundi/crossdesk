@@ -114,6 +114,8 @@ void GuiRuntime::PollVbCableSetup() {
 void GuiRuntime::TickMicrophone() {
 #ifdef _WIN32
   PollVbCableSetup();
+  // Apply incoming audio changes on the UI thread, including on host-only sessions.
+  session_microphone_defaults_.SetSharing(virtual_microphone_.IsReceiving());
 #endif
   const auto session = microphone_target_;
   if (!session) return;

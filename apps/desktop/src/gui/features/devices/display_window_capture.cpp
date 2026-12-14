@@ -77,7 +77,10 @@ bool SessionDeviceManager::SupportsDisplayWindows() const {
 }
 
 void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>& controllers) {
-  std::lock_guard captures_lock(display_captures_mutex_);
+  // The input thread can be resetting the display against a draining backend.
+  // Retry next frame instead of blocking the UI and LAN session pump.
+  std::unique_lock captures_lock(display_captures_mutex_, std::try_to_lock);
+  if (!captures_lock) return;
   std::set<DisplayCaptureKey> requested;
   const auto revision = DisplayWindowCaptureRevision(owner_.privacy_);
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && revision) {
@@ -209,7 +212,7 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
     frame.height = height;
     frame.native_frame = native;
     for (const auto& id : viewers) {
-      if (owner_.managed_host_frontend_ && id.rfind("lan/", 0) != 0) continue;
+      if (owner_.UsesHostMirror(id)) continue;
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
           !owner_.preview_subscriptions_.ShouldSend(id, std::chrono::steady_clock::now(), wire_stream))
         continue;

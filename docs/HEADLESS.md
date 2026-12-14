@@ -72,7 +72,7 @@ xmake r crossdesk --headless
 | `turn` | `off` / `auto` / `udp` / `tcp` | 保存后重新连接；`udp` / `tcp` 表示强制中继 |
 | `network_proxy` | `http://proxy:8080`、`socks5://proxy:1080`、`system` 或 `off` | 通过固定代理连接 ID 服务，并使用经代理的 TCP 中继传输远控数据 |
 | `signaling_proxy` | HTTP 代理，例如 `proxy.example:8080`，或 `off` 直连 | 保存后通过所选路径重新连接 ID 服务器 |
-| `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 自托管未启用时保存备用，已启用时重连 |
+| `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 使用公共服务时可分步填写。自建服务之间请用 `server use` 一次指定完整地址 |
 | `server_port` | `1`–`65535` | 同上 |
 | `self_hosted` | `on` / `off` | 先配置地址、端口，再开启；保存后重连 |
 | `privacy` | `on` / `off` | 默认关闭。开启后，后续远程连接会自动启用隐私屏 |
@@ -80,6 +80,7 @@ xmake r crossdesk --headless
 | `file_path` | 已存在且可写的绝对目录；`default` 恢复默认 | 后续接收的文件；路径可含空格，无需额外引号 |
 | `autostart` | `on` / `off` | 下次图形桌面登录时启动；不等于系统服务开机启动 |
 | `daemon` | `on` / `off` | 普通模式下次启动生效；无头控制台仍保持前台 |
+| `keep_awake` | `off` / `ac` / `always` | 无人连接时防止系统因空闲进入睡眠。默认关闭，`ac` 仅在接通电源时生效，`always` 也适用于电池供电。屏幕仍可自动关闭 |
 
 例如，在运行中的控制台输入：
 
@@ -91,6 +92,8 @@ back
 settings set codec av1
 settings set file_path /home/user/Received Files
 ```
+
+输入 `server list` 列出已保存的服务器，使用 `server use rd.example.com:443/team` 保存并切换，或用 `server use public` 切回公共服务。`server status` 显示切换状态，不输出密码。使用 `server cancel` 取消切换。升级后按提示核对旧 ID 与端点，详见[身份确认](SELF_HOSTING.md#从旧版本升级)。
 
 存在远程会话（含正在连接的会话）或尚未完成的密码修改时，连接相关设置会被拒绝，避免中断会话。修改服务器地址和端口前，应先结束远程会话。切换自托管可能切换到该服务器对应的 ID 和密码，以重新连接后的 `status` 为准。画质和帧率由控制端管理，Linux 无头模式采用 X11 采集，这些不提供额外的全局修改入口。
 

@@ -7,6 +7,7 @@
 #ifndef _VIRTUAL_MICROPHONE_H_
 #define _VIRTUAL_MICROPHONE_H_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -25,6 +26,8 @@ class VirtualMicrophone {
 
 #ifdef _WIN32
   static bool HasCableEndpoint();
+  // The controller can still be waiting for permission after Open succeeds.
+  bool IsReceiving() const { return receiving_.load(std::memory_order_relaxed); }
 #endif
   bool Open();
   bool Push(const void* pcm, std::size_t bytes);
@@ -32,6 +35,9 @@ class VirtualMicrophone {
   void Close();
 
  private:
+#ifdef _WIN32
+  std::atomic<bool> receiving_{false};
+#endif
   std::mutex mutex_;
 #if defined(__linux__) && !defined(__OHOS__)
   struct PulseCable;

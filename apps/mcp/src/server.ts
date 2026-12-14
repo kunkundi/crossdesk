@@ -45,6 +45,7 @@ const uiNames: Record<UIAction, string> = {
   unlock: "crossdesk_ui_unlock",
   recovery: "crossdesk_ui_recovery",
   input: "crossdesk_ui_input",
+  wheel: "crossdesk_ui_wheel",
   audio: "crossdesk_ui_audio",
 };
 function output(value: Data, meta?: Data): CallToolResult {

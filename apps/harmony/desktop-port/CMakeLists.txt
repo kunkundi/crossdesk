@@ -39,7 +39,6 @@ target_include_directories(slint_desktop PRIVATE "${CMAKE_CURRENT_LIST_DIR}/incl
     "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/media/resolution_adapter")
 # xmake caches host tools alongside target dependencies. Only link packages
 # built for the same platform and architecture as libminirtc.
-file(GLOB PACKAGE_MANIFESTS CONFIGURE_DEPENDS "${HARMONY}/.native/packages/*/*/*/*/manifest.txt")
 foreach(manifest IN LISTS PACKAGE_MANIFESTS)
     file(STRINGS "${manifest}" platform REGEX "^    plat = \"harmony\"")
     file(STRINGS "${manifest}" arch REGEX "^    arch = \"arm64-v8a\"")
@@ -48,14 +47,18 @@ foreach(manifest IN LISTS PACKAGE_MANIFESTS)
         if(IS_DIRECTORY "${package_dir}/include")
             list(APPEND PACKAGE_INCLUDES "${package_dir}/include")
         endif()
+        if(IS_DIRECTORY "${package_dir}/include/concurrentqueue/moodycamel")
+            list(APPEND QUEUE_INCLUDE "${package_dir}/include/concurrentqueue/moodycamel")
+        endif()
         file(GLOB archives "${package_dir}/lib/*.a")
         list(APPEND PACKAGE_LIBS ${archives})
     endif()
 endforeach()
 target_include_directories(slint_desktop SYSTEM PRIVATE ${PACKAGE_INCLUDES})
-file(GLOB QUEUE_INCLUDE "${HARMONY}/.native/packages/c/concurrentqueue/*/*/include/concurrentqueue/moodycamel")
 target_include_directories(slint_desktop SYSTEM PRIVATE ${QUEUE_INCLUDE} "${SLINT_DESKTOP_DEPS}")
-target_compile_definitions(slint_desktop PRIVATE FMT_CONSTEVAL= ASIO_STANDALONE CPPHTTPLIB_OPENSSL_SUPPORT
+# MiniRTC is always built in release mode. Its WebSocket++ TLS connection
+# has a different class layout without NDEBUG, even for a debug HAP.
+target_compile_definitions(slint_desktop PRIVATE NDEBUG FMT_CONSTEVAL= ASIO_STANDALONE CPPHTTPLIB_OPENSSL_SUPPORT
     CROSSDESK_VERSION="${CROSSDESK_VERSION}" CROSSDESK_HARMONY_DESKTOP=1 CROSSDESK_PUBLIC_PROXY_WSS_PORT=9099)
 # Use exactly the native dependency versions built by scripts/build.py.
 set(NATIVE_LIB "${HARMONY}/.native/build/harmony/arm64-v8a/release/libminirtc.a")
@@ -64,5 +67,5 @@ if(NOT EXISTS "${NATIVE_LIB}")
 endif()
 target_link_libraries(slint_desktop PRIVATE "-Wl,--start-group" "${NATIVE_LIB}"
     ${PACKAGE_LIBS} "-Wl,--end-group" native_buffer native_image ohaudio native_avscreen_capture
-    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf)
+    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf deviceinfo_ndk.z)
 target_link_options(slint_desktop PRIVATE -Wl,--no-undefined)

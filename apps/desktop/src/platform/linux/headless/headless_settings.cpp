@@ -50,6 +50,7 @@ std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
       {"daemon", "console_setting_daemon", OnOff(config.IsEnableDaemon()), "on / off"},
       {"network_proxy", "network_proxy", config.GetProxySettings().Full() ? config.GetProxySettings().url : "off", "http://proxy:8080 / socks5://proxy:1080 / system / off"},
       {"signaling_proxy", "signaling_proxy", config.GetSignalingProxy().empty() ? "off" : config.GetSignalingProxy(), "http://proxy:8080 / off"},
+      {"keep_awake", "keep_awake", KeepAwakeName(config.GetKeepAwakeMode()), "off / ac / always"},
   };
 }
 
@@ -99,6 +100,11 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     const int mode = static_cast<int>(found - std::begin(turn_modes));
     canonical = value;
     save = [&config, mode] { return config.SetTurnMode(static_cast<ConfigCenter::TURN_MODE>(mode)); };
+  } else if (key == "keep_awake") {
+    const auto mode = ParseKeepAwakeMode(value);
+    if (!mode) return result;
+    canonical = value;
+    save = [&config, mode] { return config.SetKeepAwakeMode(*mode); };
   } else if (key == "network_proxy") {
     const ProxyMode mode = value == "off" ? ProxyMode::Off : value == "system" ? ProxyMode::System : ProxyMode::Manual;
     const auto url = mode == ProxyMode::System ? FixedSystemProxy() :

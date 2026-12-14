@@ -2,8 +2,10 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
+#include <deviceinfo.h>
 #include <hilog/log.h>
 #include <algorithm>
+#include <string_view>
 #include <vector>
 
 namespace crossdesk::harmony {
@@ -48,11 +50,14 @@ void CaptureSurface::Run(int width, int height, Frame frame) {
     GLint limit = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
     if (width > limit || height > limit) return false;
     const char* vertex = R"(#version 300 es
-      uniform mat4 transform; out vec2 uv;
+      uniform mat4 transform;
+      uniform float outputY;
+      out vec2 uv;
       void main() {
         vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
         uv = (transform * vec4(p, 0.0, 1.0)).xy;
         gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+        gl_Position.y *= outputY;
       })";
     const char* fragment = R"(#version 300 es
       #extension GL_OES_EGL_image_external_essl3 : require
@@ -99,7 +104,15 @@ void CaptureSurface::Run(int width, int height, Frame frame) {
     prepared_ = true; ready_.notify_one();
   }
   if (success) {
-    OH_LOG_Print(LOG_APP, LOG_INFO, 0, "SlintDesktop", "Capture uses GLES surface readback");
+    // glReadPixels reads the bottom row first, while the encoder expects the
+    // top row first. DevEco's emulator already returns top-down NativeImage
+    // content with the V2 transform. Keep the producer's rotation intact.
+    const char* model = OH_GetProductModel();
+    const bool flip_y = !model || std::string_view(model) != "emulator";
+    glUseProgram(program);
+    glUniform1f(glGetUniformLocation(program, "outputY"), flip_y ? -1.f : 1.f);
+    OH_LOG_Print(LOG_APP, LOG_INFO, 0, "SlintDesktop",
+                 "Capture uses GLES surface readback, flip_y=%{public}d", int(flip_y));
     std::vector<uint8_t> pixels(size_t(width) * height * 4);
     const auto source_location = glGetUniformLocation(program, "source");
     const auto transform_location = glGetUniformLocation(program, "transform");
@@ -123,8 +136,6 @@ void CaptureSurface::Run(int width, int height, Frame frame) {
       glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
       const auto error = glGetError();
       if (error == GL_NO_ERROR) {
-        // NativeImage's V2 matrix already accounts for the producer's buffer
-        // orientation. Flipping glReadPixels rows again inverts the desktop.
         frame(pixels.data(), width, height, width * 4);
       } else if (!reported_error) {
         OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "SlintDesktop", "Capture GLES readback failed: %{public}u", error);

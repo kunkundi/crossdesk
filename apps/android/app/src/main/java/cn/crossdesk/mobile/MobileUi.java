@@ -4,27 +4,65 @@ import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 
 /** Shared visual tokens matching the SwiftUI mobile screens. Values are in dp/sp. */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF2F2F7, INK=0xFF1C1C1E, SECONDARY=0xFF737378,
-            LINE=0xFFE2E2E7, BLUE=0xFF2E7ADB, RED=0xFFFF3B30, GREEN=0xFF248A3D;
+    static final int DANGER_FILL=0xFFD63026;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
     static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
     final Context context;
-    MobileUi(Context context) { this.context=context; }
+    final boolean dark;
+    final int background, surface, input, ink, secondary, mutedIcon, line, blue, red, green;
+    final int primaryFill, control, selection, accentSurface, warning, warningSurface, errorSurface, successSurface;
+
+    MobileUi(Context context) {
+        this.context=context;
+        TypedValue value=new TypedValue();
+        dark=context.getTheme().resolveAttribute(R.attr.appDarkTheme,value,true)&&value.data!=0;
+        background=context.getColor(dark?R.color.app_background_dark:R.color.app_background_light);
+        surface=dark?0xFF232427:Color.WHITE;
+        input=dark?0xFF2D2F33:background;
+        ink=dark?0xFFECEDEF:0xFF1C1C1E;
+        secondary=dark?0xFFB2B5BD:0xFF737378;
+        mutedIcon=dark?0xFFBCBFC6:0xFFB7B7BD;
+        line=dark?0xFF393B40:0xFFE2E2E7;
+        blue=dark?0xFF82ADFF:0xFF2E7ADB;
+        red=dark?0xFFFF9799:DANGER_FILL;
+        green=dark?0xFF9AE1BC:0xFF248A3D;
+        primaryFill=dark?0xFF3567DB:0xFF276FD0;
+        control=dark?0xFF303236:0xFFE9E9EF;
+        selection=dark?primaryFill:Color.WHITE;
+        accentSurface=dark?0xFF24344F:0xFFD5E7FF;
+        warning=dark?0xFFFFDA9F:0xFF955500;
+        warningSurface=dark?0xFF463827:0xFFFFEBD2;
+        errorSurface=dark?0xFF43292E:0xFFFFE8E6;
+        successSurface=dark?0xFF20382D:0xFFE5F4E8;
+    }
     int dp(float value) { return Math.round(value*context.getResources().getDisplayMetrics().density); }
     GradientDrawable background(int color,int radius) {
         GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
     }
-    void card(View view,int radius) { GradientDrawable shape=background(Color.WHITE,radius);shape.setStroke(dp(.5f),LINE);view.setBackground(shape);view.setClipToOutline(true); }
+    Drawable fieldBackground(){
+        if(!dark)return background(input,12);
+        StateListDrawable states=new StateListDrawable();
+        GradientDrawable focused=background(0xFF292C32,12);
+        focused.setStroke(dp(2),blue);
+        states.addState(new int[]{android.R.attr.state_focused},focused);
+        GradientDrawable normal=background(input,12);
+        normal.setStroke(dp(1),line);
+        states.addState(new int[]{},normal);
+        return states;
+    }
+    void card(View view,int radius) { GradientDrawable shape=background(surface,radius);shape.setStroke(dp(.5f),line);view.setBackground(shape);view.setClipToOutline(true); }
     FrameLayout shadowCard(View content,int radius) {
         card(content,radius);
         FrameLayout wrapper=new FrameLayout(context);
         wrapper.setClipChildren(false);wrapper.setClipToPadding(false);
-        wrapper.setBackground(new CardShadow(dp(radius),dp(14),dp(5)));
+        if(!dark)wrapper.setBackground(new CardShadow(dp(radius),dp(14),dp(5)));
         wrapper.addView(content,new FrameLayout.LayoutParams(-1,-2));
         return wrapper;
     }
@@ -41,7 +79,7 @@ final class MobileUi {
     }
     LinearLayout row() { LinearLayout v=new LinearLayout(context);v.setGravity(Gravity.CENTER_VERTICAL);return v; }
     TextView text(String title,int size,boolean bold) {
-        TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(INK);v.setIncludeFontPadding(false);
+        TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(ink);v.setIncludeFontPadding(false);
         if(bold)v.setTypeface(null,Typeface.BOLD);return v;
     }
     TextView action(String title,int color,Runnable click) {
@@ -53,16 +91,22 @@ final class MobileUi {
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
         v.setMaxLines(2);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{BLUE,0xFF1F61C7});gradient.setCornerRadius(dp(12));v.setBackground(gradient);return v;
+        if(dark) v.setBackground(background(primaryFill,12));
+        else {
+            GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{primaryFill,0xFF1F61C7});
+            fill.setCornerRadius(dp(12));
+            v.setBackground(fill);
+        }
+        return v;
     }
     View iconButton(String icon,String label,Runnable click) {
-        FrameLayout box=new FrameLayout(context);box.setBackground(background(Color.WHITE,10));
-        Icon glyph=new Icon(context,icon,INK);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
+        FrameLayout box=new FrameLayout(context);box.setBackground(background(surface,10));
+        Icon glyph=new Icon(context,icon,ink);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
         box.setContentDescription(label);box.setClickable(true);box.setFocusable(true);box.setOnClickListener(v->click.run());return box;
     }
     Icon icon(String name,int color) { return new Icon(context,name,color); }
     void gap(LinearLayout parent,int height){parent.addView(new View(context),new LinearLayout.LayoutParams(1,dp(height)));}
-    void divider(LinearLayout parent){View line=new View(context);line.setBackgroundColor(LINE);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(.5f)));}
+    void divider(LinearLayout parent){View divider=new View(context);divider.setBackgroundColor(line);parent.addView(divider,new LinearLayout.LayoutParams(-1,dp(.5f)));}
     LinearLayout.LayoutParams size(int width,int height){return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));}
     /** The iOS connection panel uses black at 5.5%, blur 14, y 5, rather than elevation. */
     private static final class CardShadow extends Drawable {
@@ -95,12 +139,17 @@ final class MobileUi {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
     @android.annotation.SuppressLint("ViewConstructor") // Programmatic icon primitive, not inflated from XML.
-    static final class Icon extends View {
+    static class Icon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private String name;
         Icon(Context context,String name,int color){super(context);this.name=name;paint.setColor(color);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void setName(String value){if(name.equals(value))return;name=value;invalidate();}
+        void setColor(int color){if(paint.getColor()!=color){paint.setColor(color);invalidate();}}
         @Override protected void onDraw(Canvas c){
-            c.save();c.scale(getWidth()/24f,getHeight()/24f);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            c.save();
+            c.translate(getPaddingLeft(), getPaddingTop());
+            c.scale((getWidth()-getPaddingLeft()-getPaddingRight())/24f,
+                    (getHeight()-getPaddingTop()-getPaddingBottom())/24f);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
             switch(name){
                 case "settings":
                     Path gear=new Path();
@@ -119,6 +168,31 @@ final class MobileUi {
                 case "history":
                     c.drawArc(4,4,21,21,215,315,false,paint);path(c,3,4,3,10,9,10);path(c,12,7,12,13,16,15);break;
                 case "back":path(c,15,4,7,12,15,20);break;
+                case "chevron":path(c,9,5,16,12,9,19);break;
+                case "home":path(c,2,11,12,3,22,11);path(c,5,9,5,21,10,21,10,14,14,14,14,21,19,21,19,9);break;
+                case "drive":path(c,2,14,5,5,19,5,22,14);c.drawRoundRect(2,13,22,20,2,2,paint);c.drawPoint(6,16.5f,paint);break;
+                case "up":path(c,5,11,12,4,19,11);path(c,12,4,12,20);break;
+                case "upload":
+                case "download":
+                    path(c,3,15,3,20,21,20,21,15);path(c,12,3,12,15);
+                    if(name.equals("upload"))path(c,6,9,12,3,18,9);else path(c,6,9,12,15,18,9);
+                    break;
+                case "check":path(c,5,12,10,17,19,7);break;
+                case "document":
+                    path(c,5,2,14,2,20,8,20,22,5,22,5,2);path(c,14,2,14,8,20,8);
+                    path(c,9,12,16,12);path(c,9,16,14,16);break;
+                case "sheet":
+                    c.drawRoundRect(3,3,21,21,2,2,paint);path(c,3,9,21,9);path(c,3,15,21,15);path(c,10,9,10,21);break;
+                case "archive":
+                    path(c,3,7,12,2,21,7,21,17,12,22,3,17,3,7,12,12,21,7);
+                    path(c,12,12,12,22);path(c,7.5f,4.5f,16.5f,9.5f);break;
+                case "photo":
+                    c.drawRoundRect(2,3,22,21,2,2,paint);c.drawCircle(8,9,2,paint);
+                    path(c,3,19,9,13,12,16,17,10,22,15);break;
+                case "film":
+                    c.drawRoundRect(2,4,22,20,3,3,paint);path(c,10,9,15,12,10,15,10,9);break;
+                case "audiofile":
+                    path(c,9,17,9,6,20,3,20,14);c.drawOval(3,15,9,20,paint);c.drawOval(14,12,20,17,paint);break;
                 case "rotate":
                     c.drawRoundRect(8,5,16,19,1.5f,1.5f,paint);
                     c.drawArc(2,2,22,22,155,105,false,paint);path(c,2,12,3,16,6,13);
@@ -155,6 +229,10 @@ final class MobileUi {
                 case "microphone":c.drawRoundRect(9,2,15,14,3,3,paint);c.drawArc(5,4,19,18,0,180,false,paint);path(c,12,18,12,22);path(c,8,22,16,22);break;
                 case "audio":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);c.drawArc(10,5,21,19,-65,130,false,paint);break;
                 case "mouse":c.drawRoundRect(5,2,19,22,7,7,paint);path(c,12,3,12,10);break;
+                case "invert_wheel":
+                    c.drawRoundRect(1,3,13,21,6,6,paint);path(c,7,6,7,10);
+                    path(c,19,4,19,20);path(c,16,7,19,4,22,7);path(c,16,17,19,20,22,17);
+                    break;
                 case "cursor_lock":
                     path(c, 1,2, 13,10, 7,11, 10,17, 7,18.5f, 4,12, 1,16, 1,2);
                     c.drawRoundRect(12.5f,16,20,22,1.5f,1.5f,paint);

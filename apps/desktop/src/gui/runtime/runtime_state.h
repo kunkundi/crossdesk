@@ -72,7 +72,7 @@ struct RecentConnectionsState {
 };
 
 struct PeerState {
-  std::atomic<MiniRtcSignalStatus> signal_status_{MiniRtcSignalStatus::MiniRtcSignalClosed};
+  std::atomic<MiniRtcSignalStatus> signal_status_{MiniRtcSignalClosed};
   std::chrono::steady_clock::time_point signal_retry_at_{};
   std::string signal_status_str_;
   std::atomic<bool> signal_connected_{false};
@@ -90,7 +90,7 @@ struct PeerState {
   std::string file_feedback_label_ = kFileFeedbackStream;
   std::string clipboard_label_ = kClipboardStream;
   MiniRtcParams params_{};
-  MiniRtcVideoCodec preferred_video_codec_ = MiniRtcVideoCodec::H265;
+  MiniRtcVideoCodec preferred_video_codec_ = MiniRtcVideoCodecH265;
 };
 
 // OS-specific service and permission state is kept separate from transport
