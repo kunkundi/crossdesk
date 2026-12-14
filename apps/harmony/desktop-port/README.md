@@ -4,7 +4,7 @@
 
 目标是与 Windows、macOS、Linux 使用同一套界面和产品行为。此目录直接编译 `apps/desktop/src/gui/application/gui_application.cpp`、`gui/runtime`、`gui/features` 和原始 `crossdesk_ui.slint`。鸿蒙 PC 只维护这一套入口，旧 ArkUI PC 会话和 Slint 验证程序已移除。
 
-**当前是可运行的移植开发版，尚未达到全部 PC 行为一致的验收标准。** PC 与移动端共用应用信息，包名统一为 `com.chunkdash.crossdesk`，桌面名称统一为 **CrossDesk**。移动端使用独立 ArkUI 工程；旧 PC 验证包 `cn.crossdesk.slintdesktop` 的数据不会自动迁移到统一包名的新应用。
+**当前是可运行的移植开发版，尚未达到全部 PC 行为一致的验收标准。** PC 以 `com.chunkdash.crossdesk` 注册，移动端以 `com.chunkdash.crossdesk.mobile` 独立注册。两端的桌面名称均为 **CrossDesk**。旧 PC 验证包 `cn.crossdesk.slintdesktop` 的数据不会自动迁移到当前 PC 应用。
 
 ## 一致性约束
 
@@ -114,7 +114,7 @@ python3 apps/harmony/scripts/build.py --reuse-runtime --host-permissions
 
 ### 申请与签名
 
-1. 在 DevEco Studio 打开 `apps/harmony/.native/slint-poc/desktop-project`。PC 与移动端共用包名 `com.chunkdash.crossdesk`，AGC 应用、签名 Profile 和包名必须一致。核对开发者中心「基本信息」中的支持设备及「ACL权限」申请页的应用信息检测结果，确认支持 **PC/2in1**。PC 工程的 `entry/src/main/module.json5` 只声明 `"deviceTypes": ["2in1"]`，这是[华为规定的 PC 枚举值](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/module-configuration-file/)。源码工程 `apps/harmony/entry` 面向手机和平板，仅作主控端，不声明 `CONTROL_DEVICE`。
+1. 在 DevEco Studio 打开 `apps/harmony/.native/slint-poc/desktop-project`。PC 构建脚本将生成工程的包名设为 `com.chunkdash.crossdesk`，AGC 应用与签名 Profile 均需匹配该包名。核对开发者中心「基本信息」中的支持设备及「ACL权限」申请页的应用信息检测结果，确认支持 **PC/2in1**。PC 工程的 `entry/src/main/module.json5` 只声明 `"deviceTypes": ["2in1"]`，这是[华为规定的 PC 枚举值](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/module-configuration-file/)。源码工程 `apps/harmony/entry` 面向手机和平板，仅作主控端，不声明 `CONTROL_DEVICE`。
 2. 在 **File > Project Structure > Project > Signing Configs** 登录自己的华为开发者账号，关联 AGC 注册应用。在支持该流程的 DevEco Studio 中，通过 **Enable ACL Permissions** 为 `entry / EntryAbility` 申请上述两项权限。调用时机选择 `always`，因为最小化到后台后仍需接受经过认证的连接。若权限列表中没有 `CONTROL_DEVICE`，核对 IDE/SDK 的 API 26 支持，并通过 AGC 项目的“ACL权限”页签确认该权限的开放范围；网页端需先取得 ACL，再将其加入新生成的 Profile。
 3. 分别填写用途和申请理由，并提交实际功能演示材料。可使用以下说明作为草稿，按真实发布场景修改：
 
@@ -132,7 +132,7 @@ python3 apps/harmony/scripts/build.py --reuse-runtime \
   --device YOUR_DEVICE_ID --install
 ```
 
-Profile 必须对应 `com.chunkdash.crossdesk`，无需额外传入 `--bundle-name`；该选项仅为兼容已有命令保留，且只接受共享包名。目标设备已有同包名应用时将尝试更新，需满足签名和版本要求。脚本只使用显式传入的签名配置，不会自动继承源工程的签名；DevEco 写入源工程的 ACL 声明也按本次构建开关重新生成，避免重复声明或普通构建意外启用权限。
+Profile 必须对应 `com.chunkdash.crossdesk`，无需额外传入 `--bundle-name`；该选项仅为兼容已有命令保留，且只接受 PC 包名。目标设备已有同包名应用时将尝试更新，需满足签名和版本要求。脚本只使用显式传入的签名配置，不会自动继承源工程的签名；DevEco 写入源工程的 ACL 声明也按本次构建开关重新生成，避免重复声明或普通构建意外启用权限。
 
 如果也需要控制端快捷键和后台剪贴板同步，可同时加 `--desktop-permissions`，但 Profile 还需包含对应的两项 ACL。未签名包的构建成功不代表有权限或能安装到真机。
 

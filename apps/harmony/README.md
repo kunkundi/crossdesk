@@ -101,12 +101,14 @@ GitHub 编译和打包通过也不代表真机录屏、输入或中继会话已�
 
 ## 工程与产物
 
-| 客户端 | 生成的 DevEco 工程 |
-| --- | --- |
-| PC | `apps/harmony/.native/slint-poc/desktop-project` |
-| 手机 / 平板 | `apps/harmony/.native/mobile-project` |
+| 客户端 | 华为开发者中心应用包名 | 生成的 DevEco 工程 |
+| --- | --- | --- |
+| PC | `com.chunkdash.crossdesk` | `apps/harmony/.native/slint-poc/desktop-project` |
+| 手机 / 平板 | `com.chunkdash.crossdesk.mobile` | `apps/harmony/.native/mobile-project` |
 
-HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC 的 `slint-poc` 缓存名保留以复用现有 Rust 构建缓存，源码中已没有验证程序。PC 与手机 / 平板共用 `AppScope/app.json5` 和应用名称资源，包名统一为 `com.chunkdash.crossdesk`，名称统一为 **CrossDesk**。旧 PC 验证包 `cn.crossdesk.slintdesktop` 与新包属于不同应用，已有数据不会自动迁移。
+HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC 的 `slint-poc` 缓存名保留以复用现有 Rust 构建缓存，源码中已没有验证程序。
+
+`AppScope/app.json5` 使用移动端包名。PC 构建脚本生成桌面工程时写入独立的 PC 包名，两端共用版本号、图标和 **CrossDesk** 名称资源。签名时分别选择对应应用的 Profile。使用旧包名的移动端和旧 PC 验证包 `cn.crossdesk.slintdesktop` 的本地数据不会自动迁移到新包名。
 
 使用 DevEco 打开生成工程进行调试和签名。请修改本目录源码后重新执行脚本；生成工程不是源码入口。移动端构建会重新生成源码与库目录；PC 首次从旧构建迁移时会清除旧桥接目标的产物。两端打包后均检查实际 HAP 的设备类型、权限、ArkTS、ARM64 库、SONAME 和依赖，拒绝混入已移除入口的库。
 

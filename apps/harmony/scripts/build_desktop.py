@@ -97,8 +97,16 @@ def write_about_resources(output, version):
           'inline constexpr unsigned char kAboutResources[] = {\n' + body + '\n};\n\n#endif\n')
 
 
+def desktop_app_scope():
+    """Share the mobile project's version and resources, but retain the registered PC identity."""
+    scope = json.loads((APP / 'AppScope/app.json5').read_text())
+    scope['app']['bundleName'] = 'com.chunkdash.crossdesk'
+    return scope
+
+
 def main():
-    bundle = json.loads((APP / 'AppScope/app.json5').read_text())['app']['bundleName']
+    app_scope = desktop_app_scope()
+    bundle = app_scope['app']['bundleName']
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse-runtime', action='store_true', help='Skip an already completed Rust runtime build')
     parser.add_argument('--install', action='store_true', help='Install/start the desktop app')
@@ -116,7 +124,7 @@ def main():
     parser.add_argument('--signing-config', type=Path,
                         help='Private JSON file containing one DevEco signingConfigs entry; use absolute material paths')
     parser.add_argument('--bundle-name', choices=[bundle],
-                        help='Compatibility option; PC and mobile use the shared AppScope bundle name (requires --signing-config)')
+                        help='Compatibility option; only the registered PC bundle name is accepted (requires --signing-config)')
     args = parser.parse_args()
     if sys.version_info < (3, 12):
         parser.error('Use Python >= 3.12 (for example /opt/homebrew/bin/python3).')
@@ -225,8 +233,9 @@ def main():
     for name in ['build-profile.json5', 'hvigorfile.ts', 'hvigor/hvigor-config.json5', 'entry/hvigorfile.ts',
                  'entry/src/main/resources/base/profile/main_pages.json',
                  'entry/src/main/resources/base/element/color.json', 'AppScope/resources/base/media/app_icon.png',
-                 'AppScope/app.json5', 'AppScope/resources/base/element/string.json']:
+                 'AppScope/resources/base/element/string.json']:
         copy(APP / name, PROJECT / name)
+    write_json(PROJECT / 'AppScope/app.json5', app_scope)
     profile = json.loads((APP / 'build-profile.json5').read_text())
     # The PC project contains only its own Index page.
     write_json(PROJECT / 'entry/src/main/resources/base/profile/main_pages.json', {'src': ['pages/Index']})

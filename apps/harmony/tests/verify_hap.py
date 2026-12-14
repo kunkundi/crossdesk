@@ -14,7 +14,7 @@ APP = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('hap', nargs='?', type=Path)
 parser.add_argument('--mobile', action='store_true')
-parser.add_argument('--bundle-name', default=json.loads((APP / 'AppScope/app.json5').read_text())['app']['bundleName'])
+parser.add_argument('--bundle-name', default='com.chunkdash.crossdesk', help='Expected PC bundle name')
 parser.add_argument('--desktop-permissions', action='store_true')
 parser.add_argument('--host-permissions', action='store_true')
 parser.add_argument('--cursor-position-permission', action='store_true')
