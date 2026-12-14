@@ -408,7 +408,8 @@ int ConfigCenter::Load(LoadMode mode) {
   last_presented_release_ = ini_->GetValue(
       section_, "last_presented_release",
       ini_->GetValue(section_, "sponsorship_prompt_dismissed_version", ""));
-  auto_download_updates_ = ini_->GetBoolValue(section_, "auto_download_updates", false);
+  auto_download_updates_ = ini_->GetBoolValue(
+      section_, "auto_download_updates", kDefaultAutoDownloadUpdates);
   auto_install_updates_ = ini_->GetBoolValue(section_, "auto_install_updates", false);
 
   const char* file_transfer_save_path_value =

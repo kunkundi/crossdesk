@@ -308,7 +308,8 @@ class ConfigCenter {
   std::map<std::string, int> device_wheel_sensitivity_;
   bool portable_service_prompt_suppressed_ = false;
   std::string last_presented_release_;
-  bool auto_download_updates_ = false;
+  static constexpr bool kDefaultAutoDownloadUpdates = true;
+  bool auto_download_updates_ = kDefaultAutoDownloadUpdates;
   bool auto_install_updates_ = false;
   std::string file_transfer_save_path_ = "";
 };
