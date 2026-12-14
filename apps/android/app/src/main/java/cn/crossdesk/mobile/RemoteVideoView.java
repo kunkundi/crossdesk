@@ -86,9 +86,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private static final int NO_MOUSE = Integer.MIN_VALUE;
     private int hardwarePointerDevice = NO_MOUSE;
     private int hardwareDragDevice = NO_MOUSE;
-    private enum TrackpadPress { NONE, PENDING, DRAGGING, SCROLLING }
+    private enum TrackpadPress { NONE, PENDING, DRAGGING, CONTACTS, SYSTEM_SWIPE, WHEEL_ONLY }
     private TrackpadPress trackpadPress = TrackpadPress.NONE;
     private float trackpadDownX, trackpadDownY;
+    private MotionEvent pendingTrackpadMove;
+    private final Runnable startTrackpadDrag = this::flushTrackpadMove;
+    private final TwoFingerGesture trackpadGesture;
+    private final TwoFingerScroll trackpadScroll;
+    private float trackpadFocusX, trackpadFocusY;
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
     private final SynthesizedMouseWheel synthesizedWheel;
@@ -330,6 +335,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
                 this::touch,
                 new SynthesizedMouseWheel.Listener() {
+                    @Override public boolean atHardwarePointer(float downX, float downY) {
+                        return hardwarePointerDevice != NO_MOUSE && acceptsHardwareMouse() &&
+                                (hardwareDragDevice == NO_MOUSE || trackpadPress == TrackpadPress.PENDING) &&
+                                !mouseInput.hasVirtualButton() && viewport.contains(downX, downY) &&
+                                Math.abs(downX - (viewport.left() + x * viewport.width())) <= 1 &&
+                                Math.abs(downY - (viewport.top() + y * viewport.height())) <= 1;
+                    }
                     @Override public void onConfirmed(float downX, float downY) {
                         lastTapTime = -1;
                         if (trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
@@ -346,6 +358,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                     }
                 });
         twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
+        trackpadGesture = new TwoFingerGesture(14 * density, 18 * density);
+        trackpadScroll = new TwoFingerScroll(scrollStepPx);
         // 轻点位移小于滚轮门槛，初值需与滚动、捏合一起在真机校准。
         twoFingerTap = new TwoFingerTap(10 * density);
         mouseInput = new RemoteMouseInput(this::sendMouse);
@@ -636,6 +650,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     private void clearHardwarePress() {
+        discardTrackpadMove();
+        if (trackpadPress == TrackpadPress.SYSTEM_SWIPE) wheelX = wheelY = 0;
         hardwareDragDevice = NO_MOUSE;
         trackpadPress = TrackpadPress.NONE;
         buttonsMissingFromState = 0;
@@ -646,6 +662,23 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         float startY = viewport.normalizedY(trackpadDownY);
         if (x != startX || y != startY) mouseInput.move(startX, startY);
         mouseInput.hardwareButtons(MotionEvent.BUTTON_PRIMARY);
+    }
+
+    private void discardTrackpadMove() {
+        if (pendingTrackpadMove == null) return;
+        removeCallbacks(startTrackpadDrag);
+        pendingTrackpadMove.recycle();
+        pendingTrackpadMove = null;
+    }
+
+    private void flushTrackpadMove() {
+        if (pendingTrackpadMove == null) return;
+        if (trackpadPress == TrackpadPress.PENDING && acceptsHardwareMouse()) {
+            pressTrackpadPrimary();
+            trackpadPress = TrackpadPress.DRAGGING;
+            point(pendingTrackpadMove);
+        }
+        discardTrackpadMove();
     }
 
     private void addHardwareWheel(float dx, float dy) {
@@ -659,45 +692,84 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         wheelY -= stepsY;
     }
 
-    @android.annotation.TargetApi(34)
+    private void beginTrackpadScroll(TrackpadPress mode) {
+        discardTrackpadMove();
+        if (trackpadPress == TrackpadPress.DRAGGING) mouseInput.hardwareButtons(0);
+        // Keep fractional ACTION_SCROLL deltas across successive buttonless strokes.
+        if (mode == TrackpadPress.SYSTEM_SWIPE || trackpadPress == TrackpadPress.SYSTEM_SWIPE) wheelX = wheelY = 0;
+        trackpadPress = mode;
+    }
+
+    // Some touchpads expose both contacts as SOURCE_MOUSE without a gesture classification.
+    // Use their translation only for the wheel, keeping the target at the original pointer.
+    private void scrollTrackpadContacts(MotionEvent event) {
+        int first = event.getPointerId(0) < event.getPointerId(1) ? 0 : 1;
+        int second = 1 - first;
+        float x0 = event.getX(first), y0 = event.getY(first);
+        float x1 = event.getX(second), y1 = event.getY(second);
+        float focusX = (x0 + x1) / 2, focusY = (y0 + y1) / 2;
+        if (trackpadPress != TrackpadPress.CONTACTS || event.getActionMasked() != MotionEvent.ACTION_MOVE) {
+            beginTrackpadScroll(TrackpadPress.CONTACTS);
+            trackpadGesture.begin(2, x0, y0, x1, y1);
+            trackpadScroll.reset();
+        } else {
+            if (trackpadGesture.update(x0, y0, x1, y1) != TwoFingerGesture.Mode.SCROLL) return;
+            trackpadScroll.add(trackpadFocusX - focusX, focusY - trackpadFocusY);
+            mouseInput.wheelAt(x, y, trackpadScroll.takeHorizontal(), trackpadScroll.takeVertical(),
+                    session.wheelBackend());
+        }
+        trackpadFocusX = focusX;
+        trackpadFocusY = focusY;
+    }
+
+    private void scrollClassifiedSwipe(MotionEvent event) {
+        if (Build.VERSION.SDK_INT < 34) return;
+        float dx = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE);
+        float dy = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE);
+        for (int i = 0; i < event.getHistorySize(); i++) {
+            dx += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, i);
+            dy += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, i);
+        }
+        // Android scroll distances are viewport pixels; positive wheel Y scrolls up.
+        addHardwareWheel(dx / scrollStepPx, -dy / scrollStepPx);
+    }
+
     private boolean handleTouchpadSwipe(MotionEvent event) {
         int action = event.getActionMasked(), device = event.getDeviceId();
-        boolean classified = event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE;
+        boolean classified = Build.VERSION.SDK_INT >= 34 &&
+                event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE;
         if (action == MotionEvent.ACTION_DOWN) {
-            if (!classified || event.getButtonState() != 0) return false;
+            if ((!classified && event.getPointerCount() < 2) || event.getButtonState() != 0) return false;
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
             if (!viewport.contains(event.getX(), event.getY())) return true;
             hardwareDragDevice = device;
-            trackpadPress = TrackpadPress.SCROLLING;
             setHardwarePointerDevice(device);
             x = viewport.normalizedX(event.getX());
             y = viewport.normalizedY(event.getY());
-            wheelX = wheelY = 0;
-            return true;
+        } else {
+            if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_POINTER_DOWN &&
+                    action != MotionEvent.ACTION_POINTER_UP && action != MotionEvent.ACTION_UP &&
+                    action != MotionEvent.ACTION_CANCEL) return false;
+            if (hardwareDragDevice != device) return classified || event.getPointerCount() > 1;
+            if (trackpadPress == TrackpadPress.NONE || event.getButtonState() != 0) return false;
+            if (!classified && event.getPointerCount() < 2 &&
+                    (trackpadPress == TrackpadPress.PENDING || trackpadPress == TrackpadPress.DRAGGING)) return false;
         }
-        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return false;
-        if (hardwareDragDevice != device) return classified; // Ignore stale samples after input was released.
-        if (trackpadPress == TrackpadPress.NONE || (!classified && trackpadPress != TrackpadPress.SCROLLING)) return false;
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
-            wheelX = wheelY = 0;
+        } else if (trackpadPress == TrackpadPress.WHEEL_ONLY) {
+            // The device supplies ACTION_SCROLL, or the contacts have already separated.
+            return true;
+        } else if (classified || trackpadPress == TrackpadPress.SYSTEM_SWIPE) {
+            if (trackpadPress != TrackpadPress.SYSTEM_SWIPE) beginTrackpadScroll(TrackpadPress.SYSTEM_SWIPE);
+            if (action == MotionEvent.ACTION_MOVE) scrollClassifiedSwipe(event);
+        } else if (event.getPointerCount() == 2 && action != MotionEvent.ACTION_POINTER_UP) {
+            scrollTrackpadContacts(event);
         } else {
-            // Classification can arrive after a buttonless DOWN.
-            if (trackpadPress != TrackpadPress.SCROLLING) {
-                if (trackpadPress == TrackpadPress.DRAGGING) mouseInput.hardwareButtons(0);
-                trackpadPress = TrackpadPress.SCROLLING;
-                wheelX = wheelY = 0;
-            }
-            float dx = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE);
-            float dy = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE);
-            for (int i = 0; i < event.getHistorySize(); i++) {
-                dx += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, i);
-                dy += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, i);
-            }
-            // Android scroll distances are viewport pixels; positive wheel Y scrolls up.
-            addHardwareWheel(dx / scrollStepPx, -dy / scrollStepPx);
+            // Consume the remaining finger until UP without moving or clicking the pointer.
+            beginTrackpadScroll(TrackpadPress.WHEEL_ONLY);
         }
         return true;
     }
@@ -816,10 +888,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (!acceptsHardwareMouse()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
-        if (Build.VERSION.SDK_INT >= 34 && handleTouchpadSwipe(event)) return true;
+        if (handleTouchpadSwipe(event)) return true;
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
                 if (action == MotionEvent.ACTION_UP) {
+                    flushTrackpadMove();
                     if (trackpadPress == TrackpadPress.PENDING) pressTrackpadPrimary();
                     point(event);
                 }
@@ -828,13 +901,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             }
             return true;
         }
-        if (action == MotionEvent.ACTION_MOVE && hardwareDragDevice == device &&
-                trackpadPress != TrackpadPress.NONE && event.getButtonState() == 0) {
-            if (trackpadPress == TrackpadPress.PENDING) {
+        if (action == MotionEvent.ACTION_MOVE && hardwareDragDevice == device && event.getButtonState() == 0 &&
+                (trackpadPress == TrackpadPress.PENDING || trackpadPress == TrackpadPress.DRAGGING)) {
+            if (trackpadPress == TrackpadPress.PENDING && pendingTrackpadMove == null) {
                 if (Math.hypot(event.getX() - trackpadDownX, event.getY() - trackpadDownY) <= dragSlop) return true;
-                pressTrackpadPrimary();
-                trackpadPress = TrackpadPress.DRAGGING;
+                // A second contact or wheel event may follow the first move in the same frame.
+                pendingTrackpadMove = MotionEvent.obtainNoHistory(event);
+                postOnAnimation(startTrackpadDrag);
+                return true;
             }
+            flushTrackpadMove();
             point(event);
             return true;
         }
@@ -842,7 +918,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             float dx = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
             float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return true;
-            if (hardwareDragDevice == device && trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
+            if (hardwareDragDevice == device && trackpadPress != TrackpadPress.NONE &&
+                    trackpadPress != TrackpadPress.WHEEL_ONLY) beginTrackpadScroll(TrackpadPress.WHEEL_ONLY);
             boolean rawTouchpad = isRawTouchpadScroll(event);
             if (!rawTouchpad && !viewport.contains(event.getX(), event.getY())) return true;
 
@@ -869,6 +946,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 hardwareDragDevice = device;
                 // A buttonless DOWN can precede either a tap or an explicit secondary press.
                 if (action == MotionEvent.ACTION_DOWN && event.getButtonState() == 0) {
+                    discardTrackpadMove();
                     trackpadDownX = event.getX();
                     trackpadDownY = event.getY();
                     trackpadPress = TrackpadPress.PENDING;
@@ -876,6 +954,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 }
             }
             if (hardwareDragDevice == device) {
+                discardTrackpadMove();
                 trackpadPress = TrackpadPress.NONE;
                 updateHardwareButtons(event);
             }
