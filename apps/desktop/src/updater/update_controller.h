@@ -8,18 +8,41 @@
 #define _UPDATE_CONTROLLER_H_
 
 #include "updater/update_core.h"
+#include <chrono>
 #include <future>
+#include <optional>
 
 namespace crossdesk::updater {
 class Controller {
  public:
-  enum class State { Idle, Downloading, Preparing, Ready, Failed };
+  // macOS PKG installation must be explicitly requested by the user.
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  static constexpr bool kSupportsIdleInstall = true;
+#else
+  static constexpr bool kSupportsIdleInstall = false;
+#endif
+  enum class State { Idle, Downloading, Downloaded, Preparing, Ready, Failed };
+  struct AutomaticUpdate {
+    bool download;
+    bool install;
+    bool idle;
+  };
+  using Clock = std::chrono::steady_clock;
   explicit Controller(fs::path cache);
   ~Controller();
-  bool Available(const std::string& envelope) const;
+  bool Supported() const;
+  bool Available(const std::string& envelope, const std::string& version) const;
   void Start(const std::string& envelope, HttpProxyRoute proxy = {});
+  // Call before Poll, including while downloading or awaiting authorization.
+  // A null candidate withdraws permission for an automatic job only.
+  bool ScheduleAutomatic(const std::string* envelope, AutomaticUpdate options,
+                         const std::function<HttpProxyRoute()>& proxy,
+                         Clock::time_point now = Clock::now());
+  void Defer(const std::string& envelope);
+  bool installing_when_idle() const { return action_ == Action::IdleInstall && busy(); }
+  bool downloading_in_background() const { return action_ == Action::Download && busy(); }
   // Returns true only after a live helper has acknowledged the prepared job.
-  bool Poll();
+  bool Poll(bool allow_commit = true);
   void Cancel();
   void ConfirmStartup();
   State state() const { return state_; }
@@ -27,12 +50,16 @@ class Controller {
   const std::string& error() const { return error_; }
   bool busy() const { return state_ == State::Downloading || state_ == State::Preparing; }
  private:
+  enum class Action { Download, IdleInstall, ManualInstall };
+  void Begin(Action action, const std::string& envelope, HttpProxyRoute proxy);
   fs::path cache_, job_;
   State state_ = State::Idle;
+  Action action_ = Action::ManualInstall;
   std::string error_;
   mutable std::string checked_envelope_;
-  mutable bool checked_ = false;
-  mutable bool available_ = false;
+  mutable std::string verified_version_;
+  std::string candidate_, deferred_envelope_;
+  std::optional<Clock::time_point> idle_since_;
   std::atomic<int> progress_{0};
   std::atomic<bool> cancel_{false};
   std::future<fs::path> pending_;

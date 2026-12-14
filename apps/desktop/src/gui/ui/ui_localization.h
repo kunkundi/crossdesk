@@ -215,6 +215,14 @@ inline int ApplyMainWindowStrings(
                   Text(localization::Literal("始终", language))}));
 #endif
   strings.set_daemon(Text(localization::enable_daemon[language]));
+  strings.set_auto_download_updates(Text(localization::auto_download_updates[language]));
+#ifdef __APPLE__
+  strings.set_auto_download_updates_hint(Text(localization::macos_auto_download_updates_hint[language]));
+#else
+  strings.set_auto_download_updates_hint(Text(localization::auto_download_updates_hint[language]));
+#endif
+  strings.set_auto_install_updates(Text(localization::auto_install_updates[language]));
+  strings.set_auto_install_updates_hint(Text(localization::auto_install_updates_hint[language]));
   strings.set_save_remote_previews(Text(localization::save_remote_previews[language]));
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
@@ -273,6 +281,7 @@ inline int ApplyMainWindowStrings(
   strings.set_update_available(
       Text(localization::new_version_available[language]));
   strings.set_new_version(Text(localization::new_version[language]));
+  strings.set_install_new_version(Text(localization::install_new_version[language]));
   strings.set_check_for_updates(Text(localization::check_for_updates[language]));
   strings.set_checking_for_updates(
       Text(localization::checking_for_updates[language]));

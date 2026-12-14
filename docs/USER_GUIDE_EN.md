@@ -404,7 +404,11 @@ Devices supporting preview subscriptions can pause video while their views are h
 
 ### Check for updates
 
-CrossDesk checks for new versions on startup. You can also open **Menu → About → Check for updates** and read the release notes. Follow the available install or download option. Save work and finish file transfers before installing; connections will be interrupted. See the [update guide](UPDATER.md) (Chinese) for recovery steps.
+CrossDesk checks for new versions on startup. You can also open **Menu → About → Check for updates** and read the release notes. Save your work and finish file transfers before starting a manual installation.
+
+On supported desktop installations, open **Menu → Settings → General → Startup & background** and turn on **Automatically download updates**. Click the progress bar in the bottom-right corner of the main window to view update details. Once CrossDesk verifies the package, select **Install new version** in the same spot to open the confirmation dialog. On macOS, confirm the installation manually and approve the system prompt.
+
+Windows and Linux also offer **Install updates when idle**. This option waits for 5 minutes without remote sessions or file transfers before starting installation. System approval is still required. All update options are off by default. See the [update guide](UPDATER.md) (Chinese) for recovery steps.
 
 <a id="feedback"></a>
 

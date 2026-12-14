@@ -83,8 +83,11 @@ struct GuiApplication::ServerTrial {
 };
 
 bool GuiApplication::ServerBusy() {
-  if (!IdConnectionsAllowed() || HasActiveSession() || !pending_reconnects_.empty() ||
-      IdPeerCleanupFailed())
+  return !IdConnectionsAllowed() || SessionWorkPending();
+}
+
+bool GuiApplication::SessionWorkPending() {
+  if (HasActiveSession() || !pending_reconnects_.empty() || IdPeerCleanupFailed())
     return true;
   {
     std::shared_lock lock(remote_sessions_mutex_);

@@ -454,6 +454,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ForwardUserSessionData(const std::string& id, const std::string& stream,
                               const char* data, size_t size, bool trusted);
   void PublishLocalHostStatus();
+  bool UpdateMaintenanceActive() const;
   void SendLocalHostHello();
   bool SendLocalHostCommand(nlohmann::json message);
 #endif

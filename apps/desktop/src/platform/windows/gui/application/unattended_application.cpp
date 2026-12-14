@@ -75,7 +75,8 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
         lan_stopping_ = true;
         lan_->Stop();
       } else if (enabled && !lan_stopping_) {
-        const bool accept = !local_gui_ready_ && !SharedHostIdentity::GuiPresent();
+        const bool accept = !local_gui_ready_ && !SharedHostIdentity::GuiPresent() &&
+                            !UpdateMaintenanceActive();
         try {
           if (accept && !lan_ && std::filesystem::exists(LanDirectory() / "identity.json"))
             InitializeLan();
