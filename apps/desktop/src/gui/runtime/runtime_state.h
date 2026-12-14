@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <thread>
@@ -231,11 +232,12 @@ struct ConnectionState {
     std::string name;
     HostPlatform platform = HostPlatform::Unknown;
 #ifdef __APPLE__
-    bool advertised_key_events = false;
+    std::optional<bool> advertised_key_events;
     std::chrono::steady_clock::time_point keyboard_retry_at{};
-    bool NeedsKeyEvents(bool prefer_key_events) const {
-      return prefer_key_events &&
-             (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
+    std::optional<bool> PrefersImeKeys(bool prefer_key_events) const {
+      if (platform == HostPlatform::Windows || platform == HostPlatform::Linux)
+        return prefer_key_events;
+      return std::nullopt;
     }
 #endif
   };

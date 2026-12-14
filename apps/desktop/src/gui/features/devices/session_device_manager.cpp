@@ -217,7 +217,7 @@ void SessionDeviceManager::Initialize() {
   UpdateSpeakerCaptureOptions({});
 #endif
 #ifdef __APPLE__
-  mac_keyboard_source_.Refresh();
+  mac_keyboard_source_.Refresh(false);
 #endif
   screen_capturer_factory_ = new ScreenCapturerFactory();
   device_controller_factory_ = new DeviceControllerFactory();
@@ -975,7 +975,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   auto controllers = owner_.ConnectedControllers();
 #endif
 #ifdef __APPLE__
-  mac_keyboard_source_.Refresh();
+  mac_keyboard_source_.Refresh(!controllers.empty());
 #endif
   // The interactive frontend also captures audio for mirrored Windows sessions.
   UpdateSpeakerCaptureOptions(controllers);

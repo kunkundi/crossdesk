@@ -621,12 +621,20 @@ void PeerEventHandler::OnReceiveDataBuffer(
         if (remote_action.i.supports_text_input) {
           if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
-          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::WindowsIme;
-#endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-          if (platform == HostPlatform::MacOS) layout_mode = KeyboardLayoutMode::Text;
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;
 #endif
         }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+        if (platform == HostPlatform::MacOS) {
+          // Older Macs can advertise text while an IME is already active.
+          // Keep ordinary typing keys available to that IME until the host
+          // explicitly identifies a plain keyboard layout.
+          if (remote_action.prefers_ime_keys.value_or(remote_action.i.supports_text_input))
+            layout_mode = KeyboardLayoutMode::Ime;
+          else if (remote_action.i.supports_text_input)
+            layout_mode = KeyboardLayoutMode::Text;
+        }
+#endif
         props->supports_text_input_ = remote_action.i.supports_text_input;
         props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;

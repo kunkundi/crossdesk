@@ -913,7 +913,7 @@ void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controller
       const auto it = controller_hosts_.find(id);
       if (it == controller_hosts_.end()) continue;
       const auto& host = it->second;
-      if (host.NeedsKeyEvents(prefer_key_events) != host.advertised_key_events &&
+      if (host.PrefersImeKeys(prefer_key_events) != host.advertised_key_events &&
           now >= host.keyboard_retry_at)
         changed.push_back(id);
     }
@@ -943,17 +943,21 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   }
 #endif
 #ifdef __APPLE__
-  bool key_events = false;
+  std::optional<bool> key_events;
   {
     std::shared_lock lock(connection_status_mutex_);
     const auto peer = controller_hosts_.find(id);
-    key_events = peer != controller_hosts_.end() &&
-                 peer->second.NeedsKeyEvents(devices_.MacInputMethodActive() ||
-                                             keyboard_.MacRelayActive());
+    if (peer != controller_hosts_.end())
+      key_events = peer->second.PrefersImeKeys(
+          devices_.MacInputMethodActive() || keyboard_.MacRelayActive());
   }
-  // Desktop controllers use this bit to choose layout text or key events.
-  // Mobile controllers also need it for text already committed by their IME.
-  if (key_events) information["host_info"]["supports_text_input"] = false;
+  // Legacy desktop controllers only understand the text capability. Tell
+  // newer controllers that committed text is still accepted during composition.
+  auto& info = information["host_info"];
+  if (key_events.has_value() && info["supports_text_input"] == true) {
+    info["prefers_ime_keys"] = *key_events;
+    if (*key_events) info["supports_text_input"] = false;
+  }
 #endif
   const auto message = information.dump();
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());

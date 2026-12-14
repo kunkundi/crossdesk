@@ -325,6 +325,10 @@ struct RemoteAction {
     VideoCodecStatus vcs;
   };
 
+  // A host accepting committed text can separately request IME keystrokes.
+  // Absence means the host only knows the legacy supports_text_input flag.
+  std::optional<bool> prefers_ime_keys;
+
   // Only hosts supporting a one-time lock advertise their disconnect policy.
   std::optional<bool> lock_on_disconnect;
   bool other_controllers_connected = false;

@@ -125,7 +125,6 @@ bool KeyboardController::IsKeyPressed(int key_code) {
   return pressed_keys_.count({key_code, false}) != 0;
 }
 
-#ifdef _WIN32
 bool KeyboardController::HasWindowPress(int key_code) {
   // pressed_keys_ only includes forwarded keys. A pending paste and the
   // keystrokes queued behind it must still receive their window releases.
@@ -135,7 +134,6 @@ bool KeyboardController::HasWindowPress(int key_code) {
   }
   return key_code == suppressed_paste_key_ || IsKeyPressed(key_code);
 }
-#endif
 
 void KeyboardController::SendText(const std::string& text, const std::string& relay_target) {
   if (!paste_queue_.empty()) {
@@ -284,6 +282,9 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
   if (wayland_keyboard_.Forward(key_code, is_down, altgr, commit, prefer_key)) return;
   // A Wayland text commit outside a physical key event has no matching key-up.
   if (prefer_key && !wayland_keyboard_.Active()) send_text = false;
+#elif defined(_WIN32)
+  // The window handles typing when the native hook is disabled or unavailable.
+  if (prefer_key && is_down && !HasWindowPress(VK_RMENU)) send_text = false;
 #endif
   if (send_text) {
     if (is_down) SendText(text);

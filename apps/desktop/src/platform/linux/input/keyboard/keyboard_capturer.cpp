@@ -214,7 +214,7 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(int x11_keycode, int* typing_ke
   const auto cp = xkb_keysym_to_utf32(symbol);
   if (cp <= 0x20 || (cp >= 0x7f && cp < 0xa0)) return false;
   if (typing_key && !(capture_xkb_state_ & consumed & ~(ShiftMask | LockMask))) {
-    *typing_key = WindowsImeTypingKey(cp, capture_xkb_state_ & ShiftMask);
+    *typing_key = ImeTypingKey(cp, capture_xkb_state_ & ShiftMask);
     if (*typing_key) return false;
   }
   char utf8[8];
@@ -291,7 +291,7 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   }
   if (found == captured_keys_.end()) {
     KeyboardKey key;
-    int* typing_key = mode == KeyboardLayoutMode::WindowsIme ? &key.key_code : nullptr;
+    int* typing_key = mode == KeyboardLayoutMode::Ime ? &key.key_code : nullptr;
     if (is_down && mode != KeyboardLayoutMode::Physical && on_text_ &&
         CaptureLayoutText(x11_keycode, typing_key)) {
       captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{{}, time});
