@@ -17,6 +17,9 @@
 namespace crossdesk::updater {
 namespace fs = std::filesystem;
 
+inline constexpr std::uint64_t kMaxPackageSize = 2ULL * 1024 * 1024 * 1024;
+inline constexpr char kDownloadOrigin[] = "https://downloads.crossdesk.cn";
+
 struct Artifact {
   std::string platform;
   std::string version;

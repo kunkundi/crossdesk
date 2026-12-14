@@ -657,7 +657,7 @@ function setup_targets()
     target("updater_core")
         add_deps("https_proxy")
         set_kind("static")
-        add_packages("cpp-httplib", "openssl3", "nlohmann_json")
+        add_packages("openssl3", "nlohmann_json")
         add_deps("crossdesk_wire")
         add_includedirs("apps/desktop/src", {public = true})
         local update_key = get_config("CROSSDESK_UPDATE_PUBLIC_KEY") or
@@ -666,6 +666,7 @@ function setup_targets()
             assert(update_key == "" or (#update_key == 64 and update_key:match("^[0-9a-f]+$")),
                 "CROSSDESK_UPDATE_PUBLIC_KEY must be a 32-byte lowercase hex Ed25519 public key")
         end)
+        add_files("apps/desktop/src/updater/package_download.cpp")
         add_files("apps/desktop/src/updater/update_core.cpp",
             {defines = {version_define, "CROSSDESK_UPDATE_PUBLIC_KEY=\"" .. update_key .. "\""}})
         if is_os("windows") then
