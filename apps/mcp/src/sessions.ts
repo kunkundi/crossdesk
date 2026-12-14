@@ -7,6 +7,7 @@ import {
   token,
   equal,
   parse,
+  signalingAddress,
   uiConnect,
   unlockPassword,
   type Data,
@@ -34,6 +35,12 @@ const connectionErrors = new Map<string, string>([
   ["connection_failed", "CONNECTION_FAILED"],
   ["remote_disconnected", "CONNECTION_FAILED"],
   ["display_not_available", "CONNECTION_FAILED"],
+  ["invalid_signaling_address", "CONNECTION_FAILED"],
+  ["invalid_network_proxy", "CONNECTION_FAILED"],
+  ["diagnostics_initialization_failed", "CONNECTION_FAILED"],
+  ["peer_creation_failed", "CONNECTION_FAILED"],
+  ["signaling_initialization_failed", "CONNECTION_FAILED"],
+  ["resource_exhausted", "CONNECTION_FAILED"],
   ["media_initialization_failed", "CONNECTION_FAILED"],
   ["control_event_overflow", "CONNECTION_FAILED"],
 ]);
@@ -529,9 +536,9 @@ export class Sessions {
         view.disconnected = false;
         view.connectionError = undefined;
       }
-      release = await this.store.lock(
-        `device:${d.server}:${d.port}:${d.device_id}`,
-      );
+      const address = signalingAddress(d.server);
+      if (!address) throw new Failure("CONNECTION_FAILED", false, false, "invalid_signaling_address");
+      release = await this.store.lock(`device:${address}:${d.port}:${d.device_id}`);
       this.binary ??= nativeBinary(this.nativePath).catch((e) => {
         this.binary = undefined;
         throw e;
@@ -540,10 +547,17 @@ export class Sessions {
       if (this.closing || signal?.aborted) throw new Failure("CANCELLED");
       const sessionId = token();
       const logs = join(this.store.directory, "logs", sessionId);
-      await mkdir(logs, { recursive: true, mode: 0o700 });
+      try {
+        await mkdir(logs, { recursive: true, mode: 0o700 });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        const exhausted = code === "EMFILE" || code === "ENFILE" || code === "ENOMEM";
+        throw new Failure("CONNECTION_FAILED", false, false,
+          exhausted ? "resource_exhausted" : "diagnostics_initialization_failed");
+      }
       native = new NativeClient(
         binary,
-        d.server,
+        address,
         d.port,
         logs,
         this.videoOptions ?? (await this.store.config()).video,
