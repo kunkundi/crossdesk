@@ -39,7 +39,6 @@
 #include "interactive_desktop.h"
 #include "platform/windows/input/absolute_mouse_coordinates.h"
 #include "service_host.h"
-#include "unattended_config.h"
 #endif
 
 namespace crossdesk {
@@ -48,12 +47,10 @@ namespace {
 #if _WIN32
 constexpr uint32_t kSecureDesktopInputLogIntervalMs = 2000;
 
-bool BuildAbsoluteMousePosition(const std::vector<DisplayInfo> &displays,
+bool BuildAbsoluteMousePosition(const std::vector<DisplayInfo>& displays,
                                 int display_index, float normalized_x,
-                                float normalized_y, int *absolute_x_out,
-                                int *absolute_y_out) {
-  if (absolute_x_out == nullptr || absolute_y_out == nullptr ||
-      display_index < 0 || display_index >= static_cast<int>(displays.size())) {
+                                float normalized_y, POINT& point) {
+  if (display_index < 0 || display_index >= static_cast<int>(displays.size())) {
     return false;
   }
 
@@ -63,8 +60,8 @@ bool BuildAbsoluteMousePosition(const std::vector<DisplayInfo> &displays,
     return false;
   }
 
-  *absolute_x_out = MouseDisplayCoordinate(normalized_x, display.left, display.width);
-  *absolute_y_out = MouseDisplayCoordinate(normalized_y, display.top, display.height);
+  point.x = MouseDisplayCoordinate(normalized_x, display.left, display.width);
+  point.y = MouseDisplayCoordinate(normalized_y, display.top, display.height);
   return true;
 }
 
@@ -859,13 +856,23 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
   }
   if (!translated) locked_mouse_motion_.erase(remote_id);
   if (is_server_mode_) {
-    static const bool process_elevated = IsAdministratorProcess();
+    POINT target{};
+    const auto map_position = [&] {
+      return BuildAbsoluteMousePosition(devices_.display_info_list(), display,
+                                        mouse.x, mouse.y, target);
+    };
+    // A first click may activate a background VM. Avoid hit testing and
+    // copying the display list on the ordinary mouse-move path.
+    const bool has_target = mouse.flag != MouseFlag::move &&
+                            (mouse.relative ? GetPhysicalCursorPos(&target) != FALSE
+                                            : map_position());
     std::string response;
     bool attempted_user_input = false;
     const bool delivered = DispatchDesktopInput(
         [&] {
           return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
-                                           local_service_available_.load(), process_elevated);
+                                           local_service_available_.load(),
+                                           has_target ? &target : nullptr);
         },
         [&] {
           attempted_user_input = true;
@@ -888,13 +895,16 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
               y = std::lround(std::clamp(mouse.dy, -kMaxRelativeMouseDelta,
                                          kMaxRelativeMouseDelta));
             }
-          } else if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,
-                                                 mouse.x, mouse.y, &x, &y)) {
-            LOG_WARN(
-                "Secure desktop mouse injection skipped, invalid display "
-                "mapping: display_index={}, x={}, y={}",
-                display, remote_action.m.x, remote_action.m.y);
-            return {};
+          } else {
+            if (!has_target && !map_position()) {
+              LOG_WARN(
+                  "Secure desktop mouse injection skipped, invalid display "
+                  "mapping: display_index={}, x={}, y={}",
+                  display, remote_action.m.x, remote_action.m.y);
+              return {};
+            }
+            x = target.x;
+            y = target.y;
           }
 
           response = devices_.SendServiceMouseCommand(x, y, mouse);

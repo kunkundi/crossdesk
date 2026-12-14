@@ -25,9 +25,10 @@ class ScopedUserDesktopInputThread {
   inline static thread_local unsigned depth_ = 0;
 };
 
-// Routing hint only. The injector checks WTS immediately before every native
-// batch, including when LockApp still occupies the Default desktop.
-bool ShouldTryUserDesktopInput(bool consent, bool service_available, bool elevated);
+// Buttons and wheels can target a background window. Supply their physical
+// screen position when known. The injector still checks WTS on every batch.
+bool ShouldTryUserDesktopInput(bool consent, bool service_available,
+                               const POINT* mouse_target = nullptr);
 
 // Executes directly on an opted-in worker, or on the fallback input worker,
 // attached to this process's current user input desktop. Returns a SendInput

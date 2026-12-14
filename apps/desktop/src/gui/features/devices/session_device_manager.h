@@ -76,7 +76,9 @@ public:
   InputOutcome ApplyRemoteMouse(const std::string& remote_id, MouseFlag flag,
                                  Send send) {
 #ifdef _WIN32
-    if (flag == MouseFlag::right_down || flag == MouseFlag::right_up || IsSideButton(flag))
+    // Focus can change between down and up. Clear both injection paths on
+    // every release, even for buttons that do not need native reconciliation.
+    if (flag == MouseFlag::right_down || IsMouseButtonUp(flag) || IsSideButton(flag))
       return ApplyWindowsButton(remote_id, flag, std::move(send));
 #endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));

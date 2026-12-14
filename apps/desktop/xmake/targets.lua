@@ -500,6 +500,7 @@ function setup_targets()
         add_includedirs("apps/desktop/src/device_controller", {public = true})
         add_includedirs("apps/desktop/src/platform/common/input")
         if is_os("windows") then
+            add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/input/mouse/*.cpp",
                 "apps/desktop/src/platform/windows/input/keyboard/*.cpp",
                 "apps/desktop/src/platform/windows/input/windows_input_injector.cpp",
