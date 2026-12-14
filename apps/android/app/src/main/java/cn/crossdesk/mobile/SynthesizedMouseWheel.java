@@ -1,6 +1,5 @@
 package cn.crossdesk.mobile;
 
-import android.os.Build;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
@@ -36,14 +35,6 @@ final class SynthesizedMouseWheel {
         this.stepPx = Math.max(1f, stepPx);
         this.replay = replay;
         this.listener = listener;
-    }
-
-    static boolean isSupportedDevice() {
-        return isSupportedBrand(Build.MANUFACTURER) || isSupportedBrand(Build.BRAND);
-    }
-
-    private static boolean isSupportedBrand(String name) {
-        return "Huawei".equalsIgnoreCase(name) || "Honor".equalsIgnoreCase(name);
     }
 
     private static boolean isCandidate(MotionEvent event) {
