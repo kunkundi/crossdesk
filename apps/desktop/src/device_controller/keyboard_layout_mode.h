@@ -11,7 +11,13 @@
 
 namespace crossdesk {
 
-enum class KeyboardLayoutMode { Physical, Text, Ime };
+// PhysicalWithText accepts committed Unicode from typing tools while leaving
+// ordinary keys (including IME composition) on the physical path.
+enum class KeyboardLayoutMode { Physical, PhysicalWithText, Text, Ime };
+
+inline bool TranslatesLayoutKeys(KeyboardLayoutMode mode) {
+  return mode == KeyboardLayoutMode::Text || mode == KeyboardLayoutMode::Ime;
+}
 
 // IMEs compose from key edges and use the number row to select candidates.
 // Return the corresponding Windows VK, or 0 to keep the layout text.

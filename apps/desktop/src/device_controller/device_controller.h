@@ -97,7 +97,6 @@ class KeyboardCapturer : public DeviceController {
 
  protected:
   std::function<void(std::string)> on_text_;
-  bool UsesLayoutText() const { return layout_mode_ != KeyboardLayoutMode::Physical; }
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
 
   std::function<bool()> capture_filter_;

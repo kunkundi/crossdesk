@@ -9121,7 +9121,9 @@ KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
         props->connection_status_ != MiniRtcConnectionConnected) continue;
     const auto peer_mode = props->keyboard_layout_mode_.load();
     if (peer_mode == KeyboardLayoutMode::Physical) return peer_mode;
-    if (peer_mode == KeyboardLayoutMode::Ime) mode = peer_mode;
+    if (peer_mode == KeyboardLayoutMode::PhysicalWithText ||
+        (peer_mode == KeyboardLayoutMode::Ime && mode == KeyboardLayoutMode::Text))
+      mode = peer_mode;
     has_recipient = true;
   }
   return has_recipient ? mode : KeyboardLayoutMode::Physical;
@@ -9156,7 +9158,7 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   const auto layout_mode = CurrentKeyboardLayoutMode();
   if (character > 0x20 && !(character >= 0x7f && character <= 0x9f) &&
       !(character >= 0xF700 && character <= 0xF8FF) &&
-      layout_mode != KeyboardLayoutMode::Physical && (
+      TranslatesLayoutKeys(layout_mode) && (
 #if defined(__linux__) && !defined(__OHOS__)
           keyboard_.UsesWaylandWindow() ||
 #endif

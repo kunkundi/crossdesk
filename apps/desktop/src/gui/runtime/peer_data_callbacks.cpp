@@ -619,6 +619,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         const auto platform = remote_action.i.platform;
         auto layout_mode = KeyboardLayoutMode::Physical;
         if (remote_action.i.supports_text_input) {
+          layout_mode = KeyboardLayoutMode::PhysicalWithText;
           if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
           if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;

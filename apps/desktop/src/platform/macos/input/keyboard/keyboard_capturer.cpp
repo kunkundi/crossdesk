@@ -5,8 +5,10 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
@@ -169,7 +171,11 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   if (held != presses_.end() && !owns_text) return false;
   const auto flags = CGEventGetFlags(event);
-  if (!UsesLayoutText() || !on_text_ ||
+  const auto mode = layout_mode_.load();
+  const bool translate = TranslatesLayoutKeys(mode);
+  const bool check_commit = key == kVK_ANSI_A && mode != KeyboardLayoutMode::Physical;
+  if (!translate) dead_key_state_ = 0;
+  if ((!translate && !check_commit) || !on_text_ ||
       (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
                 kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
     dead_key_state_ = 0;
@@ -187,25 +193,55 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   CFRelease(source);
   if (!text_layout_) return owns_text;
-  UniChar chars[32];
+  UniChar layout_chars[32];
   UniCharCount count = 0;
+  UInt32 dead = dead_key_state_;
   const auto status = UCKeyTranslate(
       reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(text_layout_)), key,
       kUCKeyActionDown, (flags >> 16) & 0xff,
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeyboardType),
-      0, &dead_key_state_, 32, &count, chars);
-  if (status != noErr || (!count && !dead_key_state_)) return owns_text;
+      0, &dead, 32, &count, layout_chars);
+
+  // Posted Unicode often has key code zero, which also names the physical A
+  // position. Preserve real keys, including composition after a dead key.
+  std::vector<UniChar> posted;
+  if (check_commit && !dead_key_state_) {
+    UniCharCount length = 0;
+    CGEventKeyboardGetUnicodeString(event, 0, &length, nullptr);
+    if (length && length <= kMaxTextInputBytes) {
+      posted.resize(length);
+      CGEventKeyboardGetUnicodeString(event, length, &length, posted.data());
+      posted.resize(length);
+      if (status == noErr && length == count &&
+          std::equal(posted.begin(), posted.end(), layout_chars))
+        posted.clear();
+    }
+  }
+  if (posted.empty()) {
+    if (!translate || status != noErr || (!count && !dead)) return owns_text;
+    dead_key_state_ = dead;
+  } else {
+    dead_key_state_ = 0;
+    count = posted.size();
+  }
   if (count) {
-    if (chars[0] <= 0x20 || (chars[0] >= 0x7f && chars[0] < 0xa0) ||
+    const auto* chars = posted.empty() ? layout_chars : posted.data();
+    if ((posted.empty() && chars[0] <= 0x20) ||
+        (chars[0] >= 0x7f && chars[0] < 0xa0) ||
         (chars[0] >= 0xf700 && chars[0] <= 0xf8ff)) return owns_text;
-    auto string = CFStringCreateWithCharacters(nullptr, chars, count);
+    auto string = CFStringCreateWithCharactersNoCopy(nullptr, chars, count, kCFAllocatorNull);
     if (!string) return owns_text;
-    char utf8[sizeof(chars) * 2 + 1];
-    const bool valid = CFStringGetCString(string, utf8, sizeof(utf8), kCFStringEncodingUTF8);
+    std::string utf8(count * 3, '\0');
+    CFIndex bytes = 0;
+    const auto converted = CFStringGetBytes(string, CFRangeMake(0, count),
+        kCFStringEncodingUTF8, 0, false, reinterpret_cast<UInt8*>(utf8.data()),
+        utf8.size(), &bytes);
     CFRelease(string);
-    if (!valid) return owns_text;
+    if (converted != count || !bytes || bytes > kMaxTextInputBytes) return owns_text;
+    utf8.resize(bytes);
+    if (utf8.find('\0') != std::string::npos) return owns_text;
     if (forwarded_modifier_sides_) SyncModifiers(ModifierSides(flags));
-    on_text_(utf8);
+    on_text_(std::move(utf8));
   }
   presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
   return true;

@@ -669,6 +669,19 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
                         action.k.extended};
   const bool is_down = action.k.flag == KeyFlag::key_down;
   auto& state = remote_states_[remote_id];
+#ifndef _WIN32
+  // Older Windows controllers send Unicode in scan_code even to non-Windows
+  // hosts. It is a commit, never a physical press or a heartbeat hold.
+  if (key.key_code == kVkPacket) {
+    state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
+    if (!is_down) return InputOutcome::ignored;
+    char utf8[4];
+    const int length = state.packet.Decode(key.scan_code, utf8);
+    if (!length) return InputOutcome::ignored;
+    return ApplyRemoteTextLocked(remote_id, std::string(utf8, length));
+  }
+  state.packet.Reset();
+#endif
 #ifdef __APPLE__
   // macOS toggles its HID lock explicitly. Deduplicate against this peer's
   // reconciled keys, which are also cleared on disconnect.
@@ -692,6 +705,15 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
 InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
                                          const std::string& text) {
   std::lock_guard input_lock(remote_input_mutex_);
+#ifndef _WIN32
+  if (auto it = remote_states_.find(remote_id); it != remote_states_.end())
+    it->second.packet.Reset();
+#endif
+  return ApplyRemoteTextLocked(remote_id, text);
+}
+
+InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote_id,
+                                                       const std::string& text) {
   if (!owner_.IsAuthorizedController(remote_id)) return InputOutcome::ignored;
 #ifdef __APPLE__
   if (!mac_relay_target_.empty() && mac_relay_target_ != remote_id) {
@@ -812,6 +834,9 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
       (std::min)(action.ks.pressed_count, kMaxKeyboardStateKeys);
   for (size_t index = 0; index < count; ++index) {
     const auto& wire = action.ks.pressed_keys[index];
+#ifndef _WIN32
+    if (wire.key_value == kVkPacket) continue;
+#endif
     const KeyboardKey key{static_cast<int>(wire.key_value), wire.scan_code,
                           wire.extended};
     desired_keys[key.Id()] = key;

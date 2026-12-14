@@ -18,6 +18,7 @@
 #include "features/clipboard/clipboard_text_channels.h"
 #include "input_outcome.h"
 #include "pending_key_releases.h"
+#include "unicode_key_packet.h"
 #include "window_shift_state.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/input/wayland_keyboard_state.h"
@@ -78,6 +79,9 @@ public:
 private:
   struct RemoteState {
     PressedKeys pressed_keys;
+#ifndef _WIN32
+    UnicodeKeyPacket packet;
+#endif
     uint32_t last_seq = 0;
     uint32_t last_seen_tick = 0;
     bool keyboard_state_seen = false;
@@ -118,6 +122,7 @@ private:
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended, bool preserve_metadata);
   InputOutcome InjectRemoteText(const std::string& text);
+  InputOutcome ApplyRemoteTextLocked(const std::string& remote_id, const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
   bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
