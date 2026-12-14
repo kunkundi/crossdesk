@@ -11,6 +11,7 @@ struct DBusConnection;
 struct pw_context;
 struct pw_core;
 struct pw_buffer;
+struct spa_meta;
 struct spa_source;
 struct pw_stream;
 struct pw_thread_loop;
@@ -75,6 +76,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   void CleanupDbus();
   void ClosePortalSession();
   void HandlePipeWireBuffer();
+  void HandleCursorMetadata(const spa_meta& metadata);
   void DeliverPendingFrame();
   void OnDeliveryTimer();
   void ScheduleIdleRefresh();
@@ -128,6 +130,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   bool cursor_metadata_enabled_ = false;
   bool cursor_metadata_seen_ = false;
   uint32_t cursor_metadata_missing_buffers_ = 0;
+  uint32_t cursor_id_ = 0;
   uint32_t spa_video_format_ = 0;
   int frame_width_ = 0;
   int frame_height_ = 0;

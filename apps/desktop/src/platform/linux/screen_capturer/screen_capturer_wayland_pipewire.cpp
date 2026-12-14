@@ -209,6 +209,10 @@ int64_t NowMs() {
       .count();
 }
 
+void* StreamHandle(uint32_t node_id) {
+  return reinterpret_cast<void*>(static_cast<uintptr_t>(node_id));
+}
+
 constexpr uint32_t kMaxCursorDimension = 512;
 constexpr int kCursorMetadataSize =
     static_cast<int>(sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap) +
@@ -233,11 +237,13 @@ CursorBitmapResult ReadCursorBitmap(const spa_meta& metadata,
   const auto* metadata_bytes = static_cast<const uint8_t*>(metadata.data);
   const auto* bitmap = reinterpret_cast<const spa_meta_bitmap*>(
       metadata_bytes + bitmap_offset);
-  if (bitmap->format == 0) {
-    return CursorBitmapResult::kNoUpdate;
-  }
+  // Mutter sends an explicitly empty bitmap (including format) to hide
+  // the cursor. A position-only update has no bitmap header at all.
   if (bitmap->offset == 0) {
     return CursorBitmapResult::kInvisible;
+  }
+  if (bitmap->format == 0) {
+    return CursorBitmapResult::kNoUpdate;
   }
 
   const uint32_t width = bitmap->size.width;
@@ -591,6 +597,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
       self->next_delivery_ = {};
       self->nv12_.clear();
       self->pipewire_format_ready_ = false;
+      if (self->cursor_metadata_enabled_) UpdateSharedCursorPosition({});
       self->pipewire_stream_start_ms_ = NowMs();
       self->pipewire_has_frame_ = false;
       if (!param) return;
@@ -852,11 +859,89 @@ void ScreenCapturerWayland::CleanupPipeWire() {
   pipewire_stream_start_ms_.store(0);
   pipewire_has_frame_ = false;
   nv12_.clear();
+  if (cursor_metadata_enabled_) {
+    cursor_id_ = 0;
+    PublishSharedCursorState(CursorRenderMode::unknown, RemoteCursorShape::none);
+  }
 
   if (pipewire_initialized_ && pipewire) {
     pipewire->deinit();
   }
   pipewire_initialized_ = false;
+}
+
+void ScreenCapturerWayland::HandleCursorMetadata(const spa_meta& metadata) {
+  if (!pipewire_format_ready_ || !metadata.data ||
+      metadata.size < sizeof(spa_meta_cursor)) {
+    return;
+  }
+
+  const auto& cursor = *static_cast<const spa_meta_cursor*>(metadata.data);
+  if (!spa_meta_cursor_is_valid(&cursor)) {
+    // Compositors also send an invalid cursor when it leaves the source.
+    // Keep the last image in case it returns with only a position update.
+    UpdateSharedCursorPosition({});
+    return;
+  }
+
+  // PipeWire reports the hotspot in video pixels. Use the same even crop
+  // as SendCurrentFrame, independent of the portal's logical input size.
+  const int width = frame_width_ & ~1;
+  const int height = frame_height_ & ~1;
+  SharedCursorPosition position;
+  if (cursor.position.x >= 0 && cursor.position.x < width &&
+      cursor.position.y >= 0 && cursor.position.y < height) {
+    position = {StreamHandle(pipewire_node_id_),
+                static_cast<float>(cursor.position.x) / width,
+                static_cast<float>(cursor.position.y) / height};
+  }
+
+  std::vector<uint32_t> cursor_argb;
+  LinuxCursorImageView cursor_view;
+  const auto result =
+      ReadCursorBitmap(metadata, cursor, &cursor_argb, &cursor_view);
+  if (result == CursorBitmapResult::kNoUpdate && cursor.id == cursor_id_) {
+    UpdateSharedCursorPosition(position);
+    return;
+  }
+  cursor_id_ = cursor.id;
+  if (result == CursorBitmapResult::kInvisible) {
+    PublishSharedCursorState(CursorRenderMode::hidden, RemoteCursorShape::none);
+    LOG_INFO("PipeWire cursor became invisible, id={}", cursor.id);
+  } else if (result == CursorBitmapResult::kImage) {
+    const RemoteCursorShape shape =
+        cursor_theme_matcher_
+            ? cursor_theme_matcher_->Match(cursor_view)
+            : RemoteCursorShape::default_cursor;
+    std::shared_ptr<CapturedCursorImage> bitmap;
+    if (cursor_view.width <= kMaxCursorImageEdge &&
+        cursor_view.height <= kMaxCursorImageEdge) {
+      bitmap = std::make_shared<CapturedCursorImage>();
+      bitmap->width = cursor_view.width;
+      bitmap->height = cursor_view.height;
+      if (logical_width_ > 0 && frame_width_ > 0)
+        bitmap->scale_factor = float(frame_width_) / logical_width_;
+      bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
+      bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
+      bitmap->rgba.resize(cursor_argb.size() * 4);
+      for (size_t i = 0; i < cursor_argb.size(); ++i)
+        WriteStraightCursorPixel(bitmap->rgba.data() + i * 4, cursor_argb[i]);
+    }
+    PublishSharedCursorState(CursorRenderMode::separate, shape, std::move(bitmap),
+                             position);
+    LOG_INFO("PipeWire cursor shape update: id={}, size={}x{}, "
+             "hotspot=({},{}), shape={}",
+             cursor.id, cursor_view.width, cursor_view.height,
+             cursor_view.xhot, cursor_view.yhot, static_cast<int>(shape));
+  } else {
+    // A new cursor may arrive without a bitmap on the first update.
+    PublishSharedCursorState(CursorRenderMode::separate,
+                             RemoteCursorShape::default_cursor, {}, position);
+    if (result == CursorBitmapResult::kInvalid) {
+      LOG_WARN("Using default shape for malformed PipeWire cursor metadata, id={}",
+               cursor.id);
+    }
+  }
 }
 
 void ScreenCapturerWayland::HandlePipeWireBuffer() {
@@ -878,7 +963,7 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
   }
 
   spa_buffer* spa_buffer = buffer->buffer;
-  if (!spa_buffer || spa_buffer->n_datas == 0 || !spa_buffer->datas[0].data) {
+  if (!spa_buffer) {
     requeue();
     return;
   }
@@ -900,57 +985,14 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
         LOG_INFO("PipeWire cursor metadata attached, size={}",
                  cursor_metadata->size);
       }
-    }
-    if (cursor_metadata && cursor_metadata->data &&
-        cursor_metadata->size >= sizeof(spa_meta_cursor)) {
-      const auto* cursor =
-          static_cast<const spa_meta_cursor*>(cursor_metadata->data);
-      if (spa_meta_cursor_is_valid(cursor)) {
-        std::vector<uint32_t> cursor_argb;
-        LinuxCursorImageView cursor_view;
-        const CursorBitmapResult cursor_result = ReadCursorBitmap(
-            *cursor_metadata, *cursor, &cursor_argb, &cursor_view);
-        if (cursor_result == CursorBitmapResult::kInvisible) {
-          PublishSharedCursorState(CursorRenderMode::hidden,
-                                   RemoteCursorShape::none);
-          LOG_INFO("PipeWire cursor became invisible, id={}", cursor->id);
-        } else if (cursor_result == CursorBitmapResult::kImage) {
-          const RemoteCursorShape shape =
-              cursor_theme_matcher_
-                  ? cursor_theme_matcher_->Match(cursor_view)
-                  : RemoteCursorShape::default_cursor;
-          std::shared_ptr<CapturedCursorImage> bitmap;
-          if (cursor_view.width <= kMaxCursorImageEdge &&
-              cursor_view.height <= kMaxCursorImageEdge) {
-            bitmap = std::make_shared<CapturedCursorImage>();
-            bitmap->width = cursor_view.width;
-            bitmap->height = cursor_view.height;
-            if (logical_width_ > 0 && frame_width_ > 0)
-              bitmap->scale_factor = float(frame_width_) / logical_width_;
-            bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
-            bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
-            bitmap->rgba.resize(cursor_argb.size() * 4);
-            for (size_t i = 0; i < cursor_argb.size(); ++i)
-              WriteStraightCursorPixel(bitmap->rgba.data() + i * 4, cursor_argb[i]);
-          }
-          PublishSharedCursorState(CursorRenderMode::separate, shape, std::move(bitmap));
-          LOG_INFO(
-              "PipeWire cursor shape update: id={}, size={}x{}, "
-              "hotspot=({},{}), shape={}",
-              cursor->id, cursor_view.width, cursor_view.height,
-              cursor_view.xhot, cursor_view.yhot, static_cast<int>(shape));
-        } else if (cursor_result == CursorBitmapResult::kInvalid) {
-          PublishSharedCursorState(CursorRenderMode::separate,
-                                   RemoteCursorShape::default_cursor);
-          LOG_WARN("Using default shape for malformed PipeWire cursor "
-                   "metadata, id={}",
-                   cursor->id);
-        }
-      }
+      // A stationary desktop can produce cursor-only buffers without pixels.
+      HandleCursorMetadata(*cursor_metadata);
     }
   }
 
-  if (!spa_buffer->datas[0].chunk || !spa_buffer->datas[0].chunk->size) {
+  if (spa_buffer->n_datas == 0 || !spa_buffer->datas ||
+      !spa_buffer->datas[0].data || !spa_buffer->datas[0].chunk ||
+      !spa_buffer->datas[0].chunk->size) {
     requeue();
     return;
   }
@@ -1052,8 +1094,7 @@ void ScreenCapturerWayland::UpdateDisplayGeometry(int width, int height) {
     return;
   }
 
-  void* stream_handle =
-      reinterpret_cast<void*>(static_cast<uintptr_t>(pipewire_node_id_));
+  void* stream_handle = StreamHandle(pipewire_node_id_);
 
   std::lock_guard lock(display_info_mutex_);
   if (display_info_list_.empty()) {
