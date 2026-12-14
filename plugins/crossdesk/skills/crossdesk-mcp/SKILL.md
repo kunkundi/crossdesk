@@ -5,7 +5,7 @@ description: Install and operate CrossDesk MCP so an agent can view and control 
 
 # CrossDesk MCP
 
-Local MCP service (`@chunkdash/crossdesk-mcp`) that lets an agent observe and operate a remote CrossDesk host after the **user** picks a device and grants view or control in a local panel. Docs: [apps/mcp/README.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/README.md), [apps/mcp/DEVELOPMENT.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/DEVELOPMENT.md). Package version tracks the CLI/MCP group (currently `0.2.0` in-tree).
+Local MCP service (`@chunkdash/crossdesk-mcp`) that lets an agent observe and operate a remote CrossDesk host after the **user** picks a device and grants view or control in a local panel. Docs: [apps/mcp/README.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/README.md), [apps/mcp/DEVELOPMENT.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/DEVELOPMENT.md). Client releases synchronize the MCP, CLI and DSH versions. Check the source version with `python3 scripts/version.py show mcp` from the repository root.
 
 ## Prerequisites
 

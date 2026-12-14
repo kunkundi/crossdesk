@@ -51,8 +51,6 @@ jobs:
     # Resolve the date once for every desktop build and the release job.
     steps:
       - uses: actions/checkout@v5
-      - name: Check shared client version
-        run: python3 scripts/version.py check client
       - name: Resolve desktop version
         id: version
         shell: bash
@@ -97,6 +95,12 @@ jobs:
             VERSION_NUM="v${VERSION_BASE}-${PATCH_NUMBER}-${BUILD_DATE}"
           else
             VERSION_NUM="v${VERSION_BASE}-${BUILD_DATE}"
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            python3 scripts/version.py check client --release "${VERSION_NUM}"
+          else
+            python3 scripts/version.py check client
           fi
 
           echo "version=${VERSION_NUM}" >> "$GITHUB_OUTPUT"

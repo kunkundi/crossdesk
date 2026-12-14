@@ -7,6 +7,7 @@ import { PreviewPlayer } from "./preview-player.js";
 
 declare const CROSSDESK_APPS: boolean;
 declare const CROSSDESK_LOGO: string;
+declare const CROSSDESK_MCP_VERSION: string;
 type Data = Record<string, any>;
 type Invoke = (name: string, args?: Data) => Promise<Data>;
 const icons = {
@@ -877,7 +878,7 @@ async function ready(next: Data) {
 async function start() {
   if (CROSSDESK_APPS) {
     const { App } = await import("@modelcontextprotocol/ext-apps");
-    app = new App({ name: "CrossDesk MCP", version: "0.1.0" }, {});
+    app = new App({ name: "CrossDesk MCP", version: CROSSDESK_MCP_VERSION }, {});
     const names: Record<string, string> = {
       ready: "crossdesk_ui_ready",
       devices: "crossdesk_ui_list_devices",
