@@ -64,6 +64,7 @@ struct SessionOptions {
   std::chrono::seconds timeout{30};
   std::string diagnostic_directory;
   std::string network_proxy, proxy_username, proxy_password;
+  std::string cache_directory;
 };
 // All public methods except the destructor run on one owner thread. Call Tick
 // regularly. Library callbacks only enqueue bounded events or copy one frame.

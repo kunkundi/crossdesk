@@ -70,7 +70,7 @@ struct Session {
   MiniRtcPeerPtr* controller = nullptr;
   CallbackContext identity_context{this, false}, controller_context{this, true};
   bool proxy_remote_session = false;
-  std::string host, proxy, log_path, identity_login, controller_login, remote;
+  std::string host, proxy, log_path, cache_directory, identity_login, controller_login, remote;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
   std::atomic<bool> stopping{false};
@@ -546,6 +546,13 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->proxy = String(env, proxy);
     if (env->ExceptionCheck()) return 0;
     env->DeleteLocalRef(proxy);
+    auto cache_field = env->GetFieldID(cls, "cacheDirectory", "Ljava/lang/String;");
+    if (!cache_field) return 0;
+    auto cache = static_cast<jstring>(env->GetObjectField(owner, cache_field));
+    if (!cache || env->ExceptionCheck()) return 0;
+    s->cache_directory = String(env, cache);
+    env->DeleteLocalRef(cache);
+    if (env->ExceptionCheck()) return 0;
     env->DeleteLocalRef(cls);
     s->host = String(env, host); s->port = port;
     s->identity_login = String(env, identity); s->log_path = String(env, log_path);
@@ -566,7 +573,8 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
       throw std::runtime_error("Unable to configure MiniRTC logging");
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
-    s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+    s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session,
+                                                 s->cache_directory.c_str());
     MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
@@ -605,7 +613,8 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   s->windows_unlock.Start(unlock, s->host, s->port, s->remote);
   auto params = Parameters(s, true);
   if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
-  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session,
+                                                 s->cache_directory.c_str());
   if (!s->controller) return false;
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);

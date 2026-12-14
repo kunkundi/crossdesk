@@ -54,6 +54,7 @@ final class NativeSession implements AutoCloseable {
     private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "CrossDesk RTC"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
+    private final String cacheDirectory;
     private volatile Listener listener;
     private final SecretStore secrets;
     private final RemoteResolutionStore resolutionStore;
@@ -333,6 +334,7 @@ final class NativeSession implements AutoCloseable {
 
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
+        cacheDirectory = this.context.getCacheDir().getAbsolutePath();
         this.host = host; this.port = port; this.remote = remote; this.password = password;
         forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(FORCE_RELAY_PREFERENCE, false);

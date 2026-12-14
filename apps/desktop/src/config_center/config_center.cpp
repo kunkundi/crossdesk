@@ -859,21 +859,23 @@ MiniRtcPeerPtr* ConfigCenter::CreateIdPeer(const MiniRtcParams* params, const ch
   if (!params) return nullptr;
   const auto p = GetProxySettings();
   if (!ValidProxySettings(p)) return nullptr;
-  if (!p.Full()) return MiniRtcCreatePeerWithSignalingProxy(params, log, codec, p.url.c_str());
-  std::string password;
-  if (!GetProxyPassword(p, password)) return nullptr;
-  const MiniRtcNetworkProxy route{sizeof(route), MiniRtcNetworkProxyVersion, p.url.c_str(),
-                                  p.username.c_str(), password.c_str()};
-
-  // A server switch probes the candidate before it becomes the active server.
-  const int public_port = PublicProxySignalPort();
-  if (self_hosted.value_or(IsSelfHosted()) || params->signal_server_port == public_port)
-    return MiniRtcCreatePeerWithNetworkProxy(params, log, codec, &route);
-
-  // Only the public proxy can require a different port. MiniRTC copies the address on creation.
-  auto routed = *params;
-  routed.signal_server_port = public_port;
-  return MiniRtcCreatePeerWithNetworkProxy(&routed, log, codec, &route);
+  MiniRtcPeerPtr* peer = nullptr;
+  if (!p.Full()) {
+    peer = MiniRtcCreatePeerWithSignalingProxy(params, log, codec, p.url.c_str());
+  } else {
+    std::string password;
+    if (!GetProxyPassword(p, password)) return nullptr;
+    const MiniRtcNetworkProxy route{sizeof(route), MiniRtcNetworkProxyVersion, p.url.c_str(),
+                                    p.username.c_str(), password.c_str()};
+    // A server switch probes the candidate before it becomes the active server.
+    auto routed = *params;
+    if (!self_hosted.value_or(IsSelfHosted())) routed.signal_server_port = PublicProxySignalPort();
+    peer = MiniRtcCreatePeerWithNetworkProxy(&routed, log, codec, &route);
+  }
+  // The active cache also covers portable builds and the unattended host.
+  if (peer && config_path_.has_parent_path())
+    MiniRtcSetIcePathCacheDirectory(peer, PathToUtf8(config_path_.parent_path()).c_str());
+  return peer;
 }
 
 std::optional<SignalServer> SignalServer::Parse(const std::string& address, int port,

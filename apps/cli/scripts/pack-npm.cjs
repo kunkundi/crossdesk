@@ -147,9 +147,11 @@ try {
   // Include the controller and MiniRTC sources used by this checkout.
   // External Xmake dependency source/licenses still belong to the release's
   // dependency bundle; see source/apps/cli/docs/source-provenance.md.
-  // Keep desktop build definitions for Xmake's initial option discovery;
-  // desktop application sources and resources are intentionally not bundled.
+  // Include the shared path resolver so CLI-only builds use the same cache.
   for (const entry of ['apps/cli', 'apps/desktop/xmake',
+                       'apps/desktop/src/path_manager', 'apps/desktop/src/common/filesystem_utf8.h',
+                       'apps/desktop/src/platform/path_backend.h',
+                       ...['windows', 'macos', 'linux'].map(os => `apps/desktop/src/platform/${os}/path_backend.cpp`),
                        'libs/controller/include',
                        'libs/controller/src', 'libs/terminal', 'libs/wire/include',
                        'libs/wire/src', 'deps/submodules/minirtc',

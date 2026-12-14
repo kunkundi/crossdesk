@@ -402,7 +402,8 @@ class MobileSession {
         throw std::runtime_error("Unable to configure MiniRTC logging");
       identity_context_=std::make_unique<Context>(Context{this,false,session_});
       auto p=Parameters(false);
-      identity_=mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
+      // MobileController supplies the app cache directory as the log root.
+      identity_=mobile_controller::CreateIdPeer(p, proxy_, full_proxy_, logs_.c_str());
       signal_started_=Clock::now();
       MiniRtcSetDiagnosticDirectory(identity_, (directory_ + "/diagnostics").c_str());
       MiniRtcSetAnnouncementCacheDirectory(identity_, (directory_ + "/announcement_catalog").c_str());
@@ -440,7 +441,7 @@ class MobileSession {
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
       auto p=Parameters(true);
       if (!direct && v.value("forceRelay", false)) p.turn_mode = MiniRtcTurnForceUdpTcp;
-      controller_=direct ? MiniRtcCreatePeer(&p) : mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
+      controller_=direct ? MiniRtcCreatePeer(&p) : mobile_controller::CreateIdPeer(p, proxy_, full_proxy_, logs_.c_str());
       if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
       connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");

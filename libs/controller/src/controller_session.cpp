@@ -180,6 +180,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   }
   if (!options_.diagnostic_directory.empty())
     MiniRtcSetDiagnosticDirectory(peer_, options_.diagnostic_directory.c_str());
+  if (!options_.cache_directory.empty())
+    MiniRtcSetIcePathCacheDirectory(peer_, options_.cache_directory.c_str());
   MiniRtcAddAudioStream(peer_, kAudioStream);
   MiniRtcAddDataStream(peer_, kDataStream, false);
   for (auto stream : {kMouseStream, kKeyboardStream, kControlStream})
