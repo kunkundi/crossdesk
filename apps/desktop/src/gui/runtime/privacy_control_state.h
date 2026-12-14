@@ -8,10 +8,13 @@
 #define _PRIVACY_CONTROL_STATE_H_
 
 #include <cstdint>
+#include <optional>
 
 #include "remote_action.h"
 
 namespace crossdesk {
+
+inline constexpr uint64_t kPrivacyCommandTimeoutMs = 15000;
 
 struct PrivacyControlState {
   bool active = false;
@@ -19,6 +22,8 @@ struct PrivacyControlState {
   bool off = false;
   bool unsupported = false;
   bool can_toggle = false;
+  bool can_lock = false;
+  bool can_restore = false;
 };
 
 // Use the same host-confirmed state for presentation and command admission.
@@ -27,7 +32,9 @@ inline PrivacyControlState GetPrivacyControlState(
     const PrivacyStatus& status, bool received, bool command_pending,
     uint64_t status_age_ms, uint64_t command_age_ms) {
   PrivacyControlState result;
-  const bool timeout = command_pending && command_age_ms > 15000;
+  const bool timeout = command_pending && command_age_ms > kPrivacyCommandTimeoutMs;
+  result.can_lock = received && status.supported && status_age_ms <= 5000 &&
+                    (!command_pending || command_age_ms >= kPrivacyCommandTimeoutMs);
   result.unsupported = timeout ||
       (received && (status_age_ms > 5000 || !status.supported ||
                     status.state == PrivacyState::failed));
@@ -45,8 +52,29 @@ inline PrivacyControlState GetPrivacyControlState(
   result.off = received &&
                status.state == PrivacyState::off && !result.active;
   result.can_toggle = !command_pending && (result.active || received);
+  result.can_restore = result.off && result.can_toggle && status.input_block_supported;
   return result;
 }
+
+struct PrivacyRequest {
+  bool pending = false;
+  uint64_t tick = 0;
+  uint32_t revision = 0;
+  // Only a toolbar click can change the preference. Heartbeats, automatic
+  // activation and local unlock events report the shared host state.
+  std::optional<bool> preference;
+
+  std::optional<bool> Confirm(const PrivacyStatus& status, uint64_t now) {
+    if (!pending || static_cast<int32_t>(status.revision - revision) <= 0 ||
+        status.state == PrivacyState::starting || status.state == PrivacyState::stopping)
+      return {};
+    pending = false;
+    if (!preference || now - tick > kPrivacyCommandTimeoutMs) return {};
+    const auto controls = GetPrivacyControlState(status, true, false, 0, 0);
+    if (*preference ? controls.enabled : controls.off) return preference;
+    return {};
+  }
+};
 
 }  // namespace crossdesk
 

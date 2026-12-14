@@ -161,6 +161,8 @@ Each connection opens its own control window. The first connection uses the defa
 | Fullscreen | Toggle the current session window with `Globe+F` on macOS or `Ctrl+Alt+F` on Windows, including in view-only mode. During Windows remote control, Ctrl and Alt are forwarded normally and F is handled locally. |
 | Disconnect | End the current remote session |
 
+The desktop controller remembers **Privacy screen**, **Speaker**, and **Fullscreen** choices for each device. Reconnecting restores audio and fullscreen in the main session window. The controller saves your privacy screen choice after the host confirms it. If you left it on, the controller requests it again once video arrives and the host reports support. View-only sessions and DeskHub previews skip this request. Turning privacy off in the toolbar still allows the host to enable it automatically on a new connection.
+
 **Physical keyboards and local shortcuts.** Click the remote picture and keep the session window in front. While capture is active, Windows, macOS with Accessibility permission, and HarmonyOS PCs with keyboard interception permission can intercept and forward standard F1–F12 keys, navigation keys, and shortcuts delivered to the app. If the top row on a Mac controls brightness or volume, hold Fn or Globe to send a standard function key. CrossDesk does not grab the keyboard on X11. On Wayland it receives only keys delivered to the window. Super and Alt+Tab may still act on the local Linux desktop.
 
 On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.

@@ -132,6 +132,24 @@ bool GuiRuntime::HasActiveSession() {
                      });
 }
 
+void GuiRuntime::InitializeViewerPreferences(RemoteSession& session, std::string device) {
+  session.device_preference_key_ = std::move(device);
+  session.clipboard_sync_enabled_ =
+      config_center_->IsDeviceClipboardSyncEnabled(session.device_preference_key_);
+  // Apply mute before the first audio subscription. DeskHub starts muted independently.
+  if (!session.wall_managed_)
+    session.audio_capture_button_pressed_ =
+        remote_display_settings_.GetToolbarPreferences(session.device_preference_key_).audio;
+}
+
+void GuiRuntime::SaveToolbarPreference(RemoteSession& session,
+                                       bool ToolbarPreferences::*setting, bool enabled) {
+  if (!remote_display_settings_.RememberToolbarSetting(session.device_preference_key_, setting, enabled)) {
+    session.toolbar_save_failed_ = true;
+    LOG_WARN("Could not save remote toolbar preference");
+  }
+}
+
 void GuiRuntime::MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props) {
   if (!props) return;
   std::lock_guard delivery_lock(audio_delivery_mutex_);
@@ -1057,11 +1075,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         props->history_password_revision_ = thumbnail_->PasswordRevision(remote_id);
         props->local_id_ = "C-" + std::string(client_id_);
         props->remote_id_ = remote_id;
-        props->device_preference_key_ = nlohmann::json::array({"signal",
+        InitializeViewerPreferences(*props, nlohmann::json::array({"signal",
             config_center_->GetSignalServerHost(), config_center_->GetSignalServerPort(),
-            remote_id}).dump();
-        props->clipboard_sync_enabled_ =
-            config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
+            remote_id}).dump());
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
         props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;

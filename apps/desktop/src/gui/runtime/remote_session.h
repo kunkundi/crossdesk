@@ -34,6 +34,7 @@
 #include "runtime/display_resolution_state.h"
 #include "runtime/display_window_frames.h"
 #include "runtime/legacy_display_input.h"
+#include "runtime/privacy_control_state.h"
 #include "cursor_presentation.h"
 #include "cursor_image.h"
 #include "minirtc.h"
@@ -179,6 +180,7 @@ struct RemoteSession {
   }
   // Stable device/server identity; LAN's remote_id_ is a temporary session key.
   std::string device_preference_key_;
+  std::atomic<bool> toolbar_save_failed_{false};
   ScrollAccumulator scroll_;  // UI thread, one fractional remainder per axis and session.
   bool exit_ = false;
   bool signal_connected_ = false;
@@ -290,9 +292,8 @@ struct RemoteSession {
   bool privacy_status_received_ = false;
   bool privacy_unlock_notice_ = false;
   bool privacy_desktop_available_ = true;
-  bool privacy_command_pending_ = false;
-  uint64_t privacy_command_tick_ = 0;
-  uint32_t privacy_request_revision_ = 0;
+  bool privacy_restore_pending_ = false;
+  PrivacyRequest privacy_request_;
   uint64_t privacy_status_tick_ = 0;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;

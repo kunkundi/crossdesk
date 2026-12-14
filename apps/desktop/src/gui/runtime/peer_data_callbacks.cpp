@@ -449,8 +449,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
   if (remote_action.type == ControlType::privacy_status) {
-    if (auto props = runtime->FindRemoteSession(remote_id)) {
-      if (source_id != props->control_data_label_) return;
+    const auto& props = viewer;
+    if (!props || source_id != props->control_data_label_) return;
+    std::optional<bool> confirmed;
+    {
       std::lock_guard lock(props->privacy_status_mutex_);
       if (!props->privacy_status_received_ ||
           static_cast<int32_t>(remote_action.ps.revision - props->privacy_status_.revision) >= 0) {
@@ -463,12 +465,14 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->privacy_status_ = remote_action.ps;
         props->privacy_status_received_ = true;
         props->privacy_status_tick_ = SDL_GetTicks();
-        if (static_cast<int32_t>(remote_action.ps.revision - props->privacy_request_revision_) > 0 &&
-            remote_action.ps.state != PrivacyState::starting &&
-            remote_action.ps.state != PrivacyState::stopping)
-          props->privacy_command_pending_ = false;
+        if (props->privacy_unlock_notice_ || remote_action.ps.state == PrivacyState::on ||
+            remote_action.ps.state == PrivacyState::starting)
+          props->privacy_restore_pending_ = false;
+        confirmed = props->privacy_request_.Confirm(remote_action.ps, props->privacy_status_tick_);
       }
     }
+    if (confirmed && !props->closing_ && props->connection_status_ == MiniRtcConnectionConnected)
+      runtime->SaveToolbarPreference(*props, &ToolbarPreferences::privacy_screen, *confirmed);
     return;
   }
   if (remote_action.type == ControlType::privacy_command) {

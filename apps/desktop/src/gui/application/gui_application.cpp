@@ -1423,6 +1423,47 @@ struct GuiApplication::StreamView {
     return window->window().is_visible() && !window->window().is_minimized();
   }
 
+  enum class PrivacyAction { Toggle, Relock, Restore };
+  void SendPrivacy(PrivacyAction request) {
+    const bool relock = request == PrivacyAction::Relock;
+    const auto& props = session;
+    if (!props->peer_ || props->closing_ || props->view_only_ ||
+        (!relock && !props->control_mouse_) ||
+        props->connection_status_.load() != MiniRtcConnectionConnected) return;
+    RemoteAction action{};
+    action.type = ControlType::privacy_command;
+    {
+      std::lock_guard lock(props->privacy_status_mutex_);
+      const auto& status = props->privacy_status_;
+      auto& command = props->privacy_request_;
+      const uint64_t now = SDL_GetTicks();
+      const auto controls = GetPrivacyControlState(
+          status, props->privacy_status_received_, command.pending,
+          now - props->privacy_status_tick_, now - command.tick);
+      if (!props->privacy_desktop_available_ ||
+          !(relock ? controls.can_lock : controls.can_toggle)) return;
+      // A host update can race the UI tick. Restoration must never toggle an
+      // already active screen off or override a local unlock.
+      if (request == PrivacyAction::Restore &&
+          (!props->privacy_restore_pending_ || !controls.can_restore ||
+           props->privacy_unlock_notice_ || props->wall_managed_)) return;
+      props->privacy_restore_pending_ = false;
+      action.pc.flag = relock ? PrivacyCommandFlag::lock
+          : controls.active ? PrivacyCommandFlag::disable : PrivacyCommandFlag::enable;
+      action.pc.block_local_input = true;
+      command = {true, now, status.revision, std::nullopt};
+      if (request == PrivacyAction::Toggle) command.preference = !controls.active;
+    }
+    const auto message = action.to_json();
+    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                    props->control_data_label_.c_str()) != 0) {
+      std::lock_guard lock(props->privacy_status_mutex_);
+      props->privacy_request_ = {};
+      if (!relock) props->privacy_status_received_ = false;
+      LOG_WARN("Privacy command send failed");
+    }
+  }
+
   bool Fullscreen() const {
 #if defined(__APPLE__)
     return IsStreamWindowFullscreen(window->window().appkit_view());
@@ -3621,41 +3662,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       send(action, props->control_data_label_);
     }
   });
-  const auto send_privacy = [&view](bool relock) {
-    const auto& props = view.session;
-    if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
-        props->connection_status_.load() != MiniRtcConnectionConnected) return;
-    RemoteAction action{};
-    action.type = ControlType::privacy_command;
-    {
-      std::lock_guard lock(props->privacy_status_mutex_);
-      const auto& status = props->privacy_status_;
-      const uint64_t now = SDL_GetTicks();
-      const auto controls = GetPrivacyControlState(
-          status, props->privacy_status_received_, props->privacy_command_pending_,
-          now - props->privacy_status_tick_, now - props->privacy_command_tick_);
-      const bool can_lock = props->privacy_status_received_ && status.supported &&
-          now - props->privacy_status_tick_ <= 5000 &&
-          (!props->privacy_command_pending_ || now - props->privacy_command_tick_ >= 15000);
-      if (!props->privacy_desktop_available_ || !(relock ? can_lock : controls.can_toggle)) return;
-      action.pc.flag = relock ? PrivacyCommandFlag::lock
-          : controls.active ? PrivacyCommandFlag::disable : PrivacyCommandFlag::enable;
-      action.pc.block_local_input = true;
-      props->privacy_command_pending_ = true;
-      props->privacy_command_tick_ = now;
-      props->privacy_request_revision_ = status.revision;
-    }
-    const auto message = action.to_json();
-    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                              props->control_data_label_.c_str()) != 0) {
-      std::lock_guard lock(props->privacy_status_mutex_);
-      props->privacy_command_pending_ = false;
-      if (!relock) props->privacy_status_received_ = false;
-      LOG_WARN("Privacy command send failed");
-    }
-  };
-  stream->on_toggle_privacy([send_privacy] { send_privacy(false); });
-  stream->on_lock_privacy([send_privacy] { send_privacy(true); });
+  stream->on_toggle_privacy([&view] { view.SendPrivacy(StreamView::PrivacyAction::Toggle); });
+  stream->on_lock_privacy([&view] { view.SendPrivacy(StreamView::PrivacyAction::Relock); });
   stream->on_dismiss_privacy_unlock([&view] {
     std::lock_guard lock(view.session->privacy_status_mutex_);
     view.session->privacy_unlock_notice_ = false;
@@ -3743,6 +3751,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     else
       UnmuteRemoteAudio(props);
     SyncAudioPlayback();
+    SaveToolbarPreference(*props, &ToolbarPreferences::audio, props->audio_capture_button_pressed_);
   });
   stream->on_toggle_microphone([this, &view] { ToggleMicrophone(view.session); });
   stream->on_select_file([this, &view] {
@@ -3833,22 +3842,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #endif
     EndSensitivityCapture(view);
     view.sensitivity_capture = StreamView::SensitivityCapture::Ready;
-    auto& stream = view.window;
     view.ObserveWindowState();
-    const bool enter_fullscreen = !stream->get_fullscreen_enabled();
-#if !defined(__APPLE__)
-    stream->set_fullscreen_enabled(enter_fullscreen);
-#endif
-    auto& window = stream->window();
-    window.request_redraw();
-#if defined(_WIN32)
-    view.windows_fullscreen.Set(*stream, enter_fullscreen);
-#else
-    window.set_fullscreen(enter_fullscreen);
-#endif
-#if defined(__APPLE__)
-    NotifyVideoFrameReady(*view.session);
-#endif
+    const bool fullscreen = !view.window->get_fullscreen_enabled();
+    SetStreamFullscreen(view, fullscreen);
+    SaveToolbarPreference(*view.session, &ToolbarPreferences::fullscreen, fullscreen);
   });
   stream->on_lock_and_disconnect([this, &view] { RequestDisconnectLock(view); });
   stream->on_disconnect([this, &view] {
@@ -6010,6 +6007,23 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
       static_cast<float>(view.normal_size.width), static_cast<float>(view.normal_size.height)}));
 }
 
+void GuiApplication::SetStreamFullscreen(StreamView& view, bool fullscreen) {
+  auto& stream = view.window;
+#if !defined(__APPLE__)
+  stream->set_fullscreen_enabled(fullscreen);
+#endif
+  auto& window = stream->window();
+  window.request_redraw();
+#if defined(_WIN32)
+  view.windows_fullscreen.Set(*stream, fullscreen);
+#else
+  window.set_fullscreen(fullscreen);
+#endif
+#if defined(__APPLE__)
+  NotifyVideoFrameReady(*view.session);
+#endif
+}
+
 void GuiApplication::SyncSessionUnlock(StreamView& view) {
   using unlock::Step;
   auto& state = view.session->unlock_;
@@ -6461,7 +6475,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       --view.position_attempts;
     else
       view.position_attempts = 0;
-    if (view.position_attempts == 0) stream->show();
+    if (view.position_attempts == 0) {
+      stream->show();
+      if (remote_display_settings_.GetToolbarPreferences(props->device_preference_key_).fullscreen &&
+          !view.Fullscreen())
+        SetStreamFullscreen(view, true);
+    }
   }
   const bool visible = view.Visible();
   const bool became_visible = visible && !view.was_visible;
@@ -6566,22 +6585,29 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               : std::string{}));
   stream->set_mouse_control_enabled(props->control_mouse_);
   stream->set_view_only(props->view_only_);
+  if (props->toolbar_save_failed_.exchange(false))
+    stream->invoke_show_drop_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
   if (visible || status != MiniRtcConnectionConnected)
     stream->set_session_connected(status == MiniRtcConnectionConnected);
+  bool restore_privacy = false;
   {
     std::lock_guard lock(props->privacy_status_mutex_);
     const auto& status = props->privacy_status_;
+    const auto& command = props->privacy_request_;
     const uint64_t now = SDL_GetTicks();
     const auto controls = GetPrivacyControlState(
-        status, props->privacy_status_received_, props->privacy_command_pending_,
-        now - props->privacy_status_tick_, now - props->privacy_command_tick_);
+        status, props->privacy_status_received_, command.pending,
+        now - props->privacy_status_tick_, now - command.tick);
     const bool connected =
         props->connection_status_.load() == MiniRtcConnectionConnected;
+    // The host needs an active capture before it can accept an enable command.
+    if (props->view_only_ || props->wall_managed_) props->privacy_restore_pending_ = false;
+    restore_privacy = props->privacy_restore_pending_ && connected && controls.can_restore &&
+        props->control_mouse_ && props->privacy_desktop_available_ && stream->get_has_frame();
     stream->set_privacy_unlock_visible(connected && props->privacy_unlock_notice_);
-    stream->set_privacy_can_lock(connected && !props->view_only_ && props->privacy_desktop_available_ &&
-        props->privacy_status_received_ && status.supported &&
-        now - props->privacy_status_tick_ <= 5000 &&
-        (!props->privacy_command_pending_ || now - props->privacy_command_tick_ >= 15000));
+    stream->set_privacy_can_lock(connected && !props->view_only_ &&
+                                 props->privacy_desktop_available_ && controls.can_lock);
     stream->set_privacy_active(controls.active);
     stream->set_privacy_off(connected && controls.off);
     stream->set_privacy_unsupported(controls.unsupported);
@@ -6598,6 +6624,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         : localization::privacy_screen[language];
     stream->set_privacy_status_text(UiText(text));
   }
+  if (restore_privacy) view.SendPrivacy(StreamView::PrivacyAction::Restore);
   std::optional<VideoPoint> game_cursor;
   if (stream->get_game_mouse_active()) {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
