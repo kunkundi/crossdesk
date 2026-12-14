@@ -1561,6 +1561,7 @@ export component MainWindow inherits Window {
             tooltip-suppressed: root.controller-panel-open;
             accessible-expandable: true;
             accessible-expanded: root.controller-panel-open;
+            accessible-action-expand => { if self.visible && self.enabled && !root.controller-panel-open { self.clicked(); } }
             clicked => { root.menu-open = false; root.controller-panel-open = !root.controller-panel-open; }
             badge-content := HorizontalLayout {
                 alignment: center; padding-left: 9px; padding-right: 8px; spacing: 4px;
