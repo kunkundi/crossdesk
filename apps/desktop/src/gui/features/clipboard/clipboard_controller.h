@@ -78,16 +78,11 @@ public:
                       bool folders, bool image_ack);
   void ReceiveFiles(const char* data, size_t size, const std::string& remote_id,
                     PeerEventHandler* source);
-  struct TextSyncError {
-    std::string remote;
-    size_t bytes = 0, limit = 0;
-  };
   struct Notification {
     uint64_t id = 0;
     ClipboardFileTransfer::ReceiveProgress transfer;
     std::chrono::steady_clock::time_point started, updated;
     Clipboard::FileOfferError offer_error = Clipboard::FileOfferError::NoError;
-    std::optional<TextSyncError> text_error;
   };
   std::optional<Notification> NotificationSnapshot();
   void CancelFileReceive(uint64_t id);
@@ -125,7 +120,7 @@ private:
   SendResult SendNativeText(const std::string& remote, PeerEventHandler* events, const std::string& text,
                             const std::function<int(std::string_view)>& send, uint32_t request = 0);
   SendResult SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
-  void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
+  void ReportTextError(size_t bytes, size_t limit);
   struct PendingSend {
     std::chrono::steady_clock::time_point retry_at{};
     bool failed = false;
@@ -172,6 +167,7 @@ private:
   std::optional<PendingWrite> pending_write_;
   std::string last_text_;
   size_t oversized_text_bytes_ = 0;
+  std::optional<uint64_t> failed_text_revision_;  // Allow a fresh copy of the same text to retry.
   // UI thread. A reconnect may replace the session for the same device.
   TextDevices pending_text_devices_;
   // Skip the local copy superseded by this device or current when sync resumed.
@@ -222,8 +218,7 @@ private:
   std::mutex file_progress_mutex_;
   std::atomic<uint64_t> next_file_progress_id_{0};
   uint64_t dismissed_file_progress_id_ = 0;
-  std::optional<Notification> file_progress_, text_notice_;
-  std::optional<uint64_t> text_notice_revision_;  // UI thread only
+  std::optional<Notification> file_progress_;
   std::weak_ptr<FileSession> file_progress_session_;
 };
 

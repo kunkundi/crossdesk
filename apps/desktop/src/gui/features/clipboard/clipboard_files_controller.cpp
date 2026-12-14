@@ -131,6 +131,8 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
           }, ClipboardFileTransfer::Progress{},
           [this, weak, token = uint32_t{}, id = uint64_t{}]
               (const ClipboardFileTransfer::ReceiveProgress& progress) mutable {
+            // Clipboard images share the file channel but never replace a file notification.
+            if (progress.image) return;
             if (token != progress.token) {
               token = progress.token; id = ++next_file_progress_id_;
             }
@@ -277,10 +279,8 @@ void ClipboardController::ApplyPendingFiles() {
   Clipboard::FileOfferError error = Clipboard::FileOfferError::PublishFailed;
   if (!Clipboard::SetFileOffer(pending->offer, &error)) {
     LOG_WARN("Failed to publish clipboard file offer");
-    // Reject metadata without starting a download, but explain why this
-    // receiver cannot paste instead of leaving its user with a silent failure.
     pending->offer->Cancel();
-    {
+    if (!pending->offer->IsImage()) {
       std::lock_guard lock(file_progress_mutex_);
       const auto now = std::chrono::steady_clock::now();
       Notification notice;
@@ -308,7 +308,7 @@ void ClipboardController::ApplyPendingFiles() {
 void ClipboardController::ClearFileOffer() {
 #ifndef __OHOS__
   if (!file_offer_) return;
-  if (file_offer_->offer->failed()) {
+  if (!file_offer_->offer->IsImage() && file_offer_->offer->failed()) {
     std::lock_guard lock(file_progress_mutex_);
     if (file_progress_ && file_progress_->transfer.token == file_offer_->token &&
         file_progress_session_.lock() == file_offer_->session.lock()) {
@@ -367,7 +367,6 @@ void ClipboardController::StopFiles() {
   {
     std::lock_guard lock(file_progress_mutex_);
     file_progress_.reset();
-    text_notice_.reset();
     file_progress_session_.reset();
   }
 }
