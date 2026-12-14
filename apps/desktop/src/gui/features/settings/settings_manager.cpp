@@ -459,6 +459,9 @@ std::string SettingsManager::ActiveIdentity() const {
 }
 
 int SettingsManager::Load() {
+  // First launch returns as soon as the credential cache has been created.
+  LoadPreferences();
+
   std::unique_lock<std::mutex> lock(cache_mutex_);
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -539,14 +542,20 @@ int SettingsManager::Load() {
 
   lock.unlock();
 
-  if (owner_.config_center_->IsSelfHosted()) LoadCachedSelfHostedIdentity();
+  if (owner_.enable_self_hosted_) LoadCachedSelfHostedIdentity();
   else ActivateCachedPublicIdentity();
 
   legacy_history_ =
       std::make_shared<Thumbnail>(owner_.cache_path_ + "/thumbnails/",
                                   owner_.aes128_key_, owner_.aes128_iv_);
 
-  owner_.language_button_value_ = static_cast<int>(owner_.config_center_->GetLanguage());
+  LOG_INFO("Load settings from cache file");
+  return 0;
+}
+
+void SettingsManager::LoadPreferences() {
+  owner_.language_button_value_ =
+      static_cast<int>(owner_.config_center_->GetLanguage());
   owner_.video_encode_format_button_value_ =
       owner_.config_center_->GetVideoEncodeFormatIndex();
   owner_.enable_self_hosted_ = owner_.config_center_->IsSelfHosted();
@@ -569,9 +578,7 @@ int SettingsManager::Load() {
       owner_.video_encode_format_button_value_;
   owner_.enable_self_hosted_last_ = owner_.enable_self_hosted_;
   owner_.enable_autostart_last_ = owner_.enable_autostart_;
-
-  LOG_INFO("Load settings from cache file");
-  return 0;
+  owner_.enable_daemon_last_ = owner_.enable_daemon_;
 }
 
 bool SettingsManager::LoadCachedSelfHostedIdentity() {
