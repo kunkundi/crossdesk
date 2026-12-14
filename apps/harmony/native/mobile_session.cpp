@@ -105,7 +105,8 @@ class MobileSession {
     std::lock_guard lock(events_mutex_);
     // Coalesce high-frequency samples, never displace identity/password or terminal events.
     if (value["type"] == "frame") value["latencyCount"] = value["latency"].get<double>() >= 0 ? 1 : 0;
-    if (value["type"] == "frame" || value["type"] == "network" || value["type"] == "cursor") {
+    if (value["type"] == "frame" || value["type"] == "network" ||
+        value["type"] == "cursor" || value["type"] == "cursorPosition") {
       for (auto it = events_.begin(); it != events_.end();) {
         if ((*it)["type"] == value["type"]) {
           if (value["type"] == "frame" && (*it)["session"] == value["session"] &&
@@ -363,6 +364,7 @@ class MobileSession {
     const bool active = controller_ != nullptr;
     cursor_ = {};
     published_shape_ = RemoteCursorShape::default_cursor;
+    published_position_ = {};
     published_bitmap_.reset();
     microphone_.Stop();
     Release(); game_pointer_ = {}; connected_=false; connecting_=false;
@@ -526,6 +528,7 @@ class MobileSession {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         Release();
         view_only_ = v.at("viewOnly").get<bool>();
+        PublishCursor();
         if (view_only_ && browser_) browser_->Pause();
       } else if (op=="microphone") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
@@ -717,12 +720,20 @@ class MobileSession {
   uint64_t signal_generation_=0;
   mobile_controller::MobileCursorPresentation cursor_;
   RemoteCursorShape published_shape_ = RemoteCursorShape::default_cursor;
+  RemoteCursorPosition published_position_;
   std::shared_ptr<const CapturedCursorImage> published_bitmap_;
   // Poll atomically pairs the coalesced JSON event with its immutable pixels.
   std::shared_ptr<const CapturedCursorImage> queued_bitmap_, polled_bitmap_;
   void PublishCursor() {
     const auto shape = cursor_.Shape();
     const auto bitmap = cursor_.Bitmap(shape);
+    // Coalesce moves independently so they never replace an unpolled bitmap.
+    const auto position = view_only_ ? HostCursorPositionFor(cursor_.State(), bool(bitmap))
+                                     : RemoteCursorPosition{};
+    if (!(position == published_position_) &&
+        Event({{"type", "cursorPosition"}, {"displayId", position.display_id},
+               {"x", position.x}, {"y", position.y}}, true))
+      published_position_ = position;
     if (shape == published_shape_ && bitmap == published_bitmap_) return;
     json event = {{"type", "cursor"}, {"shape", static_cast<int>(shape)}};
     if (bitmap) {

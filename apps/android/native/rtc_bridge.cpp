@@ -82,19 +82,23 @@ struct Session {
   std::mutex render_mutex, cursor_mutex;
   mobile_controller::MobileCursorPresentation cursor;
   RemoteCursorShape published_shape = RemoteCursorShape::default_cursor;
-
+  bool watch_cursor = false;
+  RemoteCursorPosition published_position;
   std::shared_ptr<const CapturedCursorImage> published_bitmap;
 
   // Keep event submission ordered across RTC callbacks and local input.
   void PublishCursor() {
     const auto shape = cursor.Shape();
     const auto bitmap = cursor.Bitmap(shape);
-    if (shape == published_shape && bitmap == published_bitmap) return;
+    const auto position = watch_cursor ? HostCursorPositionFor(cursor.State(), bool(bitmap))
+                                       : RemoteCursorPosition{};
+    const bool appearance_changed = shape != published_shape || bitmap != published_bitmap;
+    if (!appearance_changed && position == published_position) return;
     Environment scope;
     auto* env = scope.env;
     if (!env || stopping) return;
     jintArray colors = nullptr;
-    if (bitmap) {
+    if (appearance_changed && bitmap) {
       std::vector<jint> argb(size_t(bitmap->width) * bitmap->height);
       for (size_t i = 0; i < argb.size(); ++i) {
         const auto* p = &bitmap->rgba[i * 4];
@@ -108,11 +112,13 @@ struct Session {
       env->CallVoidMethod(owner, cursor_method, static_cast<jint>(shape), colors,
           bitmap ? static_cast<jint>(bitmap->width) : 0, bitmap ? static_cast<jint>(bitmap->height) : 0,
           bitmap ? bitmap->hotspot_x : 0, bitmap ? bitmap->hotspot_y : 0,
-          bitmap ? cursor.DisplayScale(*bitmap) : 1.f);
+          appearance_changed && bitmap ? cursor.DisplayScale(*bitmap) : 1.f,
+          static_cast<jboolean>(appearance_changed), position.display_id, position.x, position.y);
     if (colors) env->DeleteLocalRef(colors);
     if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
     published_shape = shape;
     published_bitmap = bitmap;
+    published_position = position;
   }
   void NotePointerInput() {
     std::lock_guard lock(cursor_mutex);
@@ -434,7 +440,7 @@ void RenderVideo(Session* s, VideoPicture picture) {
   thread_local Environment scope;
   if (size_changed) {
     s->width = w; s->height = h;
-    s->Event(5, {{"width", w}, {"height", h}});
+    s->Event(5, {{"width", w}, {"height", h}, {"display", s->display.load()}});
   }
   // Measure through display submission, using MiniRTC's calibrated capture clock.
   const auto now = MiniRtcGetSystemTimeMicros(s->controller);
@@ -533,7 +539,7 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->owner = env->NewGlobalRef(owner);
     auto cls = env->GetObjectClass(owner);
     s->event_method = env->GetMethodID(cls, "onNativeEvent", "(I[B)V");
-    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIF)V");
+    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIFZIFF)V");
     s->audio_method = env->GetMethodID(cls, "onNativeAudio", "([B)V");
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");
@@ -729,6 +735,12 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nText)(JNIEnv* env, jclass, jlong h
   if (env->ExceptionCheck() || action.text.find('\0') != std::string::npos) return;
   // Java supplies standard UTF-8, including supplementary Unicode characters.
   s->Send(kKeyboardStream, action.to_json());
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nWatchCursor)(JNIEnv*, jclass, jlong handle, jboolean enabled) {
+  auto* s = From(handle); if (!s) return;
+  std::lock_guard lock(s->cursor_mutex);
+  s->watch_cursor = enabled;
+  s->PublishCursor();
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
     JNIEnv*, jclass, jlong handle, jint type, jint value) {

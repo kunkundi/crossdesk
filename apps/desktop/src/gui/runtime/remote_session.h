@@ -144,6 +144,7 @@ struct RemoteSession {
   std::mutex gallery_frame_mutex_;
   std::shared_ptr<std::vector<unsigned char>> gallery_rgba_;
   int gallery_width_ = 0, gallery_height_ = 0;
+  int gallery_display_ = -1;
   uint64_t gallery_sequence_ = 0;
   std::chrono::steady_clock::time_point gallery_frame_at_{};
   VideoLatencyFrame gallery_frame_timing_;

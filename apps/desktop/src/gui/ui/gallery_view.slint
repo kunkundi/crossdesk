@@ -2,7 +2,7 @@ import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
-import { RemoteCursor, AdjustedPointer } from "remote_cursor.slint";
+import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DeviceCardActions, DeviceCardStyle } from "device_card_actions.slint";
 import { GalleryMenuButton } from "gallery_menu_button.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -38,7 +38,35 @@ export struct GalleryTile {
     selected: bool,
     has-frame: bool,
     frame: image,
+    host-cursor: HostCursorPosition,
+    cursor-shape: int,
+    cursor-image: image,
+    cursor-scale: float,
+    cursor-hotspot-x: int,
+    cursor-hotspot-y: int,
 }
+
+// Match image-fit: contain, including portrait screens in landscape tiles.
+component GalleryFrame inherits Rectangle {
+    in property <GalleryTile> device;
+    in property <bool> controlling;
+    private property <length> fit: min(self.width / max(1, device.frame.width),
+        self.height / max(1, device.frame.height));
+    Image {
+        width: parent.width; height: parent.height; source: root.device.frame; image-fit: contain;
+    }
+    if !root.controlling && root.device.host-cursor.valid: StreamCursorSprite {
+        width: root.device.frame.width * root.fit; height: root.device.frame.height * root.fit;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        pointer-x: root.device.host-cursor.x * self.width;
+        pointer-y: root.device.host-cursor.y * self.height;
+        pointer-scale: clamp(self.height / 300px, 0.5, 1);
+        shape: root.device.cursor-shape; bitmap: root.device.cursor-image;
+        bitmap-scale: root.device.cursor-scale;
+        hotspot-x: root.device.cursor-hotspot-x; hotspot-y: root.device.cursor-hotspot-y;
+    }
+}
+
 export struct GalleryRecentDevice {
     id: string,
     endpoint: string,
@@ -500,7 +528,7 @@ export component GalleryView inherits Rectangle {
                 width: parent.width - self.x * 2;
                 height: root.card-preview-height;
                 background: tile.online ? #24272d : DeviceCardStyle.offline-preview;
-                if tile.has-frame && tile.online: Image { x: 0px; y: 0px; width: parent.width; height: parent.height; source: tile.frame; image-fit: contain; opacity: tile.stale ? 0.45 : 1; }
+                if tile.has-frame && tile.online: GalleryFrame { width: parent.width; height: parent.height; device: tile; opacity: tile.stale ? 0.45 : 1; }
                 if !root.simplified && (!tile.has-frame || !tile.connected || tile.stale): Text {
                     text: tile.status; color: tile.online ? #ffffff : DeviceCardStyle.offline-placeholder; font-size: 12px;
                     horizontal-alignment: center; vertical-alignment: center;
@@ -627,8 +655,8 @@ export component GalleryView inherits Rectangle {
             video := Rectangle {
                 x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
                 background: root.focused.online ? #24272d : DeviceCardStyle.offline-preview;
-                if root.focused.has-frame && root.focused.online: Image {
-                    width: parent.width; height: parent.height; source: root.focused.frame; image-fit: contain;
+                if root.focused.has-frame && root.focused.online: GalleryFrame {
+                    width: parent.width; height: parent.height; device: root.focused; controlling: root.controlling;
                     opacity: root.focused.stale || !root.focused.connected ? 0.4 : 1;
                 }
                 video-focus := FocusScope {
@@ -715,7 +743,7 @@ export component GalleryView inherits Rectangle {
                         changed details => { if rail-touch.has-hover { rail-touch.show-details(); } }
                         Rectangle {
                             x: 5px; y: 5px; width: root.rail-preview-width; height: root.rail-preview-height; background: tile.online ? #24272d : DeviceCardStyle.offline-preview;
-                            if tile.has-frame && tile.online: Image { width: parent.width; height: parent.height; source: tile.frame; image-fit: contain; opacity: tile.stale || !tile.connected ? 0.4 : 1; }
+                            if tile.has-frame && tile.online: GalleryFrame { width: parent.width; height: parent.height; device: tile; opacity: tile.stale || !tile.connected ? 0.4 : 1; }
                             if !root.simplified && (!tile.has-frame || tile.stale || !tile.connected): Text {
                                 text: tile.status; color: tile.online ? #e2e6ed : DeviceCardStyle.offline-placeholder; font-size: 10px; overflow: elide;
                                 horizontal-alignment: center; vertical-alignment: center;

@@ -313,6 +313,12 @@ export struct MobileRemoteView {
     if (x !== this.mouseBarPosition.x || barY !== this.mouseBarPosition.y) this.mouseBarPosition = { x: x, y: barY };
   }
   private updateCursor(): void {
+    if (this.state.viewOnly) {
+      // The read-only overlay is clipped to the transformed video rectangle.
+      this.cursorX = (this.state.hostCursor?.x ?? 0) * this.viewport.width();
+      this.cursorY = (this.state.hostCursor?.y ?? 0) * this.viewport.height();
+      return;
+    }
     this.cursorX = this.viewport.left() + this.mouse.x * this.viewport.width(); this.cursorY = this.viewport.top() + this.mouse.y * this.viewport.height();
   }
   private penSample(point: TouchObject, phase: number, pressure: number, event: TouchEvent): void {
@@ -1104,7 +1110,15 @@ export struct MobileRemoteView {
             onNativeTouch: (type: TouchType, changes: TouchObject[]) => this.forwardNativeTouch(type, changes) })
         }
       }
-      if (!this.state.viewOnly && this.state.hasFrame && this.state.cursorShape !== 1 && (!this.gameActive || !this.state.supportsRelativeMouse) &&
+      if (this.state.viewOnly && this.state.hasFrame && this.state.cursorShape !== 1 &&
+          this.state.hostCursor?.displayId === this.state.selectedDisplay) {
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.Cursor(false)
+        }.width(this.videoWidth * this.zoom).height(this.videoHeight * this.zoom)
+          .position({ x: this.videoLeft - this.videoWidth * (this.zoom - 1) / 2,
+                      y: this.videoTop - this.videoHeight * (this.zoom - 1) / 2 })
+          .clip(true).hitTestBehavior(HitTestMode.None)
+      } else if (!this.state.viewOnly && this.state.hasFrame && this.state.cursorShape !== 1 && (!this.gameActive || !this.state.supportsRelativeMouse) &&
         (this.physicalCursor || this.gameActive || (!this.nativeTouch && !this.showMouseBar()))) {
         this.Cursor(false)
       }

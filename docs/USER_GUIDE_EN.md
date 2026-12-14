@@ -128,6 +128,8 @@ Click **DeskHub** at the top left of the main window to open a separate window. 
 3. **Enlarge and control.** Click a preview to open a read-only enlarged view. Switch devices with the thumbnails above it, and drag the divider to resize the two areas. Click **Control** to send keyboard and mouse input. Click **Release** or press **Ctrl / ⌘ + Shift + Esc** to release; switching devices or losing window focus also releases control.
 4. **Apply batch actions.** Click **Select**, choose devices or **Select all**, and connect, disconnect with **Close**, or use **More** to mute / unmute or send a file. **Select all** includes every page in the current group; switching groups clears the selection.
 
+The grid, thumbnails and enlarged read-only view show each computer’s pointer. When you take control, the pointer in the enlarged view follows your mouse. Release control to follow the remote mouse again.
+
 <p align="center">
   <img src="images/desktop-deskhub-focus-en.png" width="960" alt="DeskHub enlarged view with thumbnails above the main preview and View only status, Group control, and Control buttons; screens are illustrative" />
 </p>
@@ -429,6 +431,8 @@ Check that every controller you intend to use supports pairing before enabling t
 ## Touch controls on phones and tablets
 
 The native iOS, Android and HarmonyOS controllers offer these input modes in the floating session menu.
+
+In **View only**, you can follow the pointer on the selected display when the remote computer reports its position. The pointer stays aligned with the desktop as you zoom or pan. Turn off **View only** to click on the remote computer.
 
 | To do this | Choose this mode |
 | --- | --- |

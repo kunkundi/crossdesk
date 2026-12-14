@@ -1272,6 +1272,19 @@ void DragWindow(WindowHandle& component, int phase, float mouse_x,
   state.last_local_y = mouse_y;
 }
 
+struct CursorTexture {
+  std::weak_ptr<const CapturedCursorImage> pixels;
+  slint::Image image;
+  float bitmap_scale = 1.f;
+};
+
+CursorTexture MakeCursorTexture(const std::shared_ptr<const CapturedCursorImage>& bitmap) {
+  slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(bitmap->width, bitmap->height);
+  std::memcpy(pixels.begin(), bitmap->rgba.data(), bitmap->rgba.size());
+  constexpr float kVisibleEdge = 21.f;  // Logical height of the fallback arrow.
+  return {bitmap, slint::Image(std::move(pixels)), 1.f / CursorPixelsPerLogicalUnit(*bitmap, kVisibleEdge)};
+}
+
 void* NativeCursorWindow([[maybe_unused]] slint::Window& window) {
 #if defined(__APPLE__)
   return window.appkit_view();
@@ -1358,11 +1371,6 @@ struct GuiApplication::StreamView {
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
-  struct CursorTexture {
-    std::weak_ptr<const CapturedCursorImage> pixels;
-    slint::Image image;
-    float bitmap_scale;
-  };
   CursorImageCache<CursorTexture> cursor_textures;
   std::weak_ptr<const CapturedCursorImage> stream_cursor_pixels;
   std::shared_ptr<const CapturedCursorImage> native_cursor_bitmap;
@@ -1564,6 +1572,34 @@ struct GuiApplication::SlintUi {
     std::weak_ptr<RemoteSession> session;
     uint64_t sequence = 0;
     slint::Image image;
+    CursorTexture cursor;
+
+    void UpdateCursor(RemoteSession& props, int display, bool use_remote_cursor, ui::GalleryTile& tile) {
+      const int legacy = props.legacy_display_input_.Target();
+      if (display < 0 || display != props.selected_display_ || (legacy >= 0 && legacy != display)) return;
+      CursorState state{};
+      std::shared_ptr<const CapturedCursorImage> bitmap;
+      {
+        std::lock_guard lock(props.remote_cursor_state_mutex_);
+        if (!props.remote_cursor_state_received_) return;
+        state = props.remote_cursor_state_;
+        if (use_remote_cursor && state.image_id) {
+          if (const auto* image = props.cursor_images_.Find(state.image_id)) bitmap = *image;
+        }
+      }
+      const auto position = HostCursorPositionFor(state, bool(bitmap));
+      if (position.display_id != display) return;
+      tile.host_cursor.valid = true;
+      tile.host_cursor.x = position.x;
+      tile.host_cursor.y = position.y;
+      tile.cursor_shape = use_remote_cursor ? static_cast<int>(state.shape) : 0;
+      if (!bitmap) return;
+      if (cursor.pixels.lock() != bitmap) cursor = MakeCursorTexture(bitmap);
+      tile.cursor_image = cursor.image;
+      tile.cursor_scale = cursor.bitmap_scale;
+      tile.cursor_hotspot_x = bitmap->hotspot_x;
+      tile.cursor_hotspot_y = bitmap->hotspot_y;
+    }
   };
   std::unordered_map<std::string, Preview> gallery_previews;
   struct PendingPreview {
@@ -5824,11 +5860,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   if (bitmap && bitmap != view.stream_cursor_pixels.lock()) {
     const auto* texture = view.cursor_textures.Find(id);
     if (!texture || texture->pixels.lock() != bitmap) {
-      slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(bitmap->width, bitmap->height);
-      std::memcpy(pixels.begin(), bitmap->rgba.data(), bitmap->rgba.size());
-      constexpr float kVisibleEdge = 21.f;  // Logical height of the fallback arrow.
-      view.cursor_textures.Insert(id, {bitmap, slint::Image(std::move(pixels)),
-                                       1.f / CursorPixelsPerLogicalUnit(*bitmap, kVisibleEdge)});
+      view.cursor_textures.Insert(id, MakeCursorTexture(bitmap));
       texture = view.cursor_textures.Find(id);
     } else {
       view.cursor_textures.Touch(id);
@@ -5845,12 +5877,12 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     view.stream_cursor_pixels.reset();
   }
   stream->set_remote_cursor_use_bitmap(bool(bitmap));
+  const auto host = HostCursorPositionFor(state, bool(bitmap));
   const auto host_position = [&](int slot, bool separate) {
     ui::HostCursorPosition position{};
-    position.valid = separate && !suppressed && state.position_valid && state.display_id == slot && state.visible &&
-        (state.render_mode == CursorRenderMode::separate || state.render_mode == CursorRenderMode::legacy);
-    position.x = state.x + (bitmap ? 0 : state.visual_offset_x);
-    position.y = state.y + (bitmap ? 0 : state.visual_offset_y);
+    position.valid = separate && !suppressed && slot >= 0 && host.display_id == slot;
+    position.x = host.x;
+    position.y = host.y;
     return position;
   };
   const auto& legacy = props->legacy_display_input_;
@@ -10693,7 +10725,7 @@ void GuiApplication::SyncGallery() {
           ? gallery_viewport : gallery_preview_viewport;
       props->gallery_preview_width_ =
           std::max({320, viewport.width, viewport.height});
-      std::lock_guard lock(props->gallery_frame_mutex_);
+      std::unique_lock lock(props->gallery_frame_mutex_);
       if (props->gallery_rgba_) {
         auto& cached = ui_->gallery_previews[id];
         if (cached.sequence != props->gallery_sequence_ ||
@@ -10710,6 +10742,10 @@ void GuiApplication::SyncGallery() {
         tile.frame = cached.image;
         tile.has_frame = true;
         tile.stale = now - props->gallery_frame_at_ > 5s;
+        const int display = props->gallery_display_;
+        lock.unlock();
+        // Cursor feedback can move independently of the cached video frame.
+        if (!tile.stale) cached.UpdateCursor(*props, display, use_remote_cursor, tile);
         tile.status =
             UiText(tile.stale ? tr("画面已停留")
                               : tr("只读预览"));

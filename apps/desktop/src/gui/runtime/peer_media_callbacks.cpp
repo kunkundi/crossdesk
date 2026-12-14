@@ -113,6 +113,7 @@ void PeerEventHandler::OnReceiveVideoBuffer(
               props->gallery_rgba_ = std::move(rgba);
               props->gallery_width_ = dw;
               props->gallery_height_ = dh;
+              props->gallery_display_ = selected;
               props->gallery_frame_at_ = timing_now;
               props->gallery_frame_timing_ = gallery_timing;
               ++props->gallery_sequence_;

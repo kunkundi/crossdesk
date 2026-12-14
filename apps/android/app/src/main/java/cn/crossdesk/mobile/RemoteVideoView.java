@@ -71,6 +71,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean pictureInPicture;
     private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
+    private int frameDisplay = -1;
     private float x = .5f, y = .5f;
     private final float scrollStepPx;
     private final TwoFingerScroll scroll;
@@ -230,11 +231,18 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
+    void setHostCursor(int display, float x, float y) {
+        cursor.hostDisplay = display;
+        cursor.hostX = x;
+        cursor.hostY = y;
+        if (session.isViewOnly()) cursor.invalidate();
+    }
     void refreshCursorVisibility() {
         if (gameMouseRequested && !canCaptureGameMouse()) releaseMouse();
         boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
         cursor.setVisibility(hide ? GONE : VISIBLE);
         cursor.updateHardwareIcon();
+        cursor.invalidate();
     }
     void setGameMode(boolean active) {
         releaseMouse();
@@ -394,12 +402,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         });
         setContentDescription(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"));
     }
-    void videoSize(int width, int height) {
+    void videoSize(int width, int height) { videoSize(width, height, 0); }
+    void videoSize(int width, int height, int display) {
         if (width <= 0 || height <= 0) return;
+        frameDisplay = display;
         if (width != frameWidth || height != frameHeight) lastTapTime = -1;
         frameWidth = width; frameHeight = height; fit();
     }
-    void resetViewport() { releaseMouse(); viewport.reset(); applyViewport(); }
+    void resetViewport() { frameDisplay = -1; releaseMouse(); viewport.reset(); applyViewport(); }
     void setKeyboardInset(int inset) {
         if (viewport.setKeyboardInset(inset, 18 * getResources().getDisplayMetrics().density)) {
             twoFingerTap.cancel();
@@ -1363,6 +1373,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         private final android.util.SparseArray<PointerIcon> icons = new android.util.SparseArray<>();
         private int shape;
         private RemoteCursorBitmap bitmap;
+        private int hostDisplay = -1;
+        private float hostX, hostY;
 
         Cursor(Context context) {
             super(context); setClickable(true); setContentDescription(L10n.tr("远程桌面触控区域"));
@@ -1422,13 +1434,27 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             return true;
         }
         @Override protected void onDraw(Canvas canvas) {
-            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || shape == 1) return;
+            if (shape == 1) return;
+            if (session.isViewOnly()) {
+                if (hostDisplay < 0 || hostDisplay != frameDisplay) return;
+                int saved = canvas.save();
+                canvas.clipRect(viewport.left(), viewport.top(), viewport.left() + viewport.width(),
+                        viewport.top() + viewport.height());
+                drawPointer(canvas, viewport.left() + hostX * viewport.width(),
+                        viewport.top() + hostY * viewport.height(), false);
+                canvas.restoreToCount(saved);
+                return;
+            }
+            if (hardwarePointerDevice != NO_MOUSE) return;
             boolean bar = virtualMouse != null && !Float.isNaN(virtualX);
             if (!bar && nativeTouch && !gameMode) return;
             float px = pointerPinned() ? fixedTipX : viewport.left() + (bar ? virtualX : x) * viewport.width();
             float py = pointerPinned() ? fixedTipY : viewport.top() + (bar ? virtualY : y) * viewport.height();
+            drawPointer(canvas, px, py, pointerPinned());
+        }
+        private void drawPointer(Canvas canvas, float px, float py, boolean pinned) {
             if (bitmap != null) {
-                bitmap.draw(canvas, px, py, density, pointerPinned() ? VirtualMouseBar.PINNED_CURSOR_EXTENT_DP : Float.POSITIVE_INFINITY);
+                bitmap.draw(canvas, px, py, density, pinned ? VirtualMouseBar.PINNED_CURSOR_EXTENT_DP : Float.POSITIVE_INFINITY);
                 return;
             }
             int saved = canvas.save();
