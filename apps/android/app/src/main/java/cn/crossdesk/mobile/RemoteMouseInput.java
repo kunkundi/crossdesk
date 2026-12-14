@@ -20,6 +20,7 @@ final class RemoteMouseInput {
 
     RemoteMouseInput(Sender sender) { this.sender = sender; }
     boolean hasVirtualButton() { return virtualLeft || virtualRight; }
+    boolean hasPressedButton() { return buttons() != 0; }
     long revision() { return revision; }
     private int buttons() {
         return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight || !backButtonDevices.isEmpty() ? 2 : 0);
@@ -52,8 +53,11 @@ final class RemoteMouseInput {
         hardwareButtons = mask & 7;
         sendChanges(previous);
     }
-    void move(float x, float y) {
+    void setPosition(float x, float y) {
         this.x = Math.max(0, Math.min(1, x)); this.y = Math.max(0, Math.min(1, y));
+    }
+    void move(float x, float y) {
+        setPosition(x, y);
         send(0, 0);
     }
     void drag(float dx, float dy) {

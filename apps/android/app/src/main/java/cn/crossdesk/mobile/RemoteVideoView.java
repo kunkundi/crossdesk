@@ -11,6 +11,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.PixelCopy;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -73,6 +74,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private int frameWidth = 16, frameHeight = 9;
     private int frameDisplay = -1;
     private float x = .5f, y = .5f;
+    // Match the host's echo suppression while older feedback is still in flight.
+    private static final long CURSOR_ECHO_MS = 300;
+    private long localPointerUntil;
     private final float scrollStepPx;
     private final TwoFingerScroll scroll;
     private final TwoFingerGesture twoFingerGesture;
@@ -232,10 +236,28 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
     void setHostCursor(int display, float x, float y) {
+        boolean changed = cursor.hostDisplay != display || cursor.hostX != x || cursor.hostY != y;
         cursor.hostDisplay = display;
         cursor.hostX = x;
         cursor.hostY = y;
-        if (session.isViewOnly()) cursor.invalidate();
+        if (session.isViewOnly()) {
+            if (changed) cursor.invalidate();
+        } else if (changed || this.x != x || this.y != y) {
+            syncHostCursor();
+        }
+    }
+    private void syncHostCursor() {
+        if (cursor.hostDisplay < 0 || cursor.hostDisplay != frameDisplay || session.isViewOnly() ||
+                gameMode || nativeTouch || pointerPinned() || hardwarePointerDevice != NO_MOUSE ||
+                mouseStrokeActive || penPointer >= 0 || mouseInput.hasPressedButton() ||
+                SystemClock.uptimeMillis() < localPointerUntil) return;
+        // Keep the next relative motion and button press at the same hotspot
+        // as the overlay, without sending a move back to the host.
+        x = virtualX = cursor.hostX;
+        y = virtualY = cursor.hostY;
+        mouseInput.setPosition(x, y);
+        nativeTouchMovedPointer = false;
+        cursor.invalidate();
     }
     void refreshCursorVisibility() {
         if (gameMouseRequested && !canCaptureGameMouse()) releaseMouse();
@@ -405,9 +427,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void videoSize(int width, int height) { videoSize(width, height, 0); }
     void videoSize(int width, int height, int display) {
         if (width <= 0 || height <= 0) return;
+        boolean displayChanged = display != frameDisplay;
         frameDisplay = display;
         if (width != frameWidth || height != frameHeight) lastTapTime = -1;
         frameWidth = width; frameHeight = height; fit();
+        // Cursor feedback can arrive before the first decoded frame.
+        if (displayChanged) syncHostCursor();
     }
     void resetViewport() { frameDisplay = -1; releaseMouse(); viewport.reset(); applyViewport(); }
     void setKeyboardInset(int inset) {
@@ -511,6 +536,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             return;
         }
         if (flag == 0) nativeTouchMovedPointer = false;
+        localPointerUntil = SystemClock.uptimeMillis() + CURSOR_ECHO_MS;
         if (flag != 0) lastTapTime = -1;
         this.x = x; this.y = y;
         if (flag == 1) viewport.recordPrimaryInput(y);

@@ -831,7 +831,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         installRoot("session",true);
         applySessionOrientation();
         video=new RemoteVideoView(this,session);
-        cursorChanged(session.cursorShape, session.cursorBitmap);
+        cursorChanged(session.cursorShape, session.cursorBitmap, true);
         video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         video.setFixedMousePointer(sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
@@ -1674,10 +1674,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);session.videoSettings(value,request);
         videoSettingsTimeout=()->{videoSettings.expire(request);if(controls!=null)controls.videoSettings(videoSettings);};mainHandler.postDelayed(videoSettingsTimeout,5000);
     }
-    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap) {
+    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap, boolean positionUpdate) {
         if (video == null || session == null) return;
         video.setCursor(shape, bitmap);
-        video.setHostCursor(session.cursorDisplay, session.cursorX, session.cursorY);
+        if (positionUpdate) video.setHostCursor(session.cursorDisplay, session.cursorX, session.cursorY);
     }
     @Override public void data(JSONObject message){
         if(session==null)return;

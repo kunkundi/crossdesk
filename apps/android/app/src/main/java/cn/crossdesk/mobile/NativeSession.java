@@ -30,7 +30,7 @@ final class NativeSession implements AutoCloseable {
         void connected();
         void ended(String reason);
         void data(JSONObject message);
-        default void cursorChanged(int shape, RemoteCursorBitmap bitmap) { }
+        default void cursorChanged(int shape, RemoteCursorBitmap bitmap, boolean positionUpdate) { }
         void videoSize(int width, int height);
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
@@ -101,7 +101,6 @@ final class NativeSession implements AutoCloseable {
     void setViewOnly(boolean value) {
         if (viewOnly == value) return;
         viewOnly = value;
-        if (started) execute(() -> nWatchCursor(handle, value));
         files.pauseSending(value);
         if (value) {
             downloadPending = false;
@@ -282,23 +281,28 @@ final class NativeSession implements AutoCloseable {
     private volatile long signalGeneration;
     private boolean presenceRequested;
     private volatile boolean closed;
-    private boolean cursorPosted;
+    private boolean cursorPosted, pendingPositionUpdate;
     private int pendingCursorDisplay;
     private float pendingCursorX, pendingCursorY;
     private Runnable pendingAppearance;
     private final Runnable applyCursor = () -> {
         Runnable appearance;
+        boolean positionUpdate;
         synchronized (this) {
             cursorPosted = false;
             appearance = pendingAppearance;
             pendingAppearance = null;
-            cursorDisplay = pendingCursorDisplay;
-            cursorX = pendingCursorX;
-            cursorY = pendingCursorY;
+            positionUpdate = pendingPositionUpdate;
+            pendingPositionUpdate = false;
+            if (positionUpdate) {
+                cursorDisplay = pendingCursorDisplay;
+                cursorX = pendingCursorX;
+                cursorY = pendingCursorY;
+            }
         }
         if (closed) return;
         if (appearance != null) appearance.run();
-        listener.cursorChanged(cursorShape, cursorBitmap);
+        listener.cursorChanged(cursorShape, cursorBitmap, positionUpdate);
     };
     private Surface surface;
     // Owned by RTC along with the native peer and display selection.
@@ -378,7 +382,6 @@ final class NativeSession implements AutoCloseable {
                 if (!logs.isDirectory() && !logs.mkdirs()) throw new IllegalStateException("Log directory unavailable");
                 handle = nCreate(this, host, port, identity, logs.getAbsolutePath(), certificates, trustKey(context), controllerOnly);
                 if (handle == 0) { fail(L10n.tr("原生连接初始化失败")); return; }
-                if (viewOnly) nWatchCursor(handle, true);
                 nFileDirectory(handle,new File(documents.directory,"received").getAbsolutePath());
                 if (direct) join("");
                 if (surface != null && surface.isValid()) nSurface(handle, surface);
@@ -627,11 +630,17 @@ final class NativeSession implements AutoCloseable {
     // A move must not displace a pending bitmap change before the UI runs.
     @SuppressWarnings("unused") private synchronized void onNativeCursor(
             int shape, int[] colors, int width, int height, int hotX, int hotY, float scale,
-            boolean appearanceChanged, int display, float x, float y) {
+            boolean appearanceChanged, boolean positionUpdate, int display,
+            float x, float y, float visualX, float visualY) {
         if (closed) return;
-        pendingCursorDisplay = display;
-        pendingCursorX = x;
-        pendingCursorY = y;
+        // Only the viewer uses glyph offsets. Mouse input needs the exact hotspot.
+        boolean viewer = viewOnly;
+        if (positionUpdate || viewer) {
+            pendingPositionUpdate = true;
+            pendingCursorDisplay = display;
+            pendingCursorX = viewer ? visualX : x;
+            pendingCursorY = viewer ? visualY : y;
+        }
         if (appearanceChanged) pendingAppearance = () -> {
             cursorShape = shape;
             cursorBitmap = colors == null ? null : new RemoteCursorBitmap(colors, width, height, hotX, hotY, scale);
@@ -838,7 +847,6 @@ final class NativeSession implements AutoCloseable {
     private static native void nMicrophone(long handle, long request, boolean windows);
     private static native int nTickMicrophone(long handle);
     private static native void nControl(long handle, int type, int value);
-    private static native void nWatchCursor(long handle, boolean enabled);
     private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
