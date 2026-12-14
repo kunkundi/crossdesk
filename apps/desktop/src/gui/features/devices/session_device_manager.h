@@ -117,10 +117,12 @@ public:
   void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
   void DrainCapturedKeyboardInput();
 #ifdef __APPLE__
+  void UpdateMacRelayTarget(bool active);
+  void QueueRelayedText(const std::string& text, const std::string& target) {
+    captured_keyboard_inputs_.PushText(text, target);
+  }
   void QueueRelayedKey(const KeyboardInput& input) {
-    auto relayed = input;
-    relayed.preserve_metadata = true;
-    captured_keyboard_inputs_.Push(relayed);
+    captured_keyboard_inputs_.Push(input);
   }
 #endif
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }

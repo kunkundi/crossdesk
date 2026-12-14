@@ -5706,6 +5706,9 @@ bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
     devices_.StopKeyboardCapturer();
     keyboard_.ForceReleasePressedKeys();
   }
+#ifdef __APPLE__
+  if (capture && !keyboard_.MacRelayActive()) devices_.UpdateMacRelayTarget(true);
+#endif
   return capture;
 }
 
@@ -9892,6 +9895,9 @@ void GuiApplication::GalleryAction(const std::string& action,
     start_keyboard_capturer_ = false;
 #if defined(__linux__) && !defined(__OHOS__)
     keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
+#endif
+#ifdef __APPLE__
+    devices_.UpdateMacRelayTarget(!ui_->gallery_transition.Active());
 #endif
     ui_->wall->set_gallery_controlling(true);
   } else if (action == "remove") {

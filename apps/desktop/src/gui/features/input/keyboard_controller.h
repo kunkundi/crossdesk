@@ -58,11 +58,11 @@ public:
 #ifdef _WIN32
   bool HasWindowPress(int key_code);
 #endif
-  void SendText(const std::string& text);
+  void SendText(const std::string& text, const std::string& relay_target = {});
   void FlushPendingPaste();
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
   void ForceReleasePressedKeys();
-  void RecoverCapturedState(const PressedKeys& pressed);
+  void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
   void SendHeartbeat(bool force);
   InputOutcome ApplyRemoteEvent(const std::string &remote_id,
                         const RemoteAction &remote_action);
@@ -97,7 +97,11 @@ private:
   WindowShiftState::Held HeldShift();
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
-  void ForwardText(const std::string& text);
+#ifdef __APPLE__
+  void RelayKey(RemoteState& state, KeyboardKey key, bool down);
+  void ReleaseRelayedKeys(RemoteState& state);
+  MacModifierHolds modifier_holds_;
+#endif
   struct DeferredPointer {
     Mouse mouse;
     int display;

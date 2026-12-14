@@ -263,6 +263,7 @@ struct RemoteSession {
   std::atomic<bool> relative_mouse_supported_{false};
   std::atomic<bool> precise_wheel_supported_{false};
   std::atomic<bool> side_buttons_supported_{false};
+  bool supports_text_input_ = false;  // Guarded by remote_version_mutex_.
   std::atomic<KeyboardLayoutMode> keyboard_layout_mode_{KeyboardLayoutMode::Physical};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;

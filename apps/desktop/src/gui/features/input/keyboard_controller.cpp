@@ -137,16 +137,16 @@ bool KeyboardController::HasWindowPress(int key_code) {
 }
 #endif
 
-void KeyboardController::SendText(const std::string& text) {
-  if (paste_queue_.empty()) ForwardText(text);
-  else QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text});
-}
-
-void KeyboardController::ForwardText(const std::string& text) {
+void KeyboardController::SendText(const std::string& text, const std::string& relay_target) {
+  if (!paste_queue_.empty()) {
+    QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text, relay_target});
+    return;
+  }
+  if (!relay_target.empty() && owner_.privacy_.Snapshot().input_blocked) return;
   RemoteAction action{};
   action.type = ControlType::text_input;
   action.text = text;
-  owner_.SendRemoteInput(std::move(action));
+  owner_.SendRemoteInput(std::move(action), 0, false, relay_target);
 }
 
 void KeyboardController::ForceReleasePressedKeys() {
@@ -165,22 +165,35 @@ void KeyboardController::ForceReleasePressedKeys() {
   {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
     pressed_keys.swap(pressed_keys_);
+#ifdef __APPLE__
+    modifier_holds_ = {};
+#endif
   }
 
   for (const auto& [_, key] : pressed_keys) {
-    SendKeyCommand(key.key_code, false, key.scan_code, key.extended,
-                   key.preserve_metadata);
+    ForwardKey({key.key_code, false, key.scan_code, key.extended,
+                key.preserve_metadata});
   }
   SendHeartbeat(true);
 }
 
-void KeyboardController::RecoverCapturedState(const PressedKeys& pressed) {
+void KeyboardController::RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch) {
   std::vector<KeyboardInput> changes;
   {
     std::lock_guard lock(pressed_keys_mutex_);
-    changes = ReconcileKeyboardState(pressed_keys_, pressed);
+    changes = ReconcileKeyboardState(pressed_keys_, batch.pressed);
+#ifdef __APPLE__
+    modifier_holds_ = batch.modifiers;
+#endif
   }
   for (const auto& event : changes) {
+#ifdef __APPLE__
+    // Modifier ownership was restored from the snapshot above.
+    if (IsKeyboardModifier(event.key_code)) {
+      ForwardKey(event);
+      continue;
+    }
+#endif
     SendKeyCommand(event.key_code, event.is_down, event.scan_code,
                     event.extended, event.preserve_metadata);
   }
@@ -220,8 +233,13 @@ void KeyboardController::SendHeartbeat(bool force) {
 
 WindowShiftState::Held KeyboardController::HeldShift() {
   std::lock_guard lock(pressed_keys_mutex_);
+#ifdef __APPLE__
+  return {modifier_holds_.Local(WindowShiftState::kLeft),
+          modifier_holds_.Local(WindowShiftState::kRight)};
+#else
   return {pressed_keys_.count({WindowShiftState::kLeft, false}) != 0,
           pressed_keys_.count({WindowShiftState::kRight, false}) != 0};
+#endif
 }
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -321,6 +339,19 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
       return 0;
     }
   }
+#ifdef __APPLE__
+  if (IsKeyboardModifier(key_code)) {
+    std::lock_guard lock(pressed_keys_mutex_);
+    if (!modifier_holds_.Update(key_code, is_down, preserve_metadata)) return 0;
+    // Match the first down even if the other source sends the last up.
+    const auto held = pressed_keys_.find({key_code, false});
+    if (!is_down && held != pressed_keys_.end()) {
+      input.scan_code = held->second.scan_code;
+      input.extended = held->second.extended;
+      input.preserve_metadata = held->second.preserve_metadata;
+    }
+  }
+#endif
   ForwardKey(input);
   return 0;
 }
@@ -426,7 +457,7 @@ void KeyboardController::FlushPendingPaste() {
         SendKeyCommand(key.key_code, key.is_down, key.scan_code, key.extended,
                        key.preserve_metadata);
       } else {
-        SendText(key_event->text);
+        SendText(key_event->text, key_event->relay_target);
       }
     } else {
       ReplayPointer(std::get<DeferredPointer>(event));
@@ -468,33 +499,55 @@ void KeyboardController::ForwardKey(const KeyboardInput& input) {
 }
 
 #ifdef __APPLE__
+void KeyboardController::RelayKey(RemoteState& state, KeyboardKey key, bool down) {
+  const auto id = key.Id();
+  const KeyboardInput input{key.key_code, down, key.scan_code, key.extended, true};
+  const bool held = state.relayed_keys.count(id) != 0;
+  UpdatePressedKey(state.relayed_keys, key, down);
+  if (IsKeyboardModifier(input.key_code)) {
+    if (held == down) return;
+    // Multiple controllers share one relay source on the UI thread.
+    for (const auto& [_, peer] : remote_states_)
+      if (&peer != &state && peer.relayed_keys.count(id)) return;
+  }
+  owner_.devices_.QueueRelayedKey(input);
+}
+
+void KeyboardController::ReleaseRelayedKeys(RemoteState& state) {
+  while (!state.relayed_keys.empty())
+    RelayKey(state, state.relayed_keys.begin()->second, false);
+}
+
 void KeyboardController::SetMacRelayTarget(const std::string& target_id) {
   std::lock_guard lock(remote_input_mutex_);
   if (mac_relay_target_ == target_id) return;
+  for (auto& [_, state] : remote_states_) ReleaseRelayedKeys(state);
 
+  const bool blocked = owner_.privacy_.Snapshot().input_blocked;
   for (auto& [remote_id, state] : remote_states_) {
-    for (const auto& [id, key] : state.relayed_keys)
-      owner_.devices_.QueueRelayedKey(
-          {key.key_code, false, key.scan_code, key.extended, true});
-    state.relayed_keys.clear();
-
-    if (target_id.empty() || target_id == remote_id) continue;
-    for (auto it = state.local_keys.begin(); it != state.local_keys.end();) {
-      const auto& key = it->second;
-      if (IsKeyboardModifier(key.key_code) &&
-          InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) {
-        it = state.local_keys.erase(it);
-      } else {
-        ++it;
+    if (blocked || !owner_.IsAuthorizedController(remote_id)) continue;
+    const bool relay = !target_id.empty() && target_id != remote_id;
+    for (auto it = state.pressed_keys.begin(); it != state.pressed_keys.end();) {
+      const auto& [id, key] = *it++;
+      // Only held modifiers follow focus. Replaying ordinary or lock keys
+      // could repeat a shortcut or toggle Caps Lock on the new host.
+      if (!IsKeyboardModifier(key.key_code)) continue;
+      const bool local = state.local_keys.count(id) != 0;
+      if (relay) {
+        if (local) {
+          if (!InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) continue;
+          state.local_keys.erase(id);
+        }
+        RelayKey(state, key, true);
+      } else if (!local) {
+        if (InjectRemoteKey(key.key_code, true, key.scan_code, key.extended)) {
+          state.local_keys[id] = key;
+          pending_key_releases_.Supersede(id);
+        } else {
+          // Let the next upstream heartbeat retry this missing press.
+          state.pressed_keys.erase(id);
+        }
       }
-    }
-    for (const auto& [id, key] : state.pressed_keys) {
-      // Caps Lock is a toggle. Replaying it on focus changes toggles the
-      // destination instead of synchronizing the currently held keys.
-      if (!IsKeyboardModifier(key.key_code) || state.local_keys.count(id)) continue;
-      owner_.devices_.QueueRelayedKey(
-          {key.key_code, true, key.scan_code, key.extended, true});
-      state.relayed_keys[id] = key;
     }
   }
   mac_relay_target_ = target_id;
@@ -518,8 +571,7 @@ bool KeyboardController::ApplyRemoteKey(const std::string& remote_id,
         !owner_.privacy_.Snapshot().input_blocked;
     if (relayed != state.relayed_keys.end() ||
         (!state.pressed_keys.count(id) && should_relay)) {
-      owner_.devices_.QueueRelayedKey(input);
-      state.relayed_keys[id] = key;
+      RelayKey(state, key, true);
       return true;
     }
     // A held key whose relay ended is released on the old target. Its
@@ -531,10 +583,7 @@ bool KeyboardController::ApplyRemoteKey(const std::string& remote_id,
     return true;
   }
   if (relayed != state.relayed_keys.end()) {
-    owner_.devices_.QueueRelayedKey(
-        {code, false, relayed->second.scan_code,
-         relayed->second.extended, true});
-    state.relayed_keys.erase(relayed);
+    RelayKey(state, relayed->second, false);
     return true;
   }
   if (local != state.local_keys.end()) {
@@ -643,6 +692,13 @@ InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
                                          const std::string& text) {
   std::lock_guard input_lock(remote_input_mutex_);
   if (!owner_.IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+#ifdef __APPLE__
+  if (!mac_relay_target_.empty() && mac_relay_target_ != remote_id) {
+    if (text.empty() || owner_.privacy_.Snapshot().input_blocked) return InputOutcome::ignored;
+    owner_.devices_.QueueRelayedText(text, mac_relay_target_);
+    return InputOutcome::applied;
+  }
+#endif
   if (!owner_.devices_.SupportsTextInput()) return InputOutcome::failed;
 #if defined(__linux__) && !defined(__OHOS__)
   if (IsWaylandSession() && LinuxUnicodeHexInputEnabled()) {
@@ -810,11 +866,8 @@ bool KeyboardController::ReleaseRemotePressedKeysLocked(
   const auto state_it = remote_states_.find(remote_id);
   if (state_it != remote_states_.end()) {
 #ifdef __APPLE__
-    auto& relay_state = state_it->second;
-    for (const auto& [id, key] : relay_state.relayed_keys)
-      owner_.devices_.QueueRelayedKey(
-          {key.key_code, false, key.scan_code, key.extended, true});
-    const auto& keys = relay_state.local_keys;
+    ReleaseRelayedKeys(state_it->second);
+    const auto& keys = state_it->second.local_keys;
 #else
     const auto& keys = state_it->second.pressed_keys;
 #endif

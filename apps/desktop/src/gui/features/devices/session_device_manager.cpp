@@ -1162,6 +1162,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   const bool input_blocked = owner_.privacy_.Snapshot().input_blocked;
   const bool stream_keyboard_active = owner_.start_keyboard_capturer_ &&
       owner_.focus_on_stream_window_ && !input_blocked;
+#ifdef __APPLE__
+  UpdateMacRelayTarget(stream_keyboard_active || gallery_keyboard_active);
+  if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
+#endif
   if (stream_keyboard_active) {
     // Keep repeats and releases with the window handler that saw the press.
     bool can_start_hook = !window_shortcut_in_progress;
@@ -1215,8 +1219,13 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 #endif
         LOG_WARN("Native keyboard capture stopped; using Slint keyboard events");
       }
-      DrainCapturedKeyboardInput();
     }
+#ifdef __APPLE__
+    // A held window key may delay installation of the native hook.
+    DrainCapturedKeyboardInput();
+#else
+    if (owner_.keyboard_capturer_is_started_) DrainCapturedKeyboardInput();
+#endif
     // Window input remains active while a held key delays the first hook.
     if (owner_.keyboard_capturer_is_started_ || !can_start_hook)
       owner_.keyboard_.SendHeartbeat(false);
@@ -1226,10 +1235,18 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   }
 
 #ifdef __APPLE__
+  if (!stream_keyboard_active) DrainCapturedKeyboardInput();
+#endif
+  if (gallery_keyboard_active && !input_blocked) owner_.keyboard_.SendHeartbeat(false);
+  owner_.keyboard_.CheckRemoteTimeouts();
+}
+
+#ifdef __APPLE__
+void SessionDeviceManager::UpdateMacRelayTarget(bool active) {
   // DeskHub takes local keys from its window, but relayed keys already carry
   // their original codes and can be sent without starting a native hook.
   std::string relay_target;
-  if ((stream_keyboard_active || gallery_keyboard_active) && !input_blocked &&
+  if (active && !owner_.privacy_.Snapshot().input_blocked &&
       owner_.gallery_group_control_id_.empty()) {
     const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
     if (target && !target->view_only_ && target->control_mouse_ && !target->closing_ && target->peer_ &&
@@ -1241,12 +1258,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     }
   }
   owner_.keyboard_.SetMacRelayTarget(relay_target);
-  if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
-  if (!owner_.keyboard_capturer_is_started_) DrainCapturedKeyboardInput();
-#endif
-  if (gallery_keyboard_active && !input_blocked) owner_.keyboard_.SendHeartbeat(false);
-  owner_.keyboard_.CheckRemoteTimeouts();
 }
+#endif
 
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
 #ifdef _WIN32
@@ -1259,7 +1272,7 @@ void SessionDeviceManager::DrainCapturedKeyboardInput() {
   if (inputs.resync) {
     if (input_blocked) return;
     LOG_WARN("Captured keyboard queue overflow; reconciling pressed keys");
-    owner_.keyboard_.RecoverCapturedState(inputs.pressed);
+    owner_.keyboard_.RecoverCapturedState(inputs);
     return;
   }
   for (const auto& event : inputs.events) {
@@ -1269,7 +1282,7 @@ void SessionDeviceManager::DrainCapturedKeyboardInput() {
       owner_.keyboard_.SendKeyCommand(key.key_code, key.is_down, key.scan_code,
                                       key.extended, key.preserve_metadata);
     } else if (!input_blocked) {
-      owner_.keyboard_.SendText(event.text);
+      owner_.keyboard_.SendText(event.text, event.relay_target);
     }
   }
 }
