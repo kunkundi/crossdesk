@@ -32,7 +32,9 @@ final class SessionControls extends FrameLayout {
     }
     private final MobileUi ui;
     private final Actions actions;
-    private final FrameLayout orb, orbFace;
+    private final FrameLayout orb;
+    private final LinearLayout orbFace;
+    private final TextView orbTelemetry;
     private final LinearLayout waiting;
     private View shield;
     private LinearLayout menu;
@@ -126,18 +128,34 @@ final class SessionControls extends FrameLayout {
         orb.setContentDescription(L10n.tr("展开远程控制菜单"));
         orb.setFocusable(true);
         orb.setClipChildren(false);
-        orb.setElevation(ui.dp(7));
-        addView(orb, new LayoutParams(ui.dp(54), ui.dp(54)));
-        // The face retracts at idle while the full button stays available for input.
-        orbFace = new FrameLayout(context);
+        orb.setElevation(ui.dp(8));
+        addView(orb, new LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(36)));
+        // Aero Dynamic Telemetry Pill: compact non-obstructing status pill with live RTT/FPS.
+        orbFace = ui.row();
+        orbFace.setGravity(Gravity.CENTER_VERTICAL);
+        orbFace.setPadding(ui.dp(6), 0, ui.dp(10), 0);
         orbFace.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        orbFace.setBackground(ui.background(ui.dark?ui.surface:0xFFF5F5F7,27));
-        orbFace.setElevation(ui.dp(7));
-        orb.addView(orbFace, new LayoutParams(-1, -1));
-        ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.mobile_brand);brand.setScaleType(ImageView.ScaleType.CENTER_CROP);brand.setBackground(ui.background(Color.WHITE,23));brand.setClipToOutline(true);brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        orbFace.addView(brand, new LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
-        drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
-        orbY = ui.dp(17);
+        ui.floatingCard(orbFace, 18);
+        orbFace.setElevation(ui.dp(8));
+        orb.addView(orbFace, new LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(36)));
+        ImageView brand = new ImageView(context);
+        brand.setImageResource(R.drawable.mobile_brand);
+        brand.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        brand.setBackground(ui.background(Color.WHITE, 10));
+        brand.setClipToOutline(true);
+        brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        orbFace.addView(brand, ui.size(20, 20));
+        orbFace.addView(new View(context), ui.size(6, 1));
+        orbFace.addView(ui.statusDot(ui.green, 7), ui.size(7, 7));
+        orbFace.addView(new View(context), ui.size(5, 1));
+        orbTelemetry = ui.text(L10n.tr("已连接"), 11, true);
+        orbTelemetry.setFontFeatureSettings("tnum");
+        orbTelemetry.setSingleLine(true);
+        orbFace.addView(orbTelemetry, ui.size(-2, -2));
+        orbFace.addView(new View(context), ui.size(6, 1));
+        orbFace.addView(ui.icon("sliders", ui.secondary), ui.size(14, 14));
+        drag(orb, orb, () -> { if (menu == null) openMenu("controls"); else closeMenu(); });
+        orbY = ui.dp(10);
         orb.setOnHoverListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
                     event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
@@ -369,25 +387,48 @@ final class SessionControls extends FrameLayout {
         closeMenu(false);menuPage=page;
         shield=new View(getContext());
         shield.setOnClickListener(v->closeMenu());addView(shield,new LayoutParams(-1,-1));
-        menu=ui.column();menu.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.card(menu,18);menu.setElevation(ui.dp(12));
+        menu=ui.column();menu.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.floatingCard(menu,18);menu.setElevation(ui.dp(12));
         menu.setClickable(true);
         menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout header=ui.row();
-        if (!page.equals("controls")) {
-            boolean browser = page.equals("browser");
-            header.addView(ui.iconButton("back", L10n.tr(browser ? "文件传输" : "返回控制栏"),
-                    () -> openMenu(browser ? "files" : "controls")), ui.size(28, 32));
-        }
-        String label = switch (page) {
-            case "controls" -> "●  已连接";
-            case "video" -> "画面设置";
-            case "browser" -> "远端文件";
-            case "files" -> "文件传输";
-            default -> "网络状态";
-        };
         boolean filePage = page.equals("files") || page.equals("browser");
-        TextView title = ui.text(L10n.tr(label), filePage ? 17 : 14, true);
-        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
+        if (page.equals("browser")) {
+            header.addView(ui.iconButton("back", L10n.tr("文件传输"), () -> openMenu("files")), ui.size(30, 30));
+            header.addView(new View(getContext()), ui.size(6, 1));
+            TextView title = ui.text(L10n.tr("远端文件"), 15, true);
+            header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            header.addView(ui.iconButton("close", L10n.tr("关闭控制栏"), this::closeMenu), ui.size(30, 30));
+        } else {
+            LinearLayout tabRow = ui.row();
+            String[][] tabs = gameSession != null
+                    ? new String[][]{{"controls", "控制"}, {"video", "画质"}, {"files", "文件"}, {"network", "链路"}}
+                    : new String[][]{{"controls", "控制"}, {"video", "画质"}, {"network", "链路"}};
+            for (String[] tab : tabs) {
+                boolean active = page.equals(tab[0]);
+                TextView pill = ui.action(L10n.tr(tab[1]), active ? ui.accentSoftText : ui.secondary, () -> openMenu(tab[0]));
+                pill.setTextSize(12);
+                pill.setMinHeight(ui.dp(28));
+                pill.setPadding(ui.dp(10), 0, ui.dp(10), 0);
+                pill.setBackground(ui.background(active ? ui.accentSurface : Color.TRANSPARENT, 14));
+                LinearLayout.LayoutParams tp = ui.size(-2, 28);
+                tp.setMarginEnd(ui.dp(4));
+                tabRow.addView(pill, tp);
+            }
+            header.addView(tabRow, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView disconnectPill = ui.action(L10n.tr("断开"), Color.WHITE, () -> {
+                closeMenu(); closeKeyboard(); actions.disconnect();
+            });
+            disconnectPill.setContentDescription(L10n.tr("断开连接"));
+            disconnectPill.setTextSize(11.5f);
+            disconnectPill.setMinHeight(ui.dp(28));
+            disconnectPill.setPadding(ui.dp(11), 0, ui.dp(11), 0);
+            disconnectPill.setBackground(ui.background(DANGER_FILL, 14));
+            LinearLayout.LayoutParams dpParams = ui.size(-2, 28);
+            dpParams.setMarginEnd(ui.dp(4));
+            header.addView(disconnectPill, dpParams);
+            header.addView(ui.iconButton("close", L10n.tr("关闭控制栏"), this::closeMenu), ui.size(28, 28));
+        }
+        menu.addView(header);ui.gap(menu,10);
         if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         LinearLayout body = ui.column();
         if (page.equals("browser")) {
@@ -460,17 +501,18 @@ final class SessionControls extends FrameLayout {
                 visibleControls.add(index);
             }
             int controlCount=visibleControls.size();
-            for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(ui.dark?ui.control:0xFFF0F0F2,10));MobileUi.Icon icon=ui.icon(icons[index],ui.ink);
-                    control.addView(index == PIN_POINTER ? pointerLockIcon(icon, pinned) : icon, ui.size(19,19));
-                    ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
-                    if ((index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
+            for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(50),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);
+                    boolean activeTile = (index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
                             || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
-                            || (index == PIN_POINTER && pinned) || (index == INVERT_WHEEL && inverted)) {
-                        control.setSelected(true);
-                        control.setBackground(ui.background(ui.accentSurface,10));
-                    }
+                            || (index == PIN_POINTER && pinned) || (index == INVERT_WHEEL && inverted);
+                    LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(activeTile ? ui.accentSurface : ui.surface, 11));
+                    int fgColor = activeTile ? ui.accentSoftText : ui.ink;
+                    MobileUi.Icon icon=ui.icon(icons[index], fgColor);
+                    control.addView(index == PIN_POINTER ? pointerLockIcon(icon, pinned) : icon, ui.size(18,18));
+                    ui.gap(control,4);TextView caption=ui.text(labels[index],10,activeTile);caption.setTextColor(fgColor);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
+                    if (activeTile) control.setSelected(true);
                     if(index==9){privacyButton=control;privacyIcon=icon;privacyCaption=caption;}
-                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(control,p);
+                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(50),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(control,p);
                 }body.addView(line);if((row+1)*menuColumns<controlCount)ui.gap(body,7);}
             privacyFeedback=ui.text("",11,false);privacyFeedback.setTextColor(ui.secondary);privacyFeedback.setPadding(0,ui.dp(7),0,0);privacyFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(privacyFeedback);renderPrivacy();
             ui.gap(body,7);
@@ -484,21 +526,14 @@ final class SessionControls extends FrameLayout {
             networkPage(body);
         }else if(page.equals("video")){
             TextView resolutionTitle=ui.text(L10n.tr("被控端分辨率"),12,false);resolutionTitle.setTextColor(ui.secondary);body.addView(resolutionTitle);ui.gap(body,5);
-            resolutionButton=ui.action("",ui.ink,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(ui.dark?ui.control:0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
+            resolutionButton=ui.action("",ui.ink,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(ui.surface,9));body.addView(resolutionButton,ui.size(-1,36));
             resolutionFeedback=ui.text("",12,false);resolutionFeedback.setTextColor(ui.secondary);resolutionFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(resolutionFeedback);ui.gap(body,12);renderResolutions();
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
-        if (!filePage) {
-            ui.gap(menu, 9);
-            TextView disconnect = ui.action(L10n.tr("断开连接"), Color.WHITE, () -> {
-                closeMenu(); closeKeyboard(); actions.disconnect();
-            });
-            disconnect.setMinHeight(ui.dp(34));
-            disconnect.setTextSize(14);
-            disconnect.setBackground(ui.background(DANGER_FILL, 8));
-            menu.addView(disconnect, ui.size(-1, 34));
+        if (filePage) {
+            // File pages use header back/close controls cleanly.
         }
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         positionMouse();
@@ -607,13 +642,17 @@ final class SessionControls extends FrameLayout {
         renderNetwork();
     }
     private LinearLayout trafficRow(LinearLayout body,String title,TextView[] cells,boolean total){
-        LinearLayout row=ui.row();row.setPadding(ui.dp(4),ui.dp(5),ui.dp(4),ui.dp(5));body.addView(row);if(total)row.setBackground(ui.background(ui.dark?ui.control:0x122E7ADB,5));
+        LinearLayout row=ui.row();row.setPadding(ui.dp(4),ui.dp(5),ui.dp(4),ui.dp(5));body.addView(row);if(total)row.setBackground(ui.background(ui.accentSurface,6));
         TextView label=ui.text(title,11,total);row.addView(label,ui.size(28,-2));
         for(int i=0;i<3;i++){TextView cell=ui.text("—",11,total);cell.setGravity(Gravity.END);cell.setSingleLine();cell.setFontFeatureSettings("tnum");cell.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             LinearLayout.LayoutParams p=i==2?ui.size(46,16):new LinearLayout.LayoutParams(0,ui.dp(16),1);p.leftMargin=ui.dp(4);row.addView(cell,p);cells[i]=cell;}
         return row;
     }
     private void renderNetwork(){
+        String pillText = network.fps > 0
+                ? (Double.isFinite(network.rtt) && network.rtt > 0 ? Math.round(network.rtt) + "ms · " + network.fps + "fps" : network.fps + "fps")
+                : L10n.tr("已连接");
+        if (!android.text.TextUtils.equals(orbTelemetry.getText(), pillText)) orbTelemetry.setText(pillText);
         if(trafficCells==null)return;
         String[] names={L10n.tr("视频"),L10n.tr("音频"),L10n.tr("数据"),L10n.tr("合计")};
         for(int i=0;i<4;i++){
@@ -652,7 +691,7 @@ final class SessionControls extends FrameLayout {
         return icon;
     }
 
-    private int controlColumns(){return getMeasuredHeight()<ui.dp(400)&&getMeasuredWidth()>=ui.dp(400)?4:3;}
+    private int controlColumns(){return getMeasuredWidth()>=ui.dp(340)?4:3;}
     private int panelWidth(int width){return Math.max(1,Math.min(width-ui.dp(16),controlColumns()==4?ui.dp(380):Math.max(ui.dp(280),Math.min(ui.dp(340),width-ui.dp(160)))));}
     private int panelHeight(int height){
         if (remoteList != null) return Math.min(ui.dp(566), Math.max(1, height - ui.dp(16)));
@@ -682,9 +721,9 @@ final class SessionControls extends FrameLayout {
     private void setOrbIdle(boolean idle) {
         if (orbIdle == idle) return;
         orbIdle = idle;
-        float halfWidth = orb.getWidth() / 2f;
-        orbFace.animate().translationX(idle ? (orbDockedLeft ? -halfWidth : halfWidth) : 0)
-                .alpha(idle ? 0.5f : 1f).setDuration(160)
+        float shift = orb.getWidth() * 0.25f;
+        orbFace.animate().translationX(idle ? (orbDockedLeft ? -shift : shift) : 0)
+                .alpha(idle ? 0.58f : 1f).setDuration(160)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
     private void updateOrbIdleTimer() {

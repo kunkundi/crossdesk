@@ -33,10 +33,10 @@ final class SegmentedControl extends LinearLayout {
     SegmentedControl(MobileUi ui,String[] titles,int selection,boolean enabled,IntConsumer changed){
         super(ui.context);this.changed=changed;selected=Math.max(-1,Math.min(titles.length-1,selection));
         int inset=ui.dp(MobileUi.SEGMENT_INSET),height=ui.dp(MobileUi.SEGMENT_HEIGHT)-inset*2;
-        radius=height/2f;
-        setGravity(Gravity.CENTER_VERTICAL);setPadding(inset,inset,inset,inset);setBackground(ui.background(ui.control,MobileUi.SEGMENT_HEIGHT/2));paint.setColor(ui.selection);
+        radius=ui.dp(8);
+        setGravity(Gravity.CENTER_VERTICAL);setPadding(inset,inset,inset,inset);setBackground(ui.background(ui.control,MobileUi.CONTROL_RADIUS));paint.setColor(ui.selection);
         ColorStateList colors=new ColorStateList(new int[][]{{android.R.attr.state_selected},{}},
-                new int[]{ui.dark?Color.WHITE:ui.ink,ui.dark?ui.secondary:ui.ink});
+                new int[]{ui.dark?Color.WHITE:ui.blue,ui.secondary});
         for(int i=0;i<titles.length;i++){
             final int index=i;TextView choice=ui.action(titles[i],ui.ink,()->select(index));
             choice.setTextColor(colors);

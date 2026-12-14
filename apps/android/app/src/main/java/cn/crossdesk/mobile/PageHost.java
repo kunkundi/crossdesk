@@ -11,7 +11,7 @@ import android.widget.FrameLayout;
 
 /** Retains only the current page and, during a transition, the outgoing page. */
 final class PageHost extends FrameLayout {
-    enum Motion { NONE, PUSH, POP, SESSION_IN, SESSION_OUT }
+    enum Motion { NONE, PUSH, POP, TAB, SESSION_IN, SESSION_OUT }
 
     private FrameLayout current, outgoing;
     private Motion motion=Motion.NONE;
@@ -42,6 +42,8 @@ final class PageHost extends FrameLayout {
         if(motion==Motion.PUSH||motion==Motion.POP){
             previous.setLayerType(LAYER_TYPE_HARDWARE,null);page.setLayerType(LAYER_TYPE_HARDWARE,null);
             (motion==Motion.PUSH?page:previous).setElevation(8*getResources().getDisplayMetrics().density);
+        }else if(motion==Motion.TAB){
+            page.setLayerType(LAYER_TYPE_HARDWARE,null);
         }else (motion==Motion.SESSION_IN?previous:page).setLayerType(LAYER_TYPE_HARDWARE,null);
         distance=getWidth()*(getLayoutDirection()==LAYOUT_DIRECTION_RTL?-1:1);
         progress(0);page.requestApplyInsets();
@@ -53,8 +55,8 @@ final class PageHost extends FrameLayout {
             clearPendingStart();distance=getWidth()*(getLayoutDirection()==LAYOUT_DIRECTION_RTL?-1:1);progress(0);
             ValueAnimator next=ValueAnimator.ofFloat(0,1);animator=next;
             boolean session=motion==Motion.SESSION_IN||motion==Motion.SESSION_OUT;
-            next.setDuration(session?200:350);
-            next.setInterpolator(session?new PathInterpolator(.42f,0,.58f,1):new PathInterpolator(.25f,.1f,.25f,1));
+            next.setDuration(motion==Motion.TAB?130:session?200:350);
+            next.setInterpolator(session||motion==Motion.TAB?new PathInterpolator(.42f,0,.58f,1):new PathInterpolator(.25f,.1f,.25f,1));
             next.addUpdateListener(value->{if(animator==value)progress((float)value.getAnimatedValue());});
             next.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator value){if(animator==value)finish();}});
             next.start();return true;
@@ -66,6 +68,7 @@ final class PageHost extends FrameLayout {
         switch(motion){
             case PUSH -> {current.setTranslationX(distance*(1-value));outgoing.setTranslationX(-distance*.3f*value);}
             case POP -> {current.setTranslationX(-distance*.3f*(1-value));outgoing.setTranslationX(distance*value);}
+            case TAB -> current.setAlpha(value);
             case SESSION_IN -> outgoing.setAlpha(1-value);
             case SESSION_OUT -> current.setAlpha(value);
             default -> {}
