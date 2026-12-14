@@ -15,6 +15,10 @@
 
 namespace crossdesk {
 
+#ifdef __APPLE__
+enum class MacSystemKey { None, MissionControl, Launchpad };
+#endif
+
 using KeyboardKeyId = std::pair<int, bool>;
 
 struct KeyboardKey {

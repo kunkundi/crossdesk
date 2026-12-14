@@ -135,6 +135,46 @@ bool KeyboardController::HasWindowPress(int key_code) {
   return key_code == suppressed_paste_key_ || IsKeyPressed(key_code);
 }
 
+void KeyboardController::SendCapturedEvent(const CapturedKeyboardQueue::Event& event) {
+#ifdef __APPLE__
+  if (event.system_key != MacSystemKey::None) {
+    if (!MacRelayActive() || owner_.privacy_.Snapshot().input_blocked) return;
+    if (!paste_queue_.empty()) {
+      QueueAfterPaste(event);
+      return;
+    }
+    // Resolve the remote Win key after earlier events have been drained.
+    // A held chord keeps the swap preference it started with.
+    auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+    if (!target) return;
+    const bool command = IsKeyPressed(0x5B) || IsKeyPressed(0x5C);
+    const bool control = IsKeyPressed(0x11) || IsKeyPressed(0xA2) || IsKeyPressed(0xA3);
+    bool swap = owner_.config_center_ && owner_.config_center_->IsSwapMacosCtrlCmd();
+    {
+      std::lock_guard lock(target->remote_version_mutex_);
+      if (target->remote_platform_ != HostPlatform::Windows) return;
+      if (command || control) swap = target->modifier_swap_.SwapsCurrentChord();
+    }
+    const bool win_held = swap ? control : command;
+    const bool task_view = event.system_key == MacSystemKey::MissionControl;
+    if ((swap ? command : control) || (task_view && IsKeyPressed(0x09))) return;
+    const int win = swap ? 0xA2 : 0x5B;
+    if (!win_held) SendKeyCommand(win, true);
+    if (task_view) {
+      SendKeyCommand(0x09, true, 0x0F);
+      SendKeyCommand(0x09, false, 0x0F);
+    }
+    if (!win_held) SendKeyCommand(win, false);
+    return;
+  }
+#endif
+  const auto& key = event.key;
+  if (event.text.empty())
+    SendKeyCommand(key.key_code, key.is_down, key.scan_code, key.extended, key.preserve_metadata);
+  else
+    SendText(event.text, event.relay_target);
+}
+
 void KeyboardController::SendText(const std::string& text, const std::string& relay_target) {
   if (!paste_queue_.empty()) {
     QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text, relay_target});
@@ -453,13 +493,7 @@ void KeyboardController::FlushPendingPaste() {
   queued.pop_front();
   for (const auto& event : queued) {
     if (const auto* key_event = std::get_if<CapturedKeyboardQueue::Event>(&event)) {
-      const auto& key = key_event->key;
-      if (key_event->text.empty()) {
-        SendKeyCommand(key.key_code, key.is_down, key.scan_code, key.extended,
-                       key.preserve_metadata);
-      } else {
-        SendText(key_event->text, key_event->relay_target);
-      }
+      SendCapturedEvent(*key_event);
     } else {
       ReplayPointer(std::get<DeferredPointer>(event));
     }

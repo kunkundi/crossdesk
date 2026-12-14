@@ -52,6 +52,9 @@ class CapturedKeyboardQueue {
     KeyboardInput key;
     std::string text;
     std::string relay_target{};
+#ifdef __APPLE__
+    MacSystemKey system_key = MacSystemKey::None;
+#endif
   };
   struct Batch {
     std::vector<Event> events;
@@ -78,6 +81,13 @@ class CapturedKeyboardQueue {
     std::lock_guard lock(mutex_);
     return Enqueue({{}, std::move(text), std::move(relay_target)});
   }
+
+#ifdef __APPLE__
+  bool PushSystemKey(MacSystemKey key) {
+    std::lock_guard lock(mutex_);
+    return Enqueue({{}, {}, {}, key});
+  }
+#endif
 
   Batch Drain() {
     std::lock_guard lock(mutex_);

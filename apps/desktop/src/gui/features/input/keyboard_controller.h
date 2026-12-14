@@ -41,6 +41,7 @@ public:
   bool MacRelayActive() const { return mac_relay_active_; }
 #endif
   // Native capture and window key events are drained on the UI thread.
+  void SendCapturedEvent(const CapturedKeyboardQueue::Event& event);
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
   void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
                      const std::string& text = {}, bool prefer_key = false);

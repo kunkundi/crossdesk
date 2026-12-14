@@ -19,6 +19,9 @@
 #include "runtime/gui_runtime.h"
 #include "runtime/privacy_session_policy.h"
 #include "speaker_capturer_factory.h"
+#ifdef __APPLE__
+#include "platform/macos/input/keyboard/keyboard_capturer.h"
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
 #include "platform/linux/input/mouse/mouse_controller.h"
@@ -230,6 +233,17 @@ void SessionDeviceManager::Initialize() {
         keyboard_wakeup_();
     });
   }
+#ifdef __APPLE__
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_)) {
+    capture->SetSystemKeyCallback([this](MacSystemKey key) {
+      // UpdateMacRelayTarget identifies a single, controllable Windows host.
+      if (!owner_.keyboard_.MacRelayActive()) return false;
+      if (captured_keyboard_inputs_.PushSystemKey(key) && keyboard_wakeup_)
+        keyboard_wakeup_();
+      return true;
+    });
+  }
+#endif
 }
 
 int SessionDeviceManager::EnsureCaptureReady() {
@@ -1276,14 +1290,8 @@ void SessionDeviceManager::DrainCapturedKeyboardInput() {
     return;
   }
   for (const auto& event : inputs.events) {
-    if (event.text.empty()) {
-      const auto& key = event.key;
-      if (input_blocked && !(key.preserve_metadata && !key.is_down)) continue;
-      owner_.keyboard_.SendKeyCommand(key.key_code, key.is_down, key.scan_code,
-                                      key.extended, key.preserve_metadata);
-    } else if (!input_blocked) {
-      owner_.keyboard_.SendText(event.text, event.relay_target);
-    }
+    if (input_blocked && !(event.key.preserve_metadata && !event.key.is_down)) continue;
+    owner_.keyboard_.SendCapturedEvent(event);
   }
 }
 
