@@ -3152,11 +3152,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_cancel_self_hosted_settings([this, main, gallery_window] {
     SelectDraftServer(gallery_window, main->get_server_index());
   });
-  main->on_quick_server([this](int index) {
-    if (index < 0 || index >= static_cast<int>(quick_servers_.size()) ||
-        ui_->main->get_settings_open() || ui_->wall->get_settings_open()) return;
-    SwitchServer(quick_servers_[index]);
-  });
   main->on_server_action([this](int action) {
     const auto& change = server_switch_;
     if (!action) return CancelServerSwitch();
@@ -7733,16 +7728,6 @@ bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery) {
 
 void GuiApplication::SyncServerControls() {
   const auto language = localization_language_index_;
-  const auto key = config_center_->ActiveServer().Key();
-  const auto signature = std::to_string(language) + "/" + key;
-  if (server_menu_signature_ != signature) {
-    server_menu_signature_ = signature;
-    quick_servers_ = ServerOptions(*config_center_);
-    ui_->main->set_quick_servers(ServerLabels(quick_servers_, language));
-    ui_->main->set_quick_index(ServerIndex(quick_servers_, key));
-  }
-  ui_->main->set_quick_enabled(!ui_->main->get_settings_open() && !ui_->wall->get_settings_open() &&
-                              !server_switching_ && IdConnectionsAllowed());
   const auto& change = server_switch_;
   std::string notice;
   switch (change.state) {
@@ -8089,7 +8074,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       main->set_settings_save_error(UiText(localization::self_hosted_save_failed[localization_language_index_]));
       return false;
     }
-    server_menu_signature_.clear();
   }
   if (proxy_changed && config_center_->SetProxySettings(proxy, new_password) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);

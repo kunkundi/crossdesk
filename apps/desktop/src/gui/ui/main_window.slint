@@ -1146,9 +1146,6 @@ export component MainWindow inherits Window {
     in-out property <int> server-edit-index;
     in property <int> server-active-index;
     in-out property <string> server-nickname;
-    in property <[string]> quick-servers;
-    in property <int> quick-index;
-    in property <bool> quick-enabled;
     in property <string> server-notice;
     in property <bool> server-switching;
     in property <bool> server-confirm;
@@ -1157,7 +1154,6 @@ export component MainWindow inherits Window {
     callback select-server(int);
     callback edit-server(int);
     callback remove-server();
-    callback quick-server(int);
     callback server-action(int);
     callback save-self-hosted-settings() -> bool;
     callback cancel-self-hosted-settings;
@@ -2531,18 +2527,6 @@ export component MainWindow inherits Window {
                 padding-left: 34px;
                 padding-right: 20px;
                 spacing: 8px;
-                if !root.lan-mode: SettingsSelect {
-                    width: min(190px, root.width * 0.32); height: 22px;
-                    model: root.quick-servers; maximum-popup-height: 230px;
-                    private property <int> active: root.quick-index;
-                    current-index: self.active;
-                    enabled: root.quick-enabled;
-                    selected(index) => {
-                        root.quick-server(index);
-                        self.current-index = root.quick-index;
-                    }
-                    changed active => { self.current-index = root.quick-index; }
-                }
                 Text {
                     min-width: 0px;
                     horizontal-stretch: 1;

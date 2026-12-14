@@ -352,7 +352,6 @@ std::string GuiApplication::ServerCommand(const std::string& command) {
                      [&](const auto& row) { return row.Key() == server->Key(); })) {
       list.push_back(*server);
       if (!config_center_->SaveServers(list)) return "cannot save server list";
-      server_menu_signature_.clear();
     }
   }
   auto action = SwitchAction::Select;
