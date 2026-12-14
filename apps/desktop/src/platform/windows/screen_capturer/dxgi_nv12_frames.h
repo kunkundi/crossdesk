@@ -58,6 +58,7 @@ class DxgiNv12Frame {
   Microsoft::WRL::ComPtr<ID3D11Texture2D> texture_, staging_;
   Microsoft::WRL::ComPtr<IDXGIKeyedMutex> key_, output_key_;
   Microsoft::WRL::ComPtr<ID3D11VideoProcessorOutputView> output_;
+  Microsoft::WRL::ComPtr<ID3D11RenderTargetView> y_target_, uv_target_;
   std::mutex readback_mutex_;
   Microsoft::WRL::ComPtr<minirtc::D3D11CaptureFeedback> feedback_;
   std::shared_ptr<std::atomic_uint> readback_failures_;
@@ -86,6 +87,9 @@ class DxgiNv12Frames {
   Microsoft::WRL::ComPtr<DxgiNv12Frame> Convert(ID3D11Texture2D* texture,
                                                 UINT width, UINT height);
   bool Init(const D3D11_TEXTURE2D_DESC& desc, UINT width, UINT height);
+  bool InitBgraShaders();
+  void DrawNv12(const DxgiNv12Frame& slot);
+  HRESULT ProcessFrame(ID3D11Texture2D* texture, const DxgiNv12Frame& slot);
   // Scaled and retained textures report to the capture pool that produced them.
   std::shared_ptr<std::atomic_uint> readback_failures_;
   std::shared_ptr<DxgiNv12Scaler> scaler_;
@@ -98,6 +102,9 @@ class DxgiNv12Frames {
   Microsoft::WRL::ComPtr<ID3D11VideoProcessor> processor_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> source_;
   Microsoft::WRL::ComPtr<ID3D11VideoProcessorInputView> input_;
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> bgra_view_;
+  Microsoft::WRL::ComPtr<ID3D11VertexShader> vertex_shader_;
+  Microsoft::WRL::ComPtr<ID3D11PixelShader> y_shader_, uv_shader_;
   std::array<Microsoft::WRL::ComPtr<DxgiNv12Frame>, 3> slots_;
   bool disabled_ = false;
 };

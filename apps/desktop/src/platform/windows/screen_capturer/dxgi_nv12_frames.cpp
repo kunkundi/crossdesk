@@ -1,6 +1,7 @@
 #include "dxgi_nv12_frames.h"
 
 #include <d3d10.h>
+#include <d3dcompiler.h>
 #include <libyuv.h>
 
 #include <algorithm>
@@ -13,6 +14,34 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 constexpr unsigned kReadbackFailureLimit = 3;
+
+// Some Intel video processors sample only the left column of each 2x2
+// block, turning ClearType subpixels into colored strokes. Write limited
+// range BT.601 directly to NV12 with full-resolution Y and centered UV.
+constexpr char kBgraToNv12[] = R"hlsl(
+Texture2D<float4> desktop : register(t0);
+
+float4 FullscreenTriangle(uint vertex : SV_VertexID) : SV_Position {
+  return float4(float2((vertex << 1) & 2, vertex & 2) * float2(2, -2)
+                    + float2(-1, 1), 0, 1);
+}
+
+float Luma(float4 position : SV_Position) : SV_Target {
+  float3 rgb = desktop.Load(int3(int2(position.xy), 0)).rgb;
+  return (dot(rgb, float3(65.481, 128.553, 24.966)) + 16.0) / 255.0;
+}
+
+float2 Chroma(float4 position : SV_Position) : SV_Target {
+  int3 p = int3(int2(position.xy) * 2, 0);
+  float3 rgb = (desktop.Load(p).rgb +
+                desktop.Load(p, int2(1, 0)).rgb +
+                desktop.Load(p, int2(0, 1)).rgb +
+                desktop.Load(p, int2(1, 1)).rgb) * 0.25;
+  float u = dot(rgb, float3(-37.797, -74.203, 112.0));
+  float v = dot(rgb, float3(112.0, -93.786, -18.214));
+  return (float2(u, v) + 128.0) / 255.0;
+}
+)hlsl";
 }  // namespace
 
 bool WmfCaptureDemand::TryNative() {
@@ -83,15 +112,30 @@ bool DxgiNv12Frame::Init(ID3D11Device* device, ID3D11VideoDevice* video,
   desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
   ComPtr<IDXGIResource> dxgi;
   HANDLE handle = nullptr;
-  D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view{};
-  view.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
   ComPtr<ID3D11Texture2D> output_texture;
   if (FAILED(device->CreateTexture2D(&desc, nullptr, &output_texture)) ||
       FAILED(output_texture.As(&output_key_)) || FAILED(output_texture.As(&dxgi)) ||
-      FAILED(dxgi->GetSharedHandle(&handle)) || !handle ||
-      FAILED(video->CreateVideoProcessorOutputView(output_texture.Get(), enumerator,
-                                                   &view, &output_)))
+      FAILED(dxgi->GetSharedHandle(&handle)) || !handle)
     return false;
+  if (video) {
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view{};
+    view.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+    if (FAILED(video->CreateVideoProcessorOutputView(
+            output_texture.Get(), enumerator, &view, &output_)))
+      return false;
+  } else {
+    // D3D11 selects the plane of an NV12 texture by the view format.
+    D3D11_RENDER_TARGET_VIEW_DESC view{};
+    view.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    view.Format = DXGI_FORMAT_R8_UNORM;
+    if (FAILED(device->CreateRenderTargetView(output_texture.Get(), &view,
+                                              &y_target_)))
+      return false;
+    view.Format = DXGI_FORMAT_R8G8_UNORM;
+    if (FAILED(device->CreateRenderTargetView(output_texture.Get(), &view,
+                                              &uv_target_)))
+      return false;
+  }
   // Each device uses its own interface to the mutex on the shared NV12 slot.
   if (consumer_device) {
     if (FAILED(consumer_device->OpenSharedResource(handle, IID_PPV_ARGS(&texture_))) ||
@@ -160,16 +204,79 @@ int DxgiNv12Frame::Readback(void* owner, uint8_t* destination, size_t size) {
   return 0;
 }
 
+bool DxgiNv12Frames::InitBgraShaders() {
+  const auto compile = [](const char* entry, const char* profile,
+                          ID3DBlob** code) {
+    return D3DCompile(kBgraToNv12, sizeof(kBgraToNv12) - 1, nullptr, nullptr,
+                      nullptr, entry, profile, 0, 0, code, nullptr);
+  };
+  ComPtr<ID3DBlob> vertex;
+  if (FAILED(device_->CreateShaderResourceView(source_.Get(), nullptr,
+                                                &bgra_view_)) ||
+      FAILED(compile("FullscreenTriangle", "vs_4_0", &vertex)) ||
+      FAILED(device_->CreateVertexShader(vertex->GetBufferPointer(),
+                                          vertex->GetBufferSize(), nullptr,
+                                          &vertex_shader_)))
+    return false;
+  const auto create_pixel_shader = [&](const char* entry,
+                                       ID3D11PixelShader** shader) {
+    ComPtr<ID3DBlob> code;
+    return SUCCEEDED(compile(entry, "ps_4_0", &code)) &&
+           SUCCEEDED(device_->CreatePixelShader(code->GetBufferPointer(),
+                                                 code->GetBufferSize(), nullptr,
+                                                 shader));
+  };
+  return create_pixel_shader("Luma", &y_shader_) &&
+         create_pixel_shader("Chroma", &uv_shader_);
+}
+
+void DxgiNv12Frames::DrawNv12(const DxgiNv12Frame& slot) {
+  context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  context_->VSSetShader(vertex_shader_.Get(), nullptr, 0);
+  context_->PSSetShaderResources(0, 1, bgra_view_.GetAddressOf());
+  const auto draw = [&](ID3D11RenderTargetView* target,
+                        ID3D11PixelShader* shader, float scale) {
+    const D3D11_VIEWPORT viewport{0, 0, source_width_ * scale,
+                                  source_height_ * scale, 0, 1};
+    context_->RSSetViewports(1, &viewport);
+    context_->OMSetRenderTargets(1, &target, nullptr);
+    context_->PSSetShader(shader, nullptr, 0);
+    context_->Draw(3, 0);
+  };
+  draw(slot.y_target_.Get(), y_shader_.Get(), 1.0f);
+  draw(slot.uv_target_.Get(), uv_shader_.Get(), 0.5f);
+  ID3D11ShaderResourceView* no_input = nullptr;
+  context_->PSSetShaderResources(0, 1, &no_input);
+  context_->OMSetRenderTargets(0, nullptr, nullptr);
+}
+
 bool DxgiNv12Frames::Init(const D3D11_TEXTURE2D_DESC& desc, UINT width,
                           UINT height) {
   device_->GetImmediateContext(&context_);
   ComPtr<ID3D10Multithread> multithread;
-  if (FAILED(context_.As(&multithread)) || FAILED(device_.As(&video_)) ||
-      FAILED(context_.As(&video_context_)))
-    return false;
+  if (FAILED(context_.As(&multithread))) return false;
   // Software/scaled consumers can materialize a retained frame on another
   // thread.
   multithread->SetMultithreadProtected(TRUE);
+  source_width_ = desc.Width;
+  source_height_ = desc.Height;
+  if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
+    const bool intel = minirtc::D3D11AdapterVendorId(device_.Get()) ==
+                       minirtc::kIntelAdapterVendorId;
+    auto source_desc = desc;
+    source_desc.Usage = D3D11_USAGE_DEFAULT;
+    source_desc.CPUAccessFlags = source_desc.MiscFlags = 0;
+    source_desc.BindFlags = intel ? D3D11_BIND_SHADER_RESOURCE
+                                  : D3D11_BIND_RENDER_TARGET;
+    if (FAILED(device_->CreateTexture2D(&source_desc, nullptr, &source_)))
+      return false;
+    scaler_ = std::make_shared<DxgiNv12Scaler>();
+    if (intel) return InitBgraShaders();
+  }
+
+  // Keep the video processor for other adapters and NV12 scaling.
+  if (FAILED(device_.As(&video_)) || FAILED(context_.As(&video_context_)))
+    return false;
   D3D11_VIDEO_PROCESSOR_CONTENT_DESC content{};
   content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
   content.InputWidth = desc.Width;
@@ -188,20 +295,12 @@ bool DxgiNv12Frames::Init(const D3D11_TEXTURE2D_DESC& desc, UINT width,
       FAILED(video_->CreateVideoProcessor(enumerator_.Get(), 0, &processor_)))
     return false;
 
-  source_width_ = desc.Width;
-  source_height_ = desc.Height;
-  if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
-    auto source_desc = desc;
-    source_desc.Usage = D3D11_USAGE_DEFAULT;
-    source_desc.CPUAccessFlags = source_desc.MiscFlags = 0;
-    source_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+  if (source_) {
     D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC view{};
     view.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
-    if (FAILED(device_->CreateTexture2D(&source_desc, nullptr, &source_)) ||
-        FAILED(video_->CreateVideoProcessorInputView(
+    if (FAILED(video_->CreateVideoProcessorInputView(
             source_.Get(), enumerator_.Get(), &view, &input_)))
       return false;
-    scaler_ = std::make_shared<DxgiNv12Scaler>();
   }
   D3D11_VIDEO_PROCESSOR_COLOR_SPACE rgb{}, yuv{};
   rgb.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
@@ -232,7 +331,7 @@ std::unique_ptr<DxgiNv12Frames> DxgiNv12Frames::CreateForCapture(
   demand.Reset();
   // GDI passes a separate consumer device. Keep its AMD path on CPU until
   // NV12 sharing and keyed-mutex handoff across devices are validated there.
-  if (vendor_id == 0x8086 ||
+  if (vendor_id == minirtc::kIntelAdapterVendorId ||
       (!consumer && minirtc::UsesCaptureAdapterMft(vendor_id))) {
     auto feedback = Microsoft::WRL::Make<WmfCaptureDemand>();
     if (!feedback ||
@@ -259,6 +358,28 @@ bool DxgiNv12Frames::HasPersistentReadbackFailure() const {
   return readback_failures_->load(std::memory_order_relaxed) >= kReadbackFailureLimit;
 }
 
+HRESULT DxgiNv12Frames::ProcessFrame(ID3D11Texture2D* texture,
+                                    const DxgiNv12Frame& slot) {
+  if (source_) context_->CopyResource(source_.Get(), texture);
+  if (bgra_view_) {
+    DrawNv12(slot);
+    return S_OK;
+  }
+  ComPtr<ID3D11VideoProcessorInputView> view = input_;
+  if (!view) {
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC desc{};
+    desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+    const HRESULT hr = video_->CreateVideoProcessorInputView(
+        texture, enumerator_.Get(), &desc, &view);
+    if (FAILED(hr)) return hr;
+  }
+  D3D11_VIDEO_PROCESSOR_STREAM stream{};
+  stream.Enable = TRUE;
+  stream.pInputSurface = view.Get();
+  return video_context_->VideoProcessorBlt(processor_.Get(), slot.output_.Get(),
+                                            0, 1, &stream);
+}
+
 ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* desktop) {
   D3D11_TEXTURE2D_DESC desc{};
   desktop->GetDesc(&desc);
@@ -273,10 +394,10 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
   if (disabled_) return {};
   D3D11_TEXTURE2D_DESC desc{};
   texture->GetDesc(&desc);
-  if (processor_ &&
+  if (context_ &&
       (source_width_ != desc.Width || source_height_ != desc.Height))
     *this = DxgiNv12Frames(device_.Get(), consumer_device_.Get(), readback_failures_);
-  if (!processor_ && !Init(desc, width, height)) {
+  if (!context_ && !Init(desc, width, height)) {
     disabled_ = true;
     LOG_WARN(
         "DXGI: BGRA to NV12 video processing unavailable; using CPU "
@@ -301,24 +422,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
     // done.
     if (slot->refs_.load() != 1 || slot->output_key_->AcquireSync(0, 0) != S_OK)
       continue;
-    ComPtr<ID3D11VideoProcessorInputView> view = input_;
-    if (source_) {
-      context_->CopyResource(source_.Get(), texture);
-    } else {
-      D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC input_desc{};
-      input_desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
-      if (FAILED(video_->CreateVideoProcessorInputView(
-              texture, enumerator_.Get(), &input_desc, &view))) {
-          slot->output_key_->ReleaseSync(0);
-        disabled_ = true;
-        return {};
-      }
-    }
-    D3D11_VIDEO_PROCESSOR_STREAM stream{};
-    stream.Enable = TRUE;
-    stream.pInputSurface = view.Get();
-    const HRESULT blt = video_context_->VideoProcessorBlt(
-        processor_.Get(), slot->output_.Get(), 0, 1, &stream);
+    const HRESULT blt = ProcessFrame(texture, *slot.Get());
     const HRESULT released = slot->output_key_->ReleaseSync(0);
     if (FAILED(blt) || FAILED(released)) {
       disabled_ = true;
