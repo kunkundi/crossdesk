@@ -53,15 +53,29 @@ bool AttachSurface(uint64_t id, float scale) {
   if (OH_NativeWindow_CreateNativeWindowFromSurfaceId(id, &native_window) != 0) return false;
   display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
   if (!eglInitialize(display, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_ES_API)) return false;
+  // Match the XComponent's RGBA8888 buffer. RGB-only configs can fail with
+  // EGL_BAD_MATCH on devices that validate the window's pixel format.
   const EGLint attributes[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE,
-      EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
+      EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+      EGL_ALPHA_SIZE, 8, EGL_NONE};
   EGLConfig config; EGLint count = 0;
   if (!eglChooseConfig(display, attributes, &config, 1, &count) || count == 0) return false;
   const EGLint context_attributes[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
   context = eglCreateContext(display, config, EGL_NO_CONTEXT, context_attributes);
+  if (context == EGL_NO_CONTEXT) return false;
   surface = eglCreateWindowSurface(display, config, reinterpret_cast<EGLNativeWindowType>(native_window), nullptr);
-  if (context == EGL_NO_CONTEXT || surface == EGL_NO_SURFACE ||
-      !eglMakeCurrent(display, surface, surface, context)) return false;
+  if (surface == EGL_NO_SURFACE) {
+    const EGLint error = eglGetError();
+    int32_t format = -1;
+    EGLint visual = -1;
+    OH_NativeWindow_NativeWindowHandleOpt(native_window, GET_FORMAT, &format);
+    eglGetConfigAttrib(display, config, EGL_NATIVE_VISUAL_ID, &visual);
+    OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "SlintDesktop",
+                 "Create window surface failed egl=%{public}x format=%{public}d visual=%{public}d",
+                 error, format, visual);
+    return false;
+  }
+  if (!eglMakeCurrent(display, surface, surface, context)) return false;
   const char* vertex = "#version 300 es\n"
       "out vec2 uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
       "uv=vec2(p.x,1.-p.y); gl_Position=vec4(p*2.-1.,0.,1.);}";
