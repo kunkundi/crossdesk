@@ -222,7 +222,7 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
           const auto now = std::chrono::steady_clock::now();
           if (now >= next_health_check) {
             lock.unlock();
-            const bool healthy = capturer->IsRunning();
+            const bool healthy = capturer->RefreshCapture();
             lock.lock();
             if (!healthy) {
               LOG_WARN("System audio capture stopped unexpectedly");

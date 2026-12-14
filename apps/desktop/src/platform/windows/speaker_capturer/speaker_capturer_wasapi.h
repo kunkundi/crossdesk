@@ -21,13 +21,15 @@ class SpeakerCapturerWasapi : public SpeakerCapturer {
   int Destroy() override;
   int Start() override;
   int Stop() override;
+  bool RefreshCapture() override;
   bool IsRunning() const override;
 
   int Pause();
   int Resume();
 
  private:
-  int InitEndpoint();
+  bool StartEndpoint();
+  void CloseEndpoint();
   class Impl;
   Impl* impl_ = nullptr;
 };
