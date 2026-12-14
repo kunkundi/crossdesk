@@ -274,6 +274,25 @@ class ScopedUnsetEnvironmentVariable {
   std::optional<std::string> original_value_;
 };
 
+bool X11SupportsWindowMove(Display* display) {
+  if (!display) return false;
+  const Atom supported = XInternAtom(display, "_NET_SUPPORTED", True);
+  const Atom move_resize = XInternAtom(display, "_NET_WM_MOVERESIZE", True);
+  if (supported == None || move_resize == None) return false;
+
+  Atom type = None;
+  int format = 0;
+  unsigned long count = 0, remaining = 0;
+  unsigned char* data = nullptr;
+  const int result = XGetWindowProperty(display, DefaultRootWindow(display),
+      supported, 0, 1024, False, XA_ATOM, &type, &format, &count, &remaining, &data);
+  const auto* atoms = reinterpret_cast<const Atom*>(data);
+  const bool found = result == Success && type == XA_ATOM && format == 32 &&
+                     atoms && std::find(atoms, atoms + count, move_resize) != atoms + count;
+  if (data) XFree(data);
+  return found;
+}
+
 ::Window X11GetActiveWindow(Display* display) {
   if (!display) {
     return 0;
@@ -1679,6 +1698,13 @@ struct GuiApplication::SlintUi {
 #elif (defined(__linux__) && !defined(__OHOS__))
   std::unique_ptr<LinuxTray> tray;
   Display* x11_focus_display = nullptr;
+  bool native_titlebar_move = false;
+
+  void ConfigureLinuxTitlebar(const auto& window, bool custom) const {
+    window->set_custom_titlebar(custom);
+    window->template global<ui::LinuxTitlebarStyle>().set_native_move(native_titlebar_move);
+  }
+
   int main_activation_attempts = 0;
   std::string main_activation_token;
   std::chrono::steady_clock::time_point last_x11_activation_poll{};
@@ -1984,8 +2010,7 @@ bool GuiApplication::InitializeSDL() {
 #endif
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
   const char* active_video_driver = SDL_GetCurrentVideoDriver();
-  // X11 permits the manual move/position operations used by the frameless
-  // main window. Keep native Wayland decorations as a compatibility fallback.
+  // Keep native decorations for windows created directly on Wayland.
   use_x11_custom_titlebar_ =
       active_video_driver != nullptr &&
       std::strcmp(active_video_driver, "x11") == 0;
@@ -2167,7 +2192,14 @@ void GuiApplication::InitializeUi() {
   // Keep the native Windows frame. On some OpenGL drivers winit's undecorated
   // window draws at the caption inset while mouse events use the client origin.
 #if defined(__linux__) && !defined(__OHOS__)
-  ui_->main->set_custom_titlebar(use_x11_custom_titlebar_);
+  // COSMIC ignores position changes on mapped XWayland windows. Let winit
+  // initiate the move on its own X connection so it can release the grab.
+  if (use_xwayland_gui_) {
+    if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
+    ui_->native_titlebar_move = X11SupportsWindowMove(ui_->x11_focus_display);
+  }
+  ui_->ConfigureLinuxTitlebar(ui_->main, use_x11_custom_titlebar_);
+  ui_->ConfigureLinuxTitlebar(ui_->wall, use_x11_custom_titlebar_);
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
@@ -2179,7 +2211,6 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_gallery_selected_devices(ui_->gallery_selected_model);
   ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
-  ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());
@@ -5906,7 +5937,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   }
 #if defined(__linux__) && !defined(__OHOS__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
-  stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
+  ui_->ConfigureLinuxTitlebar(stream, use_x11_custom_titlebar_);
 #endif
 #if defined(_WIN32)
   stream->set_windows_titlebar(SupportsWindowsStreamTitlebar());
@@ -6049,7 +6080,7 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   window->set_windows_titlebar(view.window->get_windows_titlebar());
 #elif defined(__linux__) && !defined(__OHOS__)
   window->window().set_xdg_app_id("crossdesk-remote-control");
-  window->set_custom_titlebar(view.window->get_custom_titlebar());
+  ui_->ConfigureLinuxTitlebar(window, use_x11_custom_titlebar_);
   window->on_stream_title_drag([&display](int phase, float x, float y) {
     DragWindow(display.window, phase, x, y, display.drag);
   });

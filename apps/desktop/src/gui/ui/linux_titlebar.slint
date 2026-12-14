@@ -2,6 +2,7 @@ import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator } from "ui_surface.slint";
 
 export global LinuxTitlebarStyle {
+    in property <bool> native-move;
     out property <length> height: 32px;
     out property <length> corner-radius: 12px;
     out property <color> background: UiTheme.pick(#f6f5f4, #232427);
@@ -38,6 +39,7 @@ export component LinuxTitlebar inherits Rectangle {
     in property <string> minimize-label;
     in property <string> maximize-label;
     in property <string> close-label;
+    callback pressed();
     callback drag(int, length, length);
     callback minimize();
     callback toggle-maximize();
@@ -60,13 +62,23 @@ export component LinuxTitlebar inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
     }
-    TouchArea {
+    WindowMoveArea {
         x: 0px;
         width: parent.width - root.controls-width;
-        property <int> phase: self.pressed ? 1 : 0;
-        changed phase => { root.drag(phase, self.mouse-x, self.mouse-y); }
-        moved => { if self.pressed { root.drag(2, self.mouse-x, self.mouse-y); } }
-        double-clicked => { if root.can-maximize { root.toggle-maximize(); } }
+        enabled: LinuxTitlebarStyle.native-move;
+        TouchArea {
+            property <int> phase: self.pressed ? 1 : 0;
+            changed phase => {
+                if self.pressed { root.pressed(); }
+                if !LinuxTitlebarStyle.native-move { root.drag(phase, self.mouse-x, self.mouse-y); }
+            }
+            moved => {
+                if self.pressed && !LinuxTitlebarStyle.native-move {
+                    root.drag(2, self.mouse-x, self.mouse-y);
+                }
+            }
+            double-clicked => { if root.can-maximize { root.toggle-maximize(); } }
+        }
     }
     minimize-button := CaptionButton {
         x: parent.width - root.controls-width + 6px;

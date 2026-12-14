@@ -1451,10 +1451,8 @@ export component MainWindow inherits Window {
             window-active: root.window-active;
             minimize-label: UiStrings.window-minimize;
             close-label: UiStrings.window-close;
-            drag(phase, x, y) => {
-                if phase == 1 { root.copy-feedback = CopyFeedback.idle; }
-                root.main-title-drag(phase, x, y);
-            }
+            pressed => { root.copy-feedback = CopyFeedback.idle; }
+            drag(phase, x, y) => { root.main-title-drag(phase, x, y); }
             minimize => { root.minimize-main-window(); }
             close => { root.close-main-window(); }
         }
