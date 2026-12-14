@@ -84,6 +84,7 @@ def write_about_resources(output, version):
             seen.add(name)
     components.sort(key=lambda item: (item['id'] != 'crossdesk', item['name'].lower()))
     data = json.dumps({'components': components, 'revision': revision[:12],
+                       'releaseNotes': json.loads((ROOT / 'apps/desktop/resources/release-notes.json').read_text()),
                        'sourceURL': source,
                        'buildURL': f'{repository}/blob/{revision or "main"}/apps/harmony/README.md'},
                       ensure_ascii=False, sort_keys=True).encode()
@@ -290,6 +291,16 @@ def main():
     copy(SOURCE / f'target/{TARGET}/release/libslint_cpp.so', runtime)
     def quote(path):
         return '"' + str(path).replace('\\', '/') + '"'
+    # Only use the package builds selected by this Xmake project. Other
+    # revisions of the same headers and archives can coexist in the cache.
+    packages = json.loads(subprocess.check_output([
+        xmake, 'lua', '-c', 'import("core.cache.localcache"); import("core.base.json"); '
+        'print(json.encode(localcache.get("references", "packages") or {}))'
+    ], cwd=APP / 'native', env=env, text=True))
+    manifests = sorted(Path(package) / 'manifest.txt' for package in packages
+                       if (Path(package) / 'manifest.txt').is_file())
+    if not any(path.parents[2].name == 'crossdesk-harmony-curl' for path in manifests):
+        raise SystemExit('Build the PC dependencies with apps/harmony/scripts/build.py --native-only first.')
     cmake = f'''cmake_minimum_required(VERSION 3.16)
 project(crossdesk_slint_desktop LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -305,6 +316,7 @@ target_include_directories(slint_desktop PRIVATE
   {quote(ROOT / 'apps/desktop/src/gui/assets/localization')}
   {quote(ROOT / 'apps/desktop/src/gui/assets/fonts')})
 target_link_libraries(slint_desktop PRIVATE slint_cpp ace_napi.z hilog_ndk.z EGL GLESv3 native_window)
+set(PACKAGE_MANIFESTS {' '.join(map(quote, manifests))})
 '''
     cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(SLINT_DESKTOP_DEPS {quote(deps)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
     write(PROJECT / 'entry/src/main/cpp/CMakeLists.txt', cmake)
