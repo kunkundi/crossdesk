@@ -67,5 +67,5 @@ if(NOT EXISTS "${NATIVE_LIB}")
 endif()
 target_link_libraries(slint_desktop PRIVATE "-Wl,--start-group" "${NATIVE_LIB}"
     ${PACKAGE_LIBS} "-Wl,--end-group" native_buffer native_image ohaudio native_avscreen_capture
-    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf)
+    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf deviceinfo_ndk.z)
 target_link_options(slint_desktop PRIVATE -Wl,--no-undefined)
