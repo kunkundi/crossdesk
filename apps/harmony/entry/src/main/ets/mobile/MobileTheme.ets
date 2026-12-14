@@ -34,7 +34,7 @@ export class MobileTheme {
   readonly activeKey: string;
   readonly mouseButton: string;
   readonly mouseBorder: string;
-  readonly mouseTread: string;
+  readonly mouseInk: string;
   readonly orb: string;
 
   constructor(mode: string = 'system', dark: boolean = false) {
@@ -65,9 +65,9 @@ export class MobileTheme {
     this.characterKey = dark ? '#43464B' : '#FFFFFF';
     this.specialKey = dark ? this.control : '#AFB8C5';
     this.activeKey = dark ? '#263C63' : '#9BC7F7';
-    this.mouseButton = dark ? this.control : '#EDF0F4';
+    this.mouseButton = dark ? '#727272' : '#C2C2C2';
     this.mouseBorder = dark ? this.line : '#D4DAE2';
-    this.mouseTread = dark ? this.secondary : '#B8303640';
+    this.mouseInk = dark ? '#FFFFFF' : '#303640';
     this.orb = dark ? this.surface : '#F5F5F7';
   }
 }

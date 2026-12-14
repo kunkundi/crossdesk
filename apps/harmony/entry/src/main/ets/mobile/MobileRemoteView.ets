@@ -88,6 +88,7 @@ export struct MobileRemoteView {
   @State private leftHeld: boolean = false;
   @State private rightHeld: boolean = false;
   @State private wheelHeld: boolean = false;
+  @State private gripHeld: boolean = false;
   @State private wheelPhase: number = 2;
   private surface: XComponentController = new XComponentController();
   private viewport: RemoteViewport = new RemoteViewport();
@@ -246,7 +247,8 @@ export struct MobileRemoteView {
     if (this.nativeInput.reset() || (this.penId >= 0 && this.nativePenStroke)) this.controller?.touchFrame([]);
     this.penId = -1;
     if (this.gameActive) this.gameReset++;
-    this.touches.cancel(); this.mouse.release(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
+    this.touches.cancel(); this.mouse.release(); this.barTouches.clear();
+    this.leftHeld = this.rightHeld = this.wheelHeld = this.gripHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
   }
   private fit(): void { this.touches.forgetTap(); this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
@@ -943,13 +945,23 @@ export struct MobileRemoteView {
       })
       .onDisAppear(() => { this.viewport.setKeyboardBounds(); this.applyViewport(); })
   }
+  private mouseFill(color: string, pressed: boolean = false): string {
+    // Only the grip raises the opacity of the entire panel.
+    const alpha = this.gripHeld || pressed ? '#D9' : '#8C';
+    return alpha + (pressed ? this.theme.primary : color).substring(1);
+  }
   @Builder
   MouseBar() {
     Column() {
       if (!this.state.fixedMousePointer) {
         Stack() {
-          Row() {}.width(28).height(3).borderRadius(2).backgroundColor(this.theme.secondary)
+          Row() {}.width(28).height(3).borderRadius(2).backgroundColor(this.theme.mouseInk)
         }.width('100%').height(20).accessibilityText(tr('拖动虚拟鼠标'))
+          .onTouch((event: TouchEvent) => {
+            if (event.type === TouchType.Down) this.gripHeld = true;
+            if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.gripHeld = false;
+          })
+          .onDisAppear(() => { this.gripHeld = false; })
           .gesture(PanGesture().onActionStart((event: GestureEvent) => {
             this.handleOffset = { x: 0, y: 0 };
             this.dragMouseBar(event);
@@ -963,16 +975,19 @@ export struct MobileRemoteView {
               Stack() {
                 Stack() {
                   ForEach([-1, 0, 1, 2, 3, 4, 5, 6], (line: number) => {
-                    Row() {}.width(12).height(1.5).backgroundColor(this.wheelHeld ? Color.White : this.theme.mouseTread)
+                    Row() {}.width(12).height(1.5).backgroundColor(this.wheelHeld ? Color.White : this.theme.mouseInk)
                       .position({ x: 0, y: line * 5 + this.wheelPhase })
                   })
                 }.width(12).height(24).borderRadius(2).clip(true)
-              }.width(18).height(30).borderRadius(6).backgroundColor(this.wheelHeld ? this.theme.primary : this.theme.mouseButton)
+              }.width(18).height(30).borderRadius(6)
+                .backgroundColor(this.mouseFill(this.theme.surface, this.wheelHeld))
+                .blendMode(BlendMode.SRC)
             } else {
               Row() {}.width(42).height(40)
                 .borderRadius({ topLeft: button === 0 ? 14 : 6, bottomLeft: button === 0 ? 14 : 6,
                   topRight: button === 2 ? 14 : 6, bottomRight: button === 2 ? 14 : 6 })
-                .backgroundColor((button === 0 ? this.leftHeld : this.rightHeld) ? this.theme.primary : this.theme.mouseButton)
+                .backgroundColor(this.mouseFill(this.theme.mouseButton, button === 0 ? this.leftHeld : this.rightHeld))
+                .blendMode(BlendMode.SRC)
             }
           }.width(44).height(44)
             .accessibilityText(button === 0 ? tr("鼠标左键，按住拖动") : button === 1 ? tr("滚轮，上下滑动") : tr("鼠标右键，按住拖动"))
@@ -987,8 +1002,10 @@ export struct MobileRemoteView {
             .onTouch((event: TouchEvent) => this.barTouch(event, button))
         })
       }.height(48).direction(Direction.Ltr)
-    }.width(mouseBarWidth).height(this.mouseBarHeight()).backgroundColor(this.theme.surface).borderRadius(18)
-      .border({ width: 0.5, color: this.theme.mouseBorder }).position(this.mouseBarPosition)
+    }.width(mouseBarWidth).height(this.mouseBarHeight()).backgroundColor(this.mouseFill(this.theme.surface)).borderRadius(18)
+      // Isolate SRC to replace the panel fill under each key without touching the video.
+      .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
+      .border({ width: 0.5, color: this.mouseFill(this.theme.mouseBorder) }).position(this.mouseBarPosition)
       .onAreaChange((_old: Area, area: Area) => {
         this.mouseBarGlobal = { x: Number(area.globalPosition.x), y: Number(area.globalPosition.y) };
       })
