@@ -53,7 +53,7 @@ export component WorkbenchButton inherits FlatSurface {
     in property <length> vertical-hit-padding: 0px;
     out property <length> content-width: label.preferred-width + icon-width + icon-gap
         + (root.text == "" ? 0px : 2 * root.label-padding);
-    private property <length> icon-size: root.soft ? 12px : 14px;
+    in property <length> icon-size: root.soft ? 12px : 14px;
     private property <length> icon-width: root.icon-image.width > 0 ? root.icon-size
         : root.icon == "" ? 0px : glyph.preferred-width;
     in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
