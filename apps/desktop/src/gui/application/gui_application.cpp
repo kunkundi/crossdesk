@@ -4439,7 +4439,8 @@ void GuiApplication::PollUpdateCheck() {
          updater_->installing_when_idle());
     const bool scheduled = updater_->ScheduleAutomatic(
         can_install ? &latest->update_envelope : nullptr,
-        {config_center_->AutoDownloadUpdates(), install, install && IdleForUpdate()},
+        {config_center_->AutoDownloadUpdates(), install, install && IdleForUpdate(),
+         ui_->main->get_update_confirm_open() || ui_->wall->get_update_confirm_open()},
         [this] { return config_center_->GetUpdateProxy(); });
     bool allow_commit = true;
 #ifdef _WIN32
@@ -4453,6 +4454,7 @@ void GuiApplication::PollUpdateCheck() {
       BeginShutdown();
       return;
     }
+    const bool retrying = updater_->state() == updater::Controller::State::WaitingToRetry;
     const bool failed = updater_->state() == updater::Controller::State::Failed;
     const int language = localization::detail::ClampLanguageIndex(localization_language_index_);
     const int progress = updater_->progress();
@@ -4474,6 +4476,8 @@ void GuiApplication::PollUpdateCheck() {
       if (scheduled) status += " " + localization::auto_install_updates_hint[language];
     } else if (scheduled) {
       status = localization::auto_install_updates_hint[language];
+    } else if (retrying) {
+      status = localization::update_download_retry[language] + "\n" + updater_->error();
     } else if (failed) {
       status = (can_install ? localization::update_install_failed[language]
                             : localization::update_install_failed_manual[language]) +
@@ -4486,7 +4490,7 @@ void GuiApplication::PollUpdateCheck() {
       main->set_update_download_state(download_state);
       main->set_update_install_available(can_install);
       main->set_update_install_busy(updater_->busy());
-      main->set_update_install_failed(failed);
+      main->set_update_install_failed(failed || retrying);
       main->set_update_install_status(UiText(status));
     }
   }

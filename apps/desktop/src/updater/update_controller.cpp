@@ -3,11 +3,16 @@
 #include "common/filesystem_utf8.h"
 #include "common/private_file.h"
 
+#include <algorithm>
+#include <array>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
 namespace crossdesk::updater {
 namespace {
+using namespace std::chrono_literals;
+constexpr std::array<std::chrono::seconds, 5> kDownloadRetryDelays{1min, 5min, 15min, 30min, 6h};
+
 // Keep at most one complete download. Its contents are trusted only after
 // verification against the current signed manifest, even across restarts.
 bool CachedPackage(const fs::path& package, const Artifact& artifact) {
@@ -121,8 +126,8 @@ void Controller::Defer(const std::string& envelope) {
 bool Controller::ScheduleAutomatic(const std::string* envelope, AutomaticUpdate options,
                                    const std::function<HttpProxyRoute()>& proxy,
                                    Clock::time_point now) {
+  const bool current = envelope && *envelope == candidate_;
   if (busy()) {
-    const bool current = envelope && *envelope == candidate_;
     if (downloading_in_background() && (!current || !options.download)) Cancel();
     if (installing_when_idle() && !cancel_ && (!current || !options.install || !options.idle)) {
       // Re-arm after interrupted downloads, but never prompt twice for the
@@ -132,11 +137,12 @@ bool Controller::ScheduleAutomatic(const std::string* envelope, AutomaticUpdate 
     }
     return false;
   }
+  if (state_ == State::WaitingToRetry && (!options.download || !current)) Cancel();
   if (!envelope || envelope->empty() || state_ == State::Ready) {
     idle_since_.reset();
     return false;
   }
-  if (candidate_ != *envelope) {
+  if (!current) {
     if (state_ == State::Downloaded || (state_ == State::Failed && !candidate_.empty())) {
       state_ = State::Idle;
       error_.clear();
@@ -144,8 +150,10 @@ bool Controller::ScheduleAutomatic(const std::string* envelope, AutomaticUpdate 
     candidate_ = *envelope;
     idle_since_.reset();
   }
-  if (state_ == State::Failed) return false;
-  if (options.download && state_ == State::Idle) {
+  // Starting a background job would dismiss a pending manual confirmation.
+  if (state_ == State::Failed || options.confirming) return false;
+  if (options.download && (state_ == State::Idle || state_ == State::WaitingToRetry)) {
+    if (state_ == State::WaitingToRetry && now < deadline_) return false;
     Begin(Action::Download, *envelope, proxy());
     return false;
   }
@@ -165,6 +173,7 @@ void Controller::Start(const std::string& envelope, HttpProxyRoute proxy) {
     Begin(Action::ManualInstall, envelope, std::move(proxy));
 }
 void Controller::Begin(Action action, const std::string& envelope, HttpProxyRoute proxy) {
+  if (action != Action::Download || state_ != State::WaitingToRetry) retry_step_ = 0;
   candidate_ = envelope;
   action_ = action;
   idle_since_.reset();
@@ -214,19 +223,32 @@ void Controller::Begin(Action action, const std::string& envelope, HttpProxyRout
     state_ = State::Failed;
   }
 }
-bool Controller::Poll(bool allow_commit) {
+bool Controller::Poll(bool allow_commit, Clock::time_point now) {
   try {
     if (pending_.valid()) {
       if (pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
         return false;
-      job_ = pending_.get();
+      try {
+        job_ = pending_.get();
+      } catch (const TransientDownloadError& failure) {
+        // Never repeat an installation or an authorization prompt.
+        if (cancel_ || action_ != Action::Download) throw;
+        const auto delay = std::max(kDownloadRetryDelays[retry_step_], failure.retry_after);
+        if (delay > std::chrono::duration_cast<std::chrono::seconds>(Clock::time_point::max() - now))
+          throw;
+        deadline_ = now + delay;
+        if (retry_step_ + 1 < kDownloadRetryDelays.size()) ++retry_step_;
+        error_ = failure.what();
+        state_ = State::WaitingToRetry;
+        return false;
+      }
       if (action_ == Action::Download) {
         state_ = cancel_ ? State::Idle : State::Downloaded;
         return false;
       }
       // POSIX readiness includes the system authorization dialog and staging
       // the verified package; keep the GUI available while the user approves.
-      deadline_ = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+      deadline_ = now + 5min;
       state_ = State::Preparing;
     }
     if (state_ != State::Preparing) return false;
@@ -249,7 +271,7 @@ bool Controller::Poll(bool allow_commit) {
       } catch (const std::exception&) {}
       return true;
     }
-    if (std::chrono::steady_clock::now() >= deadline_)
+    if (now >= deadline_)
       throw std::runtime_error("Update helper did not become ready");
   } catch (const std::exception& exception) {
     const bool cancelled = cancel_.load();
@@ -262,6 +284,10 @@ bool Controller::Poll(bool allow_commit) {
 }
 void Controller::Cancel() {
   cancel_ = true;
+  if (state_ == State::WaitingToRetry) {
+    state_ = State::Idle;
+    error_.clear();
+  }
   if (state_ == State::Preparing && !job_.empty()) {
     try { WriteText(job_ / "cancel", "cancel\n"); } catch (const std::exception&) {}
   }

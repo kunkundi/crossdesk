@@ -117,7 +117,9 @@ void Check(CURLMcode code) {
 bool Transient(CURLcode code, long status) {
   return status == 429 || status == 408 || (status >= 500 && status <= 599) ||
          code == CURLE_OPERATION_TIMEDOUT || code == CURLE_PARTIAL_FILE ||
-         code == CURLE_RECV_ERROR || code == CURLE_SEND_ERROR || code == CURLE_COULDNT_CONNECT;
+         code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_RESOLVE_PROXY ||
+         code == CURLE_GOT_NOTHING || code == CURLE_RECV_ERROR || code == CURLE_SEND_ERROR ||
+         code == CURLE_COULDNT_CONNECT;
 }
 
 // The multi handle owns a shared connection pool. Detach every easy handle
@@ -151,7 +153,7 @@ class Download {
     while (!pending_.empty() || !active_.empty()) {
       const auto now = Clock::now();
       if (cancel_) throw std::runtime_error("Update cancelled");
-      if (now >= deadline_) throw std::runtime_error("Update download timed out");
+      if (now >= deadline_) throw TransientDownloadError("Update download timed out");
       const auto limit = confirmed ? concurrency_.limit : 1;
       while (!pending_.empty() && active_.size() < limit && now >= resume_) {
         throttled_ = false;
@@ -232,16 +234,16 @@ class Download {
     auto& t = active_.at(handle);
     long status = 0;
     curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
+    if (cancel_) throw std::runtime_error("Update cancelled");
     if (ranges && (status == 200 || status == 416)) return false;
     const bool valid =
         result == CURLE_OK && status == (ranges ? 206 : 200) && (!ranges || t.range_verified);
     if (valid && t.received == t.part.length) {
       completed_ += t.received;
-    } else if ((valid || Transient(result, status)) && t.part.retries < kMaxRetries) {
+    } else if (valid || Transient(result, status)) {
       // A short chunked response can end without a libcurl error.
       Retry(t, status);
     } else {
-      if (cancel_) throw std::runtime_error("Update cancelled");
       if (status >= 400)
         throw std::runtime_error("Update download failed: HTTP " + std::to_string(status));
       throw std::runtime_error("Update download failed");
@@ -253,6 +255,17 @@ class Download {
 
   void Retry(Transfer& t, long status) {
     const auto now = Clock::now();
+    curl_off_t retry_after = 0;
+    curl_easy_getinfo(t.request.get(), CURLINFO_RETRY_AFTER, &retry_after);
+    // Carry the longest outstanding server delay across whole-package retries.
+    const auto delay = std::max(std::chrono::seconds(retry_after), 1s * (1 << t.part.retries));
+    if (t.part.retries >= kMaxRetries || delay >= kTimeout || now + delay >= deadline_) {
+      const auto remaining = std::chrono::ceil<std::chrono::seconds>(resume_ - now);
+      throw TransientDownloadError(
+          status >= 400 ? "Update download failed: HTTP " + std::to_string(status)
+                        : "Update download failed",
+          std::max(remaining, delay));
+    }
     // Several concurrent responses may report the same throttling event.
     // Drain requests already in flight and stop probing for this download.
     if (status == 429 && !throttled_) {
@@ -260,12 +273,6 @@ class Download {
       throttled_ = true;
     }
     concurrency_.settled = true;
-    curl_off_t retry_after = 0;
-    curl_easy_getinfo(t.request.get(), CURLINFO_RETRY_AFTER, &retry_after);
-    if (retry_after > kTimeout.count())
-      throw std::runtime_error("Update retry exceeds download timeout");
-    const auto delay = std::max(std::chrono::seconds(retry_after), 1s * (1 << t.part.retries));
-    if (now + delay >= deadline_) throw std::runtime_error("Update retry exceeds download timeout");
     resume_ = std::max(resume_, now + delay);
     ++t.part.retries;
     pending_.push_front(t.part);

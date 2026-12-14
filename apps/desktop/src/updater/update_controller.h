@@ -21,11 +21,12 @@ class Controller {
 #else
   static constexpr bool kSupportsIdleInstall = false;
 #endif
-  enum class State { Idle, Downloading, Downloaded, Preparing, Ready, Failed };
+  enum class State { Idle, Downloading, WaitingToRetry, Downloaded, Preparing, Ready, Failed };
   struct AutomaticUpdate {
     bool download;
     bool install;
     bool idle;
+    bool confirming = false;
   };
   using Clock = std::chrono::steady_clock;
   explicit Controller(fs::path cache);
@@ -42,7 +43,7 @@ class Controller {
   bool installing_when_idle() const { return action_ == Action::IdleInstall && busy(); }
   bool downloading_in_background() const { return action_ == Action::Download && busy(); }
   // Returns true only after a live helper has acknowledged the prepared job.
-  bool Poll(bool allow_commit = true);
+  bool Poll(bool allow_commit = true, Clock::time_point now = Clock::now());
   void Cancel();
   void ConfirmStartup();
   State state() const { return state_; }
@@ -63,7 +64,8 @@ class Controller {
   std::atomic<int> progress_{0};
   std::atomic<bool> cancel_{false};
   std::future<fs::path> pending_;
-  std::chrono::steady_clock::time_point deadline_{};
+  std::size_t retry_step_ = 0;
+  Clock::time_point deadline_{};  // Next download attempt or helper readiness timeout.
 };
 }  // namespace crossdesk::updater
 
