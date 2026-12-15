@@ -631,8 +631,9 @@ In either mouse mode, tap to left-click, tap twice to double-click, and slide on
 left button always clicks at the arrow tip. The right button right-clicks there. Enable **Pin the virtual mouse pointer** in Mouse control to place the buttons toward the lower right with space beneath them. The desktop opens centered, and the arrow points at the desktop just above the panel near its left edge.
 Drag the desktop with one finger to bring the target under the arrow.
 To keep the buttons near the moving pointer, tap **Follow pointer** next to **Pin pointer**.
-Dragging the top strip then moves the pointer and buttons together. The modes are mutually
-exclusive. Turn both off to restore the manually positioned panel.
+Drag the top strip to move the buttons and pointer together. The pointer stays above the
+panel near its left edge. Keep dragging at the screen edge or keyboard to pan the desktop,
+even at 1×. The modes are mutually exclusive. Turn both off to restore the manually positioned panel.
 Outside game mode, Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays

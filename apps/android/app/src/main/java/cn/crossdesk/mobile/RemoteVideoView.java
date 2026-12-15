@@ -132,6 +132,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         barMaxX = maxX;
         barMaxY = maxY;
         if (bar == null) {
+            if (mouseBarMode == Mode.FOLLOW) viewport.endFixedPointerPan();
             viewport.clearMouseBarAdjustment();
             viewport.constrainOffset();
         }
@@ -272,8 +273,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         y = virtualY = cursor.hostY;
         mouseInput.setPosition(x, y);
         nativeTouchMovedPointer = false;
-        if (virtualMouse != null && mouseBarMode == Mode.FOLLOW) layoutMouseBarButtons(mouseBarMaxY(viewport));
-        cursor.invalidate();
+        if (virtualMouse != null && mouseBarMode == Mode.FOLLOW) applyViewport();
+        else cursor.invalidate();
     }
     void refreshCursorVisibility() {
         if (gameMouseRequested && !canCaptureGameMouse()) releaseMouse();
@@ -304,11 +305,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             barMaxY = Math.max(0, barMaxY + oldHeight - virtualMouse.getLayoutParams().height);
         }
         viewport.clearMouseBarAdjustment();
-        boolean recentered = !pinned && viewport.endFixedPointerPan();
+        boolean recentered = viewport.endFixedPointerPan();
         // A stale off-screen tip would pan the zoomed picture again when the bar reopens.
         if (recentered && virtualMouse == null) virtualX = virtualY = Float.NaN;
         applyViewport(recentered);
-        if (recentered && !gameMode && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
+        if (recentered && !pinned && !gameMode && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
             // Relative taps use the last sent position once the mouse bar is hidden.
             float nextX = virtualMouse != null ? virtualX : viewport.clampMouseBarX(x, getWidth() - 1);
             float nextY = virtualMouse != null ? virtualY : viewport.clampMouseBarY(y, viewport.visibleHeight() - 1);
@@ -527,16 +528,29 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                     virtualX = active.normalizedX(barMaxX - 8 * density);
                     virtualY = active.normalizedY(tipMaxY - 16 * density);
                 }
-                float maxPointerX = getWidth() - 1;
-                float maxPointerY = nativeTouch ? Math.max(0, active.visibleHeight() - 1)
-                        : maxY + virtualMouse.getLayoutParams().height;
-                if (nativeTouch || clampPointer || hardwarePointerDevice != NO_MOUSE) {
-                    virtualX = active.clampMouseBarX(virtualX, maxPointerX);
-                    virtualY = active.clampMouseBarY(virtualY, maxPointerY);
+                if (mouseBarMode == Mode.FOLLOW) {
+                    float inset = VirtualMouseBar.PINNED_HOTSPOT_INSET_DP * density;
+                    float lift = virtualMouse.pointerLift;
+                    float projectedX = active.left() + virtualX * active.width();
+                    float projectedY = active.top() + virtualY * active.height();
+                    float tipX = Math.max(inset, Math.min(barMaxX + inset, projectedX));
+                    float tipY = Math.max(1, Math.min(maxY - lift, Math.max(inset, projectedY)));
+                    // Only the excess motion pans the desktop. Keep the original remote target.
+                    active.panDesktop(tipX - projectedX, tipY - projectedY, tipX, tipY);
+                    virtualMouse.setTranslationX(tipX - inset);
+                    virtualMouse.setTranslationY(tipY + lift);
                 } else {
-                    active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
+                    float maxPointerX = getWidth() - 1;
+                    float maxPointerY = nativeTouch ? Math.max(0, active.visibleHeight() - 1)
+                            : maxY + virtualMouse.getLayoutParams().height;
+                    if (nativeTouch || clampPointer || hardwarePointerDevice != NO_MOUSE) {
+                        virtualX = active.clampMouseBarX(virtualX, maxPointerX);
+                        virtualY = active.clampMouseBarY(virtualY, maxPointerY);
+                    } else {
+                        active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
+                    }
+                    layoutMouseBarButtons(maxY);
                 }
-                layoutMouseBarButtons(maxY);
             }
         }
         video.setScaleX(active.scale()); video.setScaleY(active.scale());
@@ -552,21 +566,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void layoutMouseBarButtons(float maxY) {
         float barX = Float.isNaN(manualBarX) ? barMaxX : manualBarX;
         float barY = Float.isNaN(manualBarY) ? maxY : manualBarY;
-        if (mouseBarMode == Mode.FOLLOW) {
-            // Constrain the panel independently so the tip can reach the desktop edges.
-            float tipX = viewport.left() + virtualX * viewport.width();
-            float tipY = viewport.top() + virtualY * viewport.height();
-            float lift = virtualMouse.pointerLift;
-            float width = virtualMouse.getLayoutParams().width;
-            float above = tipY - lift - virtualMouse.getLayoutParams().height;
-            barX = tipX;
-            barY = tipY + lift;
-            if (barY > maxY) {
-                if (above >= 0) barY = above;
-                // In short landscape windows the keyboard may leave room only beside the tip.
-                else barX = tipX < (barMaxX + width) / 2 ? tipX + lift : tipX - lift - width;
-            }
-        }
         virtualMouse.setTranslationX(Math.max(0, Math.min(barMaxX, barX)));
         virtualMouse.setTranslationY(Math.max(0, Math.min(maxY, barY)));
     }
@@ -715,10 +714,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         cursor.updateHardwareIcon();
         wheelX = wheelY = 0;
         if (device == NO_MOUSE && !gameMode && virtualMouse != null && mouseBarMode != Mode.PINNED && viewport.width() > 0) {
-            // Resume at the last remote mouse position without panning the picture under it.
+            // Resume at the last remote mouse position and keep the follow panel in view.
             virtualX = x;
             virtualY = y;
-            if (mouseBarMode == Mode.FOLLOW) layoutMouseBarButtons(mouseBarMaxY(viewport));
+            if (mouseBarMode == Mode.FOLLOW) applyViewport();
         }
         cursor.invalidate();
     }

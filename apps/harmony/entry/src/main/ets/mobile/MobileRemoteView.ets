@@ -109,6 +109,7 @@ export struct MobileRemoteView {
   private lastWidth: number = 0;
   private lastHeight: number = 0;
   private lastRelative: boolean = true;
+  private lastPointerPinned: boolean = false;
   private landscapeAtFit: boolean = false;
   private orbStartX: number = 0;
   private orbStartY: number = 0;
@@ -259,13 +260,16 @@ export struct MobileRemoteView {
   }
   private fit(): void { this.touches.forgetTap(); this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
   private applyViewport(): void {
+    const pinned = this.pointerPinned();
+    const following = this.followsPointer() && this.showMouseBar();
     const fittedLandscape = this.viewWidth > this.viewHeight && this.viewport.scale === 1;
-    if (fittedLandscape && !this.landscapeAtFit && this.pointerPinned()) this.viewport.resetTransform();
+    if (fittedLandscape && !this.landscapeAtFit && pinned) this.viewport.resetTransform();
     this.landscapeAtFit = fittedLandscape;
-    if (!this.pointerPinned() && this.viewport.endFixedPointerPan()) {
-      if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.viewport.visiblePointer(this.mouse.virtualPointer);
+    if ((pinned !== this.lastPointerPinned || (!pinned && !following)) && this.viewport.endFixedPointerPan()) {
+      if (this.mouse.virtualPointer && !following) this.mouse.virtualPointer = this.viewport.visiblePointer(this.mouse.virtualPointer);
       this.savedPointer = undefined;
     }
+    this.lastPointerPinned = pinned;
     this.viewport.clearMouseBarAdjustment();
     if (this.showMouseBar() && this.viewWidth > 1 && this.viewport.baseWidth > 1) {
       this.positionMouseBar();
@@ -297,23 +301,20 @@ export struct MobileRemoteView {
       const bottom = this.viewport.baseTop + this.viewport.baseHeight;
       const fittedTipY = bottom - Math.min(mousePointerLift, this.viewport.baseHeight / 2);
       barY = clamp(Math.min(this.viewHeight * 0.8 - mouseBarHeight, fittedTipY + mousePointerLift), 0, maxY);
+    } else if (this.followsPointer()) {
+      const px = this.viewport.left() + target.x * this.viewport.width();
+      const py = this.viewport.top() + target.y * this.viewport.height();
+      const limit = kb ? Math.min(maxY, kb.y - mouseBarHeight - 6) : maxY;
+      const tip: TouchPoint = {
+        x: clamp(px, pinnedHotspotInset, maxX + pinnedHotspotInset),
+        y: Math.max(1, Math.min(limit - mousePointerLift, Math.max(pinnedHotspotInset, py)))
+      };
+      this.viewport.panDesktop(tip.x - px, tip.y - py, tip);
+      x = tip.x - pinnedHotspotInset;
+      barY = tip.y + mousePointerLift;
     } else {
       if (this.nativeTouch || this.physicalCursor) target = this.viewport.visiblePointer(target);
       else this.viewport.fitMouseBar(target.x, target.y);
-      if (this.followsPointer()) {
-        const tipX = this.viewport.left() + target.x * this.viewport.width();
-        const tipY = this.viewport.top() + target.y * this.viewport.height();
-        const limit = kb ? Math.max(0, Math.min(maxY, kb.y - mouseBarHeight - 6)) : maxY;
-        x = tipX;
-        barY = tipY + mousePointerLift;
-        if (barY > limit) {
-          const above = tipY - mousePointerLift - mouseBarHeight;
-          if (above >= 0) barY = above;
-          else x = tipX < (maxX + mouseBarWidth) / 2 ? tipX + mousePointerLift : tipX - mousePointerLift - mouseBarWidth;
-        }
-        x = clamp(x, 0, maxX);
-        barY = clamp(barY, 0, limit);
-      }
     }
     if (kb && !this.followsPointer()) {
       const headroom = pinned ? mousePointerLift + pinnedHotspotInset : 0;
@@ -625,7 +626,7 @@ export struct MobileRemoteView {
   }
   private moveMouseBar(dx: number, dy: number): void {
     this.physicalCursor = false; this.hideSystemPointer(false);
-    this.mouse.moveVirtualPointer(dx, dy, this.viewport, this.nativeTouch && !this.pointerPinned());
+    this.mouse.moveVirtualPointer(dx, dy, this.viewport, this.nativeTouch && !this.pointerPinned() && !this.followsPointer());
     this.applyViewport();
   }
   private dragMouseBar(event: GestureEvent): void {

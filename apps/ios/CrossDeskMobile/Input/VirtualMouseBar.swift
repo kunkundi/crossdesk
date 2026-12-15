@@ -35,10 +35,11 @@ struct VirtualMouseLayout {
         let maxX = max(0, controls.width - size.width - 8)
         let maxY = max(0, controls.height - size.height - 8)
         func avoidingKeyboard(x: CGFloat, y: CGFloat) -> CGFloat {
-            let headroom = fixedPointer ? VirtualMouseBar.pointerLift + VirtualMouseBar.pinnedHotspotInset : 0
+            let headroom = fixedPointer || followsPointer ? VirtualMouseBar.pointerLift + VirtualMouseBar.pinnedHotspotInset : 0
             let frame = CGRect(x: x, y: y - headroom, width: size.width, height: size.height + headroom)
             guard let keyboard, keyboard.intersects(frame) else { return y }
             let above = keyboard.minY - size.height - 6
+            if followsPointer && keyboard.maxY + headroom + 6 > maxY { return min(above, maxY) }
             return above >= headroom || keyboard.maxY + headroom + 6 > maxY
                 ? min(max(above, min(headroom, maxY)), maxY) : keyboard.maxY + headroom + 6
         }
@@ -65,31 +66,25 @@ struct VirtualMouseLayout {
         target = (preferred ?? CGPoint(x: (initial.x - video.minX) / video.width,
                                        y: (initial.y - video.minY) / video.height)).clamped(to: targetBounds)
         let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
+        if followsPointer {
+            let inset = VirtualMouseBar.pinnedHotspotInset
+            let lift = VirtualMouseBar.pointerLift
+            let x = min(max(projected.x - inset, 0), maxX)
+            let proposed = min(max(projected.y + lift, lift + inset), maxY)
+            let y = max(lift + 1, avoidingKeyboard(x: x, y: proposed))
+            center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
+            arrowOffset = CGSize(width: inset, height: -lift)
+            // Project the same remote pixel under the tip, even at fit scale.
+            pan = CGSize(width: x + inset - projected.x, height: y - lift - projected.y)
+            return
+        }
         let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
         let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
         pan = fixedPicture ? .zero : RemoteVideoGeometry.boundedPointerPan(
             CGSize(width: tipX - projected.x, height: tipY - projected.y), video: video, surface: surface)
         let pointer = CGPoint(x: projected.x + pan.width, y: projected.y + pan.height)
-        var x: CGFloat
-        var proposed: CGFloat
-        if followsPointer {
-            // Move only the buttons. The entire desktop remains reachable at the edges.
-            x = min(max(pointer.x, 0), maxX)
-            let lift = VirtualMouseBar.pointerLift
-            proposed = pointer.y + lift
-            if proposed > maxY || avoidingKeyboard(x: x, y: proposed) != proposed {
-                let above = pointer.y - lift - size.height
-                if above >= 0 && avoidingKeyboard(x: x, y: above) == above {
-                    proposed = above
-                } else {
-                    let beside = pointer.x < (maxX + size.width) / 2 ? pointer.x + lift : pointer.x - lift - size.width
-                    x = min(max(beside, 0), maxX)
-                }
-            }
-        } else {
-            x = min(max(manualCenter.map { $0.x - size.width / 2 } ?? maxX, 0), maxX)
-            proposed = manualCenter.map { $0.y - size.height / 2 } ?? maxY
-        }
+        let x = min(max(manualCenter.map { $0.x - size.width / 2 } ?? maxX, 0), maxX)
+        let proposed = manualCenter.map { $0.y - size.height / 2 } ?? maxY
         let y = avoidingKeyboard(x: x, y: min(max(proposed, 0), maxY))
         center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
         arrowOffset = CGSize(width: pointer.x - x, height: pointer.y - y)

@@ -293,6 +293,18 @@ struct RemoteSessionView: View {
             // Video and touch share the same bounds. Floating controls stay in the safe area.
             .ignoresSafeArea(.container, edges: videoEdges)
             .ignoresSafeArea(.keyboard)
+            .onValueChange(of: mouseBarFollowsPointer ? mouseLayout?.pan : nil) { pan in
+                guard let pan else {
+                    if viewport.freelyPanned { viewport = RemoteViewportState(scale: viewport.scale) }
+                    return
+                }
+                // Retain the edge pan so reversing direction moves the mouse immediately.
+                guard abs(pan.width) > 0.001 || abs(pan.height) > 0.001 else { return }
+                if keyboardInputVisible { keyboardViewport = .keepViewport }
+                viewport = RemoteViewportState(scale: viewport.scale,
+                    offset: CGSize(width: viewport.offset.width + pan.width,
+                                   height: viewport.offset.height + pan.height - lift), freelyPanned: true)
+            }
             .onValueChange(of: surfaceFrame.width > surfaceFrame.height && viewport.scale == 1) { landscapeAtFit in
                 if landscapeAtFit && fixedMousePointer {
                     mouseInput.virtualPointer = nil
@@ -882,7 +894,7 @@ struct RemoteSessionView: View {
             keyboard = keyboardGeometry.coveredFrames.reduce(CGRect.null) { $0.union($1) }
                 .offsetBy(dx: surface.minX, dy: surface.minY)
         }
-        let targetBounds = session.nativeTouchEnabled && !fixedMousePointer
+        let targetBounds = session.nativeTouchEnabled && !fixedMousePointer && !mouseBarFollowsPointer
             ? RemoteVideoGeometry.visiblePointerBounds(video: displayedVideo,
                                                        surfaceSize: surfaceFrame.size)
             : RemoteMouseInput.desktopBounds
