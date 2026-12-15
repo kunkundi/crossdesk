@@ -186,21 +186,61 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
     // Keep drawing surfaces and the start of a selection marquee precise.
     TapTarget tap = TapTarget::none;
     HWND hold_window = nullptr;
+    bool custom_caption = false;
     if (icon) {
       tap = TapTarget::desktop_icon;
       hold_window = DesktopIconList(window);
     } else {
       const auto kind = WindowTargetAt(window, raw);
-      if (kind == WindowTarget::caption_button) tap = TapTarget::caption_button;
+      if (kind == WindowTarget::caption_button) {
+        tap = TapTarget::caption_button;
+        // Windows feeds touch on a standard caption straight into the
+        // system button. A custom caption (Electron, Avalonia) sits under
+        // a render child, and its touch never reaches the button; click it
+        // with the mouse instead.
+        const HWND root = GetAncestor(window, GA_ROOT);
+        custom_caption = root && root != window;
+      }
       if (kind == WindowTarget::drag_handle) hold_window = window;
     }
     const SIZE threshold = FingerDragThreshold(tap != TapTarget::none);
     last_tap_.reset();
     finger_ = FingerStroke{raw, target, target, threshold, tap, hold_window, now};
+    finger_->caption_window = custom_caption ? GetAncestor(window, GA_ROOT) : nullptr;
   }
   // A remaining finger after a pinch keeps its original native stream.
   if (!finger_) return InjectPointers(device, &pointer, 1);
   auto& stroke = *finger_;
+  if (stroke.caption_window) {
+    if (!WithinTouchThreshold(raw, stroke.down, stroke.drag_threshold))
+      stroke.dragging = true;
+    if (phase == TouchPhase::up) {
+      if (!stroke.dragging) {
+        const int virtual_left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        const int virtual_top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const int virtual_width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        const int virtual_height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if (virtual_width > 0 && virtual_height > 0) {
+          INPUT click[3]{};
+          for (auto& item : click) {
+            item.type = INPUT_MOUSE;
+            item.mi.dwExtraInfo = kInjectedMouseInputMarker;
+          }
+          click[0].mi.dx = NormalizeAbsoluteMouseCoordinate(
+              stroke.down.x, virtual_left, virtual_width);
+          click[0].mi.dy = NormalizeAbsoluteMouseCoordinate(
+              stroke.down.y, virtual_top, virtual_height);
+          click[0].mi.dwFlags =
+              MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+          click[1].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+          click[2].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+          for (const auto& item : click) SendInputOnUserDesktop(item);
+        }
+      }
+      finger_.reset();
+    }
+    return true;
+  }
   if (!WithinTouchThreshold(raw, stroke.down, stroke.drag_threshold))
     stroke.dragging = true;
   if (stroke.dragging && stroke.hold_window) {

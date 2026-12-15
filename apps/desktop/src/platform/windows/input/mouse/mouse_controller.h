@@ -53,6 +53,7 @@ class PlatformMouseController final : public MouseController {
     Clock::time_point down_time;
     Clock::time_point last_move{};
     bool dragging = false;
+    HWND caption_window = nullptr;
   };
   struct DesktopTap {
     POINT position;
