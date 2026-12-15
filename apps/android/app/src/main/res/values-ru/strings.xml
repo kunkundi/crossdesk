@@ -495,7 +495,7 @@
     <string name="text_563e96f5c3806409" formatted="false">"Заблокировать и отключиться"</string>
     <string name="text_cb448b26e6e4220f" formatted="false">"Устройством пользуются другие управляющие устройства"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"Запрашивается блокировка экрана…"</string>
-    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Блокировка экрана не подтверждена. Соединение сохранено."</string>
+    <string name="text_10da4d058869f01c" formatted="false">"Не удалось заблокировать экран. Заблокируйте его вручную перед отключением."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Только через ретранслятор"</string>
     <string name="text_46fb6889281c6f75" formatted="false">"Управляющее устройство"</string>
     <string name="text_19e8822a72232927" formatted="false">"Удалённое устройство"</string>

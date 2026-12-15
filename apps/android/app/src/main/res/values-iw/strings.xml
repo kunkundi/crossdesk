@@ -495,7 +495,7 @@
     <string name="text_563e96f5c3806409" formatted="false">"נעילה וניתוק"</string>
     <string name="text_cb448b26e6e4220f" formatted="false">"מכשירים שולטים נוספים משתמשים במכשיר הזה"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"נשלחת בקשה לנעילת המסך…"</string>
-    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"נעילת המסך לא אושרה. החיבור נשאר פעיל."</string>
+    <string name="text_10da4d058869f01c" formatted="false">"נעילת המסך נכשלה. יש לנעול את המסך ידנית לפני הניתוק."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"חיבור דרך ממסר בלבד"</string>
     <string name="text_46fb6889281c6f75" formatted="false">"מכשיר שולט"</string>
     <string name="text_19e8822a72232927" formatted="false">"מכשיר נשלט"</string>

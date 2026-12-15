@@ -501,7 +501,7 @@ final class LocalizationKeys {
         IDS.put("锁屏并断开", R.string.text_563e96f5c3806409);
         IDS.put("其他控制端正在使用此设备", R.string.text_cb448b26e6e4220f);
         IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
-        IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
+        IDS.put("锁屏未成功，请手动锁屏后再断开连接。", R.string.text_10da4d058869f01c);
         IDS.put("强制中继连接", R.string.text_7ed8f91d833e03eb);
         IDS.put("控制端", R.string.text_46fb6889281c6f75);
         IDS.put("被控端", R.string.text_19e8822a72232927);

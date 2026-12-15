@@ -495,7 +495,7 @@
     <string name="text_563e96f5c3806409" formatted="false">"Kilitle ve bağlantıyı kes"</string>
     <string name="text_cb448b26e6e4220f" formatted="false">"Bu cihazı başka denetleyiciler kullanıyor"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"Ekran kilidi isteniyor…"</string>
-    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Ekran kilidi doğrulanamadı. Bağlantı sürüyor."</string>
+    <string name="text_10da4d058869f01c" formatted="false">"Ekran kilitlenemedi. Bağlantıyı kesmeden önce ekranı elle kilitleyin."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Aktarıcı üzerinden bağlanmaya zorla"</string>
     <string name="text_46fb6889281c6f75" formatted="false">"Denetleyici"</string>
     <string name="text_19e8822a72232927" formatted="false">"Uzak cihaz"</string>

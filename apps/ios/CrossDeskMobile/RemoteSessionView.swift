@@ -556,7 +556,7 @@ struct RemoteSessionView: View {
 
     private var disconnectMessage: LocalizedStringKey {
         if session.disconnectLockRequest != 0 { return "正在请求锁屏…" }
-        if session.disconnectLockFailed { return "未能确认锁屏，连接已保留。" }
+        if session.disconnectLockFailed { return "锁屏未成功，请手动锁屏后再断开连接。" }
         if session.lockOnDisconnect == true { return "所有控制端断开后锁屏" }
         if session.lockOnDisconnect == false && !session.viewOnly && session.otherControllersConnected {
             return "其他控制端正在使用此设备"

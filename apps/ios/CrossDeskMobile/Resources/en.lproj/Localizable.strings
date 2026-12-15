@@ -463,7 +463,7 @@
 "锁屏并断开" = "Lock and disconnect";
 "其他控制端正在使用此设备" = "Other controllers are using this device";
 "正在请求锁屏…" = "Requesting screen lock…";
-"未能确认锁屏，连接已保留。" = "Screen lock unconfirmed. You are still connected.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Screen lock failed. Lock the remote device manually before disconnecting.";
 "强制中继连接" = "Force relay connection";
 "控制端" = "Controller";
 "被控端" = "Host";

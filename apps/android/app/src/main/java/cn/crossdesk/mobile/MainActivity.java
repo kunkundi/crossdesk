@@ -922,7 +922,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean pending = session.lockPending();
         boolean manual = Boolean.FALSE.equals(session.lockOnDisconnect) && !session.isViewOnly();
         disconnectMessage.setText(pending ? L10n.tr("正在请求锁屏…")
-                : session.disconnectLockFailed ? L10n.tr("未能确认锁屏，连接已保留。")
+                : session.disconnectLockFailed ? L10n.tr("锁屏未成功，请手动锁屏后再断开连接。")
                 : Boolean.TRUE.equals(session.lockOnDisconnect) ? L10n.tr("所有控制端断开后锁屏")
                 : manual && session.otherControllersConnected ? L10n.tr("其他控制端正在使用此设备")
                 : L10n.tr("断开后将返回首页"));

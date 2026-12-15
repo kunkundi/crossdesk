@@ -14,10 +14,11 @@
 namespace crossdesk {
 
 ScreenLockState QueryScreenLock() {
-  std::string reason;
-  if (IsCurrentSessionUnlocked(&reason)) return ScreenLockState::unlocked;
-  return reason.rfind("session_not_unlocked", 0) == 0 ? ScreenLockState::locked
-                                                     : ScreenLockState::unknown;
+  DWORD flags;
+  if (!QueryActiveSessionFlags(flags)) return ScreenLockState::unknown;
+  if (flags == WTS_SESSIONSTATE_LOCK) return ScreenLockState::locked;
+  if (flags == WTS_SESSIONSTATE_UNLOCK) return ScreenLockState::unlocked;
+  return ScreenLockState::unknown;
 }
 
 bool LockScreen() {

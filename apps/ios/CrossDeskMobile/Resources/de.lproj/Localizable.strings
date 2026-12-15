@@ -463,7 +463,7 @@
 "锁屏并断开" = "Sperren und trennen";
 "其他控制端正在使用此设备" = "Andere Geräte steuern dieses Gerät gerade";
 "正在请求锁屏…" = "Bildschirmsperre wird angefordert…";
-"未能确认锁屏，连接已保留。" = "Bildschirmsperre unbestätigt. Die Verbindung bleibt bestehen.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Bildschirmsperre fehlgeschlagen. Sperren Sie den Bildschirm vor dem Trennen manuell.";
 "强制中继连接" = "Relaisverbindung erzwingen";
 "控制端" = "Controller";
 "被控端" = "Host";
