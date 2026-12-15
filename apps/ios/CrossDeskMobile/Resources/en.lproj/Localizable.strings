@@ -426,7 +426,10 @@
 "游戏按键" = "Game controls";
 "布局方案" = "Layout profiles";
 "复制布局" = "Duplicate layout";
-"添加按键" = "Add button";
+"空白布局" = "Blank layout";
+"方向摇杆" = "Directional stick";
+"添加控件" = "Add control";
+"点 + 添加控件，或点布局名称切换方案" = "Tap + to add controls or tap the layout name to switch profiles";
 "上下切换编辑栏" = "Move the toolbar between the top and bottom";
 "重命名" = "Rename";
 "名称无效或已存在" = "Use a shorter, unique name";

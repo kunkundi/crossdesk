@@ -53,10 +53,13 @@ void from_json(const json& j, Button& b) {
 struct Profile {
   std::string name;
   std::array<int, 4> dirs = {'W', 'A', 'S', 'D'};
+  // Retain the bindings and placement when the stick is removed and re-added.
+  bool has_stick = false;
   Placement stick;
   std::vector<Button> buttons;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Profile, name, dirs, stick, buttons)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Profile, name, dirs, has_stick, stick,
+                                  buttons)
 struct Library {
   int active = 0;
   std::vector<Profile> profiles;
@@ -115,23 +118,56 @@ bool Valid(const Library& lib) {
   }
   return true;
 }
+
+Profile WasdProfile(int first = 32, int second = 82) {
+  Profile p;
+  p.name = "WASD";
+  p.has_stick = true;
+  p.buttons = {{-1, {}},
+               {-2, {}},
+               {ValidKey(first) ? first : 32, {}},
+               {ValidKey(second) ? second : 82, {}}};
+  return p;
+}
+
+void AddMissingPreset(Library& lib, const Profile& preset) {
+  if (lib.profiles.size() >= kProfileLimit) return;
+  for (const auto& profile : lib.profiles)
+    if (profile.name == preset.name) return;
+  lib.profiles.push_back(preset);
+}
+
 Library Load(const json& q) {
+  Profile blank;
+  blank.name = q.value("blankName", "Blank layout");
+  if (blank.name.empty() || blank.name.size() > 64) blank.name = "Blank layout";
   const auto saved = q.value("saved", std::string());
   if (!saved.empty()) {
     try {
-      auto lib = json::parse(saved).get<Library>();
-      if (Valid(lib)) return lib;
+      auto data = json::parse(saved);
+      auto& profiles = data.at("profiles");
+      // Old libraries always included a stick. Migrate once so deleting the
+      // blank profile later never causes it to be recreated.
+      const bool legacy =
+          !profiles.empty() && !profiles.front().contains("has_stick");
+      if (legacy) {
+        for (auto& item : profiles) item["has_stick"] = true;
+      }
+      auto lib = data.get<Library>();
+      if (Valid(lib)) {
+        if (!legacy) return lib;
+        // Merely opening game mode used to save the stock WASD layout.
+        const auto wasd = WasdProfile();
+        if (lib.profiles.size() == 1 && json(lib.profiles.front()) == json(wasd))
+          return {0, {blank, wasd}};
+        AddMissingPreset(lib, blank);
+        AddMissingPreset(lib, wasd);
+        return lib;
+      }
     } catch (const json::exception&) {
     }
   }
-  int first = q.value("first", 32), second = q.value("second", 82);
-  Profile initial;
-  initial.name = "WASD";
-  initial.buttons = {{-1, {}},
-                     {-2, {}},
-                     {ValidKey(first) ? first : 32, {}},
-                     {ValidKey(second) ? second : 82, {}}};
-  return {0, {initial}};
+  return {0, {blank, WasdProfile(q.value("first", 32), q.value("second", 82))}};
 }
 
 struct Point {
@@ -245,7 +281,9 @@ std::vector<Control> Project(const Profile& profile, double w, double h) {
   };
   std::vector<Control> controls;
   controls.reserve(profile.buttons.size() + 1);
-  controls.push_back(project(1, 0, profile.stick, {72, h - 72}));
+  if (profile.has_stick)
+    controls.push_back(project(1, 0, profile.stick, {72, h - 72}));
+  const size_t first_button = controls.size();
   const size_t columns = std::max(1, int((w - 72) / 58) + 1);
   for (size_t i = 0; i < profile.buttons.size(); ++i) {
     const auto& b = profile.buttons[i];
@@ -259,11 +297,11 @@ std::vector<Control> Project(const Profile& profile, double w, double h) {
   // Reserve the stick and explicitly placed buttons before laying out automatic
   // buttons. Re-evaluate collisions after rotation, retaining saved positions.
   PlacementSearch search(w, h);
-  search.Place(controls.front());
+  if (profile.has_stick) search.Place(controls.front());
   for (bool manual : {true, false}) {
-    for (size_t i = 1; i < controls.size(); ++i) {
-      if ((profile.buttons[i - 1].placement.pos[0] >= 0) != manual) continue;
-      search.Place(controls[i]);
+    for (size_t i = 0; i < profile.buttons.size(); ++i) {
+      if ((profile.buttons[i].placement.pos[0] >= 0) != manual) continue;
+      search.Place(controls[first_button + i]);
     }
   }
   return controls;
@@ -273,6 +311,7 @@ void Edit(Library& lib, const json& q, double w, double h) {
   auto& p = lib.profiles[lib.active];
   const auto op = q.value("op", std::string());
   const int id = q.value("id", 0), key = q.value("key", 0);
+  const bool stick = id == 1 && p.has_stick;
   const bool button = id >= 3 && size_t(id - 3) < p.buttons.size();
   if (op == "select" && id >= 0 && size_t(id) < lib.profiles.size())
     lib.active = id;
@@ -292,16 +331,21 @@ void Edit(Library& lib, const json& q, double w, double h) {
   } else if (op == "deleteProfile" && lib.profiles.size() > 1) {
     lib.profiles.erase(lib.profiles.begin() + lib.active);
     lib.active = std::min(lib.active, int(lib.profiles.size()) - 1);
-  } else if (op == "direction" && id >= 0 && id < 4 && ValidKey(key))
+  } else if (op == "addStick")
+    p.has_stick = true;
+  else if (op == "direction" && p.has_stick && id >= 0 && id < 4 &&
+           ValidKey(key))
     p.dirs[id] = key;
   else if (op == "add" && ValidButton(key))
     p.buttons.push_back({key, {}});
   else if (op == "bind" && button && ValidButton(key))
     p.buttons[id - 3].key = key;
+  else if (op == "remove" && stick)
+    p.has_stick = false;
   else if (op == "remove" && button)
-    p.buttons.erase(p.buttons.begin() + id - 3);
-  else if ((op == "move" || op == "resize") && (id == 1 || button)) {
-    auto& place = id == 1 ? p.stick : p.buttons[id - 3].placement;
+    p.buttons.erase(p.buttons.begin() + (id - 3));
+  else if ((op == "move" || op == "resize") && (stick || button)) {
+    auto& place = stick ? p.stick : p.buttons[id - 3].placement;
     const double radius = Radius(id, place.size);
     if (op == "move") {
       place.pos = Travel(w, h, radius).encode(

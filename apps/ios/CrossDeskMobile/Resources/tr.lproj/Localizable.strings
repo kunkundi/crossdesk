@@ -426,7 +426,10 @@
 "游戏按键" = "Oyun kontrolleri";
 "布局方案" = "Düzen profilleri";
 "复制布局" = "Düzeni çoğalt";
-"添加按键" = "Düğme ekle";
+"空白布局" = "Boş düzen";
+"方向摇杆" = "Yön çubuğu";
+"添加控件" = "Denetim ekle";
+"点 + 添加控件，或点布局名称切换方案" = "Kontrol eklemek için + simgesine, düzeni değiştirmek için düzen adına dokunun";
 "上下切换编辑栏" = "Düzenleme çubuğunu üste veya alta taşı";
 "重命名" = "Yeniden adlandır";
 "名称无效或已存在" = "Kısa ve benzersiz bir ad girin";

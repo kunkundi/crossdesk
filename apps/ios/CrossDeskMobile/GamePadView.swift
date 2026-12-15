@@ -50,6 +50,13 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         add = UIButton(type: .system), moveTools = UIButton(type: .system)
     private var toolsAtBottom = false
     private var layout: Layout?
+    private var stickControl: Control? {
+        guard let first = layout?.controls.first, first.id == Self.stickID else { return nil }
+        return first
+    }
+    private var editHint: String {
+        tr(layout?.controls.isEmpty == true ? "点 + 添加控件，或点布局名称切换方案" : "轻点选中，双指缩放，再点编辑")
+    }
     private var editing = false
     private var owners = [Int: (touch: UITouch, key: Int, last: CGPoint)]()
     private var keyLabels = [Int: String]()
@@ -80,7 +87,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         done.addAction(UIAction { [weak self] _ in self?.finishEditing?() }, for: .touchUpInside)
         profiles.showsMenuAsPrimaryAction = true
         add.setImage(UIImage(systemName: "plus"), for: .normal)
-        add.accessibilityLabel = tr("添加按键")
+        add.accessibilityLabel = tr("添加控件")
         add.showsMenuAsPrimaryAction = true
         moveTools.setImage(UIImage(systemName: "arrow.up.arrow.down"), for: .normal)
         moveTools.accessibilityLabel = tr("上下切换编辑栏")
@@ -91,7 +98,6 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(releaseInput),
             name: UIApplication.willResignActiveNotification, object: nil)
-        hint.text = tr("轻点选中，双指缩放，再点编辑")
         hint.numberOfLines = 0
         hint.font = .systemFont(ofSize: 12)
         hint.textColor = .white
@@ -113,7 +119,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         let saved = store.string(forKey: "gameLayoutsV1") ?? ""
         let request: [String: Any] = [
             "op": op, "id": id, "key": key, "name": title, "x": point.x, "y": point.y, "size": size,
-            "w": bounds.width, "h": bounds.height, "saved": saved,
+            "w": bounds.width, "h": bounds.height, "saved": saved, "blankName": tr("空白布局"),
             "first": store.object(forKey: "gameAction0") as? Int ?? 32,
             "second": store.object(forKey: "gameAction1") as? Int ?? 82,
         ]
@@ -127,6 +133,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             for key in next.keys { keyLabels[key.key] = key.label }
         }
         if ["select", "copy", "remove", "deleteProfile"].contains(op) { clearEditGesture(); selectedID = nil }
+        if op == "addStick" { selectedID = Self.stickID }
         if op == "add" { selectedID = next.controls.last?.id }
         layout = next
         updateTools()
@@ -139,16 +146,20 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         selectedID = nil
         updateTools()
         setNeedsDisplay()
-        UIAccessibility.post(notification: .announcement, argument: editing ? tr("轻点选中，双指缩放，再点编辑") : tr("完成"))
+        UIAccessibility.post(notification: .announcement, argument: editing ? editHint : tr("完成"))
     }
     private func keyMenu(_ op: String, id: Int, current: Int? = nil) -> UIMenu {
         let keys = (op == "direction" ? [] : [-1, -2, -3]) + (layout?.keys.map { $0.key } ?? [])
-        return UIMenu(
-            children: keys.map { code in
-                UIAction(title: name(code), state: code == current ? .on : .off) { [weak self] _ in
-                    self?.apply(op, id: id, key: code)
-                }
+        var items: [UIMenuElement] = []
+        if op == "add", stickControl == nil {
+            items.append(UIAction(title: tr("方向摇杆")) { [weak self] _ in self?.apply("addStick") })
+        }
+        for code in keys {
+            items.append(UIAction(title: name(code), state: code == current ? .on : .off) { [weak self] _ in
+                self?.apply(op, id: id, key: code)
             })
+        }
+        return UIMenu(children: items)
     }
     private func updateToolVisibility() {
         let hidden = !editing || dragCenter != nil || pinchSize != nil
@@ -162,6 +173,10 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private func updateTools() {
         updateToolVisibility()
         guard editing, let layout else { return }
+        if hint.text != editHint {
+            hint.text = editHint
+            setNeedsLayout()
+        }
         profiles.setTitle(layout.names[layout.active] + " ▾", for: .normal)
         var items: [UIMenuElement] = layout.names.enumerated().map { index, title in
             UIAction(title: title, state: index == layout.active ? .on : .off) { [weak self] _ in
@@ -263,22 +278,23 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             let c = layout.controls.first(where: { $0.id == id })
         else { return nil }
         let resize = UIAction(title: tr("调整大小") + " · \(c.size)%") { [weak self] _ in self?.resizeControl(c) }
+        let remove = UIAction(title: tr("删除"), attributes: .destructive) { [weak self] _ in
+            self?.apply("remove", id: id)
+        }
         if id == Self.stickID {
             let rows: [UIMenuElement] = ["↑", "←", "↓", "→"].enumerated().map { i, arrow in
                 UIMenu(
                     title: arrow + "   " + name(layout.dirs[i]),
                     children: keyMenu("direction", id: i, current: layout.dirs[i]).children)
             }
-            return UIMenu(children: [resize] + rows)
+            return UIMenu(children: [resize] + rows + [remove])
         }
         return UIMenu(children: [
             resize,
             UIMenu(
                 title: tr("编辑") + " · " + name(c.key),
                 children: keyMenu("bind", id: id, current: c.key).children),
-            UIAction(title: tr("删除"), attributes: .destructive) { [weak self] _ in
-                self?.apply("remove", id: id)
-            },
+            remove,
         ])
     }
     override func layoutSubviews() {
@@ -349,7 +365,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         }
     }
     private func moveStick(_ p: CGPoint) {
-        guard let layout, let c = layout.controls.first else { return }
+        guard let layout, let c = stickControl else { return }
         let travel = 46 * c.scale
         let x = (p.x - c.x) / travel
         let y = (p.y - c.y) / travel

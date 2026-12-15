@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"遊戲按鍵"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"佈局方案"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"複製配置"</string>
-    <string name="text_48952d45d053879f" formatted="false">"新增按鍵"</string>
+    <string name="text_43de059481c7c684" formatted="false">"空白佈局"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"方向搖桿"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"新增控制項"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"點 + 新增控制項，或點佈局名稱切換方案"</string>
     <string name="text_d536afe77907ed12" formatted="false">"上下切換編輯列"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"重新命名"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"請使用較短且不重複的名稱"</string>

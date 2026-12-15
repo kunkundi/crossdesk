@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"游戏按键"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"布局方案"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"复制布局"</string>
-    <string name="text_48952d45d053879f" formatted="false">"添加按键"</string>
+    <string name="text_43de059481c7c684" formatted="false">"空白布局"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"方向摇杆"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"添加控件"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"点 + 添加控件，或点布局名称切换方案"</string>
     <string name="text_d536afe77907ed12" formatted="false">"上下切换编辑栏"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"重命名"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>

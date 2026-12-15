@@ -15,7 +15,7 @@ interface PadLayout {
   minSize: number; maxSize: number;
 }
 interface LayoutRequest {
-  saved: string; op: string; id: number; key: number; name: string; x: number; y: number;
+  saved: string; blankName: string; op: string; id: number; key: number; name: string; x: number; y: number;
   w: number; h: number; first: number; second: number; size: number;
 }
 
@@ -70,7 +70,7 @@ export struct MobileGamePad {
     if (!this.controller || this.viewWidth <= 0 || this.viewHeight <= 0) return;
     const store = this.controller.store;
     const saved = store.text('gameLayoutsV1', '');
-    const q: LayoutRequest = { saved: saved, op: op, id: id, key: key, name: name, x: x, y: y, size: size,
+    const q: LayoutRequest = { saved: saved, blankName: tr('空白布局'), op: op, id: id, key: key, name: name, x: x, y: y, size: size,
       w: this.viewWidth, h: this.viewHeight, first: store.number('gameAction0',32), second: store.number('gameAction1',82) };
     const result = bridge.mobileGameLayout(JSON.stringify(q));
     if (result.length === 0) return;
@@ -82,7 +82,8 @@ export struct MobileGamePad {
     if (['select', 'copy', 'remove', 'deleteProfile'].includes(op)) {
       this.clearGesture(); this.selectedId = 0;
     }
-    if (op === 'add') this.selectedId = next.controls[next.controls.length - 1].id;
+    if (op === 'addStick') this.selectedId = stickId;
+    if (op === 'add' && next.controls.length > 0) this.selectedId = next.controls[next.controls.length - 1].id;
     this.layout = next;
   }
   private visibleX(c: PadControl): number { return this.dragId === c.id ? this.dragX : c.x; }
@@ -97,6 +98,7 @@ export struct MobileGamePad {
   }
   private stick(x: number, y: number): void {
     const c = this.layout.controls[0], dirs = this.layout.dirs;
+    if (c?.id !== stickId) return;
     const travel = 46 * c.size / 100;
     const dx = (x-c.x)/travel, dy = (y-c.y)/travel, length = Math.max(1,Math.hypot(dx,dy));
     this.stickX = dx/length; this.stickY = dy/length;
@@ -279,8 +281,8 @@ export struct MobileGamePad {
           Button(arrow+'   '+this.keyName(this.layout.dirs[i])).height(36).onClick(() => { this.target=i; this.panel='direction'; })
         })
       } else {
-        if (this.panel === 'bind') {
-          Button(tr('删除')).height(36).onClick(() => { this.apply('remove',this.target); this.panel=''; })
+        if (this.panel === 'add' && this.layout.controls[0]?.id !== stickId) {
+          Button(tr('方向摇杆')).height(36).onClick(() => { this.apply('addStick'); this.panel = ''; })
         }
         Scroll() {
           Flex({wrap:FlexWrap.Wrap}) {
@@ -292,7 +294,12 @@ export struct MobileGamePad {
           }.width('100%')
         }.layoutWeight(1).width('100%')
       }
-      Button(tr('取消')).height(36).onClick(() => { this.panel = ''; })
+      Row({ space: 12 }) {
+        if (this.panel === 'directions' || this.panel === 'bind') {
+          Button(tr('删除')).height(36).onClick(() => { this.apply('remove',this.target); this.panel = ''; })
+        }
+        Button(tr('取消')).height(36).onClick(() => { this.panel = ''; })
+      }
     }.width(Math.min(380,this.viewWidth-16)).height(Math.min(330,this.viewHeight-16))
       .justifyContent(FlexAlign.Center).padding(12).borderRadius(14).backgroundColor('#F1F3F5')
       .position({x:Math.max(8,(this.viewWidth-380)/2),y:Math.max(8,(this.viewHeight-330)/2)})
@@ -328,13 +335,14 @@ export struct MobileGamePad {
             .accessibilityText(tr('完成')).backgroundColor('#BB404448')
             .onClick(() => { this.release(); this.selectedId = 0; this.editing = false; })
           Button(this.currentName()+' ▾').constraintSize({maxWidth:Math.max(44,Math.min(150,this.viewWidth-168))}).height(44).bindMenu(this.profileMenu(), { title: tr('布局方案') })
-          Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加按键'))
+          Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加控件'))
             .onClick(() => { this.target=0; this.panel='add'; })
           Button('⇅').width(44).height(44).padding(0).accessibilityText(tr('上下切换编辑栏'))
             .onClick(() => { this.toolsAtBottom = !this.toolsAtBottom; })
         }.position({x:12,y:this.toolsAtBottom ? Math.max(0,this.viewHeight-56) : 12})
         if (!this.panel) {
-          Text(tr('轻点选中，双指缩放，再点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
+          Text(tr(this.layout.controls.length === 0 ? '点 + 添加控件，或点布局名称切换方案' : '轻点选中，双指缩放，再点编辑'))
+            .constraintSize({ maxWidth: Math.max(0, this.viewWidth - 24) }).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
             .position({x:12,y:this.toolsAtBottom ? Math.max(0,this.viewHeight-76) : 60}).hitTestBehavior(HitTestMode.None)
         }
       }

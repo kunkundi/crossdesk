@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"게임 버튼 설정"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"레이아웃 프로필"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"레이아웃 복제"</string>
-    <string name="text_48952d45d053879f" formatted="false">"버튼 추가"</string>
+    <string name="text_43de059481c7c684" formatted="false">"빈 레이아웃"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"방향 스틱"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"컨트롤 추가"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"+를 눌러 컨트롤을 추가하거나 레이아웃 이름을 눌러 전환하세요"</string>
     <string name="text_d536afe77907ed12" formatted="false">"편집 도구 모음을 위아래로 이동"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"이름 변경"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"짧고 중복되지 않는 이름을 입력하세요"</string>

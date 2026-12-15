@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"Игровые кнопки"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"Профили раскладки"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"Создать копию раскладки"</string>
-    <string name="text_48952d45d053879f" formatted="false">"Добавить кнопку"</string>
+    <string name="text_43de059481c7c684" formatted="false">"Пустая раскладка"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"Джойстик"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"Добавить элемент управления"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"Нажмите +, чтобы добавить элементы управления, или название раскладки, чтобы сменить профиль"</string>
     <string name="text_d536afe77907ed12" formatted="false">"Переместить панель редактирования вверх или вниз"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Переименовать"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Укажите короткое уникальное имя"</string>

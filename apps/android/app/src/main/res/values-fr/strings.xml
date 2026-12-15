@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"Profils de disposition"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>
-    <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
+    <string name="text_43de059481c7c684" formatted="false">"Disposition vide"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"Stick directionnel"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"Ajouter une commande"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"Touchez + pour ajouter des commandes ou le nom de la disposition pour changer de profil"</string>
     <string name="text_d536afe77907ed12" formatted="false">"Déplacer la barre d’édition en haut ou en bas"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>

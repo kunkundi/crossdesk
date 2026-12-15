@@ -16,11 +16,21 @@ remain available. The native archive excludes GUPnP and its HTTP/XML dependencie
 
 ## Touch controls for games
 
-Open **Game mode** in the floating session menu. The stick defaults to WASD and supports diagonals. Action buttons can bind to keyboard keys or mouse buttons and default to LMB, RMB, Space and R. On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
+Open **Game mode** in the floating session menu. The first time you play, **Blank layout** leaves the screen clear of game controls. Game mode remembers your last layout.
+
+To use the **WASD** preset, tap **Edit game controls** in the floating menu, then tap the layout name in the toolbar and choose **WASD**. This preset includes a stick that supports diagonal movement and four buttons for LMB, RMB, Space and R.
+
+On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
 
 On a host that supports touch input, tap a waypoint outside the controls in **Game mode**, even while holding the stick. Swipe open space to turn. To drag the map or pinch to zoom, also turn on **Native touch**. The game then handles gestures outside the controls, and you can drag LMB or RMB to turn on hosts with relative mouse input.
 
-In the floating menu, tap **Edit game controls** next to **Exit game mode**. Tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. Each profile can have as many action buttons as you need. Drag buttons or the stick to the top edge of the screen. If the toolbar covers a control, tap the up and down arrows to move the toolbar between the top and bottom. Tap the checkmark to resume play. The **Layout profiles** menu lets you duplicate, name and switch between up to 12 profiles on this device.
+Use **Edit game controls** to customize the layout for each game.
+
+- Tap **+** to add a directional stick, a keyboard key or a mouse button. Each layout supports one stick and any number of action buttons.
+- Tap a control to select it. A yellow outline and percentage mark the selection. Drag it anywhere on the screen, including the top edge, or pinch to resize it from 50% to 300%. Lift either finger to save.
+- Tap the selected control again to change its bindings, enter a precise size or delete it. Adding the stick back to the same layout restores its position, size and bindings.
+- Tap the layout name to open **Layout profiles**. You can duplicate, rename and switch between up to 12 profiles on this device.
+- If the toolbar covers a control, tap the up and down arrows to move it to the other edge. Tap the checkmark to resume play.
 
 ## Trusted device authentication
 

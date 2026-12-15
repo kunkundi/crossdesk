@@ -456,7 +456,10 @@
     <string name="text_66dadd5c95cfa114" formatted="false">"Oyun kontrolleri"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"Düzen profilleri"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"Düzeni çoğalt"</string>
-    <string name="text_48952d45d053879f" formatted="false">"Düğme ekle"</string>
+    <string name="text_43de059481c7c684" formatted="false">"Boş düzen"</string>
+    <string name="text_7345d127b36e33a0" formatted="false">"Yön çubuğu"</string>
+    <string name="text_7be0d8216f325b13" formatted="false">"Denetim ekle"</string>
+    <string name="text_df29d41a73d0a06d" formatted="false">"Kontrol eklemek için + simgesine, düzeni değiştirmek için düzen adına dokunun"</string>
     <string name="text_d536afe77907ed12" formatted="false">"Düzenleme çubuğunu üste veya alta taşı"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Yeniden adlandır"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Kısa ve benzersiz bir ad girin"</string>

@@ -426,7 +426,10 @@
 "游戏按键" = "Commandes de jeu";
 "布局方案" = "Profils de disposition";
 "复制布局" = "Dupliquer la disposition";
-"添加按键" = "Ajouter un bouton";
+"空白布局" = "Disposition vide";
+"方向摇杆" = "Stick directionnel";
+"添加控件" = "Ajouter une commande";
+"点 + 添加控件，或点布局名称切换方案" = "Touchez + pour ajouter des commandes ou le nom de la disposition pour changer de profil";
 "上下切换编辑栏" = "Déplacer la barre d’édition en haut ou en bas";
 "重命名" = "Renommer";
 "名称无效或已存在" = "Saisissez un nom court et unique";
