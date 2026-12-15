@@ -266,7 +266,10 @@ bool StartSharedHostService(bool offer_repair, std::string& error) {
 }  // namespace
 
 bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
+  // Saving unrelated preferences does not require reprovisioning an active
+  // host. Enabling IP access separately already prepares the machine profile.
   if (enabled && SupportsServiceAutostart() && config_center_->IsIpDirectEnabled() &&
+      (!shared_identity_ || !ServiceAutostartMatches(true)) &&
       !PrepareUnattendedLan()) {
     error = lan_error_;
     return false;

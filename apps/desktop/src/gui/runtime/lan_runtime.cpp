@@ -69,11 +69,18 @@ bool GuiRuntime::PrepareUnattendedLan() {
 #endif
 
 void GuiRuntime::InitializeLan() {
+  lan_waiting_for_time_ = false;
   if (stopping_ || lan_ || !config_center_->IsIpDirectEnabled()) return;
 #if defined(__linux__) && !defined(__OHOS__)
   if (HeadlessConsole::Instance().active()) return;
 #endif
   lan_error_.clear();
+  // In dual mode, wait for the same sample as ID registration before loading
+  // or creating a certificate. The unattended host retries on its own loop.
+  if (!UpdateNetworkTime()) {
+    lan_waiting_for_time_ = !unattended_host_;
+    return;
+  }
   lan::SessionManager::Hooks hooks;
   hooks.diagnostic = [](const std::string& line) {
     LOG_INFO("LAN dial {}", line);
@@ -221,6 +228,9 @@ bool GuiRuntime::LanAvailable() const {
   return lan_ && !lan_stopping_ && !stopping_;
 }
 void GuiRuntime::TickLan() {
+  if (lan_waiting_for_time_ && (network_time_ == NetworkTimeStatus::Ready ||
+                                network_time_ == NetworkTimeStatus::System))
+    InitializeLan();
   if (lan_) lan_->Tick();
   if (lan_ && lan_stopping_ && lan_->Quiescent()) {
     // Drain async authentication, media preparation and callbacks before

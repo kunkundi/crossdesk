@@ -27,6 +27,7 @@
 #include <string_view>
 
 #include "minirtc.h"
+#include "network/lan/lan_identity.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -303,6 +304,7 @@ NetworkTimeStatus Roughtime::Poll(bool enabled) {
     std::lock_guard lock(clock_mutex);
     sample.reset();
     MiniRtcSetVerificationClock(enabled ? ReadTime : nullptr);
+    lan::SetCertificateClock(enabled ? ReadTime : nullptr);
   }
   if (!enabled) return NetworkTimeStatus::System;
   const auto now = BootMillis();

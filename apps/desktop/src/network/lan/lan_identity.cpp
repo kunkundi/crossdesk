@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
+#include <ctime>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -37,6 +40,23 @@
 
 namespace crossdesk::lan {
 namespace {
+std::atomic<CertificateClock> certificate_clock{nullptr};
+
+bool CertificateTimes(time_t& earliest, time_t& latest) {
+  const auto clock = certificate_clock.load();
+  if (!clock) {
+    earliest = latest = std::time(nullptr);
+    return earliest != time_t(-1);
+  }
+  int64_t lower = 0, upper = 0;
+  if (!clock(&lower, &upper) || lower <= 0 || upper < lower ||
+      upper > (std::numeric_limits<time_t>::max)())
+    return false;
+  earliest = static_cast<time_t>(lower);
+  latest = static_cast<time_t>(upper);
+  return true;
+}
+
 void Require(bool ok, const char* error) {
   if (!ok) throw std::runtime_error(error);
 }
@@ -180,14 +200,17 @@ std::string DecryptPassword(const nlohmann::json& record,
 }
 void CreateCertificate(const std::filesystem::path& key_path,
                        const std::filesystem::path& cert_path) {
+  time_t earliest, latest;
+  Require(CertificateTimes(earliest, latest), "NetworkTimeUnavailable");
   std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
       EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "prime256v1"), EVP_PKEY_free);
   std::unique_ptr<X509, decltype(&X509_free)> cert(X509_new(), X509_free);
   Require(key && cert, "Cannot generate LAN identity");
   X509_set_version(cert.get(), 2);
   ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1);
-  X509_gmtime_adj(X509_getm_notBefore(cert.get()), -300);
-  X509_gmtime_adj(X509_getm_notAfter(cert.get()), 10L * 365 * 86400);
+  Require(X509_time_adj_ex(X509_getm_notBefore(cert.get()), 0, -300, &earliest) &&
+              X509_time_adj_ex(X509_getm_notAfter(cert.get()), 10 * 365, 0, &earliest),
+          "Cannot set LAN certificate validity");
   X509_set_pubkey(cert.get(), key.get());
   auto* name = X509_get_subject_name(cert.get());
   X509_NAME_add_entry_by_txt(
@@ -469,16 +492,31 @@ bool ValidPassword(const std::string& password) {
              "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy"
              "z") == std::string::npos;
 }
+void SetCertificateClock(CertificateClock clock) {
+  certificate_clock.store(clock);
+}
 bool VerifyLanCertificate(X509* cert) {
-  if (!cert || !X509_get0_pubkey(cert)) return false;
-  return X509_cmp_current_time(X509_get0_notBefore(cert)) < 0 &&
-         X509_cmp_current_time(X509_get0_notAfter(cert)) > 0 &&
+  time_t earliest, latest;
+  if (!cert || !X509_get0_pubkey(cert) || !CertificateTimes(earliest, latest)) return false;
+  return X509_cmp_time(X509_get0_notBefore(cert), &earliest) == -1 &&
+         X509_cmp_time(X509_get0_notAfter(cert), &latest) == 1 &&
          X509_verify(cert, X509_get0_pubkey(cert)) == 1 &&
          X509_check_purpose(cert, X509_PURPOSE_SSL_SERVER, 0) == 1 &&
          (X509_get_key_usage(cert) & KU_DIGITAL_SIGNATURE) != 0;
 }
 Identity::Identity(std::filesystem::path directory)
     : directory_(std::move(directory)) {}
+bool Identity::ReadListenAll(const std::filesystem::path& directory) {
+  // Opening Settings must not provision an identity or depend on TLS readiness.
+  const auto store = directory / "identity.json";
+  if (!std::filesystem::exists(store)) return true;
+  const auto profile = nlohmann::json::parse(Read(store));
+  Require(profile.is_object(), "Invalid LAN identity store");
+  const auto settings = profile.find("settings");
+  if (settings == profile.end() || settings->is_null()) return true;
+  Require(settings->is_object(), "Invalid LAN settings");
+  return settings->value("listen_all", true);
+}
 void Identity::Load() {
   DevicePassword::CheckSupport();
 #ifdef _WIN32

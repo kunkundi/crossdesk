@@ -2456,17 +2456,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
   try {
-    bool listen_all = true;
-    if (lan_) {
-      listen_all = lan_->identity().listen_all();
-    } else {
-      const auto directory = LanDirectory();
-      if (std::filesystem::exists(directory / "identity.json")) {
-        lan::Identity identity(directory);
-        identity.Load();
-        listen_all = identity.listen_all();
-      }
-    }
+    const bool listen_all = lan_ ? lan_->identity().listen_all()
+                                 : lan::Identity::ReadListenAll(LanDirectory());
     main->set_lan_listen_all(listen_all);
     main->set_lan_listen_all_draft(listen_all);
   } catch (const std::exception& error) {

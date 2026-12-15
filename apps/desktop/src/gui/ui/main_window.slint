@@ -2502,6 +2502,7 @@ export component MainWindow inherits Window {
             private property <bool> show-version: root.lan-mode || (self.online && !root.signal-tls-error);
             private property <string> connection-status: root.lan-mode
                 ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message)
+                    : !root.lan-listening && root.network-time-status != "" ? root.network-time-status
                     : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error)
                     : root.lan-listening ? (root.ip-only-status == "" ? GalleryStrings.texts[97] : "")
                     : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
