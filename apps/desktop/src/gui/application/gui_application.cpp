@@ -1142,6 +1142,9 @@ window_geometry::PhysicalRect PhysicalDisplayBounds(const SDL_Rect& bounds) {
 
 bool PositionWindowAtCenter(slint::Window& window, const slint::Window& anchor,
                             float logical_width, float logical_height) {
+#if defined(_WIN32)
+  if (PositionWindowsStreamWindow(window, anchor, logical_width, logical_height)) return true;
+#endif
   if (!CanUseGlobalPointerPosition()) {
     return false;
   }
@@ -6096,8 +6099,11 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   if (stream->get_custom_titlebar()) view.normal_size.height += kStreamTitlebarLogicalHeight;
   if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
     view.normal_size = *saved;
+  // Windows waits for the native frame to fit the saved size to the monitor's work area.
+#if !defined(_WIN32)
   stream->window().set_size(slint::LogicalSize({
       static_cast<float>(view.normal_size.width), static_cast<float>(view.normal_size.height)}));
+#endif
 }
 
 void GuiApplication::SetStreamFullscreen(StreamView& view, bool fullscreen) {
