@@ -244,6 +244,8 @@
     <string name="text_dffd0c12b8f27247" formatted="false">"仮想マウス"</string>
     <string name="text_f19f31f1b0abe41d" formatted="false">"仮想マウスのポインタを固定"</string>
     <string name="text_0650ffea68a34cf3" formatted="false">"ポインタを固定"</string>
+    <string name="text_b6cd8dc78a0aa7dd" formatted="false">"ポインタに追従"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"仮想マウスのボタンをポインタに追従させる"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"スクロール方向を反転"</string>
     <string name="text_537f1d58c460e682" formatted="false">"仮想マウスをドラッグ"</string>
     <string name="text_62c199f37bf95869" formatted="false">"ローカル ショートカットを使用してリモート プライバシー画面のロックが解除されました。再度ロックするとプライバシーが回復され、ローカル ショートカットのロック解除が無効になります。"</string>

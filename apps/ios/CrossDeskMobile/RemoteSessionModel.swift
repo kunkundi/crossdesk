@@ -112,9 +112,20 @@ struct MobileSessionPreferences: Codable {
     var statusOrbPlacement: OrbPlacement?
     var manualMouseBarCenter: CGPoint?
     private var storedFixedMousePointer: Bool?
+    private var storedMouseBarFollowsPointer: Bool?
     var fixedMousePointer: Bool {
         get { storedFixedMousePointer ?? false }
-        set { storedFixedMousePointer = newValue }
+        set {
+            storedFixedMousePointer = newValue
+            storedMouseBarFollowsPointer = false
+        }
+    }
+    var mouseBarFollowsPointer: Bool {
+        get { !fixedMousePointer && storedMouseBarFollowsPointer == true }
+        set {
+            storedMouseBarFollowsPointer = newValue
+            if newValue { storedFixedMousePointer = false }
+        }
     }
     private var storedInvertWheel: Bool?
     var invertWheel: Bool {
@@ -164,6 +175,7 @@ struct MobileSessionPreferences: Codable {
                     statusOrbPlacement: orbPlacement,
                     manualMouseBarCenter: mouseBarCenter,
                     storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
+                    storedMouseBarFollowsPointer: defaults.bool(forKey: "crossdesk.mobile.mouse-bar-follows-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
                     storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool,
@@ -185,6 +197,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
+        defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(invertWheel, forKey: "crossdesk.mobile.invert-wheel")
         defaults.set(swapCtrlAndCommand, forKey: "crossdesk.mobile.swap-ctrl-command")
         defaults.set(orientation == .automatic, forKey: "crossdesk.mobile.auto-rotate")

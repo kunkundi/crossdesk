@@ -244,6 +244,8 @@
     <string name="text_dffd0c12b8f27247" formatted="false">"Sanal fare"</string>
     <string name="text_f19f31f1b0abe41d" formatted="false">"Sanal fare işaretçisini sabitle"</string>
     <string name="text_0650ffea68a34cf3" formatted="false">"İşaretçiyi sabitle"</string>
+    <string name="text_b6cd8dc78a0aa7dd" formatted="false">"İşaretçiyi izle"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Sanal fare düğmeleri işaretçiyi takip etsin"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Kaydırma yönünü ters çevir"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Sanal fareyi sürükle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir."</string>

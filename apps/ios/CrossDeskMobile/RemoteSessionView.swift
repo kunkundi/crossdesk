@@ -461,6 +461,7 @@ struct RemoteSessionView: View {
         .onValueChange(of: session.preferences.fixedMousePointer) { pinned in
             mouseInput.releaseAll()
             if pinned { mouseInput.virtualPointer = nil }
+            if !pinned && viewport.freelyPanned { viewport = RemoteViewportState(scale: viewport.scale) }
         }
         .onValueChange(of: gameActive) { active in
             if !active { editingGameControls = false }
@@ -839,6 +840,10 @@ struct RemoteSessionView: View {
     }
 
     private func dragMouseGrip(by delta: CGSize) {
+        if session.preferences.mouseBarFollowsPointer {
+            mouseInput.moveVirtualPointer(by: delta)
+            return
+        }
         guard !session.preferences.fixedMousePointer, let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
         draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
     }
@@ -846,7 +851,7 @@ struct RemoteSessionView: View {
     private func finishMouseGripDrag(completed: Bool) {
         guard draggedMouseBarCenter != nil else { return }
         defer { draggedMouseBarCenter = nil }
-        guard completed, !session.preferences.fixedMousePointer,
+        guard completed, !session.preferences.fixedMousePointer, !session.preferences.mouseBarFollowsPointer,
               let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
         session.editSessionPreferences { $0.manualMouseBarCenter = center }
     }
@@ -865,7 +870,7 @@ struct RemoteSessionView: View {
             let center = keyboardCenter(in: controlsFrame.size, panelSize: size)
             keyboard = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                               width: size.width, height: size.height)
-        } else if keyboardInputVisible && session.preferences.fixedMousePointer {
+        } else if keyboardInputVisible && (session.preferences.fixedMousePointer || session.preferences.mouseBarFollowsPointer) {
             keyboard = keyboardGeometry.coveredFrames.reduce(CGRect.null) { $0.union($1) }
                 .offsetBy(dx: surface.minX, dy: surface.minY)
         }
@@ -878,6 +883,7 @@ struct RemoteSessionView: View {
                                   fixedPicture: session.nativeTouchEnabled || !RemoteVideoGeometry.canPanForPointer(
                                       scale: viewport.scale, fixedPicture: session.preferences.fixedPicture),
                                   fixedPointer: session.preferences.fixedMousePointer,
+                                  followsPointer: session.preferences.mouseBarFollowsPointer,
                                   manualCenter: draggedMouseBarCenter ?? session.preferences.manualMouseBarCenter,
                                   targetBounds: targetBounds)
     }
@@ -1683,6 +1689,16 @@ private struct FloatingSessionMenu: View {
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: 7), count: columnCount)
     }
+    private var invertWheelButton: some View {
+        FloatingControlButton(title: NSLocalizedString("翻转滚轮方向", comment: ""),
+                              icon: HStack(spacing: 1) {
+                                  Image(systemName: "computermouse")
+                                  Image(systemName: "arrow.up.and.down").imageScale(.small)
+                              },
+                              selected: session.preferences.invertWheel) {
+            session.editSessionPreferences { $0.invertWheel.toggle() }
+        }
+    }
 
     init(session: RemoteSessionModel,
          columnCount: Int,
@@ -1885,19 +1901,24 @@ private struct FloatingSessionMenu: View {
                                               action: showKeyboard)
                         FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                               symbol: "computermouse", action: toggleMouse)
+                        // Keep both pointer modes on the same row in either grid.
+                        let wheelFirst = columnCount == (session.isConnected ? 4 : 3)
+                        if wheelFirst { invertWheelButton }
                         FloatingControlButton(title: NSLocalizedString("固定指针", comment: ""),
                                               icon: FixedPointerIcon(locked: session.preferences.fixedMousePointer),
                                               selected: session.preferences.fixedMousePointer) {
                             session.editSessionPreferences { $0.fixedMousePointer.toggle() }
                         }
-                        FloatingControlButton(title: NSLocalizedString("翻转滚轮方向", comment: ""),
+                        FloatingControlButton(title: NSLocalizedString("跟随指针", comment: ""),
                                               icon: HStack(spacing: 1) {
-                                                  Image(systemName: "computermouse")
-                                                  Image(systemName: "arrow.up.and.down").imageScale(.small)
+                                                  Image(systemName: "cursorarrow")
+                                                  Image(systemName: "computermouse").imageScale(.small)
                                               },
-                                              selected: session.preferences.invertWheel) {
-                            session.editSessionPreferences { $0.invertWheel.toggle() }
+                                              selected: session.preferences.mouseBarFollowsPointer) {
+                            releaseMouse()
+                            session.editSessionPreferences { $0.mouseBarFollowsPointer.toggle() }
                         }
+                        if !wheelFirst { invertWheelButton }
                         if session.canSwapCtrlAndCommand {
                             FloatingControlButton(title: NSLocalizedString("互换 Ctrl 与 Cmd", comment: ""),
                                                   symbol: "command",

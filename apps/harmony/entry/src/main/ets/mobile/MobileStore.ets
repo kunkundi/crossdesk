@@ -9,7 +9,8 @@ import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
-  relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; fixedPicture: boolean;
+  relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
+  fixedPicture: boolean;
   gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
@@ -42,6 +43,10 @@ export class MobileStore {
   setRotation(autoRotate: boolean, lockedLandscape: boolean): void {
     this.data.putSync('lockedLandscape', lockedLandscape);
     this.put('autoRotate', autoRotate);
+  }
+  setMouseBarMode(pinned: boolean, follows: boolean): void {
+    this.data.putSync('fixedMousePointer', pinned);
+    this.put('mouseBarFollowsPointer', follows);
   }
   number(key: string, fallback: number): number { const value = this.data.getSync(key, fallback); return typeof value === 'number' ? value : fallback; }
   put(key: string, value: string | number | boolean): void { this.data.putSync(key, value); this.data.flushSync(); }

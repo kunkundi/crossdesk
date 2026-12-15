@@ -104,6 +104,7 @@ export class MobileState {
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
   fixedMousePointer: boolean = false;
+  mouseBarFollowsPointer: boolean = false;
   invertWheel: boolean = false;
   gameMode: boolean = false;
   nativeTouch: boolean = false;
@@ -592,8 +593,18 @@ export class MobileController {
     for (const c of text) { const code = asciiKey(c); this.chord(code & 255, code & 256 ? [16] : []); }
   }
   setFixedMousePointer(value: boolean): void {
+    this.setMouseBarMode(value, false);
+  }
+  setMouseBarFollowsPointer(value: boolean): void {
+    this.setMouseBarMode(false, value);
+  }
+  private setMouseBarMode(pinned: boolean, follows: boolean): void {
     this.release();
-    this.state.fixedMousePointer = value; this.saveSetting('fixedMousePointer', value);
+    this.state.fixedMousePointer = pinned;
+    this.state.mouseBarFollowsPointer = follows;
+    if (this.state.devicePreferencesEnabled)
+      this.store.setSessionPreferences(this.scope(), this.state.profileDevice, this.sessionPreferences());
+    else this.store.setMouseBarMode(pinned, follows);
   }
   setInvertWheel(value: boolean): void {
     this.state.invertWheel = value; this.saveSetting('invertWheel', value);
@@ -620,6 +631,8 @@ export class MobileController {
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
     this.state.fixedMousePointer = custom ? (custom.fixedMousePointer ?? false) : this.store.flag('fixedMousePointer', false);
+    this.state.mouseBarFollowsPointer = !this.state.fixedMousePointer &&
+      (custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false));
     this.state.invertWheel = custom ? (custom.invertWheel ?? false) : this.store.flag('invertWheel', false);
     this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
     this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
@@ -636,7 +649,7 @@ export class MobileController {
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible,
-      fixedMousePointer: s.fixedMousePointer, invertWheel: s.invertWheel,
+      fixedMousePointer: s.fixedMousePointer, mouseBarFollowsPointer: s.mouseBarFollowsPointer, invertWheel: s.invertWheel,
       fixedPicture: s.fixedPicture, autoRotate: s.autoRotate, lockedLandscape: s.lockedLandscape,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };

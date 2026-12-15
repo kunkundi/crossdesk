@@ -233,6 +233,11 @@ final class MobileUi {
                     c.drawRoundRect(1,3,13,21,6,6,paint);path(c,7,6,7,10);
                     path(c,19,4,19,20);path(c,16,7,19,4,22,7);path(c,16,17,19,20,22,17);
                     break;
+                case "cursor_follow":
+                    path(c, 1,2, 12,9, 6.5f,10, 10,17, 7,18.5f, 4,12, 1,16, 1,2);
+                    c.drawRoundRect(14,9,23,22,4.5f,4.5f,paint);
+                    path(c,18.5f,11.5f,18.5f,14);
+                    break;
                 case "cursor_lock":
                     path(c, 1,2, 13,10, 7,11, 10,17, 7,18.5f, 4,12, 1,16, 1,2);
                     c.drawRoundRect(12.5f,16,20,22,1.5f,1.5f,paint);

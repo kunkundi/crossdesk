@@ -35,6 +35,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import cn.crossdesk.mobile.VirtualMousePreference.Mode;
 
 import static cn.crossdesk.mobile.MobileUi.DANGER_FILL;
 
@@ -834,10 +835,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         cursorChanged(session.cursorShape, session.cursorBitmap, true);
         video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
-        video.setFixedMousePointer(sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
+        VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
+        video.setMouseBarMode(virtualMousePreference.mode());
         video.setInvertWheel(sessionDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
-        VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         // Video, cursor and touch input must share the area inside system bars
         // and display cutouts; fitting to the outer canvas hides image edges.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
@@ -1009,7 +1010,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 edit.putBoolean("enabled", true);
                 RemoteOrientation.copyDefaults(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
-                        VirtualMousePreference.INVERT_WHEEL_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
+                        "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
                 for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
@@ -1022,12 +1024,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
     }
 
-    private void addModeSwitch(LinearLayout section, String label, SharedPreferences defaults, String key, boolean defaultValue) {
+    private Switch addModeSwitch(LinearLayout section, String label, boolean checked) {
         Switch toggle = new Switch(this);
         toggle.setText(label);
-        toggle.setChecked(defaults.getBoolean(key, defaultValue));
-        toggle.setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(key, checked).apply());
+        toggle.setChecked(checked);
         section.addView(toggle, ui.size(-1, 44));
+        return toggle;
+    }
+
+    private void addModeSwitch(LinearLayout section, String label, SharedPreferences defaults, String key, boolean defaultValue) {
+        addModeSwitch(section, label, defaults.getBoolean(key, defaultValue))
+                .setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(key, checked).apply());
     }
 
     private void sessionSettings(LinearLayout content, SharedPreferences defaults) {
@@ -1042,7 +1049,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
                 index->virtualMousePreference.setVisible(index==0)));
-        addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
+        Mode mode = virtualMousePreference.mode();
+        Switch pin = addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), mode == Mode.PINNED);
+        Switch follow = addModeSwitch(mouse, L10n.tr("虚拟鼠标按键跟随指针"), mode == Mode.FOLLOW);
+        CompoundButton.OnCheckedChangeListener changeMode = (button, checked) -> {
+            Switch other = button == pin ? follow : pin;
+            if (!checked && other.isChecked()) return;
+            if (checked) other.setChecked(false);
+            virtualMousePreference.setMode(!checked ? Mode.MANUAL : button == pin ? Mode.PINNED : Mode.FOLLOW);
+        };
+        pin.setOnCheckedChangeListener(changeMode);
+        follow.setOnCheckedChangeListener(changeMode);
         addModeSwitch(mouse, L10n.tr("翻转滚轮方向"), defaults, VirtualMousePreference.INVERT_WHEEL_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);

@@ -28,6 +28,7 @@ const deleteTrackingSlop: number = 8;
 const editGameControlsId: number = 14;
 const pinPointerId: number = 16;
 const invertWheelId: number = 17;
+const followPointerId: number = 18;
 const menuIconSize: number = 19;
 @Component
 export struct MobileRemoteView {
@@ -261,6 +262,10 @@ export struct MobileRemoteView {
     const fittedLandscape = this.viewWidth > this.viewHeight && this.viewport.scale === 1;
     if (fittedLandscape && !this.landscapeAtFit && this.state.fixedMousePointer) this.viewport.resetTransform();
     this.landscapeAtFit = fittedLandscape;
+    if (!this.state.fixedMousePointer && this.viewport.endFixedPointerPan()) {
+      if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.viewport.visiblePointer(this.mouse.virtualPointer);
+      this.savedPointer = undefined;
+    }
     this.viewport.clearMouseBarAdjustment();
     if (this.showMouseBar() && this.viewWidth > 1 && this.viewport.baseWidth > 1) {
       this.positionMouseBar();
@@ -281,17 +286,36 @@ export struct MobileRemoteView {
     const mouseBarHeight = this.mouseBarHeight();
     const maxY = Math.max(0, this.viewHeight - mouseBarHeight - 8);
     const pinned = this.state.fixedMousePointer;
+    const kb = this.keyboard ? this.keyboardPosition() : undefined;
     let x = clamp(this.manualMouseBarPosition?.x ?? maxX, 0, maxX);
     let barY = clamp(this.manualMouseBarPosition?.y ?? maxY, 0, maxY);
+    let target: TouchPoint = this.mouse.virtualPointer ?? this.savedPointer ??
+      { x: this.viewport.x(maxX - 8), y: this.viewport.y(Math.max(0, maxY - mousePointerLift) - 16) };
     if (pinned) {
       const right = this.viewport.baseLeft + this.viewport.baseWidth;
       x = clamp(right - Math.min(pinnedCursorExtent, this.viewport.baseWidth / 2) - pinnedCursorExtent, 0, maxX);
       const bottom = this.viewport.baseTop + this.viewport.baseHeight;
       const fittedTipY = bottom - Math.min(mousePointerLift, this.viewport.baseHeight / 2);
       barY = clamp(Math.min(this.viewHeight * 0.8 - mouseBarHeight, fittedTipY + mousePointerLift), 0, maxY);
+    } else {
+      if (this.nativeTouch || this.physicalCursor) target = this.viewport.visiblePointer(target);
+      else this.viewport.fitMouseBar(target.x, target.y);
+      if (this.state.mouseBarFollowsPointer) {
+        const tipX = this.viewport.left() + target.x * this.viewport.width();
+        const tipY = this.viewport.top() + target.y * this.viewport.height();
+        const limit = kb ? Math.max(0, Math.min(maxY, kb.y - mouseBarHeight - 6)) : maxY;
+        x = tipX;
+        barY = tipY + mousePointerLift;
+        if (barY > limit) {
+          const above = tipY - mousePointerLift - mouseBarHeight;
+          if (above >= 0) barY = above;
+          else x = tipX < (maxX + mouseBarWidth) / 2 ? tipX + mousePointerLift : tipX - mousePointerLift - mouseBarWidth;
+        }
+        x = clamp(x, 0, maxX);
+        barY = clamp(barY, 0, limit);
+      }
     }
-    if (this.keyboard) {
-      const kb = this.keyboardPosition();
+    if (kb && !this.state.mouseBarFollowsPointer) {
       const headroom = pinned ? mousePointerLift + pinnedCursorExtent : 0;
       if (x < kb.x + this.keyboardWidth() && x + mouseBarWidth > kb.x &&
           barY - headroom < kb.y + this.keyboardHeight && barY + mouseBarHeight > kb.y) {
@@ -302,14 +326,8 @@ export struct MobileRemoteView {
     }
     const hotspot: TouchPoint = { x: x + pinnedCursorExtent, y: Math.max(0, barY - mousePointerLift) };
     this.mouse.fixedHotspot = pinned ? hotspot : undefined;
-    let target: TouchPoint;
     if (pinned) {
       target = { x: this.viewport.x(hotspot.x), y: this.viewport.y(hotspot.y) };
-    } else {
-      target = this.mouse.virtualPointer ?? this.savedPointer ??
-        { x: this.viewport.x(maxX - 8), y: this.viewport.y(Math.max(0, maxY - mousePointerLift) - 16) };
-      if (this.nativeTouch || this.physicalCursor) target = this.viewport.visiblePointer(target);
-      else this.viewport.fitMouseBar(target.x, target.y);
     }
     this.mouse.virtualPointer = target;
     const tipX = pinned ? hotspot.x : this.viewport.left() + target.x * this.viewport.width();
@@ -547,6 +565,7 @@ export struct MobileRemoteView {
     if (index === 0) { this.menu = ''; this.keyboard = !this.keyboard; if (this.keyboard) this.selectKeyboard(true); }
     if (index === 1) this.controller?.setRelative(!this.state.relative);
     if (index === pinPointerId) this.controller?.setFixedMousePointer(!this.state.fixedMousePointer);
+    if (index === followPointerId) this.controller?.setMouseBarFollowsPointer(!this.state.mouseBarFollowsPointer);
     if (index === invertWheelId) this.controller?.setInvertWheel(!this.state.invertWheel);
     if (index === 11) this.controller?.setNativeTouch(!this.nativeTouch);
     if (index === 2) {
@@ -574,20 +593,24 @@ export struct MobileRemoteView {
   private labels(): string[] {
     return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("文件传输"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕"), tr("编辑游戏按键"),
       tr(this.state.microphoneSharing ? "停止共享麦克风" : this.state.microphoneRequest ? "连接中…" : "共享麦克风"),
-      tr("固定指针"), tr("翻转滚轮方向")];
+      tr("固定指针"), tr("翻转滚轮方向"), tr("跟随指针")];
   }
   private controlIds(): number[] {
     if (this.state.viewOnly) return [12, 3, 4, 13, 5, 7];
-    return [12, 0, 2, pinPointerId, invertWheelId, 1, 11, 10, editGameControlsId, 3, 4, 13, 5, 15, 8, 6, 7, 9].filter((index: number) =>
+    const pointerControls = this.columns() === 4 ? [invertWheelId, pinPointerId, followPointerId] :
+      [pinPointerId, followPointerId, invertWheelId];
+    return [12, 0, 2, ...pointerControls, 1, 11, 10, editGameControlsId, 3, 4, 13, 5, 15, 8, 6, 7, 9].filter((index: number) =>
       (index !== 15 || this.state.supportsMicrophone) && (index !== editGameControlsId || this.gameActive) && (index !== 11 || this.state.supportsNativeTouch) &&
       (index !== 1 || (!this.nativeTouch && !(this.showMouseBar() && this.state.fixedMousePointer))) &&
-      (index !== 10 || this.state.ready) && (!this.gameActive || (index > 2 && index !== pinPointerId)) && (index !== 9 || this.state.privacyVisible));
+      (index !== 10 || this.state.ready) && (!this.gameActive || (index > 2 && index !== pinPointerId && index !== followPointerId)) &&
+      (index !== 9 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock', 'invert_wheel']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock', 'invert_wheel', 'cursor_follow']; }
   private controlSelected(index: number): boolean {
     return index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly ||
       index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing ||
-      index === pinPointerId && this.state.fixedMousePointer || index === invertWheelId && this.state.invertWheel;
+      index === pinPointerId && this.state.fixedMousePointer || index === followPointerId && this.state.mouseBarFollowsPointer ||
+      index === invertWheelId && this.state.invertWheel;
   }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
@@ -605,6 +628,10 @@ export struct MobileRemoteView {
     const dy = event.offsetY - this.handleOffset.y;
     this.handleOffset = { x: event.offsetX, y: event.offsetY };
     if (dx === 0 && dy === 0) return;
+    if (this.state.mouseBarFollowsPointer) {
+      this.moveMouseBar(dx, dy);
+      return;
+    }
     this.manualMouseBarPosition = { x: this.mouseBarPosition.x + dx, y: this.mouseBarPosition.y + dy };
     this.positionMouseBar();
   }

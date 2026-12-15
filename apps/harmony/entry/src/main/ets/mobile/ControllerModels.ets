@@ -168,8 +168,17 @@ export class RemoteViewport {
     return clamp(delta, Math.min(0, surfaceSize - (start + size)), Math.max(0, -start));
   }
   resetTransform(): void {
+    this.scale = 1;
+    this.resetPan();
+  }
+  endFixedPointerPan(): boolean {
+    if (!this.freelyPanned) return false;
+    this.resetPan();
+    return true;
+  }
+  private resetPan(): void {
     this.freelyPanned = false;
-    this.scale = 1; this.offsetX = this.offsetY = 0; this.keepManualPan = false;
+    this.offsetX = this.offsetY = 0; this.keepManualPan = false;
     this.clearMouseBarAdjustment();
   }
   reset(): void {

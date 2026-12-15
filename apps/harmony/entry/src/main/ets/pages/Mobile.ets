@@ -477,6 +477,8 @@ struct Mobile {
           changed: (i: number) => this.controller?.setVirtualMouseVisible(i === 0) })
         this.SettingsToggle(tr("固定虚拟鼠标指针"), this.state.fixedMousePointer, '',
           (value: boolean) => this.controller?.setFixedMousePointer(value))
+        this.SettingsToggle(tr("虚拟鼠标按键跟随指针"), this.state.mouseBarFollowsPointer, '',
+          (value: boolean) => this.controller?.setMouseBarFollowsPointer(value))
         this.SettingsToggle(tr("翻转滚轮方向"), this.state.invertWheel, '',
           (value: boolean) => this.controller?.setInvertWheel(value))
         this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))

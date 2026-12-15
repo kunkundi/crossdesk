@@ -234,6 +234,8 @@
 "虚拟鼠标" = "Virtuelle Maus";
 "固定虚拟鼠标指针" = "Virtuellen Mauszeiger fixieren";
 "固定指针" = "Zeiger fixieren";
+"跟随指针" = "Zeiger folgen";
+"虚拟鼠标按键跟随指针" = "Virtuelle Maustasten folgen dem Zeiger";
 "翻转滚轮方向" = "Scrollrichtung umkehren";
 "互换 Ctrl 与 Cmd" = "Ctrl und Cmd tauschen";
 "拖动虚拟鼠标" = "Virtuelle Maus verschieben";

@@ -1367,6 +1367,7 @@ private struct ServerSettingsView: View {
                 .pickerStyle(.segmented)
             }
             Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
+            Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
             Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
         }
         .listRowBackground(MobileTheme.surface)

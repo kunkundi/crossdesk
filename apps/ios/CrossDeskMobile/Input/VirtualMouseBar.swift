@@ -25,7 +25,8 @@ struct VirtualMouseLayout {
     let pan: CGSize
 
     init(video: CGRect, surface: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
-         fixedPicture: Bool = false, fixedPointer: Bool = false, manualCenter: CGPoint? = nil,
+         fixedPicture: Bool = false, fixedPointer: Bool = false, followsPointer: Bool = false,
+         manualCenter: CGPoint? = nil,
          targetBounds: CGRect = RemoteMouseInput.desktopBounds) {
         self.targetBounds = targetBounds
         self.fixedPointer = fixedPointer
@@ -33,29 +34,25 @@ struct VirtualMouseLayout {
         self.size = size
         let maxX = max(0, controls.width - size.width - 8)
         let maxY = max(0, controls.height - size.height - 8)
-        let x: CGFloat
-        var y: CGFloat
+        func avoidingKeyboard(x: CGFloat, y: CGFloat) -> CGFloat {
+            let headroom = fixedPointer ? VirtualMouseBar.pointerLift + VirtualMouseBar.pinnedCursorExtent : 0
+            let frame = CGRect(x: x, y: y - headroom, width: size.width, height: size.height + headroom)
+            guard let keyboard, keyboard.intersects(frame) else { return y }
+            let above = keyboard.minY - size.height - 6
+            return above >= headroom || keyboard.maxY + headroom + 6 > maxY
+                ? min(max(above, min(headroom, maxY)), maxY) : keyboard.maxY + headroom + 6
+        }
         if fixedPointer {
             // Place the controls against the centered, fitted desktop even after a drag or zoom.
             let fitted = RemoteVideoGeometry.aspectFitRect(containerSize: surface.size, videoSize: video.size)?
                 .offsetBy(dx: surface.minX, dy: surface.minY) ?? video
             let inset = VirtualMouseBar.pinnedCursorExtent
-            x = min(maxX, max(0, fitted.maxX - min(inset, fitted.width / 2) - inset))
+            let x = min(maxX, max(0, fitted.maxX - min(inset, fitted.width / 2) - inset))
             let tipY = fitted.maxY - min(VirtualMouseBar.pointerLift, fitted.height / 2)
-            y = max(0, min(maxY, controls.height * 0.8 - size.height, tipY + VirtualMouseBar.pointerLift))
-        } else {
-            x = min(max(manualCenter.map { $0.x - size.width / 2 } ?? maxX, 0), maxX)
-            y = min(max(manualCenter.map { $0.y - size.height / 2 } ?? maxY, 0), maxY)
-        }
-        let headroom = fixedPointer ? VirtualMouseBar.pointerLift + VirtualMouseBar.pinnedCursorExtent : 0
-        if let keyboard, keyboard.intersects(CGRect(x: x, y: y - headroom, width: size.width, height: size.height + headroom)) {
-            let above = keyboard.minY - size.height - 6
-            y = above >= headroom || keyboard.maxY + headroom + 6 > maxY
-                ? min(max(above, min(headroom, maxY)), maxY) : keyboard.maxY + headroom + 6
-        }
-        center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
-        let tip = CGPoint(x: x + VirtualMouseBar.pinnedCursorExtent, y: max(0, y - VirtualMouseBar.pointerLift))
-        if fixedPointer {
+            let proposed = max(0, min(maxY, controls.height * 0.8 - size.height, tipY + VirtualMouseBar.pointerLift))
+            let y = avoidingKeyboard(x: x, y: proposed)
+            center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
+            let tip = CGPoint(x: x + VirtualMouseBar.pinnedCursorExtent, y: max(0, y - VirtualMouseBar.pointerLift))
             fixedHotspotOnSurface = CGPoint(x: tip.x - surface.minX, y: tip.y - surface.minY)
             arrowOffset = CGSize(width: tip.x - x, height: tip.y - y)
             target = CGPoint(x: (tip.x - video.minX) / video.width,
@@ -68,15 +65,34 @@ struct VirtualMouseLayout {
         target = (preferred ?? CGPoint(x: (initial.x - video.minX) / video.width,
                                        y: (initial.y - video.minY) / video.height)).clamped(to: targetBounds)
         let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
-        if fixedPicture {
-            pan = .zero
+        let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
+        let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
+        pan = fixedPicture ? .zero : RemoteVideoGeometry.boundedPointerPan(
+            CGSize(width: tipX - projected.x, height: tipY - projected.y), video: video, surface: surface)
+        let pointer = CGPoint(x: projected.x + pan.width, y: projected.y + pan.height)
+        var x: CGFloat
+        var proposed: CGFloat
+        if followsPointer {
+            // Move only the buttons. The entire desktop remains reachable at the edges.
+            x = min(max(pointer.x, 0), maxX)
+            let lift = VirtualMouseBar.pointerLift
+            proposed = pointer.y + lift
+            if proposed > maxY || avoidingKeyboard(x: x, y: proposed) != proposed {
+                let above = pointer.y - lift - size.height
+                if above >= 0 && avoidingKeyboard(x: x, y: above) == above {
+                    proposed = above
+                } else {
+                    let beside = pointer.x < (maxX + size.width) / 2 ? pointer.x + lift : pointer.x - lift - size.width
+                    x = min(max(beside, 0), maxX)
+                }
+            }
         } else {
-            let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
-            let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
-            pan = RemoteVideoGeometry.boundedPointerPan(CGSize(width: tipX - projected.x, height: tipY - projected.y),
-                                                        video: video, surface: surface)
+            x = min(max(manualCenter.map { $0.x - size.width / 2 } ?? maxX, 0), maxX)
+            proposed = manualCenter.map { $0.y - size.height / 2 } ?? maxY
         }
-        arrowOffset = CGSize(width: projected.x + pan.width - x, height: projected.y + pan.height - y)
+        let y = avoidingKeyboard(x: x, y: min(max(proposed, 0), maxY))
+        center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
+        arrowOffset = CGSize(width: pointer.x - x, height: pointer.y - y)
     }
 }
 

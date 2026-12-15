@@ -3,18 +3,32 @@ package cn.crossdesk.mobile;
 import android.content.SharedPreferences;
 
 /**
- * Saved visibility of the virtual mouse bar, independent of the pointer mode.
+ * Saved visibility and placement of the virtual mouse bar.
  * The in-session menu and the Android settings page write the same value, so a
  * new connection or an app restart starts with the last explicit choice.
  */
 final class VirtualMousePreference {
     static final String KEY = "virtualMouseVisible";
     static final String FIXED_POINTER_KEY = "fixedMousePointer";
+    static final String FOLLOW_POINTER_KEY = "mouseBarFollowsPointer";
     static final String INVERT_WHEEL_KEY = "invertWheel";
     private final SharedPreferences preferences;
 
     VirtualMousePreference(SharedPreferences preferences) {
         this.preferences = preferences;
+    }
+
+    enum Mode { MANUAL, PINNED, FOLLOW }
+
+    Mode mode() {
+        // An older follow preference may still exist when pinning was enabled.
+        if (preferences.getBoolean(FIXED_POINTER_KEY, false)) return Mode.PINNED;
+        return preferences.getBoolean(FOLLOW_POINTER_KEY, false) ? Mode.FOLLOW : Mode.MANUAL;
+    }
+
+    void setMode(Mode mode) {
+        preferences.edit().putBoolean(FIXED_POINTER_KEY, mode == Mode.PINNED)
+                .putBoolean(FOLLOW_POINTER_KEY, mode == Mode.FOLLOW).apply();
     }
 
     /** Upgrading installs have no saved value and stay visible as before. */
