@@ -216,8 +216,8 @@ inline int ApplyMainWindowStrings(
 #endif
   strings.set_daemon(Text(localization::enable_daemon[language]));
   strings.set_auto_download_updates(Text(localization::auto_download_updates[language]));
-#ifdef __APPLE__
-  strings.set_auto_download_updates_hint(Text(localization::macos_auto_download_updates_hint[language]));
+#ifdef _WIN32
+  strings.set_auto_download_updates_hint(Text(localization::windows_auto_download_updates_hint[language]));
 #else
   strings.set_auto_download_updates_hint(Text(localization::auto_download_updates_hint[language]));
 #endif

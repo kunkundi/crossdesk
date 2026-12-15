@@ -15,8 +15,8 @@
 namespace crossdesk::updater {
 class Controller {
  public:
-  // macOS PKG installation must be explicitly requested by the user.
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  // Only Windows can initiate installation without an explicit user request.
+#ifdef _WIN32
   static constexpr bool kSupportsIdleInstall = true;
 #else
   static constexpr bool kSupportsIdleInstall = false;

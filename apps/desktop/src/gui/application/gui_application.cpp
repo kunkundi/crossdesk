@@ -4413,9 +4413,6 @@ bool GuiApplication::IdleForUpdate() {
   if (managed_host_frontend_ &&
       (!local_host_ || !local_host_->Connected() || !local_status_deadline_ ||
        !local_host_status_.values.value("update_idle", false))) return false;
-#elif defined(__linux__)
-  if (HeadlessConsole::Instance().active() || std::getenv("CROSSDESK_HEADLESS_ACTIVE"))
-    return false;
 #endif
   const auto clipboard = clipboard_.NotificationSnapshot();
   return !clipboard || clipboard->transfer.status != file_transfer::ReceiveStatus::Receiving;
