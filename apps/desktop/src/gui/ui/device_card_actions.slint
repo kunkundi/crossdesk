@@ -18,8 +18,8 @@ export component DeviceCardBadge inherits FlatSurface {
     in property <bool> pressed;
     in property <bool> focused;
     border-radius: self.height / 2;
-    background: root.pressed ? ControlStyle.selected : root.hovered ? ControlStyle.hover : UiTheme.surface;
-    outline-color: root.focused ? UiSurface.focus : UiTheme.pick(#1c29401a, #ffffff24);
+    background: root.pressed ? ControlStyle.selected : root.hovered ? ControlStyle.hover : UiTheme.pick(#fffffff0, #2b2c30eb);
+    outline-color: root.focused ? UiSurface.focus : UiSurface.floating-border;
 }
 
 component CardAction inherits IconButton {

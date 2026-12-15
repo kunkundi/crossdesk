@@ -138,59 +138,59 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   int selected_group = -1;
   main->on_recent_group_selected([&](int index) { selected_group = index; });
   screen.Settle();
-  const auto filter_closed = screen.Region(width - 170, 302, 140, 70);
-  screen.Click(width - 90, 276);
-  if (!Check(screen.Region(width - 170, 302, 140, 70) != filter_closed,
+  const auto filter_closed = screen.Region(int(width - 138), 165, 112, 86);
+  screen.Click(width - 80, 146);
+  if (!Check(screen.Region(int(width - 138), 165, 112, 86) != filter_closed,
              "Group filter must reveal its contents while the pointer stays on the trigger")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(width - 170, 302, 140, 70) == filter_closed,
+  if (!Check(screen.Region(int(width - 138), 165, 112, 86) == filter_closed,
              "Escape must dismiss the group filter")) return false;
-  screen.Click(width - 90, 276);
-  screen.Click(width - 90, 371, 4);
+  screen.Click(width - 80, 146);
+  screen.Click(width - 80, 239, 4);
   if (!Check(selected_group == 2 && main->get_recent_group_index() == 2,
              "Group selection must survive a held click")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 56, 4);
-  if (!Check(main->get_settings_open(), "Application menu must open settings on click")) return false;
-  const float settings_y = (height - 446) / 2;
-  screen.Click(width / 2 + 87, settings_y + 76, 4);
+  // Open Settings from the stationary left Aero rail.
+  screen.Click(28, height - 123);
+  if (!Check(main->get_settings_open(), "Left rail must open settings on click")) return false;
+  // Switch between DeskHub (tab 1) and Appearance/General (tab 0) in the left category nav.
+  screen.Click(144, 263, 4);
   if (!Check(main->get_settings_tab() == 1, "Settings tabs must switch without pointer movement")) return false;
-  screen.Click(width / 2 - 87, settings_y + 76, 4);
+  screen.Click(144, 73, 4);
   if (!Check(main->get_settings_tab() == 0, "Settings tabs must switch back immediately")) return false;
-  // The first row uses the same CompactComboBox as codec/capture settings.
-  const int combo_x = int(width / 2 + 100);
-  const int combo_y = int(settings_y + 150);
-  const int popup_y = int(settings_y + 164);
-  const auto combo_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
+  // The Language row uses the same CompactComboBox as codec/capture settings.
+  const int combo_x = 783;
+  const int combo_y = 202;
+  const int popup_y = 220;
+  const auto combo_closed = screen.Region(combo_x - 35, popup_y + 4, 70, 60);
   screen.Click(combo_x, combo_y);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) != combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_y + 4, 70, 60) != combo_closed,
              "Settings dropdown must animate open without pointer movement")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) == combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_y + 4, 70, 60) == combo_closed,
              "Escape must dismiss the settings dropdown")) return false;
   screen.Click(combo_x, combo_y);
-  screen.Click(combo_x, popup_y + 34, 4);
+  screen.Click(combo_x, popup_y + 47, 4);
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
-  // A session starting while a codec menu is open disables the setting.
-  // Existing popup rows must not remain actionable after that transition.
-  const int codec_y = int(settings_y + 224);
-  screen.Click(combo_x, codec_y);
+  // Switch to Video & Display (tab 2) to verify the codec dropdown disables cleanly mid-session.
+  screen.Click(144, 111, 4);
+  if (!Check(main->get_settings_tab() == 2, "Settings must switch to Video category")) return false;
+  const int codec_x = 810;
+  const int codec_y = 68;
+  screen.Click(codec_x, codec_y);
   main->set_settings_session_active(true);
   screen.Settle();
-  screen.Click(combo_x, codec_y + 48, 4);
+  screen.Click(codec_x, 133, 4);
   if (!Check(main->get_codec_index() == 0,
              "A disabled codec dropdown must close and reject its stale options")) return false;
   main->set_settings_session_active(false);
-  screen.Click(width / 2 + 32, settings_y + 412);
+  screen.Click(width - 170, height - 28);
   if (!Check(!main->get_settings_open(), "Settings Cancel must close the dialog immediately")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 86, 4);
-  if (!Check(main->get_messages_open(), "Messages must open directly from the application menu")) return false;
+  screen.Click(28, 173);
+  if (!Check(main->get_messages_open(), "Messages must open directly from the left rail")) return false;
   screen.Key(slint::platform::key_codes::Escape);
   if (!Check(!main->get_messages_open(), "Escape must dismiss Messages")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 132, 4);
-  if (!Check(main->get_about_open(), "About must open directly from the application menu")) return false;
+  screen.Click(28, height - 27);
+  if (!Check(main->get_about_open(), "About must open directly from the left rail")) return false;
   screen.Key(slint::platform::key_codes::Escape);
   return Check(!main->get_about_open(), "Escape must dismiss About");
 }
@@ -209,10 +209,12 @@ bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   main->on_refresh_autostart_status([&] { ++refreshes; });
   main->show(); main->set_settings_open(true); screen.Settle();
   if (!Check(refreshes == 1, "Opening managed autostart settings must query the system")) return false;
-  const float top = (height - 446) / 2;
-  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, top + 260}), 0, -1200);
-  screen.Settle();
-  const float toggle_x = width / 2 + 144, toggle_y = top + 322;
+  // Select Storage & Startup category (tab 5) where autostart lives without scrolling.
+  screen.Click(144, 225);
+  if (!Check(main->get_settings_tab() == 5, "Settings must switch to Storage & Startup category")) return false;
+  const float toggle_x = width - 62;
+  const float toggle_y =
+      (main->get_keep_awake_options() && main->get_keep_awake_options()->row_count() > 0) ? 242.f : 198.f;
   const auto toggle_pixels = [&] {
     return screen.Region(int(toggle_x - 18), int(toggle_y - 10), 36, 20);
   };
@@ -269,8 +271,7 @@ bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   if (!Check(!main->get_autostart_guide_open(), "Closing settings must also dismiss its guide")) return false;
   main->set_autostart_system_managed(false);
   main->set_settings_open(true); screen.Settle();
-  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, top + 260}), 0, -1200);
-  screen.Settle();
+  screen.Click(144, 225);
   screen.Click(toggle_x, toggle_y);
   return Check(refreshes == 2 && !main->get_autostart_enabled() && !main->get_autostart_guide_open(),
                "Other platforms toggle their autostart preference directly without querying Harmony or opening guidance");

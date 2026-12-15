@@ -5,7 +5,7 @@ export global LinuxTitlebarStyle {
     in property <bool> native-move;
     out property <length> height: 32px;
     out property <length> corner-radius: 12px;
-    out property <color> background: UiTheme.pick(#f6f5f4, #232427);
+    out property <color> background: UiTheme.canvas;
     public pure function controls-width(can-maximize: bool) -> length {
         return can-maximize ? 120px : 80px;
     }

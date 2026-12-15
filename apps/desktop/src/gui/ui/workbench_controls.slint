@@ -4,17 +4,17 @@ import { ControlStyle, ButtonStyle } from "common.slint";
 import { UiTheme } from "ui_theme.slint";
 
 export global WorkbenchStyle {
-    out property <color> canvas: UiTheme.pick(#edf2f8, #18191b);
-    out property <color> surface: UiTheme.surface;
-    out property <color> field-surface: UiTheme.pick(#f5f7fb, #1e1f22);
+    out property <color> canvas: UiTheme.canvas;
+    out property <color> surface: UiTheme.tonal;
+    out property <color> field-surface: UiTheme.pick(#f4f7fb, #1b1c1e);
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
     out property <color> separator: UiSurface.separator;
-    out property <color> text: UiTheme.primary-text(#1c2940);
-    out property <color> muted: UiTheme.pick(#69788e, #9da1aa);
-    out property <color> muted-text: UiTheme.secondary-text(#5f6b7a);
-    out property <color> accent: UiSurface.focus;
-    out property <color> success: UiTheme.pick(#18835a, #68d69e);
+    out property <color> text: UiTheme.text;
+    out property <color> muted: UiTheme.muted-text;
+    out property <color> muted-text: UiTheme.muted-text;
+    out property <color> accent: UiTheme.accent;
+    out property <color> success: UiTheme.pick(#0f9d68, #34d399);
 }
 
 // Instantiate while the anchor is hovered or keyboard-focused.
@@ -25,9 +25,9 @@ export component WorkbenchTooltip inherits Rectangle {
     private property <bool> ready: false;
     visible: root.ready;
     width: min(root.width-limit, tip.preferred-width + 20px);
-    height: max(28px, tip.preferred-height + 12px);
-    background: #24324a;
-    border-radius: UiRadius.control;
+    height: max(26px, tip.preferred-height + 10px);
+    background: UiTheme.pick(#181d26f2, #111318f2);
+    border-radius: 7px;
     z: 20;
     Timer {
         interval: 450ms;
@@ -35,11 +35,11 @@ export component WorkbenchTooltip inherits Rectangle {
         triggered => { root.ready = true; }
     }
     tip := Text {
-        x: 10px; y: 6px;
+        x: 10px; y: 5px;
         width: parent.width - 20px;
-        height: parent.height - 12px;
+        height: parent.height - 10px;
         text: root.text;
-        font-size: 12px;
+        font-size: 11px;
         color: white;
         wrap: word-wrap;
         horizontal-alignment: center;
@@ -56,9 +56,11 @@ export component WorkbenchButton inherits FlatSurface {
     in property <length> icon-size: root.soft ? 12px : 14px;
     private property <length> icon-width: root.icon-image.width > 0 ? root.icon-size
         : root.icon == "" ? 0px : glyph.preferred-width;
-    in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
-    in property <length> text-size: 13px;
-    in property <color> text-color: root.destructive || root.primary ? white : WorkbenchStyle.text;
+    in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 7px : 0px;
+    in property <length> text-size: 12.5px;
+    in property <color> text-color: root.destructive || (root.primary && !root.soft) ? white
+        : root.primary && root.soft ? (touch.has-hover || root.show-focus ? white : UiTheme.accent-soft-text)
+        : WorkbenchStyle.text;
     in property <color> normal-outline-color: ButtonStyle.border;
     in property <color> normal-background: ButtonStyle.surface;
     in property <color> hover-background: ButtonStyle.hover;
@@ -83,14 +85,12 @@ export component WorkbenchButton inherits FlatSurface {
     private property <bool> show-focus: button-focus.has-focus && root.keyboard-focus;
     private property <string> hover-label: root.tooltip != "" ? root.tooltip
         : label.preferred-width > label.width ? root.text : "";
-    // Check hover-label last. Measuring a clipped label also measures the icon
-    // and can cache a fallback glyph before the window registers Font Awesome.
     private property <bool> tooltip-active: root.enabled && !root.tooltip-suppressed
         && !touch.pressed && (touch.has-hover || root.show-focus)
         && root.hover-label != "";
     callback clicked;
     width: 112px;
-    height: 36px;
+    height: 34px;
     border-radius: UiRadius.control;
     outline-enabled: root.show-focus || (!root.quiet && !root.soft && !root.primary && !root.destructive);
     outline-focused: root.show-focus;
@@ -99,11 +99,11 @@ export component WorkbenchButton inherits FlatSurface {
         : touch.pressed ? ButtonStyle.pressed-border
         : touch.has-hover ? ButtonStyle.hover-border : root.normal-outline-color;
     background: root.destructive
-        ? (touch.pressed ? #912018 : touch.has-hover ? #b42318 : #d92d20)
+        ? (touch.pressed ? #b42318 : touch.has-hover ? #cc2929 : UiTheme.pick(#e03131, #e85454))
         : root.soft
         ? (root.primary
             ? (touch.pressed ? ButtonStyle.selected-pressed
-                : touch.has-hover || root.show-focus ? ButtonStyle.selected : UiTheme.pick(#dce7ff, #243655))
+                : touch.has-hover || root.show-focus ? ButtonStyle.selected : UiTheme.accent-soft)
             : (touch.pressed ? root.pressed-background : touch.has-hover ? root.hover-background : root.normal-background))
         : root.primary
         ? (touch.pressed ? ButtonStyle.selected-pressed : touch.has-hover ? ButtonStyle.selected-hover : ButtonStyle.selected)
@@ -116,7 +116,6 @@ export component WorkbenchButton inherits FlatSurface {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
-    // Bound only the content. The tooltip can still extend beyond the button.
     Rectangle {
         x: (parent.width - self.width) / 2;
         width: min(parent.width, root.content-width); height: parent.height;
@@ -174,8 +173,6 @@ export component WorkbenchButton inherits FlatSurface {
                     root.keyboard-focus = false;
                 }
             }
-            // Keep focus for subsequent keyboard activation without leaving a
-            // keyboard focus ring behind after a pointer click.
             clicked => { button-focus.focus(); root.keyboard-focus = false; root.clicked(); }
         }
     }
@@ -186,37 +183,36 @@ export component WorkbenchButton inherits FlatSurface {
     }
 }
 
-// A raised surface keeps transient action feedback distinct from the workbench.
 export component WorkbenchNotice inherits FlatSurface {
     in property <string> text;
     in property <string> icon;
     in property <bool> error: false;
     in property <length> width-limit: 360px;
-    private property <color> foreground: root.error ? UiTheme.danger-text : UiTheme.success-text(#146c49);
+    private property <color> foreground: root.error ? UiTheme.danger-text : UiTheme.success-text(#0f9d68);
     width: min(root.width-limit, max(280px, message.preferred-width + 64px));
-    height: 64px;
-    background: root.error ? UiTheme.pick(#fff1f0, #43262b) : UiTheme.pick(#e9f6ef, #233e33);
+    height: 58px;
+    background: root.error ? UiTheme.error-fill(#feecec) : UiTheme.success-fill(#e7f7f0);
     outline-color: root.error ? UiSurface.error : UiSurface.edge;
     border-radius: UiRadius.surface;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
     Text {
-        x: message.x - 28px; width: 18px; height: parent.height;
+        x: message.x - 26px; width: 18px; height: parent.height;
         text: root.icon;
         font-family: "Font Awesome 6 Free";
         font-weight: 900;
-        font-size: 16px;
+        font-size: 15px;
         color: root.foreground;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
     }
     message := Text {
-        x: (parent.width - self.width + 28px) / 2;
+        x: (parent.width - self.width + 26px) / 2;
         width: min(self.preferred-width, parent.width - 64px);
         height: parent.height;
         text: root.text;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
         color: root.foreground;
         overflow: elide;
@@ -226,7 +222,8 @@ export component WorkbenchNotice inherits FlatSurface {
 }
 
 export component WorkbenchCard inherits FlatSurface {
-    background: WorkbenchStyle.surface;
+    background: UiTheme.tonal;
+    outline-enabled: false;
     outline-color: UiSurface.edge;
     border-radius: UiRadius.surface;
 }

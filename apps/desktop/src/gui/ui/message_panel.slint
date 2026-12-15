@@ -105,7 +105,7 @@ export component MessagePanel inherits SettingsDialog {
             border-bottom-left-radius: UiRadius.surface - 1px;
         }
         announcement-list := Rectangle {
-            x: 8px; y: 8px; width: 176px; height: parent.height - 16px;
+            x: 8px; y: 8px; width: min(240px, max(176px, parent.width * 0.34)); height: parent.height - 16px;
             announcements-scroll := ScrollView {
                 width: parent.width; height: parent.height;
                 content-width: self.width - 10px;

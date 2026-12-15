@@ -112,18 +112,24 @@ export component GalleryMenuButton inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: root.width - self.width;
-        y: root.opens-up ? -self.height - 4px : root.height + 4px;
-        width: root.menu-width;
+        x: root.width - root.menu-width - 16px;
+        y: (root.opens-up ? -(root.items.length * root.row-height + root.menu-padding * 2
+            + (root.destructive-index > 0 ? root.divider-spacing : 0px)) - 4px : root.height + 4px) - 8px;
+        width: root.menu-width + 32px;
         height: root.items.length * root.row-height + root.menu-padding * 2
-            + (root.destructive-index > 0 ? root.divider-spacing : 0px);
+            + (root.destructive-index > 0 ? root.divider-spacing : 0px) + 26px;
         close-policy: close-on-click-outside;
         forward-focus: popup-focus;
+        TouchArea { clicked => { popup.close(); } }
         popup-focus := FocusScope {
+            x: 16px; y: 8px;
+            width: root.menu-width;
+            height: root.items.length * root.row-height + root.menu-padding * 2
+                + (root.destructive-index > 0 ? root.divider-spacing : 0px);
             key-pressed(event) => { return root.handle-key(event); }
             FlatSurface {
-                background: UiTheme.surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
-                clip: true;
+                background: UiTheme.floating; outline-color: UiSurface.floating-border; border-radius: UiRadius.menu;
+                drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: UiTheme.shadow;
                 if root.destructive-index > 0: SurfaceSeparator {
                     x: 10px; y: root.menu-padding + root.destructive-index * root.row-height + (root.divider-spacing - 1px) / 2;
                     width: parent.width - 20px; height: 1px; outline-color: UiSurface.separator;
@@ -131,14 +137,14 @@ export component GalleryMenuButton inherits Rectangle {
                 for item[index] in root.items: Rectangle {
                     private property <bool> destructive: index == root.destructive-index;
                     private property <bool> has-icon: index < root.item-icons.length && root.item-icons[index] != "";
-                    private property <color> foreground: !item.enabled ? UiTheme.inactive-text(#92979f) : self.destructive ? UiTheme.error-text(#c43c43) : UiTheme.text;
+                    private property <color> foreground: !item.enabled ? UiTheme.disabled-text : self.destructive ? UiTheme.danger-text : UiTheme.text;
                     x: root.menu-padding;
                     y: root.menu-padding + index * root.row-height
                         + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
                     width: parent.width - root.menu-padding * 2; height: root.row-height;
                     border-radius: UiRadius.control;
                     background: item.enabled && index == root.current-index
-                        ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#f6babb, #63383f) : UiTheme.error-fill(#fbe0e0))
+                        ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#fcd5d5, #572b2e) : UiTheme.error-fill(#feecec))
                             : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
                     accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
                     accessible-description: item.enabled ? "" : item.disabled-reason;

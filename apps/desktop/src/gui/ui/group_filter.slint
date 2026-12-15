@@ -167,89 +167,94 @@ export component GroupFilter inherits FlatSurface {
         }
     }
     popup := PopupWindow {
-        x: 0px; y: root.height + 4px;
-        width: max(root.width, root.popup-min-width); height: root.visible-height + 8px;
+        x: -16px; y: root.height + 4px - 8px;
+        width: max(root.width, root.popup-min-width) + 32px; height: root.visible-height + 10px + 26px;
         close-policy: close-on-click-outside;
         forward-focus: popup-focus;
+        TouchArea { clicked => { popup.close(); } }
         popup-focus := FocusScope {
+            x: 16px; y: 8px;
+            width: max(root.width, root.popup-min-width); height: root.visible-height + 10px;
             key-pressed(event) => { return root.handle-key(event); }
             FlatSurface {
                 y: (1 - root.popup-progress) * -4px;
                 width: parent.width; height: parent.height;
                 opacity: root.popup-progress;
-                background: UiTheme.surface;
-                clip: true;
-                outline-color: root.normal-outline-color; border-radius: UiRadius.menu;
-                list := ScrollView {
-                    x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
-                    content-width: self.visible-width;
-                    content-height: root.list-height;
-                    content-y <=> root.scroll-y;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: as-needed;
-                    Rectangle {
-                        x: 0px; y: 0px;
-                        width: max(0px, list.content-width - root.scrollbar-gutter); height: root.list-height;
-                        if root.has-divider: SurfaceSeparator {
-                            x: 6px; y: root.system-count * 26px + 3px;
-                            width: parent.width - 12px; height: 1px; outline-color: UiSurface.separator;
-                        }
-                        for choice[index] in root.model: Rectangle {
-                            private property <bool> renamable: root.rename-label != "" && index >= root.system-count;
-                            private property <bool> deletable: root.delete-label != "" && index >= root.system-count;
-                            private property <length> actions-width: (self.renamable ? 24px : 0px) + (self.deletable ? 24px : 0px);
-                            y: index * 26px + (root.has-divider && index >= root.system-count ? 6px : 0px);
-                            width: parent.width; height: 26px; border-radius: UiRadius.control;
-                            background: index == root.current-index
-                                ? (option-touch.pressed ? ControlStyle.selected-pressed : option-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
-                                : option-touch.pressed ? ControlStyle.pressed
-                                : option-touch.has-hover || (root.confirm-navigation && index == root.highlighted-index) ? ControlStyle.hover : transparent;
-                            animate background { duration: 100ms; easing: ease-out; }
-                            accessible-role: list-item;
-                            accessible-label: choice;
-                            accessible-item-selectable: true;
-                            accessible-item-selected: index == root.current-index;
-                            accessible-action-default => { option-touch.clicked(); }
-                            Text {
-                                x: 8px;
-                                width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
-                                height: parent.height;
-                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : UiTheme.text; font-size: 12px;
-                                font-weight: index == root.current-index ? 600 : 400;
-                                overflow: elide; vertical-alignment: center;
-                                accessible-role: none;
+                background: UiTheme.floating;
+                outline-color: UiSurface.floating-border; border-radius: UiRadius.menu;
+                drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: UiTheme.shadow;
+                Rectangle {
+                    width: parent.width; height: parent.height;
+                    border-radius: UiRadius.menu; clip: true;
+                    list := ScrollView {
+                        x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+                        content-width: self.visible-width;
+                        content-height: root.list-height;
+                        content-y <=> root.scroll-y;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: as-needed;
+                        Rectangle {
+                            x: 0px; y: 0px;
+                            width: max(0px, list.content-width - root.scrollbar-gutter); height: root.list-height;
+                            if root.has-divider: SurfaceSeparator {
+                                x: 6px; y: root.system-count * 26px + 3px;
+                                width: parent.width - 12px; height: 1px; outline-color: UiSurface.separator;
                             }
-                            if index == root.current-index: Text {
-                                x: parent.width - 20px - parent.actions-width; width: 16px; height: parent.height;
-                                text: FontAwesomeIcons.check; font-family: "Font Awesome 6 Free";
-                                font-weight: 900; font-size: 10px; color: ControlStyle.selected-text;
-                                horizontal-alignment: center; vertical-alignment: center;
-                                accessible-role: none;
-                            }
-                            option-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.choose(index); popup.close(); }
-                            }
-                            if self.renamable: IconButton {
-                                x: parent.width - (parent.deletable ? 48px : 24px);
-                                width: 24px; height: parent.height;
-                                icon: FontAwesomeIcons.pen; icon-size: 11px;
-                                hover-background: index == root.current-index ? ControlStyle.selected-pressed : ControlStyle.hover;
-                                pressed-background: index == root.current-index ? UiTheme.pick(#8ab1e3, #3f4e69) : ControlStyle.pressed;
-                                accessible-role: button;
-                                accessible-label: root.rename-label + " " + choice;
-                                accessible-action-default => { self.clicked(); }
-                                // Closing the popup destroys this row and its choice binding.
-                                clicked => { let target = choice; root.rename-requested(target); popup.close(); }
-                            }
-                            if self.deletable: IconButton {
-                                x: parent.width - self.width; width: 24px; height: parent.height;
-                                icon: FontAwesomeIcons.trash-can; icon-size: 11px; danger: true;
-                                accessible-role: button;
-                                accessible-label: root.delete-label + " " + choice;
-                                accessible-action-default => { self.clicked(); }
-                                // Closing the popup destroys this row and its choice binding.
-                                clicked => { let target = choice; root.delete-requested(target); popup.close(); }
+                            for choice[index] in root.model: Rectangle {
+                                private property <bool> renamable: root.rename-label != "" && index >= root.system-count;
+                                private property <bool> deletable: root.delete-label != "" && index >= root.system-count;
+                                private property <length> actions-width: (self.renamable ? 24px : 0px) + (self.deletable ? 24px : 0px);
+                                y: index * 26px + (root.has-divider && index >= root.system-count ? 6px : 0px);
+                                width: parent.width; height: 26px; border-radius: UiRadius.control;
+                                background: index == root.current-index
+                                    ? (option-touch.pressed ? ControlStyle.selected-pressed : option-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
+                                    : option-touch.pressed ? ControlStyle.pressed
+                                    : option-touch.has-hover || (root.confirm-navigation && index == root.highlighted-index) ? ControlStyle.hover : transparent;
+                                animate background { duration: 100ms; easing: ease-out; }
+                                accessible-role: list-item;
+                                accessible-label: choice;
+                                accessible-item-selectable: true;
+                                accessible-item-selected: index == root.current-index;
+                                accessible-action-default => { option-touch.clicked(); }
+                                Text {
+                                    x: 8px;
+                                    width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
+                                    height: parent.height;
+                                    text: choice; color: index == root.current-index ? ControlStyle.selected-text : UiTheme.text; font-size: 12px;
+                                    font-weight: index == root.current-index ? 600 : 400;
+                                    overflow: elide; vertical-alignment: center;
+                                    accessible-role: none;
+                                }
+                                if index == root.current-index: Text {
+                                    x: parent.width - 20px - parent.actions-width; width: 16px; height: parent.height;
+                                    text: FontAwesomeIcons.check; font-family: "Font Awesome 6 Free";
+                                    font-weight: 900; font-size: 10px; color: UiTheme.accent;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                    accessible-role: none;
+                                }
+                                option-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.choose(index); popup.close(); }
+                                }
+                                if self.renamable: IconButton {
+                                    x: parent.width - (parent.deletable ? 48px : 24px);
+                                    width: 24px; height: parent.height;
+                                    icon: FontAwesomeIcons.pen; icon-size: 11px;
+                                    hover-background: index == root.current-index ? ControlStyle.selected-pressed : ControlStyle.hover;
+                                    pressed-background: index == root.current-index ? UiTheme.pick(#bcd5fa, #395074) : ControlStyle.pressed;
+                                    accessible-role: button;
+                                    accessible-label: root.rename-label + " " + choice;
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { let target = choice; root.rename-requested(target); popup.close(); }
+                                }
+                                if self.deletable: IconButton {
+                                    x: parent.width - self.width; width: 24px; height: parent.height;
+                                    icon: FontAwesomeIcons.trash-can; icon-size: 11px; danger: true;
+                                    accessible-role: button;
+                                    accessible-label: root.delete-label + " " + choice;
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { let target = choice; root.delete-requested(target); popup.close(); }
+                                }
                             }
                         }
                     }

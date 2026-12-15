@@ -1,19 +1,20 @@
 import { UiTheme } from "ui_theme.slint";
 
-// Flat surfaces share solid outlines in software and GPU renderers.
+// Aero Command crisp hairline surfaces shared across software and GPU renderers.
 export global UiSurface {
-    out property <color> edge: UiTheme.pick(#d7dfe9, #393b40);
-    out property <color> hover: UiTheme.pick(#8eabd2, #636770);
-    out property <color> focus: UiTheme.pick(#3564e3, #82adff);
-    out property <color> error: UiTheme.pick(#d65252, #ff878b);
-    out property <color> separator: UiTheme.pick(#e1e7ef, #36383d);
+    out property <color> edge: UiTheme.pick(#e6ecf3, #35373c);
+    out property <color> floating-border: UiTheme.pick(#e1e8f0, #3e4148);
+    out property <color> hover: UiTheme.pick(#c4d3e6, #4d515b);
+    out property <color> focus: UiTheme.pick(#1a73e8, #4d9bff);
+    out property <color> error: UiTheme.pick(#e03131, #f26464);
+    out property <color> separator: UiTheme.pick(#eef2f7, #2f3135);
 }
 
 export component FlatSurface inherits Rectangle {
     in property <color> outline-color: UiSurface.edge;
     in property <bool> outline-enabled: true;
     in property <bool> outline-focused: false;
-    border-width: !root.outline-enabled ? 0px : root.outline-focused ? 2px : 1px;
+    border-width: !root.outline-enabled ? 0px : root.outline-focused ? 1.5px : 1px;
     border-color: root.outline-color;
     border-top-left-radius: root.border-radius;
     border-top-right-radius: root.border-radius;
