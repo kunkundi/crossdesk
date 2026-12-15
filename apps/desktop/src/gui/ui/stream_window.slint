@@ -630,11 +630,13 @@ component DisplayTabs inherits Rectangle {
 }
 
 component WindowsCaptionButton inherits Rectangle {
-    in property <string> glyph;
     in property <string> label;
     in property <bool> window-active;
     in property <bool> close-button;
-    private property <color> foreground: WindowsTitlebarTheme.caption-text(root.window-active);
+    private property <color> foreground: WindowsTitlebarTheme.high-contrast || !root.window-active
+        ? WindowsTitlebarTheme.caption-text(root.window-active) : UiTheme.pick(black, white);
+    out property <color> glyph-color: touch.has-hover && WindowsTitlebarTheme.high-contrast
+        ? WindowsTitlebarTheme.highlight-text : root.close-button && touch.has-hover ? white : root.foreground;
     callback clicked();
     horizontal-stretch: 1;
     preferred-width: 0px;
@@ -645,14 +647,12 @@ component WindowsCaptionButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    Text {
-        text: root.glyph;
-        font-family: "Segoe MDL2 Assets";
-        font-size: 10px;
-        color: touch.has-hover && WindowsTitlebarTheme.high-contrast ? WindowsTitlebarTheme.highlight-text
-            : root.close-button && touch.has-hover ? white : root.foreground;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    // Windows 10 lacks the rounded Segoe Fluent Icons used by Windows 11.
+    Rectangle {
+        width: 10px; height: 10px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        @children
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -692,24 +692,42 @@ component StreamTitlebar inherits Rectangle {
         x: parent.width - self.width;
         width: root.caption-controls-width;
         height: parent.height;
-        WindowsCaptionButton {
-            glyph: "\u{e921}";
+        minimize := WindowsCaptionButton {
             label: StreamStrings.window-minimize;
             window-active: root.window-active;
             clicked => { root.minimize-stream-window(); }
+            Rectangle {
+                width: 10px; height: 1px; border-radius: 0.5px;
+                background: minimize.glyph-color;
+            }
         }
-        WindowsCaptionButton {
-            glyph: root.window-maximized ? "\u{e923}" : "\u{e922}";
+        maximize := WindowsCaptionButton {
             label: root.window-maximized ? StreamStrings.window-restore : StreamStrings.window-maximize;
             window-active: root.window-active;
             clicked => { root.toggle-maximize-stream-window(); }
+            if root.window-maximized: Path {
+                width: 10px; height: 10px;
+                viewbox-width: 10; viewbox-height: 10;
+                commands: "M 2.5 1.5 Q 2.8 0.5 4 0.5 H 8 Q 9.5 0.5 9.5 2 V 6 Q 9.5 7.2 8.5 7.5";
+                stroke: maximize.glyph-color; stroke-width: 1px; stroke-line-cap: round;
+            }
+            Rectangle {
+                x: 0px; y: root.window-maximized ? 2px : 0px;
+                width: root.window-maximized ? 8px : 10px; height: self.width;
+                border-radius: 2px; border-width: 1px; border-color: maximize.glyph-color;
+            }
         }
-        WindowsCaptionButton {
-            glyph: "\u{e8bb}";
+        close := WindowsCaptionButton {
             label: StreamStrings.window-close;
             window-active: root.window-active;
             close-button: true;
             clicked => { root.close-stream-window(); }
+            Path {
+                width: 10px; height: 10px;
+                viewbox-width: 10; viewbox-height: 10;
+                commands: "M 0.5 0.5 L 9.5 9.5 M 9.5 0.5 L 0.5 9.5";
+                stroke: close.glyph-color; stroke-width: 1px; stroke-line-cap: round;
+            }
         }
     }
 

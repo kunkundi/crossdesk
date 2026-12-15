@@ -120,6 +120,8 @@ bool SetCaptionFrame(HWND window, bool native_buttons) {
              !AdjustWindowRectExForDpi(&bounds, native_buttons ? 0 : style, FALSE,
                                        native_buttons ? kCaptionEdge : ex_style, GetDpiForWindow(window))) {
     return false;
+  } else if (!native_buttons) {
+    bounds.top = 0;  // WM_NCCALCSIZE extends the client through the top sizing border.
   }
   SetLastError(ERROR_SUCCESS);
   if (!SetWindowLongW(window, native_buttons ? GWL_EXSTYLE : GWL_STYLE,
@@ -148,6 +150,10 @@ void FitMaximizedFrame(HWND window, DWORD style, WINDOWPOS& pos) {
   pos.cy = bounds.bottom - bounds.top;
 }
 
+bool HasFrame(DWORD style, bool native_buttons) {
+  return native_buttons ? (style & WS_CAPTION) == WS_CAPTION : (style & WS_THICKFRAME) != 0;
+}
+
 bool UpdateFrame(HWND window, const auto& stream, auto& bar) {
   if (IsIconic(window)) return true;
   const DWORD style = GetWindowLongW(window, GWL_STYLE);
@@ -157,20 +163,25 @@ bool UpdateFrame(HWND window, const auto& stream, auto& bar) {
   const UINT dpi = GetDpiForWindow(window);
   if (dpi == bar.dpi && frame_style == bar.frame_style) return true;
   RECT frame{};
-  if ((style & WS_CAPTION) == WS_CAPTION &&
-      !AdjustWindowRectExForDpi(&frame, style, FALSE,
+  // Measure the same decorated window even when Slint draws the buttons and
+  // WS_CAPTION has been removed from the actual HWND.
+  if (HasFrame(style, bar.native_buttons) &&
+      !AdjustWindowRectExForDpi(&frame, style | WS_CAPTION, FALSE,
                                 GetWindowLongW(window, GWL_EXSTYLE) & ~kCaptionEdge, dpi))
     return false;
-  // Winit extends the client to the window top when restored and to the work
-  // area when maximized. Match the corresponding standard caption in pixels.
+  // The client starts at the window top when restored and at the work area
+  // when maximized. Match the corresponding standard caption in pixels.
   const int height = -frame.top + (IsZoomed(window) ? frame.left : 0);
-  MARGINS margins{0, 0, height, 0};
-  if (FAILED(DwmExtendFrameIntoClientArea(window, &margins))) return false;
+  if (bar.native_buttons) {
+    MARGINS margins{0, 0, height, 0};
+    if (FAILED(DwmExtendFrameIntoClientArea(window, &margins))) return false;
+  }
   bar.height = height;
   bar.dpi = dpi;
   bar.frame_style = frame_style;
   const float scale = stream.window().scale_factor();
   stream.set_windows_caption_height(height / scale);
+  if (!bar.native_buttons) return true;
   RECT buttons{}, outer{}, client{};
   POINT origin{};
   if (height && (style & WS_VISIBLE) &&
@@ -191,19 +202,13 @@ LRESULT HitTest(HWND window, const auto& stream, const auto& bar,
       !PtInRect(&client, point)) return HTNOWHERE;
 
   const float scale = stream.window().scale_factor();
-  if (!bar.native_buttons) {
-    // The standard sizing frame is outside the client. Only the gap between
-    // the tabs and Slint buttons should start a system move or double-click.
-    if (point.y < std::lround(stream.get_windows_caption_height() * scale) &&
-        point.x >= std::ceil(stream.get_windows_tabs_width() * scale) &&
-        point.x < client.right - std::ceil(stream.get_windows_buttons_width() * scale))
-      return HTCAPTION;
-    return HTCLIENT;
+  if (bar.native_buttons) {
+    LRESULT result = 0;
+    if (DwmDefWindowProc(window, WM_NCHITTEST, wparam, lparam, &result)) return result;
   }
-  LRESULT result = 0;
-  if (DwmDefWindowProc(window, WM_NCHITTEST, wparam, lparam, &result)) return result;
-  if (point.y < bar.height &&
-      point.x >= client.right - std::ceil(stream.get_windows_buttons_width() * scale)) {
+  const bool over_buttons = point.y < bar.height &&
+      point.x >= client.right - std::ceil(stream.get_windows_buttons_width() * scale);
+  if (bar.native_buttons && over_buttons) {
     // DwmDefWindowProc can decline hits on a maximized window. Use the same
     // button rectangles that Windows exposes to accessibility clients.
     TITLEBARINFOEX info{sizeof(info)};
@@ -218,10 +223,14 @@ LRESULT HitTest(HWND window, const auto& stream, const auto& bar,
     const int y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, bar.dpi) + padding;
     const bool left = point.x < x, right = point.x >= client.right - x;
     if (point.y < y) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
-    if (point.y >= client.bottom - y) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
-    if (left) return HTLEFT;
-    if (right) return HTRIGHT;
+    // Windows 10 retains the native side and bottom borders outside the client.
+    if (bar.native_buttons) {
+      if (point.y >= client.bottom - y) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+      if (left) return HTLEFT;
+      if (right) return HTRIGHT;
+    }
   }
+  if (!bar.native_buttons && over_buttons) return HTCLIENT;
   if (point.y < bar.height && point.x >= std::ceil(stream.get_windows_tabs_width() * scale))
     return HTCAPTION;
   return HTCLIENT;
@@ -241,9 +250,8 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     // Winit restores the overlapped window style on exit from fullscreen.
     reinterpret_cast<STYLESTRUCT*>(lparam)->styleNew &= ~WS_CAPTION;
   }
-  const bool framed = bar->native_buttons ? (style & WS_CAPTION) == WS_CAPTION
-                                         : (style & WS_THICKFRAME) != 0;
-  if (framed && message == WM_NCHITTEST && (!bar->native_buttons || bar->height > 0)) {
+  const bool framed = HasFrame(style, bar->native_buttons);
+  if (framed && message == WM_NCHITTEST && bar->height > 0) {
     if (auto stream = bar->stream.lock()) {
       const auto hit = HitTest(window, **stream, *bar, wparam, lparam);
       if (hit != HTNOWHERE) return hit;
@@ -252,14 +260,34 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     return DefSubclassProc(window, message, wparam, lparam);
   }
   if (framed && !bar->native_buttons) {
-    if (message == WM_WINDOWPOSCHANGING && IsZoomed(window) && !IsIconic(window)) {
-      const auto result = DefSubclassProc(window, message, wparam, lparam);
-      FitMaximizedFrame(window, style, *reinterpret_cast<WINDOWPOS*>(lparam));
-      return result;
+    if (message == WM_WINDOWPOSCHANGING && !IsIconic(window)) {
+      auto& pos = *reinterpret_cast<WINDOWPOS*>(lparam);
+      if (IsZoomed(window)) {
+        const auto result = DefSubclassProc(window, message, wparam, lparam);
+        FitMaximizedFrame(window, style, pos);
+        return result;
+      }
+      // Winit reapplies the client size when Slint changes its minimum height.
+      // Its async size request includes both borders, but only the bottom one
+      // remains outside the client. Do not adjust interactive or saved bounds.
+      constexpr UINT resize = SWP_ASYNCWINDOWPOS | SWP_NOMOVE;
+      RECT frame{};
+      if ((pos.flags & (resize | SWP_NOSIZE)) == resize &&
+          AdjustWindowRectExForDpi(&frame, style, FALSE, GetWindowLongW(window, GWL_EXSTYLE),
+                                   GetDpiForWindow(window)))
+        pos.cy += frame.top;
     }
-    if (message == WM_NCCALCSIZE && wparam && IsZoomed(window) && !IsIconic(window)) {
-      // On fullscreen exit winit asks for the client before resizing the frame.
+    if (message == WM_NCCALCSIZE && wparam && !IsIconic(window)) {
       auto& client = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0];
+      if (!IsZoomed(window)) {
+        // Without WS_CAPTION Windows still paints a strip above the client.
+        // Let Slint fill it and keep the other three native sizing borders.
+        const LONG top = client.top;
+        const auto result = DefSubclassProc(window, message, wparam, lparam);
+        client.top = top;
+        return result;
+      }
+      // On fullscreen exit winit asks for the client before resizing the frame.
       MONITORINFO info{sizeof(info)};
       if (GetMonitorInfoW(MonitorFromRect(&client, MONITOR_DEFAULTTONEAREST), &info)) {
         client = info.rcWork;
@@ -396,7 +424,7 @@ bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream
     bar->multiple_displays = multiple_displays;
     ApplyTitlebarTheme(window, *stream, multiple_displays);
   }
-  if (!bar->native_buttons || UpdateFrame(window, *stream, *bar)) return true;
+  if (UpdateFrame(window, *stream, *bar)) return true;
   ResetCaptionFrame<Window>(window);
   return false;
 }
