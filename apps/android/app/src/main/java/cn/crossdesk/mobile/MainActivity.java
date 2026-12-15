@@ -101,6 +101,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private CompoundButton previewSwitch;
     private TextView clearPreviewsButton,previewCleanupError;
     private AlertDialog previewDialog;
+    private AlertDialog clipboardDialog;
     private final java.util.List<Runnable> previewCards=new java.util.ArrayList<>();
     private final Runnable previewChanged=this::renderPreviews;
     private NativeSession session, signaling;
@@ -1534,7 +1535,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean pending = session.lockPending();
         boolean manual = Boolean.FALSE.equals(session.lockOnDisconnect) && !session.isViewOnly();
         disconnectMessage.setText(pending ? L10n.tr("正在请求锁屏…")
-                : session.disconnectLockFailed ? L10n.tr("未能确认锁屏，连接已保留。")
+                : session.disconnectLockFailed ? L10n.tr("锁屏未成功，请手动锁屏后再断开连接。")
                 : Boolean.TRUE.equals(session.lockOnDisconnect) ? L10n.tr("所有控制端断开后锁屏")
                 : manual && session.otherControllersConnected ? L10n.tr("其他控制端正在使用此设备")
                 : L10n.tr("断开后将返回首页"));
@@ -1552,6 +1553,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         releaseKeys();
         dismissWindowsUnlock();
         dismissPrivacyUnlockDialog();
+        if (clipboardDialog != null) clipboardDialog.dismiss();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
         boolean closeWindow=isInPictureInPictureMode();
         pictureInPicture.disconnect();updatePictureInPicture();
@@ -2223,7 +2225,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void announcementFailed(String requestId){announcementInbox.failed(requestId);}
     private void privacyPage(){
         LinearLayout content=formPage("privacy",L10n.tr("隐私与授权"),this::settings);LinearLayout card=section(content,"");boolean consent=preferences.getBoolean("networkConsent",false);link(card,L10n.tr("授权状态"),consent?L10n.tr("已授权"):L10n.tr("未授权"),()->{});ui.divider(card);link(card,L10n.tr("隐私政策"),"",this::privacyPolicyPage);
-        footer(content,L10n.tr("设备身份及选择保存的访问密码使用 Android Keystore 加密。连接记录仅保存在本机，不纳入设备备份。剪贴板内容在结束会话时清除。离开应用后通过画中画或连接通知保持会话，可在应用或通知中断开。"));
+        footer(content,L10n.tr("设备身份及选择保存的访问密码使用 Android Keystore 加密。连接记录仅保存在本机，不纳入设备备份。会话结束时清除应用内缓存的远端剪贴板文本。离开应用后通过画中画或连接通知保持会话，可在应用或通知中断开。"));
         if(consent)content.addView(ui.action(L10n.tr("撤回联网授权"),ui.red,()->new AlertDialog.Builder(this).setTitle(L10n.tr("撤回联网授权？")).setMessage(L10n.tr("撤回后将停止远程连接、关闭画面预览保存并清除已有预览。连接记录和密码会保留，重新连接前需再次授权。")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("撤回"),(d,w)->{preferences.edit().putBoolean("networkConsent",false).apply();appUpdates.setEnabled(false);previews.setEnabled(false);stopSignaling();announcementInbox.reset();privacyPage();}).show()));else content.addView(ui.primary(L10n.tr("阅读并授权"),()->consent(this::privacyPage)));
     }
     private void privacyPolicyPage(){
@@ -2331,11 +2333,40 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void controlFeedback(String message){
         toast(message);
     }
+    private void updateClipboardFocus() {
+        if (session == null) return;
+        boolean focused = hasWindowFocus() || (clipboardDialog != null &&
+                clipboardDialog.isShowing() && clipboardDialog.getWindow().getDecorView().hasWindowFocus());
+        session.clipboardSync.setFocused(focused && foreground && resumed && ready && hasNetworkConsent() &&
+                "session".equals(page) && !pictureInPictureUi && !isInPictureInPictureMode() &&
+                !session.isClosed() && !session.isViewOnly());
+    }
+
     private void clipboard() {
         NativeSession target = session;
         if (!ready || target == null || target.isViewOnly()) return;
+        java.util.function.BooleanSupplier active = () -> ready && session == target && !target.isClosed() && !target.isViewOnly();
         LinearLayout panel = column();
         panel.setPadding(dp(16), dp(8), dp(16), 0);
+        Switch sync = new Switch(this);
+        sync.setText(L10n.tr("双向自动同步文本剪贴板"));
+        sync.setTextColor(ui.ink);
+        sync.setSingleLine(false);
+        sync.setMinHeight(dp(48));
+        sync.setSwitchPadding(dp(8));
+        sync.setChecked(target.clipboardSync.enabled());
+        sync.setOnCheckedChangeListener((button, checked) -> {
+            if (!active.getAsBoolean()) return;
+            if (checked) updateClipboardFocus();
+            target.clipboardSync.setEnabled(checked);
+            button.setChecked(target.clipboardSync.enabled());
+            if (controls != null) controls.refreshSessionControls();
+        });
+        panel.addView(sync);
+        TextView hint = text(L10n.tr("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。"), 12, false);
+        hint.setTextColor(ui.secondary);
+        panel.addView(hint);
+        ui.gap(panel, 8);
         EditText input = field(L10n.tr("要发送到远端的文本"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setSingleLine(false);
@@ -2343,8 +2374,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         panel.addView(input);
         TextView feedback = text("", 13, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-        java.util.function.BooleanSupplier active = () -> ready && session == target && !target.isClosed() && !target.isViewOnly();
         LinearLayout first = row(), second = row();
         panel.addView(first);
         panel.addView(second);
@@ -2352,28 +2381,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         clipboardAction(first, L10n.tr("从本机粘贴"), () -> {
             if (!active.getAsBoolean()) return;
             try {
-                ClipData clip = clipboard.getPrimaryClip();
-                for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
-                    CharSequence value = clip.getItemAt(i).getText();
-                    if (!TextUtils.isEmpty(value)) {
-                        input.setText(value);
-                        feedback.setText("");
-                        return;
-                    }
+                String value = ClipboardSync.text(getSystemService(ClipboardManager.class).getPrimaryClip());
+                if (!value.isEmpty()) {
+                    input.setText(value);
+                    feedback.setText("");
+                } else {
+                    feedback.setText(L10n.tr("剪贴板中没有文本"));
                 }
-                feedback.setText(L10n.tr("剪贴板中没有文本"));
             } catch (SecurityException denied) {
                 feedback.setText(L10n.tr("无法访问剪贴板，请重试。"));
             }
         });
         clipboardAction(first, L10n.tr("发送文本"), () -> {
-            String value = input.getText().toString();
-            byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (value.isEmpty()) feedback.setText(L10n.tr("剪贴板中没有文本"));
-            else if (bytes.length > NativeSession.MAX_CLIPBOARD_BYTES) feedback.setText(L10n.tr("剪贴板文本超过 128 KiB"));
-            else if (!active.getAsBoolean() || value.indexOf(0) >= 0) feedback.setText(L10n.tr("指令发送失败，请重试"));
-            else target.sendClipboard(bytes, sent -> {
-                if (active.getAsBoolean()) feedback.setText(sent ? L10n.tr("已发送，请在远端粘贴") : L10n.tr("指令发送失败，请重试"));
+            if (!active.getAsBoolean()) return;
+            target.sendClipboard(input.getText().toString(), error -> {
+                if (active.getAsBoolean()) feedback.setText(error.isEmpty() ? L10n.tr("已发送，请在远端粘贴") : error);
             });
         });
         clipboardAction(second, L10n.tr("粘贴到远端"), () -> { if (active.getAsBoolean()) shortcut(86); });
@@ -2381,7 +2403,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (!active.getAsBoolean()) return;
             if (remoteClipboard.isEmpty()) { feedback.setText(L10n.tr("尚未收到远端文本")); return; }
             try {
-                clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", remoteClipboard));
+                target.clipboardSync.copy(remoteClipboard);
                 feedback.setText(L10n.tr("已复制远端文本"));
             } catch (SecurityException denied) {
                 feedback.setText(L10n.tr("复制失败，请重试"));
@@ -2389,8 +2411,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
-        new AlertDialog.Builder(this).setTitle(L10n.tr("剪贴板")).setView(scroll)
+        clipboardDialog = new AlertDialog.Builder(this).setTitle(L10n.tr("剪贴板")).setView(scroll)
                 .setNegativeButton(L10n.tr("关闭"), null).show();
+        scroll.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> updateClipboardFocus());
+        clipboardDialog.setOnDismissListener(dialog -> {
+            if (clipboardDialog == dialog) clipboardDialog = null;
+            updateClipboardFocus();
+        });
     }
 
     private void clipboardAction(LinearLayout row, String label, Runnable action) {
@@ -2666,7 +2693,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         microphonePermissionSession = null;
     }
     @Override public void microphoneChanged() {
-        if (controls != null) controls.refreshMicrophone();
+        if (controls != null) controls.refreshSessionControls();
     }
     @Override public void privacyChanged() {
         if (controls != null && session != null) controls.privacyScreen(session.privacyScreen);
@@ -2705,7 +2732,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         pictureInPicture.videoSize(width, height);
         updatePictureInPicture();
     }
-    @Override public void clipboard(String value){remoteClipboard=value;}
+    @Override public void clipboard(String value) {
+        remoteClipboard = value;
+        if (session != null) session.clipboardSync.receive(value);
+    }
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
     @Override public boolean onGenericMotionEvent(MotionEvent event) {
         // Position-class touchpad wheels follow keyboard focus. Give local controls first refusal.
@@ -2802,6 +2832,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        updateClipboardFocus();
         syncKeyboardCapture();
         if (focus) {
             applySystemBars();
@@ -2924,6 +2955,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void setPictureInPictureUi(boolean value){
         pictureInPictureUi=value;
+        updateClipboardFocus();
         if (value) dismissWindowsUnlock();
         if (session != null) session.setUnlockForeground(!value && foreground && resumed);
         if (value && session != null) session.stopMicrophone();
@@ -2953,7 +2985,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
-    @Override protected void onPause(){resumed=false;dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
+    @Override protected void onPause(){resumed=false;updateClipboardFocus();dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}
     @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();
@@ -2972,6 +3004,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }else if(documentSession==null||documentSession!=session||isFinishing()){if(session!=null)end(isFinishing()?"":L10n.tr("远程窗口已关闭，或后台保活未能启动，会话已结束"));stopSignaling();}
         super.onStop();}
     @Override protected void onDestroy(){
+        if (clipboardDialog != null) clipboardDialog.dismiss();
         if (Build.VERSION.SDK_INT>=35) unregisterReceiver(systemAppearance);
         releaseKeys();
         getSystemService(InputManager.class).unregisterInputDeviceListener(inputDevices);

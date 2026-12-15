@@ -5,6 +5,8 @@
 #include <string>
 
 #include "path_manager.h"
+#include "platform/single_instance.h"
+#include "platform/windows/autostart_task.h"
 #include "platform/windows/executable_path.h"
 #include "rd_log.h"
 #include "service_host.h"
@@ -19,6 +21,8 @@ void PrintUsage() {
       << "  --console    Run the service loop in console mode\n"
       << "  --install    Install the service for the current executable\n"
       << "  --uninstall  Remove the installed service\n"
+      << "  --autostart-uninstall  Remove login entries for the sibling CrossDesk.exe\n"
+      << "  --purge-local-data     Delete CrossDesk data after service removal\n"
       << "  --start      Start the installed service\n"
       << "  --stop       Stop the installed service\n"
       << "  --sas        Ask the service to send Secure Attention Sequence\n"
@@ -108,27 +112,40 @@ int main(int argc, char* argv[]) {
   if (command == "--install") {
     return crossdesk::RunServiceInstallCommand(crossdesk::platform::CurrentExecutablePath());
   }
+  // The uninstaller must work without loading CrossDesk.exe or its UI runtime.
+  // Purge before constructing the host, which initializes the service log.
+  if (command == "--purge-local-data" && argc == 2) {
+    return crossdesk::RunServicePurgeCommand(/*include_app_data=*/true);
+  }
+  if (command == "--stop" || command == "--start" || command == "--uninstall" ||
+      (command == "--autostart-uninstall" && argc == 2)) {
+    crossdesk::platform::SingleInstanceGuard command_guard;
+    std::string error;
+    if (command_guard.TryAcquire(crossdesk::platform::InstanceRole::kServiceCli, error) !=
+        crossdesk::platform::InstanceResult::kAcquired) {
+      std::cerr << (error.empty() ? "Another service command is running" : error) << '\n';
+      return 1;
+    }
+    crossdesk::PathManager paths("CrossDesk");
+    if (command == "--autostart-uninstall") {
+      crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-autostart-cli");
+      const auto gui = crossdesk::platform::SiblingExecutablePath(L"CrossDesk.exe");
+      return crossdesk::platform::RemoveInstalledAutostart("CrossDesk", gui.wstring()) ? 0 : 1;
+    }
+    crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-service-cli");
+    bool success = false;
+    if (command == "--stop") success = crossdesk::StopCrossDeskService();
+    if (command == "--start") success = crossdesk::StartCrossDeskService();
+    if (command == "--uninstall") success = crossdesk::UninstallCrossDeskService();
+    std::cout << command.substr(2) << (success ? " ok" : " failed") << '\n';
+    return success ? 0 : 1;
+  }
   crossdesk::CrossDeskServiceHost host;
   if (command == "--service") {
     return host.RunAsService();
   }
   if (command == "--console") {
     return host.RunInConsole();
-  }
-  if (command == "--uninstall") {
-    bool success = crossdesk::UninstallCrossDeskService();
-    std::cout << (success ? "uninstall ok" : "uninstall failed") << std::endl;
-    return success ? 0 : 1;
-  }
-  if (command == "--start") {
-    bool success = crossdesk::StartCrossDeskService();
-    std::cout << (success ? "start ok" : "start failed") << std::endl;
-    return success ? 0 : 1;
-  }
-  if (command == "--stop") {
-    bool success = crossdesk::StopCrossDeskService();
-    std::cout << (success ? "stop ok" : "stop failed") << std::endl;
-    return success ? 0 : 1;
   }
   if (command == "--sas") {
     std::cout << crossdesk::QueryCrossDeskService("sas") << std::endl;

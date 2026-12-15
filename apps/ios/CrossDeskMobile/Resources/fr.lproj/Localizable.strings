@@ -59,6 +59,9 @@
 "删除这条公告？" = "Supprimer cette annonce ?";
 "刷新公告" = "Actualiser l'annonce";
 "剪贴板" = "Presse-papiers";
+"双向自动同步文本剪贴板" = "Synchroniser automatiquement le texte dans les deux sens";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Pour cette session uniquement. À votre retour, le texte nouvellement copié est envoyé à l’ordinateur distant. Le texte copié à distance remplace le contenu du presse-papiers local.";
+"无法访问剪贴板，请重试。" = "Impossible d’accéder au presse-papiers. Réessayez.";
 "剪贴板中没有文本" = "Aucun texte dans le presse-papiers";
 "剪贴板文本超过 128 KiB" = "Le texte du presse-papiers dépasse 128 Ko";
 "加载中…" = "Chargement…";
@@ -460,7 +463,7 @@
 "锁屏并断开" = "Verrouiller et déconnecter";
 "其他控制端正在使用此设备" = "D’autres appareils contrôlent cet appareil";
 "正在请求锁屏…" = "Demande de verrouillage en cours…";
-"未能确认锁屏，连接已保留。" = "Verrouillage non confirmé. La connexion est maintenue.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Échec du verrouillage. Verrouillez l’écran manuellement avant de vous déconnecter.";
 "强制中继连接" = "Forcer la connexion du relais";
 "控制端" = "Appareil de contrôle";
 "被控端" = "Hôte";

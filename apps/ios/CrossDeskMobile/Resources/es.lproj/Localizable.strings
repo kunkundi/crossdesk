@@ -59,6 +59,9 @@
 "删除这条公告？" = "¿Eliminar este anuncio?";
 "刷新公告" = "Actualizar anuncio";
 "剪贴板" = "Portapapeles";
+"双向自动同步文本剪贴板" = "Sincronizar texto automáticamente en ambos sentidos";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Solo en esta sesión. Al volver a la app, el texto recién copiado se envía al equipo remoto. El texto que copies allí reemplaza el contenido del portapapeles local.";
+"无法访问剪贴板，请重试。" = "No se puede acceder al portapapeles. Inténtelo de nuevo.";
 "剪贴板中没有文本" = "No hay texto en el portapapeles";
 "剪贴板文本超过 128 KiB" = "El texto del portapapeles supera los 128 KiB";
 "加载中…" = "Cargando…";
@@ -460,7 +463,7 @@
 "锁屏并断开" = "Bloquear y desconectar";
 "其他控制端正在使用此设备" = "Otros dispositivos están controlando este equipo";
 "正在请求锁屏…" = "Solicitando el bloqueo de pantalla…";
-"未能确认锁屏，连接已保留。" = "No se pudo confirmar el bloqueo. La conexión sigue activa.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "No se pudo bloquear la pantalla. Bloquéela manualmente antes de desconectarse.";
 "强制中继连接" = "Conexión del relé de fuerza";
 "控制端" = "Controlador";
 "被控端" = "Anfitrión";

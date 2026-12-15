@@ -68,7 +68,7 @@ inline bool DesktopProbeFailed(std::string* reason, const char* stage, DWORD val
   return false;
 }
 
-inline bool IsCurrentSessionUnlocked(std::string* reason = nullptr) {
+inline bool QueryActiveSessionFlags(DWORD& flags, std::string* reason = nullptr) {
   if (reason) reason->clear();
   DWORD session_id = 0xFFFFFFFF;
   if (!ProcessIdToSessionId(GetCurrentProcessId(), &session_id))
@@ -82,10 +82,16 @@ inline bool IsCurrentSessionUnlocked(std::string* reason = nullptr) {
   }
   const bool valid = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1;
   const DWORD state = valid ? info->Data.WTSInfoExLevel1.SessionState : 0xFFFFFFFF;
-  const DWORD flags = valid ? info->Data.WTSInfoExLevel1.SessionFlags : 0xFFFFFFFF;
+  flags = valid ? info->Data.WTSInfoExLevel1.SessionFlags : 0xFFFFFFFF;
   if (info != nullptr) WTSFreeMemory(info);
   if (!valid) return DesktopProbeFailed(reason, "session_info_invalid", bytes);
   if (state != WTSActive) return DesktopProbeFailed(reason, "session_not_active", state);
+  return true;
+}
+
+inline bool IsCurrentSessionUnlocked(std::string* reason = nullptr) {
+  DWORD flags;
+  if (!QueryActiveSessionFlags(flags, reason)) return false;
   if (flags != WTS_SESSIONSTATE_UNLOCK)
     return DesktopProbeFailed(reason, "session_not_unlocked", flags);
   return true;

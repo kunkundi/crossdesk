@@ -59,6 +59,9 @@
 "删除这条公告？" = "Bu duyuru silinsin mi?";
 "刷新公告" = "Duyuruları yenile";
 "剪贴板" = "Pano";
+"双向自动同步文本剪贴板" = "Pano metnini iki yönde otomatik eşitle";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Yalnızca bu oturumda geçerlidir. Uygulamaya döndüğünüzde yeni kopyalanan metin uzak bilgisayara gönderilir. Orada kopyalanan metin yerel panonun içeriğini değiştirir.";
+"无法访问剪贴板，请重试。" = "Panoya erişilemedi. Tekrar deneyin.";
 "剪贴板中没有文本" = "Panoda metin yok";
 "剪贴板文本超过 128 KiB" = "Panodaki metin 128 KiB sınırını aşıyor";
 "加载中…" = "Yükleniyor…";
@@ -460,7 +463,7 @@
 "锁屏并断开" = "Kilitle ve bağlantıyı kes";
 "其他控制端正在使用此设备" = "Bu cihazı başka denetleyiciler kullanıyor";
 "正在请求锁屏…" = "Ekran kilidi isteniyor…";
-"未能确认锁屏，连接已保留。" = "Ekran kilidi doğrulanamadı. Bağlantı sürüyor.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Ekran kilitlenemedi. Bağlantıyı kesmeden önce ekranı elle kilitleyin.";
 "强制中继连接" = "Aktarıcı üzerinden bağlanmaya zorla";
 "控制端" = "Denetleyici";
 "被控端" = "Uzak cihaz";

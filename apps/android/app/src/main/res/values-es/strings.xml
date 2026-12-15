@@ -57,6 +57,8 @@
     <string name="text_d087671ca7df7f0f" formatted="false">"¿Eliminar este anuncio?"</string>
     <string name="text_33e7584cd5c252d7" formatted="false">"Actualizar anuncio"</string>
     <string name="text_8c10e2c1728ddf8e" formatted="false">"Portapapeles"</string>
+    <string name="text_942ec7468150ec6c" formatted="false">"Sincronizar texto automáticamente en ambos sentidos"</string>
+    <string name="text_90d6c18906df36df" formatted="false">"Solo en esta sesión. Al volver a la app, el texto recién copiado se envía al equipo remoto. El texto que copies allí reemplaza el contenido del portapapeles local."</string>
     <string name="text_517405bc78cc0f2f" formatted="false">"No hay texto en el portapapeles"</string>
     <string name="text_4927a53bcc886afb" formatted="false">"Cargando…"</string>
     <string name="text_af90a08fec8ee28d" formatted="false">"Cargar más"</string>
@@ -253,7 +255,7 @@
     <string name="text_5c34f7d0e2124dca" formatted="false">"Licencias y avisos de derechos de autor"</string>
     <string name="text_e24134b643a17975" formatted="false">"La licencia y el aviso de derechos de autor están disponibles sin conexión."</string>
     <string name="text_5e7628f043ce71d0" formatted="false">"No se pudo guardar la identidad del dispositivo; verifique el almacenamiento seguro"</string>
-    <string name="text_5d35ee0d7945fcbc" formatted="false">"La identidad del dispositivo y las contraseñas de acceso guardadas seleccionadas se cifran mediante Android Keystore. Los registros de conexión solo se guardan localmente y no se incluyen en la copia de seguridad del dispositivo. El contenido del portapapeles se borra cuando finaliza la sesión. Manténgase en sesión con imagen en imagen o notificaciones conectadas después de salir de la aplicación y desconéctese dentro de la aplicación o las notificaciones."</string>
+    <string name="text_c7b97577fad7a3bd" formatted="false">"La identidad del dispositivo y las contraseñas de acceso guardadas seleccionadas se cifran mediante Android Keystore. Los registros de conexión solo se guardan localmente y no se incluyen en la copia de seguridad del dispositivo. Al finalizar la sesión, la aplicación borra el texto del portapapeles remoto guardado en caché. Manténgase en sesión con imagen en imagen o notificaciones conectadas después de salir de la aplicación y desconéctese dentro de la aplicación o las notificaciones."</string>
     <string name="text_df3d58c7d84b85f2" formatted="false">"Ajustes"</string>
     <string name="text_4f8771952222a011" formatted="false">"Configuración, hay una nueva versión."</string>
     <string name="text_f4f712d5be91721a" formatted="false">"Contraseña de acceso"</string>
@@ -493,7 +495,7 @@
     <string name="text_563e96f5c3806409" formatted="false">"Bloquear y desconectar"</string>
     <string name="text_cb448b26e6e4220f" formatted="false">"Otros dispositivos están controlando este equipo"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"Solicitando el bloqueo de pantalla…"</string>
-    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"No se pudo confirmar el bloqueo. La conexión sigue activa."</string>
+    <string name="text_10da4d058869f01c" formatted="false">"No se pudo bloquear la pantalla. Bloquéela manualmente antes de desconectarse."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Conexión del relé de fuerza"</string>
     <string name="text_46fb6889281c6f75" formatted="false">"Controlador"</string>
     <string name="text_19e8822a72232927" formatted="false">"Anfitrión"</string>

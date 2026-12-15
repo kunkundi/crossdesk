@@ -63,6 +63,8 @@ final class LocalizationKeys {
         IDS.put("删除这条公告？", R.string.text_d087671ca7df7f0f);
         IDS.put("刷新公告", R.string.text_33e7584cd5c252d7);
         IDS.put("剪贴板", R.string.text_8c10e2c1728ddf8e);
+        IDS.put("双向自动同步文本剪贴板", R.string.text_942ec7468150ec6c);
+        IDS.put("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", R.string.text_90d6c18906df36df);
         IDS.put("剪贴板中没有文本", R.string.text_517405bc78cc0f2f);
         IDS.put("加载中…", R.string.text_4927a53bcc886afb);
         IDS.put("加载更多", R.string.text_af90a08fec8ee28d);
@@ -259,7 +261,7 @@ final class LocalizationKeys {
         IDS.put("许可与版权声明", R.string.text_5c34f7d0e2124dca);
         IDS.put("许可与版权声明可离线查阅。", R.string.text_e24134b643a17975);
         IDS.put("设备身份保存失败，请检查安全存储", R.string.text_5e7628f043ce71d0);
-        IDS.put("设备身份及选择保存的访问密码使用 Android Keystore 加密。连接记录仅保存在本机，不纳入设备备份。剪贴板内容在结束会话时清除。离开应用后通过画中画或连接通知保持会话，可在应用或通知中断开。", R.string.text_5d35ee0d7945fcbc);
+        IDS.put("设备身份及选择保存的访问密码使用 Android Keystore 加密。连接记录仅保存在本机，不纳入设备备份。会话结束时清除应用内缓存的远端剪贴板文本。离开应用后通过画中画或连接通知保持会话，可在应用或通知中断开。", R.string.text_c7b97577fad7a3bd);
         IDS.put("设置", R.string.text_df3d58c7d84b85f2);
         IDS.put("设置，有新版本", R.string.text_4f8771952222a011);
         IDS.put("访问密码", R.string.text_f4f712d5be91721a);
@@ -499,7 +501,7 @@ final class LocalizationKeys {
         IDS.put("锁屏并断开", R.string.text_563e96f5c3806409);
         IDS.put("其他控制端正在使用此设备", R.string.text_cb448b26e6e4220f);
         IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
-        IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
+        IDS.put("锁屏未成功，请手动锁屏后再断开连接。", R.string.text_10da4d058869f01c);
         IDS.put("强制中继连接", R.string.text_7ed8f91d833e03eb);
         IDS.put("控制端", R.string.text_46fb6889281c6f75);
         IDS.put("被控端", R.string.text_19e8822a72232927);

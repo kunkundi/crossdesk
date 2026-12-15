@@ -850,7 +850,7 @@ struct Mobile {
   }
   private disconnectMessage(): string {
     if (this.state.disconnectLockRequest !== 0) return tr("正在请求锁屏…");
-    if (this.state.disconnectLockFailed) return tr("未能确认锁屏，连接已保留。");
+    if (this.state.disconnectLockFailed) return tr("锁屏未成功，请手动锁屏后再断开连接。");
     if (this.state.lockOnDisconnect === true) return tr("所有控制端断开后锁屏");
     if (this.state.lockOnDisconnect === false && !this.state.viewOnly && this.state.otherControllersConnected)
       return tr("其他控制端正在使用此设备");

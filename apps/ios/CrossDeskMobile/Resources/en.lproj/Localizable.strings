@@ -59,6 +59,9 @@
 "删除这条公告？" = "Delete this announcement?";
 "刷新公告" = "Refresh announcement";
 "剪贴板" = "Clipboard";
+"双向自动同步文本剪贴板" = "Auto-sync clipboard text both ways";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "This session only. When you return, newly copied text is sent to the remote computer. Text copied there replaces your local clipboard.";
+"无法访问剪贴板，请重试。" = "Cannot access the clipboard. Please try again.";
 "剪贴板中没有文本" = "No text in clipboard";
 "剪贴板文本超过 128 KiB" = "Clipboard text exceeds 128 KiB";
 "加载中…" = "Loading…";
@@ -460,7 +463,7 @@
 "锁屏并断开" = "Lock and disconnect";
 "其他控制端正在使用此设备" = "Other controllers are using this device";
 "正在请求锁屏…" = "Requesting screen lock…";
-"未能确认锁屏，连接已保留。" = "Screen lock unconfirmed. You are still connected.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Screen lock failed. Lock the remote device manually before disconnecting.";
 "强制中继连接" = "Force relay connection";
 "控制端" = "Controller";
 "被控端" = "Host";

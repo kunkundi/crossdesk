@@ -463,12 +463,15 @@ void GuiRuntime::HandleScreenLock() {
     policy = {config_center_->IsLockOnDisconnect(), HasOtherLockControllers()};
   }
   if (request && IsAuthorizedController(request->id)) {
+    // The session bus query can block. Recheck the connection and deadline under the mutex afterwards.
+    const bool already_locked = std::chrono::steady_clock::now() < request->deadline &&
+                                QueryScreenLock() == ScreenLockState::locked;
     std::unique_lock lock(connection_status_mutex_);
     const auto epoch = controller_connection_epochs_.find(request->id);
     if (epoch != controller_connection_epochs_.end() && epoch->second == request->epoch) {
       const bool accepted = !stopping_ && !config_center_->IsLockOnDisconnect() &&
           disconnect_lock_.IsOnlyController(request->id) && !HasOtherLockControllers() &&
-          std::chrono::steady_clock::now() < request->deadline && LockScreen();
+          std::chrono::steady_clock::now() < request->deadline && (already_locked || LockScreen());
       lock.unlock();
       SendDisconnectLockResult(request->id, request->request, accepted);
     }

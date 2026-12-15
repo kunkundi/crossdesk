@@ -59,6 +59,9 @@
 "删除这条公告？" = "Diese Ankündigung löschen?";
 "刷新公告" = "Ankündigung aktualisieren";
 "剪贴板" = "Zwischenablage";
+"双向自动同步文本剪贴板" = "Zwischenablagetext automatisch in beide Richtungen synchronisieren";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Nur für diese Sitzung. Bei der Rückkehr zur App wird neu kopierter Text an den Remotecomputer gesendet. Dort kopierter Text überschreibt die lokale Zwischenablage.";
+"无法访问剪贴板，请重试。" = "Kein Zugriff auf die Zwischenablage. Bitte erneut versuchen.";
 "剪贴板中没有文本" = "Kein Text in der Zwischenablage";
 "剪贴板文本超过 128 KiB" = "Der Text in der Zwischenablage ist größer als 128 KiB";
 "加载中…" = "Laden…";
@@ -460,7 +463,7 @@
 "锁屏并断开" = "Sperren und trennen";
 "其他控制端正在使用此设备" = "Andere Geräte steuern dieses Gerät gerade";
 "正在请求锁屏…" = "Bildschirmsperre wird angefordert…";
-"未能确认锁屏，连接已保留。" = "Bildschirmsperre unbestätigt. Die Verbindung bleibt bestehen.";
+"锁屏未成功，请手动锁屏后再断开连接。" = "Bildschirmsperre fehlgeschlagen. Sperren Sie den Bildschirm vor dem Trennen manuell.";
 "强制中继连接" = "Relaisverbindung erzwingen";
 "控制端" = "Controller";
 "被控端" = "Host";
