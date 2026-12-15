@@ -6062,7 +6062,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   ui_->ConfigureLinuxTitlebar(stream, use_x11_custom_titlebar_);
 #endif
 #if defined(_WIN32)
-  stream->set_windows_titlebar(SupportsWindowsStreamTitlebar());
+  InitializeWindowsStreamTitlebar(stream);
   stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
 #elif defined(__APPLE__)
   stream->set_fullscreen_shortcut_label("Globe+F");
@@ -6216,13 +6216,15 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
 #endif
   });
 #if defined(_WIN32)
-  window->set_windows_titlebar(view.window->get_windows_titlebar());
+  InitializeWindowsStreamTitlebar(window);
 #elif defined(__linux__) && !defined(__OHOS__)
   window->window().set_xdg_app_id("crossdesk-remote-control");
   ui_->ConfigureLinuxTitlebar(window, use_x11_custom_titlebar_);
   window->on_stream_title_drag([&display](int phase, float x, float y) {
     DragWindow(display.window, phase, x, y, display.drag);
   });
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   window->on_minimize_stream_window([&display] { display.window->window().set_minimized(true); });
   window->on_toggle_maximize_stream_window([&display] {
     auto& native = display.window->window();
