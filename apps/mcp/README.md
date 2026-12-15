@@ -196,6 +196,7 @@ tool_timeout_sec = 90
 | --- | --- |
 | 暂停 Agent 操作 | 点击 **暂停 Agent**；需要继续时由你点击 **恢复 Agent** |
 | 自己操作远端 | 打开 **会话选项 → 人工接管**，结束后点击 **交还 Agent** |
+| 翻转上下滚动方向 | 人工接管后，打开 **会话选项 → 翻转滚轮方向**。已保存的设备会记住此设置，临时连接仅本次生效。水平滚动和 Agent 的滚动指令保持不变 |
 | 听远端声音 | 打开 **会话选项 → 播放声音**，按需调整音量 |
 | 放大画面 | 打开 **会话选项 → 放大画面** |
 | 结束远程会话 | 打开 **会话选项 → 断开连接**，或让 Agent 断开 |
@@ -239,6 +240,14 @@ dsh plugin --profile desktop remove @chunkdash/crossdesk-mcp
 | 提示 `serverName ... already in use` | 检查是否重复安装或配置了 CrossDesk 服务，只启用一个实例 |
 | 提示 `NATIVE_PACKAGE_MISSING` 或 `NATIVE_PROTOCOL_MISMATCH` | 重新安装表中对应平台的完整包；源码运行请检查 [原生程序配置](DEVELOPMENT.md#从源码运行) |
 | 为什么没有自动重连 | 在 **会话详情** 中按需启用“断线自动恢复”；此功能需要已保存的自动连接授权和可用凭据，主动断开不会触发恢复 |
+
+### 注册阶段连接失败
+
+Linux 控制端注册时无需本地显示器、声卡、Xvfb 或 `DISPLAY`。原生程序需要 glibc、libstdc++、zlib 和可用的系统 CA 证书，具体运行库版本见平台包内的 `build-info.json`。`doctor --json` 只报告本机能力，不会连接信令服务器。被控端仍需要可供捕获的桌面。
+
+自建信令服务器可以填写域名、IPv4 或 IPv6 地址。`::1` 与 `[::1]` 均可使用，建议在端口栏单独填写端口。遇到 `invalid_network_proxy` 时，请检查 `CROSSDESK_NETWORK_PROXY` 和代理认证设置。遇到 `resource_exhausted` 时，请检查运行 MCP 的进程或容器能否创建线程，以及可用内存和文件描述符上限。
+
+会话日志默认为 `~/.config/crossdesk/mcp/logs/<会话 ID>/transport.log`。使用自定义配置目录时，请在该目录下查找 `logs`。如果出现 `diagnostics_initialization_failed`，请检查目录写入权限和磁盘空间。旧版 `media_initialization_failed` 可能对应多种启动错误，详见 [CLI 故障排查](../cli/docs/terminal-client.md#故障排查与边界)。
 
 如果仍有问题，可 [提交反馈](https://github.com/kunkundi/crossdesk/issues)，说明本机和远端系统、Codex / DSH 版本、安装包来源、报错内容及复现步骤。不要附上设备密码或带配对凭据的页面地址。
 

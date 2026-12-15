@@ -4,7 +4,7 @@
 
 目标是与 Windows、macOS、Linux 使用同一套界面和产品行为。此目录直接编译 `apps/desktop/src/gui/application/gui_application.cpp`、`gui/runtime`、`gui/features` 和原始 `crossdesk_ui.slint`。鸿蒙 PC 只维护这一套入口，旧 ArkUI PC 会话和 Slint 验证程序已移除。
 
-**当前是可运行的移植开发版，尚未达到全部 PC 行为一致的验收标准。** PC 与移动端共用应用信息，包名统一为 `com.chunkdash.crossdesk`，桌面名称统一为 **CrossDesk**。移动端使用独立 ArkUI 工程；旧 PC 验证包 `cn.crossdesk.slintdesktop` 的数据不会自动迁移到统一包名的新应用。
+**当前是可运行的移植开发版，尚未达到全部 PC 行为一致的验收标准。** PC 以 `com.chunkdash.crossdesk` 注册，移动端以 `com.chunkdash.crossdesk.mobile` 独立注册。两端的桌面名称均为 **CrossDesk**。旧 PC 验证包 `cn.crossdesk.slintdesktop` 的数据不会自动迁移到当前 PC 应用。
 
 ## 一致性约束
 
@@ -21,10 +21,10 @@
 
 ```bash
 # 构建 MiniRTC、Slint runtime、公共桌面程序和 HAP，安装到正在运行的模拟器
-python3 apps/harmony/scripts/build_slint_desktop.py --desktop --install
+python3 apps/harmony/scripts/build.py --install
 
 # 后续增量构建；runtime 补丁变更仍会自动重建
-python3 apps/harmony/scripts/build_slint_desktop.py --desktop --reuse-runtime --install
+python3 apps/harmony/scripts/build.py --reuse-runtime --install
 
 # 原生采集、输入 / wire 协议 / Slint 平台适配回归
 python3 apps/harmony/tests/run.py --desktop
@@ -82,7 +82,7 @@ python3 apps/harmony/tests/run.py --desktop
 获得获批 profile 后，导出一项 DevEco `signingConfigs` 配置到仓库外的私有 JSON 文件，`material.certpath`、`material.storeFile`、`material.profile` 使用绝对路径：
 
 ```sh
-python3 apps/harmony/scripts/build_slint_desktop.py --desktop --reuse-runtime \
+python3 apps/harmony/scripts/build.py --reuse-runtime \
   --desktop-permissions --signing-config /absolute/private/signing.json --install
 ```
 
@@ -103,34 +103,36 @@ python3 apps/harmony/scripts/build_slint_desktop.py --desktop --reuse-runtime \
 | `ohos.permission.CUSTOM_SCREEN_RECORDING` | 录屏持久授权，指定显示器采集时无需重复确认 | API 22 起，`system_basic / manual_settings` |
 | `ohos.permission.CONTROL_DEVICE` | 直接注入键鼠，无需每次请求临时输入授权 | API 26 起，`system_basic / manual_settings`，PC/2in1 |
 
-两项权限都需要签名 Profile 的 ACL 和用户在系统设置中的授权。`CUSTOM_SCREEN_CAPTURE` 是截图权限，不能替代上述录屏权限。`HOOK_KEY_EVENT` 是控制端捕获快捷键的权限，也不能替代被控端的 `CONTROL_DEVICE`。
+通过应用市场发布时，两项权限都需要签名 Profile 的 ACL 和用户在系统设置中的授权。`CUSTOM_SCREEN_CAPTURE` 是截图权限，不能替代上述录屏权限。`HOOK_KEY_EVENT` 是控制端捕获快捷键的权限，也不能替代被控端的 `CONTROL_DEVICE`。
 
 使用独立的 `--host-permissions` 选项生成声明、用途说明及设置引导，不要求同时申请全局键盘钩子或剪贴板权限：
 
 ```sh
 # 生成 DevEco 工程并编译未签名包，供申请权限和检查构建使用。
-python3 apps/harmony/scripts/build_slint_desktop.py --desktop --reuse-runtime --host-permissions
+python3 apps/harmony/scripts/build.py --reuse-runtime --host-permissions
 ```
 
 ### 申请与签名
 
-1. 在 DevEco Studio 打开 `apps/harmony/.native/slint-poc/desktop-project`。PC 与移动端的 bundle name 均为 `com.chunkdash.crossdesk`；AGC 应用、签名 Profile 和包名必须一致。构建从共享的 `AppScope/app.json5` 读取包名，不支持单独为 PC 覆盖包名。
+1. 在 DevEco Studio 打开 `apps/harmony/.native/slint-poc/desktop-project`。PC 构建脚本将生成工程的包名设为 `com.chunkdash.crossdesk`，AGC 应用与签名 Profile 均需匹配该包名。核对开发者中心「基本信息」中的支持设备及「ACL权限」申请页的应用信息检测结果，确认支持 **PC/2in1**。PC 工程的 `entry/src/main/module.json5` 只声明 `"deviceTypes": ["2in1"]`，这是[华为规定的 PC 枚举值](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/module-configuration-file/)。源码工程 `apps/harmony/entry` 面向手机和平板，仅作主控端，不声明 `CONTROL_DEVICE`。
 2. 在 **File > Project Structure > Project > Signing Configs** 登录自己的华为开发者账号，关联 AGC 注册应用。在支持该流程的 DevEco Studio 中，通过 **Enable ACL Permissions** 为 `entry / EntryAbility` 申请上述两项权限。调用时机选择 `always`，因为最小化到后台后仍需接受经过认证的连接。若权限列表中没有 `CONTROL_DEVICE`，核对 IDE/SDK 的 API 26 支持，并通过 AGC 项目的“ACL权限”页签确认该权限的开放范围；网页端需先取得 ACL，再将其加入新生成的 Profile。
 3. 分别填写用途和申请理由，并提交实际功能演示材料。可使用以下说明作为草稿，按真实发布场景修改：
 
    - `CUSTOM_SCREEN_RECORDING`：CrossDesk 为鸿蒙 PC 提供远程桌面被控功能。设备所有者在本机设置中主动授权后，应用仅在远程连接通过密码验证且会话有效时采集指定显示器并传输画面，断开后停止采集。申请持久权限以支持所有者离开设备后的远程访问，避免每次连接都要求现场确认。
-   - `CONTROL_DEVICE`：在已认证且屏幕采集有效的远程会话中，将远端操作转换为本机键鼠输入。应用停止共享、系统进入私密场景或授权失效时不接受远程输入；用户可在系统设置中撤销授权。
+   - `CONTROL_DEVICE`：CrossDesk 仅为鸿蒙 PC 被控端申请此权限，安装包的设备类型仅为 2in1（PC/2in1，API 26 及以上）。设备所有者在该电脑的系统设置中手动开启“辅助操作”后，即可远程操作这台无人值守的电脑，无需每次在现场确认。仅在连接密码验证通过且屏幕共享有效时接收远端键鼠输入，断开后停止。用户可随时撤销授权。手机和平板仅作主控端，不申请此权限。
+
+   `CONTROL_DEVICE` 申请页要求提供基于该权限的 MP4 功能演示。建议先展示被控电脑的系统设备信息、CrossDesk 的“辅助操作”开关，再展示另一台设备连接、被控电脑响应鼠标和键盘操作、断开及重新连接的过程。两端同屏时标明「鸿蒙 PC 被控端」和「主控端」，遮挡设备 ID、密码等信息。录制前确认使用带 `--host-permissions` 的授权构建，普通包的临时输入授权无法证明该权限的使用场景。申请范围和声明以[华为受限开放权限说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions/)及申请页为准。
 
 4. 检查生成 Profile 的 ACL 确实包含两项权限。调试阶段官方自动签名流程可能提供临时 Profile，其有效期和权限以实际签发结果为准；发布阶段须完成正式权限及发布 Profile 申请。登录、提交申请及用户设置授权需要由账号/设备所有者完成。
 5. 将工程 `build-profile.json5` 的一项 `app.signingConfigs` 对象保存为仓库外的私有 JSON 文件（不要包含外层数组）。保持原有签名字段，`material.certpath`、`material.storeFile`、`material.profile` 均使用绝对路径。构建脚本会重新生成工程配置，因此在再次运行脚本前先导出该对象。
 
 ```sh
-python3 apps/harmony/scripts/build_slint_desktop.py --desktop --reuse-runtime \
+python3 apps/harmony/scripts/build.py --reuse-runtime \
   --host-permissions --signing-config /absolute/private/signing.json \
   --device YOUR_DEVICE_ID --install
 ```
 
-Profile 必须对应 `com.chunkdash.crossdesk`，无需额外传入 `--bundle-name`；该选项仅为兼容已有命令保留，且只接受共享包名。目标设备已有同包名应用时将尝试更新，需满足签名和版本要求。脚本只使用显式传入的签名配置，不会自动继承源工程的签名；DevEco 写入源工程的 ACL 声明也按本次构建开关重新生成，避免重复声明或普通构建意外启用权限。
+Profile 必须对应 `com.chunkdash.crossdesk`，无需额外传入 `--bundle-name`；该选项仅为兼容已有命令保留，且只接受 PC 包名。目标设备已有同包名应用时将尝试更新，需满足签名和版本要求。脚本只使用显式传入的签名配置，不会自动继承源工程的签名；DevEco 写入源工程的 ACL 声明也按本次构建开关重新生成，避免重复声明或普通构建意外启用权限。
 
 如果也需要控制端快捷键和后台剪贴板同步，可同时加 `--desktop-permissions`，但 Profile 还需包含对应的两项 ACL。未签名包的构建成功不代表有权限或能安装到真机。
 

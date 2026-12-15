@@ -9,6 +9,8 @@
 
 #include <Windows.h>
 
+#include <utility>
+
 namespace crossdesk {
 
 // Owned and pumped by the UI thread. A query is permission to end the session,
@@ -23,6 +25,7 @@ class SessionEndObserver {
 
   bool Start();
   bool Ending() const { return ending_; }
+  bool ConsumeResume() { return std::exchange(resumed_, false); }
 
  private:
   bool ReportError(const char* operation);
@@ -31,6 +34,7 @@ class SessionEndObserver {
 
   HWND window_ = nullptr;
   bool ending_ = false;
+  bool resumed_ = false;
   ULONGLONG last_error_tick_ = 0;
 };
 

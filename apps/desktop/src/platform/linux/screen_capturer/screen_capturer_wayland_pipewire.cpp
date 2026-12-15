@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <thread>
@@ -166,23 +167,26 @@ const PipeWireDynamicApi* GetPipeWireApi() {
   return api.available ? &api : nullptr;
 }
 
-const char* PipeWireFormatName(uint32_t spa_format) {
-  switch (spa_format) {
-    case SPA_VIDEO_FORMAT_BGRx:
-      return "BGRx";
-    case SPA_VIDEO_FORMAT_BGRA:
-      return "BGRA";
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    case SPA_VIDEO_FORMAT_RGBx:
-      return "RGBx";
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    case SPA_VIDEO_FORMAT_RGBA:
-      return "RGBA";
-#endif
-    default:
-      return "unsupported";
+struct PipeWirePixelFormat {
+  uint32_t id;
+  const char* name;
+  decltype(&libyuv::ARGBToNV12) to_nv12;
+};
+
+// SPA names describe byte order. libyuv names the same packed pixels in
+// register order, so COSMIC's RGBA shared-memory frames need ABGRToNV12.
+constexpr PipeWirePixelFormat kPixelFormats[] = {
+    {SPA_VIDEO_FORMAT_BGRx, "BGRx", libyuv::ARGBToNV12},
+    {SPA_VIDEO_FORMAT_BGRA, "BGRA", libyuv::ARGBToNV12},
+    {SPA_VIDEO_FORMAT_RGBx, "RGBx", libyuv::ABGRToNV12},
+    {SPA_VIDEO_FORMAT_RGBA, "RGBA", libyuv::ABGRToNV12},
+};
+
+const PipeWirePixelFormat* FindPixelFormat(uint32_t id) {
+  for (const auto& format : kPixelFormats) {
+    if (format.id == id) return &format;
   }
+  return nullptr;
 }
 
 const char* PipeWireConnectModeName(
@@ -203,6 +207,10 @@ int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
+}
+
+void* StreamHandle(uint32_t node_id) {
+  return reinterpret_cast<void*>(static_cast<uintptr_t>(node_id));
 }
 
 constexpr uint32_t kMaxCursorDimension = 512;
@@ -229,11 +237,13 @@ CursorBitmapResult ReadCursorBitmap(const spa_meta& metadata,
   const auto* metadata_bytes = static_cast<const uint8_t*>(metadata.data);
   const auto* bitmap = reinterpret_cast<const spa_meta_bitmap*>(
       metadata_bytes + bitmap_offset);
-  if (bitmap->format == 0) {
-    return CursorBitmapResult::kNoUpdate;
-  }
+  // Mutter sends an explicitly empty bitmap (including format) to hide
+  // the cursor. A position-only update has no bitmap header at all.
   if (bitmap->offset == 0) {
     return CursorBitmapResult::kInvisible;
+  }
+  if (bitmap->format == 0) {
+    return CursorBitmapResult::kNoUpdate;
   }
 
   const uint32_t width = bitmap->size.width;
@@ -344,22 +354,6 @@ CursorBitmapResult ReadCursorBitmap(const spa_meta& metadata,
   return CursorBitmapResult::kImage;
 }
 
-double SnapLikelyFractionalScale(double observed_scale) {
-  static constexpr double kCandidates[] = {
-      1.0, 1.25, 1.3333333333, 1.5, 1.6666666667, 1.75, 2.0, 2.25, 2.5, 3.0};
-  double best = observed_scale;
-  double best_error = std::numeric_limits<double>::max();
-  for (double candidate : kCandidates) {
-    const double error = std::abs(candidate - observed_scale);
-    if (error < best_error) {
-      best = candidate;
-      best_error = error;
-    }
-  }
-
-  return best_error <= 0.08 ? best : observed_scale;
-}
-
 struct PipeWireTargetLookupState {
   const PipeWireDynamicApi* pipewire = nullptr;
   pw_thread_loop* loop = nullptr;
@@ -456,22 +450,6 @@ std::string LookupPipeWireTargetObjectSerial(pw_core* core,
   spa_hook_remove(&core_listener);
   pipewire->proxy_destroy(reinterpret_cast<pw_proxy*>(registry));
   return state.found ? state.object_serial : "";
-}
-
-int BytesPerPixel(uint32_t spa_format) {
-  switch (spa_format) {
-    case SPA_VIDEO_FORMAT_BGRx:
-    case SPA_VIDEO_FORMAT_BGRA:
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    case SPA_VIDEO_FORMAT_RGBx:
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    case SPA_VIDEO_FORMAT_RGBA:
-#endif
-      return 4;
-    default:
-      return 0;
-  }
 }
 
 }  // namespace
@@ -619,6 +597,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
       self->next_delivery_ = {};
       self->nv12_.clear();
       self->pipewire_format_ready_ = false;
+      if (self->cursor_metadata_enabled_) UpdateSharedCursorPosition({});
       self->pipewire_stream_start_ms_ = NowMs();
       self->pipewire_has_frame_ = false;
       if (!param) return;
@@ -628,40 +607,26 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
         self->pipewire_failed_ = true;
         return;
       }
-      self->spa_video_format_ = info.format;
+      const auto* format = FindPixelFormat(info.format);
+      if (!format) {
+        LOG_ERROR("Unsupported PipeWire pixel format: {}", static_cast<uint32_t>(info.format));
+        self->pipewire_failed_ = true;
+        return;
+      }
+
+      // The buffer size and stride below are signed SPA integers.
+      if (info.size.width < 2 || info.size.height < 2 ||
+          info.size.width > INT32_MAX / 4u / info.size.height) {
+        LOG_ERROR("Invalid PipeWire frame layout: format={}, size={}x{}",
+                  format->name, info.size.width, info.size.height);
+        self->pipewire_failed_ = true;
+        return;
+      }
+
+      self->spa_video_format_ = format->id;
       self->frame_width_ = static_cast<int>(info.size.width);
       self->frame_height_ = static_cast<int>(info.size.height);
-      self->frame_stride_ = static_cast<int>(info.size.width) * 4;
-
-      bool supported_format =
-          (self->spa_video_format_ == SPA_VIDEO_FORMAT_BGRx) ||
-          (self->spa_video_format_ == SPA_VIDEO_FORMAT_BGRA);
-#ifdef SPA_VIDEO_FORMAT_RGBx
-      supported_format = supported_format ||
-                         (self->spa_video_format_ == SPA_VIDEO_FORMAT_RGBx);
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-      supported_format = supported_format ||
-                         (self->spa_video_format_ == SPA_VIDEO_FORMAT_RGBA);
-#endif
-      if (!supported_format) {
-        LOG_ERROR("Unsupported PipeWire pixel format: {}",
-                  PipeWireFormatName(self->spa_video_format_));
-        self->pipewire_failed_ = true;
-        return;
-      }
-
-      const int bytes_per_pixel = BytesPerPixel(self->spa_video_format_);
-      if (bytes_per_pixel <= 0 || self->frame_width_ <= 0 ||
-          self->frame_height_ <= 0) {
-        LOG_ERROR("Invalid PipeWire frame layout: format={}, size={}x{}",
-                  PipeWireFormatName(self->spa_video_format_),
-                  self->frame_width_, self->frame_height_);
-        self->pipewire_failed_ = true;
-        return;
-      }
-
-      self->frame_stride_ = self->frame_width_ * bytes_per_pixel;
+      self->frame_stride_ = self->frame_width_ * 4;
 
       uint8_t buffer[1024];
       spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
@@ -729,68 +694,13 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
                                     ? static_cast<double>(self->frame_height_) /
                                           static_cast<double>(pointer_height)
                                     : 1.0;
-      double snapped_scale = 1.0;
-      bool derived_pointer_space = false;
-
-      if (!self->portal_has_logical_size_ && self->portal_stream_width_ > 0 &&
-          self->portal_stream_height_ > 0 && self->frame_width_ > 0 &&
-          self->frame_height_ > 0) {
-        const double raw_scale_x =
-            static_cast<double>(self->frame_width_) /
-            static_cast<double>(self->portal_stream_width_);
-        const double raw_scale_y =
-            static_cast<double>(self->frame_height_) /
-            static_cast<double>(self->portal_stream_height_);
-        const double average_scale = (raw_scale_x + raw_scale_y) * 0.5;
-        snapped_scale = SnapLikelyFractionalScale(average_scale);
-
-        const bool scales_are_consistent =
-            std::abs(raw_scale_x - raw_scale_y) <= 0.05;
-        const bool scale_was_snapped =
-            std::abs(snapped_scale - average_scale) <= 0.08;
-        if (scales_are_consistent && scale_was_snapped &&
-            snapped_scale > 1.05) {
-          pointer_width =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_width_) *
-                                  snapped_scale +
-                              1e-6)));
-          pointer_height =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_height_) *
-                                  snapped_scale +
-                              1e-6)));
-          observed_scale_x = pointer_width > 0
-                                 ? static_cast<double>(self->frame_width_) /
-                                       static_cast<double>(pointer_width)
-                                 : 1.0;
-          observed_scale_y = pointer_height > 0
-                                 ? static_cast<double>(self->frame_height_) /
-                                       static_cast<double>(pointer_height)
-                                 : 1.0;
-          derived_pointer_space = true;
-        }
-      }
-
       self->UpdateDisplayGeometry(pointer_width, pointer_height);
-      if (derived_pointer_space) {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "derived from portal stream {}x{} with compositor scale {:.4f}, "
-            "effective scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, self->portal_stream_width_,
-            self->portal_stream_height_, snapped_scale, observed_scale_x,
-            observed_scale_y);
-      } else {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, observed_scale_x, observed_scale_y);
-      }
+      LOG_INFO(
+          "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
+          "scale {:.4f}x{:.4f})",
+          format->name, self->frame_width_,
+          self->frame_height_, self->frame_stride_, pointer_width,
+          pointer_height, observed_scale_x, observed_scale_y);
     };
     events.remove_buffer = [](void* userdata, pw_buffer* buffer) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);
@@ -815,7 +725,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
 
   uint8_t buffer[4096];
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-  const spa_pod* params[8];
+  const spa_pod* params[std::size(kPixelFormats)];
   int param_count = 0;
   const spa_rectangle fixed_size{
       static_cast<uint32_t>(logical_width_ > 0 ? logical_width_
@@ -829,31 +739,20 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
   // running stream can stall fixed-rate producers or retire the last image.
   const spa_fraction preferred_rate{kVideoFrameRates.back(), 1}, min_rate{0, 1}, max_rate{INT32_MAX, 1};
   if (!relaxed_connect) {
-    auto add_format_param = [&](uint32_t spa_format) {
-      if (param_count >= static_cast<int>(sizeof(params) / sizeof(params[0]))) {
-        return;
-      }
-      params[param_count++] =
+    for (const auto& format : kPixelFormats) {
+      const auto* param =
           reinterpret_cast<const spa_pod*>(spa_pod_builder_add_object(
               &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
               SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
               SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-              SPA_FORMAT_VIDEO_format, SPA_POD_Id(spa_format),
+              SPA_FORMAT_VIDEO_format, SPA_POD_Id(format.id),
               SPA_FORMAT_VIDEO_size,
               SPA_POD_CHOICE_RANGE_Rectangle(&fixed_size, &min_size,
                                              &max_size),
               SPA_FORMAT_VIDEO_maxFramerate,
               SPA_POD_CHOICE_RANGE_Fraction(&preferred_rate, &min_rate, &max_rate)));
-    };
-
-    add_format_param(SPA_VIDEO_FORMAT_BGRx);
-    add_format_param(SPA_VIDEO_FORMAT_BGRA);
-#ifdef SPA_VIDEO_FORMAT_RGBx
-    add_format_param(SPA_VIDEO_FORMAT_RGBx);
-#endif
-#ifdef SPA_VIDEO_FORMAT_RGBA
-    add_format_param(SPA_VIDEO_FORMAT_RGBA);
-#endif
+      if (param) params[param_count++] = param;
+    }
 
     if (param_count == 0) {
       LOG_ERROR("No valid PipeWire format params were built");
@@ -960,11 +859,89 @@ void ScreenCapturerWayland::CleanupPipeWire() {
   pipewire_stream_start_ms_.store(0);
   pipewire_has_frame_ = false;
   nv12_.clear();
+  if (cursor_metadata_enabled_) {
+    cursor_id_ = 0;
+    PublishSharedCursorState(CursorRenderMode::unknown, RemoteCursorShape::none);
+  }
 
   if (pipewire_initialized_ && pipewire) {
     pipewire->deinit();
   }
   pipewire_initialized_ = false;
+}
+
+void ScreenCapturerWayland::HandleCursorMetadata(const spa_meta& metadata) {
+  if (!pipewire_format_ready_ || !metadata.data ||
+      metadata.size < sizeof(spa_meta_cursor)) {
+    return;
+  }
+
+  const auto& cursor = *static_cast<const spa_meta_cursor*>(metadata.data);
+  if (!spa_meta_cursor_is_valid(&cursor)) {
+    // Compositors also send an invalid cursor when it leaves the source.
+    // Keep the last image in case it returns with only a position update.
+    UpdateSharedCursorPosition({});
+    return;
+  }
+
+  // PipeWire reports the hotspot in video pixels. Use the same even crop
+  // as SendCurrentFrame, independent of the portal's logical input size.
+  const int width = frame_width_ & ~1;
+  const int height = frame_height_ & ~1;
+  SharedCursorPosition position;
+  if (cursor.position.x >= 0 && cursor.position.x < width &&
+      cursor.position.y >= 0 && cursor.position.y < height) {
+    position = {StreamHandle(pipewire_node_id_),
+                static_cast<float>(cursor.position.x) / width,
+                static_cast<float>(cursor.position.y) / height};
+  }
+
+  std::vector<uint32_t> cursor_argb;
+  LinuxCursorImageView cursor_view;
+  const auto result =
+      ReadCursorBitmap(metadata, cursor, &cursor_argb, &cursor_view);
+  if (result == CursorBitmapResult::kNoUpdate && cursor.id == cursor_id_) {
+    UpdateSharedCursorPosition(position);
+    return;
+  }
+  cursor_id_ = cursor.id;
+  if (result == CursorBitmapResult::kInvisible) {
+    PublishSharedCursorState(CursorRenderMode::hidden, RemoteCursorShape::none);
+    LOG_INFO("PipeWire cursor became invisible, id={}", cursor.id);
+  } else if (result == CursorBitmapResult::kImage) {
+    const RemoteCursorShape shape =
+        cursor_theme_matcher_
+            ? cursor_theme_matcher_->Match(cursor_view)
+            : RemoteCursorShape::default_cursor;
+    std::shared_ptr<CapturedCursorImage> bitmap;
+    if (cursor_view.width <= kMaxCursorImageEdge &&
+        cursor_view.height <= kMaxCursorImageEdge) {
+      bitmap = std::make_shared<CapturedCursorImage>();
+      bitmap->width = cursor_view.width;
+      bitmap->height = cursor_view.height;
+      if (logical_width_ > 0 && frame_width_ > 0)
+        bitmap->scale_factor = float(frame_width_) / logical_width_;
+      bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
+      bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
+      bitmap->rgba.resize(cursor_argb.size() * 4);
+      for (size_t i = 0; i < cursor_argb.size(); ++i)
+        WriteStraightCursorPixel(bitmap->rgba.data() + i * 4, cursor_argb[i]);
+    }
+    PublishSharedCursorState(CursorRenderMode::separate, shape, std::move(bitmap),
+                             position);
+    LOG_INFO("PipeWire cursor shape update: id={}, size={}x{}, "
+             "hotspot=({},{}), shape={}",
+             cursor.id, cursor_view.width, cursor_view.height,
+             cursor_view.xhot, cursor_view.yhot, static_cast<int>(shape));
+  } else {
+    // A new cursor may arrive without a bitmap on the first update.
+    PublishSharedCursorState(CursorRenderMode::separate,
+                             RemoteCursorShape::default_cursor, {}, position);
+    if (result == CursorBitmapResult::kInvalid) {
+      LOG_WARN("Using default shape for malformed PipeWire cursor metadata, id={}",
+               cursor.id);
+    }
+  }
 }
 
 void ScreenCapturerWayland::HandlePipeWireBuffer() {
@@ -986,7 +963,7 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
   }
 
   spa_buffer* spa_buffer = buffer->buffer;
-  if (!spa_buffer || spa_buffer->n_datas == 0 || !spa_buffer->datas[0].data) {
+  if (!spa_buffer) {
     requeue();
     return;
   }
@@ -1008,57 +985,14 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
         LOG_INFO("PipeWire cursor metadata attached, size={}",
                  cursor_metadata->size);
       }
-    }
-    if (cursor_metadata && cursor_metadata->data &&
-        cursor_metadata->size >= sizeof(spa_meta_cursor)) {
-      const auto* cursor =
-          static_cast<const spa_meta_cursor*>(cursor_metadata->data);
-      if (spa_meta_cursor_is_valid(cursor)) {
-        std::vector<uint32_t> cursor_argb;
-        LinuxCursorImageView cursor_view;
-        const CursorBitmapResult cursor_result = ReadCursorBitmap(
-            *cursor_metadata, *cursor, &cursor_argb, &cursor_view);
-        if (cursor_result == CursorBitmapResult::kInvisible) {
-          PublishSharedCursorState(CursorRenderMode::hidden,
-                                   RemoteCursorShape::none);
-          LOG_INFO("PipeWire cursor became invisible, id={}", cursor->id);
-        } else if (cursor_result == CursorBitmapResult::kImage) {
-          const RemoteCursorShape shape =
-              cursor_theme_matcher_
-                  ? cursor_theme_matcher_->Match(cursor_view)
-                  : RemoteCursorShape::default_cursor;
-          std::shared_ptr<CapturedCursorImage> bitmap;
-          if (cursor_view.width <= kMaxCursorImageEdge &&
-              cursor_view.height <= kMaxCursorImageEdge) {
-            bitmap = std::make_shared<CapturedCursorImage>();
-            bitmap->width = cursor_view.width;
-            bitmap->height = cursor_view.height;
-            if (logical_width_ > 0 && frame_width_ > 0)
-              bitmap->scale_factor = float(frame_width_) / logical_width_;
-            bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
-            bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
-            bitmap->rgba.resize(cursor_argb.size() * 4);
-            for (size_t i = 0; i < cursor_argb.size(); ++i)
-              WriteStraightCursorPixel(bitmap->rgba.data() + i * 4, cursor_argb[i]);
-          }
-          PublishSharedCursorState(CursorRenderMode::separate, shape, std::move(bitmap));
-          LOG_INFO(
-              "PipeWire cursor shape update: id={}, size={}x{}, "
-              "hotspot=({},{}), shape={}",
-              cursor->id, cursor_view.width, cursor_view.height,
-              cursor_view.xhot, cursor_view.yhot, static_cast<int>(shape));
-        } else if (cursor_result == CursorBitmapResult::kInvalid) {
-          PublishSharedCursorState(CursorRenderMode::separate,
-                                   RemoteCursorShape::default_cursor);
-          LOG_WARN("Using default shape for malformed PipeWire cursor "
-                   "metadata, id={}",
-                   cursor->id);
-        }
-      }
+      // A stationary desktop can produce cursor-only buffers without pixels.
+      HandleCursorMetadata(*cursor_metadata);
     }
   }
 
-  if (!spa_buffer->datas[0].chunk || !spa_buffer->datas[0].chunk->size) {
+  if (spa_buffer->n_datas == 0 || !spa_buffer->datas ||
+      !spa_buffer->datas[0].data || !spa_buffer->datas[0].chunk ||
+      !spa_buffer->datas[0].chunk->size) {
     requeue();
     return;
   }
@@ -1086,7 +1020,8 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
     return;
   }
 
-  if (frame_width_ <= 1 || frame_height_ <= 1) {
+  const auto* format = FindPixelFormat(spa_video_format_);
+  if (!pipewire_format_ready_ || !format) {
     requeue();
     return;
   }
@@ -1119,8 +1054,8 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
   auto* y = nv12_.data();
   auto* uv = y + y_size;
 
-  const int result = libyuv::ARGBToNV12(src, stride, y, even_width, uv, even_width,
-                                        even_width, even_height);
+  const int result = format->to_nv12(src, stride, y, even_width, uv, even_width,
+                                     even_width, even_height);
   requeue();
   if (result != 0) return;
 
@@ -1159,8 +1094,7 @@ void ScreenCapturerWayland::UpdateDisplayGeometry(int width, int height) {
     return;
   }
 
-  void* stream_handle =
-      reinterpret_cast<void*>(static_cast<uintptr_t>(pipewire_node_id_));
+  void* stream_handle = StreamHandle(pipewire_node_id_);
 
   std::lock_guard lock(display_info_mutex_);
   if (display_info_list_.empty()) {

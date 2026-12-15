@@ -49,6 +49,29 @@ if build_desktop then
     setup_platform_settings()
 end
 
+if build_desktop or build_cli then
+    local desktop_src = path.join(source_dir, "apps/desktop/src")
+    target("path_manager")
+        set_kind("object")
+        if not build_desktop and is_mode("debug") then
+            add_defines("CROSSDESK_DEBUG")
+        end
+        if is_config("CROSSDESK_PORTABLE", true) then
+            add_defines("CROSSDESK_PORTABLE=1")
+        end
+        add_files(path.join(desktop_src, "path_manager/*.cpp"))
+        if is_plat("windows") then
+            add_files(path.join(desktop_src, "platform/windows/path_backend.cpp"))
+            add_syslinks("Shell32", "Ole32", {public = true})
+        elseif is_plat("macosx") then
+            add_files(path.join(desktop_src, "platform/macos/path_backend.cpp"))
+        elseif is_plat("linux") then
+            add_files(path.join(desktop_src, "platform/linux/path_backend.cpp"))
+        end
+        add_includedirs(desktop_src, path.join(desktop_src, "path_manager"), {public = true})
+    target_end()
+end
+
 local wire_dir = path.join(source_dir, "libs/wire")
 
 target("crossdesk_wire")
@@ -76,6 +99,7 @@ if is_plat("iphoneos") then
         add_includedirs(path.join(source_dir, "libs/controller/include"), path.join(wire_dir, "include"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_device_trust.cpp"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_game_layout.cpp"))
+        add_files(path.join(source_dir, "libs/controller/src/mobile_file_browser.cpp"))
         add_files(path.join(source_dir, "apps/desktop/src/gui/runtime/cursor_image_decode.cpp"), {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})
     target_end()
 end

@@ -38,7 +38,9 @@ old = '  // Preview DeskHub with the same demo images, without opening any sessi
 new = '''  // Documentation-only state; no runtime, listeners, or remote sessions.
   window->set_local_password("Ab12Cd");
   window->set_ip_direct_enabled(true);
-  window->set_ip_direct_enabled_draft(true);
+  window->set_network_mode_index(2);
+  window->set_invite_available(true);
+  window->set_current_version("dev");
   if (options.page == "settings-network") window->set_settings_open(true);
   if (options.page == "lan" || options.page == "lan-password") {
     window->set_lan_mode(true);
@@ -95,9 +97,9 @@ source = source.replace(old,new)
 old = '    window->set_gallery_mode(true);'
 assert source.count(old) == 1
 source = source.replace(old,old + '\n    window->set_gallery_tile_width(300);')
-old = '        698.0f;'
+old = '    size.height -= 22.0f;'
 assert source.count(old) == 1
-source = source.replace(old,'        options.page == "gallery" ? 500.0f : 698.0f;')
+source = source.replace(old,'    size.height = options.page == "gallery" ? 500.0f : 698.0f;')
 source += '''} // namespace
 int main() {
   const auto options = LoadCaptureOptions();
@@ -121,6 +123,11 @@ source = source.replace('  // Preview DeskHub with the same demo images, without
     '  if (options.page == "feedback") window->set_feedback_open(true);\n'
     '  // Preview DeskHub with the same demo images, without opening any sessions.')
 source = source.replace('      stream->set_video_menu_open(true);', r'''      stream->set_video_menu_open(true);
+      stream->set_high_frame_rate_supported(true);
+      stream->set_display_windows_supported(true);
+      stream->set_displays(std::make_shared<slint::VectorModel<slint::SharedString>>(
+          std::vector<slint::SharedString>{"1", "2"}));
+      stream->set_microphone_visible(true);
       stream->set_remote_resolution_visible(true);
       stream->set_remote_resolution_enabled(true);
       stream->set_remote_resolutions(std::make_shared<slint::VectorModel<slint::SharedString>>(
@@ -128,7 +135,7 @@ source = source.replace('      stream->set_video_menu_open(true);', r'''      st
       stream->set_remote_resolution_index(1);''')
 source = source.replace('      // Let settings scroll animations settle as well as hover/focus feedback.', r'''      if (options.page == "stream-video-settings") {
         stream->set_video_menu_open(false);
-        const slint::LogicalPosition logo({19.0f, 19.0f});
+        const slint::LogicalPosition logo({19.0f, stream->get_video_area_top() + 19.0f});
         stream->window().dispatch_pointer_move_event(logo);
         stream->window().dispatch_pointer_press_event(logo, slint::PointerEventButton::Left);
         stream->window().dispatch_pointer_release_event(logo, slint::PointerEventButton::Left);

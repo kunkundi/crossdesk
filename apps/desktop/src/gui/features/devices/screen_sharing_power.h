@@ -9,10 +9,12 @@
 
 #include <memory>
 
+#include "config_center/keep_awake_mode.h"
+
 namespace crossdesk {
 
-// Wakes the display on the first admitted controller and holds idle-sleep
-// inhibitors until the last one leaves. Call on the UI thread.
+// Only an admitted controller wakes the display. The system can stay awake
+// independently between sessions. Call on the UI thread.
 class ScreenSharingPower {
  public:
   ScreenSharingPower();
@@ -20,12 +22,12 @@ class ScreenSharingPower {
   ScreenSharingPower(const ScreenSharingPower&) = delete;
   ScreenSharingPower& operator=(const ScreenSharingPower&) = delete;
 
-  void SetSharing(bool sharing);
+  void Update(bool sharing, KeepAwakeMode mode);
+  void Reset();
 
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
-  bool sharing_ = false;
 };
 
 }  // namespace crossdesk

@@ -123,8 +123,10 @@ jobs:
           path: ${{ env.XMAKE_PKG_INSTALLDIR }}
           key: ${{ steps.dependency-key.outputs.key }}
           restore-keys: ${{ steps.dependency-key.outputs.prefix }}
+      - name: Test dependency setup error handling
+        run: python .github/scripts/test_configure_cli_dependencies.py
       - name: Configure native dependencies
-        run: xmake f -y --import="${{ runner.temp }}/crossdesk-cli-config.lua"
+        run: python .github/scripts/configure_cli_dependencies.py --import="${{ runner.temp }}/crossdesk-cli-config.lua"
       # xmake f installs required packages. Save before compiling or packaging the CLI,
       # so failures in those later steps do not discard successfully installed dependencies.
       - name: Save native dependencies
@@ -141,6 +143,7 @@ jobs:
       - name: Report native environment
         run: xmake run crossdesk-cli doctor --json
       - name: Package native program and npm entry
+        id: cli-pack
         run: npm --prefix apps/cli run pack:npm
       - uses: actions/upload-artifact@v6
         with:
@@ -154,15 +157,13 @@ jobs:
           npm --prefix apps/mcp run build
       - name: Package MCP with native CLI
         shell: bash
+        env:
+          NATIVE_ARCHIVE: ${{ steps.cli-pack.outputs.native_archive }}
         run: |
+          native_archive="build/npm/${NATIVE_ARCHIVE:?Missing native CLI archive name}"
           native_dir=$(mktemp -d)
           trap 'rm -rf "$native_dir"' EXIT
-          native_archives=(build/npm/chunkdash-crossdesk-cli-*-*.tgz)
-          if [[ ${#native_archives[@]} -ne 1 || ! -f "${native_archives[0]}" ]]; then
-            echo 'Expected exactly one native platform package' >&2
-            exit 1
-          fi
-          tar -xzf "${native_archives[0]}" -C "$native_dir"
+          tar -xzf "$native_archive" -C "$native_dir"
           native_package_dir="$native_dir/package"
           if [[ "$RUNNER_OS" == Windows ]]; then
             native_package_dir=$(cygpath -m "$native_package_dir")

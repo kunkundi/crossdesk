@@ -15,11 +15,13 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <set>
 #include <vector>
 
 namespace crossdesk {
@@ -37,12 +39,16 @@ class FileBrowser {
   using Reserve = std::function<bool(const std::string&, uint32_t, const std::filesystem::path&)>;
   using Cancel = std::function<bool(const std::string&, uint32_t)>;
   using DropDirectory = std::function<std::filesystem::path(int, int)>;
+  using DropTarget = std::shared_future<std::filesystem::path>;
+  using DragSources = std::function<std::vector<std::filesystem::path>(int, int)>;
+  using Selected = std::function<void(std::vector<std::string>)>;
+  using NamedReserve = std::function<bool(const std::string&, uint32_t, const std::filesystem::path&, const std::string&)>;
   using DropError = std::function<void()>;
   struct Event { uint32_t id; Json result; };
   FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel = {},
               DropDirectory drop_directory = {});
   FileBrowser(Send send, EnqueueTracked enqueue, Reserve reserve, Cancel cancel,
-              DropDirectory drop_directory, Observe observe);
+              DropDirectory drop_directory, Observe observe, DragSources drag_sources = {}, NamedReserve reserve_named = {});
   ~FileBrowser();
   uint32_t List(const std::string& peer, const std::string& path, bool local);
   void CancelList(const std::string& peer, uint32_t id);
@@ -51,8 +57,12 @@ class FileBrowser {
   // Resolve the screen point once for the whole selection, before queuing any bytes.
   bool CopyToPoint(const std::string& peer, std::vector<std::string> paths,
                    int x, int y, DropError error, const std::string& transfer_id = {});
+  bool ReadDragSources(const std::string& peer, int x, int y, Selected selected);
+  DropTarget CaptureDropTarget(const std::string& peer, int x, int y);
+  bool DownloadDrop(const std::string& peer, std::vector<std::string> paths, DropTarget target,
+                    const std::string& transfer_id, DropError error);
   void CancelTransfer(const std::string& peer, uint32_t id);
-  void Handle(const std::string& peer, Json message, HostPlatform sender = HostPlatform::Unknown);
+  void Handle(const std::string& peer, Json message, HostPlatform sender = HostPlatform::Unknown, bool drag_only = false);
   void Disconnect(const std::string& peer);
   uint64_t Generation(const std::string& peer);
   std::vector<Event> TakeEvents(const std::string& peer);
@@ -94,7 +104,9 @@ class FileBrowser {
   void Request(const std::string& peer, Json message,
                std::function<void(const Json&)> complete);
   void Publish(const std::string& peer, uint32_t id, Json result);
-  void Serve(const std::string& peer, const Json& message, HostPlatform sender);
+  void Serve(const std::string& peer, const Json& message, HostPlatform sender, bool drag_only);
+  void Download(const std::string& peer, const std::vector<std::string>& paths,
+                const std::string& destination, const std::string& transfer_id);
   void ListPage(const std::shared_ptr<Listing>& listing);
   void FinishList(const std::shared_ptr<Listing>& listing, Json result);
   void ReleaseList(const std::string& peer, const std::string& cursor);
@@ -113,6 +125,17 @@ class FileBrowser {
   Cancel cancel_;
   DropDirectory drop_directory_;
   Observe observe_;
+  DragSources drag_sources_;
+  NamedReserve reserve_named_;
+  struct DropDownload {
+    uint64_t generation;
+    std::filesystem::path destination;
+    std::set<std::string> roots;
+    size_t remaining = 4096;
+    Clock::time_point expires;
+  };
+  // Only the worker can create or redeem a local drop destination.
+  std::map<std::pair<std::string, std::string>, DropDownload> drop_downloads_;
   std::mutex mutex_;
   std::condition_variable wake_;
   bool stopping_ = false;

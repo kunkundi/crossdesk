@@ -14,7 +14,7 @@ index 6854c6d..905a364 100644
      fn window(&self) -> &Window {
          &self.window
      }
-@@ -186,6 +191,114 @@ pub extern "C" fn slint_window_properties_get_layout_constraints(
+@@ -186,6 +191,120 @@ pub extern "C" fn slint_window_properties_get_layout_constraints(
      }
  }
  
@@ -28,6 +28,12 @@ index 6854c6d..905a364 100644
 +    use i_slint_core::cursor::{MouseCursorHandling, MouseCursorInner};
 +    use i_slint_core::items::BuiltInMouseCursor;
 +    use i_slint_core::window::{InputMethodRequest, WindowAdapterInternal, WindowInner};
++    #[unsafe(no_mangle)]
++    pub extern "C" fn crossdesk_slint_set_system_dark(dark: bool) {
++        use i_slint_core::items::ColorScheme;
++        let scheme = if dark { ColorScheme::Dark } else { ColorScheme::Light };
++        let _ = i_slint_core::with_existing_context(|ctx| ctx.set_color_scheme(scheme));
++    }
 +    type HarmonyOsCallback = unsafe extern "C" fn(*mut c_void, *const c_void, i32,
 +        *const u8, usize, usize, usize, f32, f32, f32, f32, i32);
 +    std::thread_local! { static CALLBACK: Cell<Option<HarmonyOsCallback>> = const { Cell::new(None) }; }

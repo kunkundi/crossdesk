@@ -3,11 +3,14 @@
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
+#include <xkbcommon/xkbcommon-compose.h>
 
 #include <array>
+#include <clocale>
 #include <exception>
 
 #include <errno.h>
@@ -18,6 +21,7 @@
 #include "linux_evdev_keycode.h"
 #include "platform.h"
 #include "rd_log.h"
+#include "unicode_key_packet.h"
 #include "windows_key_metadata.h"
 
 namespace crossdesk {
@@ -91,6 +95,7 @@ PlatformKeyboardCapturer::~PlatformKeyboardCapturer() {
 
   if (display_) {
     std::lock_guard<std::mutex> lock(x11_injection_mutex_);
+    ReleaseTextKeycodes();
     XCloseDisplay(display_);
     display_ = nullptr;
     x11_xtest_available_ = false;
@@ -147,6 +152,7 @@ static bool PointerOverWindow(Display* display, Window target) {
 }
 
 void PlatformKeyboardCapturer::ForwardRelease(const KeyboardKey& key) {
+  if (!key.key_code) return;  // A text press has no remote key to release.
   // Two physical keyboards may still own the same remote key.
   for (const auto& [id, press] : captured_keys_)
     if (press.key.Id() == key.Id()) return;
@@ -157,13 +163,14 @@ void PlatformKeyboardCapturer::ObserveKeyRelease(int source_id, int x11_keycode,
                                                  uint32_t time) {
   const auto it = captured_keys_.find(CaptureIdentity(source_id, x11_keycode));
   if (it == captured_keys_.end()) return;
-  const auto key = it->second.TakeRelease(time);
-  if (!key.key_code) return;
+  if (!CapturedKeyPress<uint32_t>::IsLater(time, it->second.last_down)) return;
+  const auto key = it->second.key;
   captured_keys_.erase(it);
   ForwardRelease(key);
 }
 
 void PlatformKeyboardCapturer::ReleaseDeviceKeys(int source_id) {
+  ResetCompose();
   for (auto it = captured_keys_.begin(); it != captured_keys_.end();) {
     if (source_id != XIAllDevices && static_cast<int>(it->first >> 32) != source_id) {
       ++it;
@@ -173,6 +180,85 @@ void PlatformKeyboardCapturer::ReleaseDeviceKeys(int source_id) {
     it = captured_keys_.erase(it);
     ForwardRelease(key);
   }
+}
+
+void PlatformKeyboardCapturer::ResetCompose() {
+  if (compose_) xkb_compose_state_reset(compose_);
+}
+
+bool PlatformKeyboardCapturer::CaptureLayoutText(int x11_keycode, int* typing_key) {
+  KeySym symbol = NoSymbol;
+  unsigned int consumed = 0;
+  if (!XkbLookupKeySym(capture_display_, x11_keycode, capture_xkb_state_, &consumed, &symbol))
+    return false;
+  if (IsModifierKey(symbol) && symbol != XK_Multi_key) return false;
+  const unsigned int shortcut = ControlMask | Mod1Mask | Mod4Mask;
+  if ((capture_xkb_state_ & shortcut & ~consumed) || IsKeypadKey(symbol)) {
+    ResetCompose();
+    return false;
+  }
+  if (compose_) {
+    xkb_compose_state_feed(compose_, symbol);
+    const auto status = xkb_compose_state_get_status(compose_);
+    if (status == XKB_COMPOSE_COMPOSING) return true;
+    if (status == XKB_COMPOSE_COMPOSED) {
+      const int size = xkb_compose_state_get_utf8(compose_, nullptr, 0);
+      std::string text(size + 1, '\0');
+      xkb_compose_state_get_utf8(compose_, text.data(), text.size());
+      ResetCompose();
+      text.resize(size);
+      if (!text.empty()) on_text_(std::move(text));
+      return true;
+    }
+    if (status == XKB_COMPOSE_CANCELLED) ResetCompose();
+  }
+  const auto cp = xkb_keysym_to_utf32(symbol);
+  if (cp <= 0x20 || (cp >= 0x7f && cp < 0xa0)) return false;
+  if (typing_key && !(capture_xkb_state_ & consumed & ~(ShiftMask | LockMask))) {
+    *typing_key = ImeTypingKey(cp, capture_xkb_state_ & ShiftMask);
+    if (*typing_key) return false;
+  }
+  char utf8[8];
+  const int size = xkb_keysym_to_utf8(symbol, utf8, sizeof(utf8));
+  if (size <= 1) return false;
+  on_text_(std::string(utf8, size - 1));  // xkb_keysym_to_utf8 counts the terminator.
+  return true;
+}
+
+static KeyboardKey X11PhysicalKey(Display* display, int x11_keycode) {
+  KeyboardKey key;
+  // Use unshifted key identity, independently of the local input method.
+  // Preserve it until release, even if the keyboard mapping changes.
+  for (int level = 0; level < 2 && key.key_code == 0; ++level) {
+    const KeySym symbol = NormalizeKeySym(XkbKeycodeToKeysym(
+        display, static_cast<KeyCode>(x11_keycode), 0, level));
+    if (symbol == XK_KP_Enter) {
+      key = {0x0D, 0x1C, true};
+    } else if (symbol == XK_ISO_Level3_Shift) {
+      key.key_code = 0xA5;
+    } else if (symbol == XK_grave) {
+      key.key_code = 0xC0;
+    } else if (const auto vk = x11KeySymToVkCode.find(symbol);
+               vk != x11KeySymToVkCode.end()) {
+      key.key_code = vk->second;
+    }
+  }
+  if (!key.key_code) key.key_code = WindowsOemKeyFromLinuxEvdev(x11_keycode - 8);
+  if (key.key_code <= 0) return {};
+  if (!key.scan_code) {
+    LookupWindowsKeyMetadataFromVk(key.key_code, &key.scan_code, &key.extended);
+    if (!key.scan_code) {
+      const int evdev = LinuxEvdevKeycodeFromWindowsVk(key.key_code);
+      for (uint32_t scan = 1; scan <= 0x58; ++scan) {
+        if (evdev >= 0 &&
+            LinuxEvdevKeycodeFromWindowsScanCode(scan, false) == evdev) {
+          key.scan_code = scan;
+          break;
+        }
+      }
+    }
+  }
+  return key;
 }
 
 void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
@@ -193,40 +279,30 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
 
   const uint64_t identity = CaptureIdentity(source_id, x11_keycode);
   auto found = captured_keys_.find(identity);
+  const auto mode = layout_mode_.load();
+  if (!TranslatesLayoutKeys(mode)) ResetCompose();
+  if (found != captured_keys_.end() && !found->second.key.key_code) {
+    if (is_down) {
+      found->second.last_down = time;
+      if (TranslatesLayoutKeys(mode)) CaptureLayoutText(x11_keycode);
+    } else {
+      captured_keys_.erase(found);
+    }
+    return;
+  }
   if (found == captured_keys_.end()) {
+    KeyboardKey key;
+    int* typing_key = mode == KeyboardLayoutMode::Ime ? &key.key_code : nullptr;
+    if (is_down && TranslatesLayoutKeys(mode) && on_text_ &&
+        CaptureLayoutText(x11_keycode, typing_key)) {
+      captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{{}, time});
+      return;
+    }
     // A press can have reached the Slint fallback just before native capture
     // started. Forward its release too, so that handoff cannot leave a key down.
-    KeyboardKey key;
-    // Use unshifted key identity, independently of the local input method.
-    // Preserve it until release, even if the keyboard mapping changes.
-    for (int level = 0; level < 2 && key.key_code == 0; ++level) {
-      const KeySym symbol = NormalizeKeySym(XkbKeycodeToKeysym(
-          capture_display_, static_cast<KeyCode>(x11_keycode), 0, level));
-      if (symbol == XK_KP_Enter) {
-        key = {0x0D, 0x1C, true};
-      } else if (symbol == XK_ISO_Level3_Shift) {
-        key.key_code = 0xA5;
-      } else if (symbol == XK_grave) {
-        key.key_code = 0xC0;
-      } else if (const auto vk = x11KeySymToVkCode.find(symbol);
-                 vk != x11KeySymToVkCode.end()) {
-        key.key_code = vk->second;
-      }
-    }
+    // A layout-resolved VK has no physical US scan code. Let Windows map it.
+    if (!key.key_code) key = X11PhysicalKey(capture_display_, x11_keycode);
     if (!key.key_code) return;
-    if (!key.scan_code) {
-      LookupWindowsKeyMetadataFromVk(key.key_code, &key.scan_code, &key.extended);
-      if (!key.scan_code) {
-        const int evdev = LinuxEvdevKeycodeFromWindowsVk(key.key_code);
-        for (uint32_t scan = 1; scan <= 0x58; ++scan) {
-          if (evdev >= 0 &&
-              LinuxEvdevKeycodeFromWindowsScanCode(scan, false) == evdev) {
-            key.scan_code = scan;
-            break;
-          }
-        }
-      }
-    }
     found = captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{key, time}).first;
   }
   const KeyboardKey key = found->second.key;
@@ -247,8 +323,15 @@ void PlatformKeyboardCapturer::RunCapture() {
       XNextEvent(capture_display_, &event);
       if (event.type == xkb_event_base_) {
         auto* xkb = reinterpret_cast<XkbEvent*>(&event);
-        if (xkb->any.xkb_type == XkbMapNotify)
+        if (xkb->any.xkb_type == XkbStateNotify) {
+          const auto state = XkbBuildCoreState(xkb->state.mods, xkb->state.group);
+          if (XkbGroupForCoreState(state) != XkbGroupForCoreState(capture_xkb_state_))
+            ResetCompose();
+          capture_xkb_state_ = state;
+        } else if (xkb->any.xkb_type == XkbMapNotify) {
           XkbRefreshKeyboardMapping(&xkb->map);
+          ResetCompose();
+        }
       } else if (event.type == MappingNotify) {
         XRefreshKeyboardMapping(&event.xmapping);
       } else if (event.type == FocusOut) {
@@ -377,8 +460,23 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
     }
   }
   XSelectInput(capture_display_, capture_focus_, KeyPressMask | FocusChangeMask);
-  XkbSelectEvents(capture_display_, XkbUseCoreKbd, XkbMapNotifyMask,
-                   XkbMapNotifyMask);
+  const unsigned int watch = XkbMapNotifyMask | XkbStateNotifyMask;
+  XkbSelectEvents(capture_display_, XkbUseCoreKbd, watch, watch);
+  XkbStateRec state{};
+  if (XkbGetState(capture_display_, XkbUseCoreKbd, &state) != Success) {
+    Unhook();
+    return -1;
+  }
+  capture_xkb_state_ = XkbBuildCoreState(state.mods, state.group);
+  if (auto* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS)) {
+    const char* locale = std::setlocale(LC_CTYPE, nullptr);
+    if (auto* table = xkb_compose_table_new_from_locale(
+            context, locale ? locale : "C", XKB_COMPOSE_COMPILE_NO_FLAGS)) {
+      compose_ = xkb_compose_state_new(table, XKB_COMPOSE_STATE_NO_FLAGS);
+      xkb_compose_table_unref(table);
+    }
+    xkb_context_unref(context);
+  }
   XSync(capture_display_, False);
   on_key_action_ = on_key_action;
   user_ptr_ = user_ptr;
@@ -397,6 +495,8 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 int PlatformKeyboardCapturer::Unhook() {
   running_ = false;
   if (event_thread_.joinable()) event_thread_.join();
+  xkb_compose_state_unref(compose_);
+  compose_ = nullptr;
   // Closing the private connection removes every subscription and queued
   // event, so restarting capture cannot forward keys from the previous focus.
   if (capture_display_) {
@@ -413,25 +513,21 @@ int PlatformKeyboardCapturer::Unhook() {
   return 0;
 }
 
+bool PlatformKeyboardCapturer::UseWaylandPortal() {
+  if (!IsWaylandSession()) return false;
+  if (!wayland_init_attempted_) {
+    wayland_init_attempted_ = true;
+    use_wayland_portal_ = InitWaylandPortal();
+  }
+  return use_wayland_portal_;
+}
+
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
-  if (IsWaylandSession()) {
-    if (!use_wayland_portal_ && !wayland_init_attempted_) {
-      wayland_init_attempted_ = true;
-      if (InitWaylandPortal()) {
-        use_wayland_portal_ = true;
-        LOG_INFO("Keyboard controller initialized with Wayland portal backend");
-      } else {
-        LOG_WARN(
-            "Wayland keyboard control init failed, falling back to X11/XTest "
-            "backend");
-      }
-    }
-
-    if (use_wayland_portal_) {
-      return SendWaylandKeyboardCommand(key_code, is_down, scan_code, extended);
-    }
-  }
+  // Unicode packets are handled per peer before physical keyboard injection.
+  if (key_code == kVkPacket) return -1;
+  if (UseWaylandPortal())
+    return SendWaylandKeyboardCommand(key_code, is_down, scan_code, extended);
 
   if (!display_) {
     LOG_ERROR("Display not initialized.");

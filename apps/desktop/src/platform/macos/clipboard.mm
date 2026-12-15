@@ -8,6 +8,7 @@
 
 #include <AppKit/AppKit.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <ImageIO/ImageIO.h>
 #include <string>
 
 #include "platform/clipboard_backend.h"
@@ -66,6 +67,63 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
 
 uint64_t Clipboard::ChangeCount() {
   @autoreleasepool { return [[NSPasteboard generalPasteboard] changeCount]; }
+}
+
+ClipboardImage::Bytes ClipboardImage::Convert(const Bytes& input, bool to_png) {
+  CFDataRef data = CFDataCreateWithBytesNoCopy(nullptr, input.data(), input.size(), kCFAllocatorNull);
+  if (!data) return {};
+  CGImageSourceRef source = CGImageSourceCreateWithData(data, nullptr);
+  CFRelease(data);
+  if (!source) return {};
+  CGImageRef image = nullptr;
+  if (auto properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr)) {
+    const auto dimension = [properties](CFStringRef key) {
+      int value = 0;
+      const auto number = static_cast<CFNumberRef>(CFDictionaryGetValue(properties, key));
+      return number && CFNumberGetValue(number, kCFNumberIntType, &value) ? value : 0;
+    };
+    if (ValidSize(dimension(kCGImagePropertyPixelWidth), dimension(kCGImagePropertyPixelHeight)))
+      image = CGImageSourceCreateImageAtIndex(source, 0, nullptr);
+    CFRelease(properties);
+  }
+  CFRelease(source);
+  if (!image) return {};
+  Bytes result;
+  if (auto output = CFDataCreateMutable(nullptr, 0)) {
+    const auto type = to_png ? CFSTR("public.png") : CFSTR("public.tiff");
+    if (auto dest = CGImageDestinationCreateWithData(output, type, 1, nullptr)) {
+      CGImageDestinationAddImage(dest, image, nullptr);
+      if (CGImageDestinationFinalize(dest) && uint64_t(CFDataGetLength(output)) <= kMaxBytes) {
+        const auto* bytes = CFDataGetBytePtr(output);
+        result.assign(bytes, bytes + CFDataGetLength(output));
+      }
+      CFRelease(dest);
+    }
+    CFRelease(output);
+  }
+  CGImageRelease(image);
+  return result;
+}
+
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence) {
+  @autoreleasepool {
+    NSPasteboard* board = NSPasteboard.generalPasteboard;
+    NSString* type = [board availableTypeFromArray:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
+    if (!type || [board.types containsObject:NSPasteboardTypeString]) return ClipboardImage{};
+    NSData* data = [board dataForType:type];
+    if (!data || sequence != uint64_t(board.changeCount)) return std::nullopt;
+    if (!data.length || data.length > ClipboardImage::kMaxBytes) return ClipboardImage{};
+    if ([type isEqualToString:NSPasteboardTypePNG])
+      return ClipboardImage::FromPng(data.bytes, data.length);
+    const auto* start = static_cast<const uint8_t*>(data.bytes);
+    auto tiff = std::make_shared<ClipboardImage::Bytes>(start, start + data.length);
+    return ClipboardImage{{}, [tiff](const std::filesystem::path& path) {
+      @autoreleasepool {
+        auto png = ClipboardImage::Convert(*tiff, true);
+        return !png.empty() && ClipboardImage::WritePng(path, png);
+      }
+    }};
+  }
 }
 
 bool Clipboard::SetFiles(const std::vector<std::string>& paths) {

@@ -8,6 +8,7 @@
 extern unsigned char fa_solid_900_ttf[];
 extern unsigned int fa_solid_900_ttf_len;
 #include "ui/model_update.h"
+#include "ui/ui_theme.h"
 #include "localization.h"
 #include "application/window_geometry.h"
 #include "application/window_presentation.h"
@@ -18,6 +19,7 @@ extern unsigned int fa_solid_900_ttf_len;
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "platform/windows/gui/stream_titlebar.h"
 #else
 #include <SDL3/SDL.h>
 #endif
@@ -197,6 +199,13 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   });
   Navigate(false, ""); Navigate(true, "");
 }
+void FileBrowserWindow::SetTheme(ThemePreference preference) {
+  ui_theme::Apply(window_, preference);
+#if defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
+#endif
+}
+
 void FileBrowserWindow::SetPeerName(const std::string& name) {
   const auto text = S(name.empty() ? Tr("远端设备", "Remote device") : name);
   if (window_->get_peer_name() != text) window_->set_peer_name(text);
@@ -273,7 +282,9 @@ void FileBrowserWindow::Show(bool expand_tasks) {
 void FileBrowserWindow::ShowWhenReady() {
   if (!show_pending_ || !NativeWindowReady(window_->window())) return;
 #if defined(__APPLE__)
-  if (!ConfigureWhiteWindowChrome(window_->window().appkit_view())) return;
+  if (!ConfigureOpaqueWindowChrome(window_->window().appkit_view())) return;
+#elif defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
 #endif
   if (!CenterOnScreen()) return;
   show_pending_ = false;

@@ -83,6 +83,26 @@ final class RemoteShortcutStore: ObservableObject {
         var seen = Set<String>()
         return Array(decoded.filter { $0.valid && $0.custom && !$0.service && seen.insert($0.id).inserted }.prefix(16))
     }
+
+    private static let pencilPresets = [
+        RemoteShortcut(id: "undo", name: "撤销", platform: "windows", group: "pencil", key: 90, modifiers: [17]),
+        RemoteShortcut(id: "redo", name: "重做", platform: "windows", group: "pencil", key: 89, modifiers: [17]),
+        RemoteShortcut(id: "redo-shift", name: "重做", platform: "windows", group: "pencil", key: 90, modifiers: [17, 16]),
+        RemoteShortcut(id: "eraser", name: "切换画笔/橡皮擦", platform: "windows", group: "pencil", key: 69, modifiers: [])
+    ]
+    var pencilShortcuts: [RemoteShortcut] {
+        Self.pencilPresets + custom.filter { $0.platform == "windows" }
+    }
+    // Follow edits to a custom shortcut by ID. Deleting it disables the gesture.
+    var pencilDoubleTap: RemoteShortcut? {
+        let id = defaults.string(forKey: prefix + "pencil_double_tap") ?? "undo"
+        return pencilShortcuts.first { $0.id == id }
+    }
+    var pencilDoubleTapID: String {
+        get { pencilDoubleTap?.id ?? "" }
+        set { defaults.set(newValue, forKey: prefix + "pencil_double_tap"); revision &+= 1 }
+    }
+
     func items(platform: String) -> [RemoteShortcut] {
         func item(_ id: String, _ name: String, _ group: String, _ key: UInt, _ modifiers: UInt...) -> RemoteShortcut {
             RemoteShortcut(id: id, name: name, platform: platform, group: group, key: key, modifiers: modifiers)

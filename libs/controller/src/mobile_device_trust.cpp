@@ -36,6 +36,26 @@ class DeviceTrustIdentity::Impl {
     fingerprint_ = Hex(hash.data(), hash.size());
   }
 
+  static bool VerifySignature(const std::string& key, std::string_view transcript,
+                              const std::string& signature) {
+    if (!IsHex(key, 32) || !IsHex(signature, 64)) return false;
+    auto decode = [](const std::string& hex, auto& bytes) {
+      for (size_t i = 0; i < bytes.size(); ++i)
+        bytes[i] = (Digit(hex[2 * i]) << 4) | Digit(hex[2 * i + 1]);
+    };
+    std::array<unsigned char, 32> raw{};
+    std::array<unsigned char, 64> sig{};
+    decode(key, raw);
+    decode(signature, sig);
+    Key public_key(EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, raw.data(), raw.size()),
+                   EVP_PKEY_free);
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    return public_key && context &&
+        EVP_DigestVerifyInit(context.get(), nullptr, nullptr, nullptr, public_key.get()) == 1 &&
+        EVP_DigestVerify(context.get(), sig.data(), sig.size(),
+            reinterpret_cast<const unsigned char*>(transcript.data()), transcript.size()) == 1;
+  }
+
   static std::string GeneratePrivateKey() {
     Key key(EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519"), EVP_PKEY_free);
     Require(bool(key));
@@ -56,7 +76,8 @@ class DeviceTrustIdentity::Impl {
   // nullopt: ordinary control message; empty: unsupported/malformed challenge.
   // No peer-controlled parse or crypto exception may escape a data callback.
   std::optional<std::string> ChallengeResponse(std::string_view data,
-      const std::string& device_id, const std::string& name) const noexcept {
+      const std::string& device_id, const std::string& name,
+      std::string* windows_unlock_nonce) const noexcept {
     if (data.empty() || data.size() > 2048) return std::nullopt;
     try {
       auto message = nlohmann::json::parse(data.begin(), data.end(), nullptr, false);
@@ -74,9 +95,15 @@ class DeviceTrustIdentity::Impl {
       Require(context && EVP_DigestSignInit(context.get(), nullptr, nullptr, nullptr, key_.get()) == 1 &&
               EVP_DigestSign(context.get(), signature.data(), &size,
                   reinterpret_cast<const unsigned char*>(transcript.data()), transcript.size()) == 1 && size == 64);
-      return nlohmann::json{{"type", "device_trust_proof"}, {"version", 1}, {"nonce", nonce},
+      nlohmann::json proof{{"type", "device_trust_proof"}, {"version", 1}, {"nonce", nonce},
           {"public_key", public_key_}, {"device_id", device_id}, {"name", name},
-          {"signature", Hex(signature.data(), signature.size())}}.dump();
+          {"signature", Hex(signature.data(), signature.size())}};
+      if (windows_unlock_nonce) {
+        proof["windows_unlock_version"] = 2;
+        proof["windows_blank_password"] = true;
+        *windows_unlock_nonce = nonce;
+      }
+      return proof.dump();
     } catch (const std::exception&) { return std::string{}; }
   }
 
@@ -118,8 +145,8 @@ std::string DeviceTrustIdentity::PairingInfo(const std::string& id, const std::s
 }
 const std::string& DeviceTrustIdentity::Fingerprint() const { return impl_->Fingerprint(); }
 std::optional<std::string> DeviceTrustIdentity::ChallengeResponse(std::string_view data,
-    const std::string& id, const std::string& name) const noexcept {
-  return impl_->ChallengeResponse(data, id, name);
+    const std::string& id, const std::string& name, std::string* windows_unlock_nonce) const noexcept {
+  return impl_->ChallengeResponse(data, id, name, windows_unlock_nonce);
 }
 std::string DeviceTrustIdentity::Advertise(std::string_view host_information) {
   auto info = nlohmann::json::parse(host_information.begin(), host_information.end());
@@ -129,6 +156,10 @@ std::string DeviceTrustIdentity::Advertise(std::string_view host_information) {
 void DeviceTrustIdentity::ClearSecret(std::string& value) {
   OPENSSL_cleanse(value.data(), value.size());
   value.clear();
+}
+bool DeviceTrustIdentity::VerifySignature(const std::string& key, std::string_view transcript,
+                                          const std::string& signature) {
+  return Impl::VerifySignature(key, transcript, signature);
 }
 bool DeviceTrustIdentity::IsChallenge(std::string_view data) noexcept {
   if (data.empty() || data.size() > 2048) return false;

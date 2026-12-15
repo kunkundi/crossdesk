@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { version } = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 // Unmodified apps/desktop/resources/linux/crossdesk_128x128.png.
 // Keep a local copy so the npm source package rebuilds without desktop assets.
 const logo = "data:image/png;base64," +
@@ -21,6 +22,7 @@ for (const mode of ["apps", "browser"]) {
     define: {
       CROSSDESK_APPS: String(mode === "apps"),
       CROSSDESK_LOGO: JSON.stringify(logo),
+      CROSSDESK_MCP_VERSION: JSON.stringify(version),
     },
   });
   const script = result.outputFiles

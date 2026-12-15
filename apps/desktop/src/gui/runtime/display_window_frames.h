@@ -9,43 +9,47 @@
 
 #include <atomic>
 #include <chrono>
-#include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
 
 #include "minirtc.h"
 
 namespace crossdesk::gui_detail {
 
-// One latest decoded image per open display window. The decoder writes it and
-// the UI consumes it on its regular tick, independently of the control window.
-struct DisplayWindowFrame {
-  void Update(const MiniRtcVideoFrame& frame);
-  std::atomic<bool> visible{true};
-  std::mutex mutex;
-  std::vector<uint8_t> nv12, rgba;
-  int width = 0, height = 0;
-  bool dirty = false;
-  std::chrono::steady_clock::time_point updated{};
-};
+struct DisplayWindowFrame;
 
 class DisplayWindowFrames {
  public:
-  std::shared_ptr<DisplayWindowFrame> Open(int display);
+  using Clock = std::chrono::steady_clock;
+  struct Selection {
+    int current = 0;
+    int pending = -1;
+  };
+  void SetDisplayCount(size_t count);
+  void Request(int display);
+  Selection Poll(Clock::time_point now);
+  std::shared_ptr<DisplayWindowFrame> Open(
+      int display, std::shared_ptr<const std::function<void()>> wakeup);
   void Close(int display);
+  void Unsubscribed();
   void Reset();
+  bool RoutesByDisplay() const { return routing_.load(); }
 
-  // Legacy sessions receive one unnamed or host-selected stream. After a
-  // subscription, route by wire ID, including late packets from closed views.
-  bool Deliver(std::string_view stream, int selected, const MiniRtcVideoFrame& frame);
+  // Return the actual main-view slot, or -1 for a detached or stale frame.
+  int Deliver(std::string_view stream, const MiniRtcVideoFrame& frame);
 
  private:
   std::atomic<bool> routing_{false};
   std::mutex mutex_;
+  size_t count_ = 0;
+  Selection selection_;
+  Clock::time_point request_deadline_{};
+  Clock::time_point follow_after_{};
+  uint64_t last_received_ = 0;
   std::unordered_map<std::string, std::shared_ptr<DisplayWindowFrame>> windows_;
 };
 

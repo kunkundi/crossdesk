@@ -8,11 +8,52 @@
 #define _REMOTE_CURSOR_PRESENTATION_H_
 
 #include <remote_action.h>
+#include <remote_cursor_bitmap.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
 namespace crossdesk {
+
+// A viewer has no local pointer to fall back to. Only draw a separate, visible
+// host cursor on the display that owns its hotspot.
+struct RemoteCursorPosition {
+  int display_id = -1;
+  float x = 0, y = 0;
+
+  bool operator==(const RemoteCursorPosition& other) const {
+    return display_id == other.display_id && x == other.x && y == other.y;
+  }
+};
+
+inline RemoteCursorPosition HostCursorPositionFor(const CursorState& state, bool has_bitmap) {
+  if (!state.position_valid || state.display_id < 0 || !state.visible ||
+      state.shape == RemoteCursorShape::none ||
+      (state.render_mode != CursorRenderMode::separate && state.render_mode != CursorRenderMode::legacy))
+    return {};
+  // Bitmap hotspots are already relative to the exact input position.
+  return {state.display_id, state.x + (has_bitmap ? 0 : state.visual_offset_x),
+          state.y + (has_bitmap ? 0 : state.visual_offset_y)};
+}
+
+// Source pixels per logical unit for a decoded cursor. Ignore transparent
+// padding when sizing the visible shape, but bound the whole backing image.
+inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float visible_edge) {
+  uint32_t left = image.width, top = image.height, right = 0, bottom = 0;
+  for (uint32_t y = 0; y < image.height; ++y) {
+    for (uint32_t x = 0; x < image.width; ++x) {
+      if (!image.rgba[(y * image.width + x) * 4 + 3]) continue;
+      left = std::min(left, x);
+      top = std::min(top, y);
+      right = std::max(right, x + 1);
+      bottom = std::max(bottom, y + 1);
+    }
+  }
+  const auto canvas_edge = std::max(image.width, image.height);
+  const auto painted_edge = right > left ? std::max(right - left, bottom - top) : canvas_edge;
+  return std::max(painted_edge / visible_edge, canvas_edge / float(kMaxCursorImageEdge));
+}
 
 // All times use one monotonic millisecond clock. The owning session's cursor
 // mutex protects this policy from the transport and UI threads.

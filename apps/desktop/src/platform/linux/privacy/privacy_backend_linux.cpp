@@ -46,18 +46,16 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     }
   }
 
-  PrivacyCapabilities Query() override { return QueryForMode(false); }
-  PrivacyCapabilities QueryForMode(bool display_off) override {
+  PrivacyCapabilities Query() override {
     if (wake_ < 0)
       return {false, false, "Cannot create Linux privacy wake event"};
     if (!StartGuard()) return {false, false, failure_};
-    const auto command = display_off ? LinuxPrivacyCommand::query_display_off : LinuxPrivacyCommand::query;
-    if (!Send(command)) return {false, false, failure_};
+    if (!Send(LinuxPrivacyCommand::query)) return {false, false, failure_};
     // The first query also serves automatic privacy on the first connection.
     // Bound process startup so an unavailable helper cannot stall the GUI.
     ReadReplies();
     const auto deadline = Clock::now() + std::chrono::seconds(1);
-    while (socket_ >= 0 && (!discovered_ || reply_.display_off != display_off)) {
+    while (socket_ >= 0 && !discovered_) {
       const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
           deadline - Clock::now()).count();
       pollfd fd{socket_, POLLIN, 0};
@@ -76,9 +74,8 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     emergency_ = false;
     UpdateText(text);
     if (!failure_.empty()) { error = failure_; return false; }
-    auto command = block_input ? LinuxPrivacyCommand::enable_blocking : LinuxPrivacyCommand::enable;
-    if (text.display_off) command = block_input ? LinuxPrivacyCommand::disable_outputs_blocking
-                                                : LinuxPrivacyCommand::disable_outputs;
+    const auto command = block_input ? LinuxPrivacyCommand::enable_blocking
+                                     : LinuxPrivacyCommand::enable;
     if (!Send(command)) {
       error = failure_;
       return false;

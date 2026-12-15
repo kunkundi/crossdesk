@@ -1,4 +1,4 @@
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { DesktopHost } from '../pages/DesktopHost';
 
@@ -15,6 +15,9 @@ export default class EntryAbility extends UIAbility {
     }
   }
   onForeground(): void { DesktopHost.foreground(); }
+  onConfigurationUpdate(config: Configuration): void {
+    DesktopHost.updateColorMode(config.colorMode);
+  }
   onWindowStageCreate(stage: window.WindowStage): void {
     DesktopHost.start(stage, this.context, this.loginLaunch);
   }

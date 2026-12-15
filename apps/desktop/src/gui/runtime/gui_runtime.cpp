@@ -1,4 +1,7 @@
 #include "runtime/gui_runtime.h"
+#ifdef _WIN32
+#include "platform/windows/gui/application/device_registration.h"
+#endif
 
 #include <SDL3/SDL_timer.h>
 
@@ -17,6 +20,7 @@
 #include "localization.h"
 #include "rd_log.h"
 #ifdef _WIN32
+#include "platform/single_instance.h"
 #include "platform/windows/executable_path.h"
 #include "platform/windows/input/windows_input_injector.h"
 #include "platform/windows/service/autostart_control.h"
@@ -88,27 +92,30 @@ GuiRuntime::~GuiRuntime() {
   RestoreHostDisplayResolutions(true);
 }
 
-void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll) {
+void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll,
+                                 const std::string& relay_target) {
   const bool mouse = action.type == ControlType::mouse;
+  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
+  const bool text = action.type == ControlType::text_input;
+  const bool keyboard = action.type == ControlType::keyboard ||
+                        action.type == ControlType::keyboard_state;
   const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
-  if (!mouse && action.type != ControlType::keyboard &&
-      action.type != ControlType::keyboard_state)
-    return;
+  if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
   const bool group = gallery_group_control_id_ == target_id;
-  const bool releasing = mouse
-      ? action.m.flag == MouseFlag::left_up ||
-        action.m.flag == MouseFlag::right_up ||
-        action.m.flag == MouseFlag::middle_up
-      : action.type == ControlType::keyboard
-          ? action.k.flag == KeyFlag::key_up : action.ks.pressed_count == 0;
+  if (!relay_target.empty() && (!text || group || relay_target != target_id)) return;
+  const bool releasing =
+      (mouse && IsMouseButtonUp(action.m.flag)) ||
+      (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
+      (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
     return props && props->peer_ && !props->closing_ &&
-           props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+           props->connection_status_ == MiniRtcConnectionConnected;
   };
   std::shared_lock lock(remote_sessions_mutex_);
   const auto source = remote_sessions_.find(target_id);
+  if (source != remote_sessions_.end() && source->second && source->second->view_only_) return;
   // A lost leader must stop new input, but its followers still need key/button
   // releases before group control is cleared by the UI.
   if (!releasing &&
@@ -119,21 +126,35 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
   const ModifierMapping modifier_mapping =
-      MacosModifierSwap::kSupported && !mouse && config_center_
+      MacosModifierSwap::kSupported && keyboard && config_center_
           ? config_center_->GetModifierMapping()
           : ModifierMapping{};
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
+    if (!relay_target.empty()) {
+      // A commit already resolved by the first controller can arrive after
+      // requesting physical keys. Only the original Windows host may receive it.
+      std::lock_guard version_lock(props->remote_version_mutex_);
+      if (!props->control_mouse_ || props->remote_platform_ != HostPlatform::Windows ||
+          !props->supports_text_input_) continue;
+    } else if (text && props->keyboard_layout_mode_ == KeyboardLayoutMode::Physical) {
+      continue;
+    }
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
+    if (mouse && IsSideButton(action.m.flag) && !props->side_buttons_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
-      const int amount = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
-          wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_),
+      const bool vertical = action.m.flag == MouseFlag::wheel_vertical;
+      const auto& device = props->device_preference_key_;
+      const bool invert = vertical && config_center_->IsWheelInverted(device);
+      const int amount = props->scroll_.Consume(vertical, invert ? -wheel_delta : wheel_delta,
+          config_center_->GetWheelSensitivityPercent(device),
           ScrollAccumulator::Clock::now(), precise);
       if (amount == 0) continue;
       RemoteAction scaled{};
       scaled.type = ControlType::mouse;
       scaled.m = action.m;
+      scaled.mouse_display = action.mouse_display;
       scaled.m.s = precise ? 0 : amount;
       scaled.m.wheel_delta = precise ? amount : 0;
 #ifdef _WIN32
@@ -148,7 +169,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       message = scaled.to_json();
     }
     std::string remapped_message;
-    if (MacosModifierSwap::kSupported && !mouse) {
+    if (MacosModifierSwap::kSupported && keyboard) {
       RemoteAction remapped = action;
       bool changed;
       {
@@ -169,6 +190,24 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     // Keep Shift transitions, clicks and wheel gestures in the same reliable
     // order. Relative deltas are additive, so keep them ordered with button
     // edges as well. Only absolute hover can be superseded by a later move.
+    auto& legacy = props->legacy_display_input_;
+    if (legacy.Target() >= 0 && !props->display_input_supported_) {
+      // DeskHub shows the main stream, including when a group follower
+      // previously had a detached window in the foreground.
+      if (!focus_on_stream_window_ && !releasing) legacy.Select(props->peer_, props->selected_display_);
+      // Older X11 and macOS hosts scroll at the current pointer location.
+      if (wheel && !action.m.relative) {
+        RemoteAction position{};
+        position.type = ControlType::mouse;
+        position.m.flag = MouseFlag::move;
+        position.m.x = action.m.x;
+        position.m.y = action.m.y;
+        position.pointer_sequence = ++pointer_sequence_;
+        if (legacy.Send(props->peer_, position.to_json(), false, true) != 0) continue;
+      }
+      legacy.Send(props->peer_, payload, text, mouse_move && !action.m.relative);
+      continue;
+    }
     const int result = mouse_move && !action.m.relative
         ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
@@ -176,11 +215,64 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
               props->peer_, payload.data(), payload.size(),
               props->keyboard_label_.c_str());
     if (result != 0) LOG_WARN("Send remote input failed, ret={}", result);
+    if (result == 0 && mouse && !action.m.relative && !releasing) {
+      // Shape-only feedback deliberately omits coordinates while we drive the
+      // pointer. Move its local display/position together until the host echoes it.
+      std::lock_guard lock(props->remote_cursor_state_mutex_);
+      auto& state = props->remote_cursor_state_;
+      state.display_id = action.mouse_display >= 0 ? action.mouse_display : props->selected_display_.load();
+      state.x = action.m.x;
+      state.y = action.m.y;
+      state.position_valid = true;
+    }
   }
 }
 
 #ifdef _WIN32
+namespace {
+bool StartSharedHostService(bool offer_repair, std::string& error) {
+  const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+  DWORD query_error = ERROR_SUCCESS;
+  switch (QueryCrossDeskServiceRegistration(service.wstring(), &query_error)) {
+    case ServiceRegistrationState::current:
+      if (StartAndWaitForCrossDeskService()) return true;
+      error = "The CrossDesk service did not start or respond";
+      return false;
+    case ServiceRegistrationState::query_failed:
+      error = "Cannot query the CrossDesk service registration (Windows error " +
+              std::to_string(query_error) + ")";
+      return false;
+    case ServiceRegistrationState::not_installed:
+    case ServiceRegistrationState::repair_required:
+      break;
+  }
+  if (offer_repair && !service.empty()) {
+    const std::wstring prompt =
+        L"The shared device ID needs the Windows service from this folder. "
+        L"Register and restart the service using the following program?\n\n" +
+        service.wstring();
+    if (MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
+                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES) {
+      platform::SingleInstanceGuard command;
+      if (command.TryAcquire(platform::InstanceRole::kServiceCli, error) !=
+          platform::InstanceResult::kAcquired) {
+        if (error.empty()) error = "Another service configuration is in progress";
+        return false;
+      }
+      if (RepairCrossDeskService(service.wstring())) return true;
+    }
+  }
+  error = "Repair the service from this installation with CrossDesk.exe --service-repair";
+  return false;
+}
+}  // namespace
+
 bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
+  if (enabled && SupportsServiceAutostart() && config_center_->IsIpDirectEnabled() &&
+      !PrepareUnattendedLan()) {
+    error = lan_error_;
+    return false;
+  }
   if (!enabled || shared_identity_ || !SupportsServiceAutostart())
     return config_center_->SetAutostart(enabled, error) == 0;
   if (settings_.Save() != 0) {
@@ -205,7 +297,7 @@ bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
   return true;
 }
 
-bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
+bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error) {
   const auto cache = path_manager_->GetCachePath();
   const auto trusted = path_manager_->GetConfigPath() / "trusted-devices";
   std::unique_ptr<SharedHostIdentity> identity;
@@ -231,23 +323,22 @@ bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
     // would lose both the claim and the retry budget.
     std::this_thread::sleep_for(std::chrono::milliseconds(250u << attempt));
   }
-  // An older failed first enable may have left only the snapshot. Always
-  // import its credentials and restrictions before allowing a local peer.
-  // A successfully configured machine keeps its host even after a disable.
-  std::optional<bool> preference;
-  std::optional<DWORD> version;
-  const bool incomplete_setup = QueryUnattendedPreference(preference) &&
-      QuerySharedIdentityVersion(version) && preference != true &&
-      (!preference.has_value() || !version.has_value());
-  if (incomplete_setup) {
+  if (identity->OwnsRegistration()) {
+    // The GUI owns RTC, but the installed service still assists secure desktops.
+    // The standalone marker prevents the service from launching a second ID host.
     const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
-    if (QueryCrossDeskServiceRegistration(service.wstring()) != ServiceRegistrationState::current ||
-        !StartAndWaitForCrossDeskService()) {
-      LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile");
-      return true;  // Release the GUI owner before opening the standalone peer.
-    }
-  } else {
-    StartCrossDeskService();
+    if (QueryCrossDeskServiceRegistration(service.wstring()) == ServiceRegistrationState::current &&
+        !StartAndWaitForCrossDeskService())
+      LOG_WARN("Desktop started without Windows secure desktop service assistance");
+    shared_identity_ = std::move(identity);
+    LOG_INFO("Manual desktop owns shared device registration");
+    return true;
+  }
+  // Another owner holds the network lease, or unattended access is armed.
+  // Never start a second registration if the frontend cannot attach.
+  if (!StartSharedHostService(interactive, error)) {
+    LOG_ERROR("Cannot attach to the shared host: {}", error);
+    return false;
   }
   shared_identity_ = std::move(identity);
   managed_host_frontend_ = true;
@@ -261,6 +352,7 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
     if (!include_config) return true;
     pending_local_config_ =
         {{"op", "config"}, {"config", config_center_->ExportSharedHostConfig()},
+         {"keep_lan_policy", reconcile_host_lan_policy_},
          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
          {"request", ++next_local_config_request_}};
@@ -282,18 +374,83 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
   return true;
 }
 
+std::string GuiRuntime::DiagnosticDirectory() const {
+  auto directory = path_manager_->GetConfigPath() / "diagnostics";
+#ifdef _WIN32
+  if (shared_identity_) directory = UnattendedDataPath() / "diagnostics";
+#endif
+  const auto utf8 = directory.u8string();
+  return {utf8.begin(), utf8.end()};
+}
+
+bool GuiRuntime::UsesHostMirror(const std::string& id) const {
+#ifdef _WIN32
+  if (managed_host_frontend_ && !id.starts_with("lan/")) {
+    std::lock_guard lock(endpoint_mutex_);
+    return !endpoint_routes_.contains(id);
+  }
+#endif
+  return false;
+}
+
+#ifdef _WIN32
+int GuiRuntime::StartDeviceRegistration(const std::string& diagnostics, const std::string& announcements) {
+  auto registration = std::make_shared<DeviceRegistration>(*this);
+  registration_.store(registration);
+  const int result = registration->Start(diagnostics, announcements);
+  if (result != 0) registration_.store(nullptr);
+  return result;
+}
+#endif
+
+bool GuiRuntime::ApplyConnectionParams(const MiniRtcConnectionParams& params) {
+  if (peer_ && PeerUpdateConnectionParams(peer_, params) != 0) return false;
+#ifdef _WIN32
+  // A prepared endpoint already has a settings snapshot. Active negotiations
+  // retain their codec and transport until the next connection.
+  for (const auto& [id, events] : endpoint_peers_)
+    if (!events->endpoint_started_ &&
+        MiniRtcUpdateConnectionParams(events->BoundPeer(nullptr), &params) != 0) return false;
+#endif
+  preferred_video_codec_ = params.video_codec;
+  params_.hardware_acceleration = params.hardware_acceleration;
+  params_.turn_mode = params.turn_mode;
+  params_.desktop_encoding_mode = params.desktop_encoding_mode;
+  return true;
+}
+
+void GuiRuntime::HideDeviceIdentity() {
+  client_id_[0] = password_saved_[0] = 0;
+  signal_connected_ = false;
+  signal_status_ = MiniRtcSignalClosed;
+  device_presence_cache_.SetSignalConnected(false);
+#if defined(__linux__) && !defined(__OHOS__)
+  HeadlessConsole::Instance().SetIdentity("");
+#endif
+}
+
 int GuiRuntime::CreateConnectionPeer() {
-  // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
+  if (!managed_host_frontend_ && server_switching_) return 0;
+  // A managed GUI uses the service registration for its cloud endpoint.
   if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   if (!managed_host_frontend_ && !config_center_->HasValidSignalingProxy()) {
-    signal_status_ = MiniRtcSignalStatus::MiniRtcSignalFailed;
+    signal_status_ = MiniRtcSignalFailed;
     return -1;
   }
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
+  const auto server = config_center_->ActiveServer();
+  if (!managed_host_frontend_ && config_center_->IsSelfHosted() &&
+      (!SignalServer::Parse(server.host, server.port) ||
+       (settings_.ActiveIdentity().empty() && (!settings_.UnassignedIdentity().empty() ||
+                                               settings_.HasPendingPasswordChange())))) {
+    HideDeviceIdentity();
+    return 0;
+  }
   {
     std::unique_lock lock(remote_sessions_mutex_);
     peer_events_ = std::make_shared<PeerEventHandler>(*this, unattended_host_ ? nullptr : thumbnail_);
+    peer_events_->BindRegistration(server.Key(), ++registration_generation_);
   }
   params_.use_cfg_file = false;
 
@@ -304,25 +461,7 @@ int GuiRuntime::CreateConnectionPeer() {
     signal_server_ip = config_center_->GetSignalServerHost();
     signal_server_port = config_center_->GetSignalServerPort();
 
-    std::string current_self_hosted_ip = config_center_->GetSignalServerHost();
-    bool use_cached_id = false;
-#if defined(__linux__) && !defined(__OHOS__)
-    try {
-      use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-    } catch (const std::system_error&) {
-      // Keep the cached identity and avoid requesting a replacement identity
-      // when its file is temporarily inaccessible. SettingsManager logs why.
-      return -1;
-    }
-#else
-    use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-#endif
-    if (!use_cached_id) {
-      LOG_INFO(
-          "secure_cache_v2.enc not found, will use empty id to get new id from "
-          "server");
-    }
-
+    const bool use_cached_id = settings_.LoadCachedSelfHostedIdentity();
     if (use_cached_id && strlen(self_hosted_id_) > 0) {
       memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
       strncpy(self_hosted_user_id_, self_hosted_id_,
@@ -412,13 +551,13 @@ int GuiRuntime::CreateConnectionPeer() {
       config_center_->IsReceiverPaddingProbingDisabled();
   params_.enable_srtp = config_center_->IsEnableSrtp();
   params_.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
-  params_.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  params_.video_content_type = MiniRtcVideoContentTypeScreenContent;
   // Bootstrap outgoing media with fixed defaults. Live overrides come only
   // from the authorized controller and apply to its connection on this host.
-  params_.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
+  params_.video_quality = MiniRtcVideoQualityHigh;
   params_.video_frame_rate = 60;
   params_.video_degradation_preference =
-      MiniRtcVideoDegradationPreference::MaintainResolution;
+      MiniRtcVideoDegradationPreferenceMaintainResolution;
   params_.on_receive_video_buffer = nullptr;
   params_.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
   params_.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
@@ -436,14 +575,27 @@ int GuiRuntime::CreateConnectionPeer() {
   signal_connected_ = false;
   device_presence_cache_.SetSignalConnected(false);
   need_to_send_recent_connections_ = true;
-  signal_status_ = MiniRtcSignalStatus::MiniRtcSignalConnecting;
+  signal_status_ = MiniRtcSignalConnecting;
 
   // Complete slow headless display setup before connecting to signaling.
-  if (unattended_host_ && devices_.EnsureCaptureReady() != 0) return -1;
+#ifdef _WIN32
+  if (unattended_host_) {
+    if (devices_.EnsureCaptureReady() != 0) return -1;
+    const auto cache = (path_manager_->GetCachePath() / "announcement_catalog").u8string();
+    const int result = StartDeviceRegistration(DiagnosticDirectory(), {cache.begin(), cache.end()});
+    if (result == 0) AnnounceEndpoint();
+    return result;
+  }
+#endif
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_ = MiniRtcCreatePeerWithSignalingProxy(&params_, dll_log_path_.c_str(),
-        preferred_video_codec_, managed_host_frontend_ ? "" : config_center_->GetSignalingProxy().c_str());
+    peer_ = config_center_->CreateIdPeer(&params_, dll_log_path_.c_str(), preferred_video_codec_);
+    // Keep local settings/repair available when the managed host's proxy is invalid.
+#ifdef _WIN32
+    endpoint_transport_configured_ = peer_ != nullptr;
+    if (!peer_ && managed_host_frontend_)
+      peer_ = MiniRtcCreatePeerWithVideoCodec(&params_, dll_log_path_.c_str(), preferred_video_codec_);
+#endif
   }
   if (peer_) {
     LOG_INFO("Create peer instance successful");
@@ -452,7 +604,9 @@ int GuiRuntime::CreateConnectionPeer() {
     if (managed_host_frontend_) {
       if (!local_host_) local_host_ = std::make_shared<LocalHostChannel>(false);
       std::weak_ptr<LocalHostChannel> channel = local_host_;
-      BindLocalPeer(peer_, [this, channel](nlohmann::json message) {
+      initialized_endpoint_device_.clear();
+      BindLocalPeer(peer_, [this](const std::string& id) { return UsesHostMirror(id); },
+                    [this, channel](nlohmann::json message) {
         if (message.contains("id")) {
           std::lock_guard lock(local_host_state_mutex_);
           const auto found = mirrored_controllers_.find(message.at("id").get<std::string>());
@@ -461,11 +615,8 @@ int GuiRuntime::CreateConnectionPeer() {
         }
         const auto connection = channel.lock();
         return connection && connection->Send(message);
-      });
-      local_host_->Send({{"op", "hello"},
-          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
-          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
-          {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
+      }, {});
+      SendLocalHostHello();
       LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }
@@ -476,11 +627,17 @@ int GuiRuntime::CreateConnectionPeer() {
     devices_.EnsureCaptureReady();
     RegisterStreams(peer_, std::max<size_t>(1, devices_.display_info_list().size()));
     MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
+    MiniRtcSetDiagnosticDirectory(peer_, DiagnosticDirectory().c_str());
     const auto announcement_cache = path_manager_->GetCachePath() / "announcement_catalog";
     const auto utf8 = announcement_cache.u8string();
     MiniRtcSetAnnouncementCacheDirectory(peer_, std::string(utf8.begin(), utf8.end()).c_str());
     const int ret = MiniRtcInit(peer_);
-    if (ret == 0) LOG_INFO("Peer initialization finished");
+    if (ret == 0) {
+      LOG_INFO("Peer initialization finished");
+    } else {
+      CloseConnectionPeer();
+      signal_status_ = MiniRtcSignalFailed;
+    }
     return ret;
   }
   LOG_ERROR("Create peer instance failed");
@@ -556,7 +713,7 @@ void GuiRuntime::HandleRecentConnections() {
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",
               platform, direct ? &target : nullptr, props->history_generation_,
-              props->history_password_revision_) == 0)
+              props->history_password_revision_, props->used_temporary_password_) == 0)
         reload_recent_connections_ = true;
       else
         LOG_ERROR("Failed to save recent connection");

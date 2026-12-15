@@ -28,8 +28,8 @@ struct ModifierMapping {
 
   // Presets in the order shown by the settings UI. Custom is any other mapping.
   enum Preset : int {
-    kPresetDefault = 0,
-    kPresetSwapControlMeta = 1,  // Ctrl <-> Command (the original swap)
+    kPresetByName = 0,
+    kPresetSwapControlMeta = 1,  // Ctrl <-> Command, the default setting
     kPresetSwapAltMeta = 2,      // Keyboard position: ⌃⌥⌘ <-> Ctrl Win Alt
     kPresetCustom = 3,
   };
@@ -64,6 +64,23 @@ struct ModifierMapping {
       default:
         return meta;
     }
+  }
+
+  // Whether any held local group sends the remote modifier.
+  constexpr bool Sends(ModifierKey remote, bool control_held, bool alt_held,
+                       bool meta_held) const {
+    return (control_held && control == remote) || (alt_held && alt == remote) ||
+           (meta_held && meta == remote);
+  }
+
+  // A local group that sends the remote modifier, preferring the same key.
+  constexpr std::optional<ModifierKey> LocalFor(ModifierKey remote) const {
+    if (Target(remote) == remote) return remote;
+    for (int index = 0; index < kKeyCount; ++index) {
+      const auto local = static_cast<ModifierKey>(index);
+      if (Target(local) == remote) return local;
+    }
+    return std::nullopt;
   }
 
   constexpr bool operator==(const ModifierMapping& other) const {

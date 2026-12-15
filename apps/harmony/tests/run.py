@@ -10,6 +10,7 @@ APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
 SDK = Path(os.environ.get('DEVECO_SDK_HOME', '/Applications/DevEco-Studio.app/Contents/sdk'))
 HEADERS = SDK / 'default/openharmony/native/sysroot/usr/include'
+CXX = os.environ.get('CXX', 'c++')
 
 
 def run(args):
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='crossdesk-harmony-test-') as temporary:
     work = Path(temporary)
     for directory in ['multimodalinput', 'info', 'multimedia', 'ohaudio', 'hilog', 'native_window', 'native_buffer', 'native_image']:
         (work / directory).symlink_to(HEADERS / directory, target_is_directory=True)
-    common = ['c++', '-std=c++17', '-Wno-availability', '-Wno-unknown-attributes',
+    common = [CXX, '-std=c++17', '-Wno-availability', '-Wno-unknown-attributes',
               '-I' + str(work), '-I' + str(ROOT / 'libs/wire/include'), '-I' + str(APP / 'native'),
               '-I' + str(ROOT / 'apps/desktop/src/platform/common/input')]
     run(common + [APP / 'tests/input_test.cpp', APP / 'native/input.cpp', '-o', work / 'input_test'])
@@ -75,11 +76,11 @@ with tempfile.TemporaryDirectory(prefix='crossdesk-harmony-test-') as temporary:
              studio / 'tools/ohpm/node_modules/typescript/lib/typescript.js',
              APP / 'desktop-port/AutostartHost.ets'])
         cache = APP / '.native/slint-poc'
-        run(['c++', '-std=c++20', '-I' + str(APP / 'desktop-port'),
+        run([CXX, '-std=c++20', '-I' + str(APP / 'desktop-port'),
              '-I' + str(cache / 'slint-1.19.1/api/cpp/include'), '-I' + str(cache / 'include'),
              APP / 'tests/desktop_keyboard_test.cpp', '-o', work / 'desktop_keyboard_test'])
         run([work / 'desktop_keyboard_test'])
-        run(['c++', '-std=c++20', '-I' + str(APP / 'desktop-port'), '-I' + str(headers[0]),
+        run([CXX, '-std=c++20', '-I' + str(APP / 'desktop-port'), '-I' + str(headers[0]),
              APP / 'tests/desktop_platform_test.cpp', '-o', work / 'desktop_platform_test'])
         run([work / 'desktop_platform_test'])
         desktop = ROOT / 'apps/desktop/src'

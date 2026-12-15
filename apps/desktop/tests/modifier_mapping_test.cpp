@@ -29,8 +29,8 @@ RemoteAction Key(std::size_t key_value, bool down) {
 }
 
 void TestPresetsAndStorage() {
-  Expect(ModifierMapping{}.Preset() == ModifierMapping::kPresetDefault,
-         "default preset");
+  Expect(ModifierMapping{}.Preset() == ModifierMapping::kPresetByName,
+         "identity is the by-name preset");
   for (int preset = 0; preset < ModifierMapping::kPresetCount; ++preset) {
     const auto mapping = ModifierMapping::FromPreset(preset);
     Expect(mapping.Preset() == preset, "preset round trip");
@@ -114,6 +114,37 @@ void TestMappingIsKeptUntilChordEnds() {
   Expect(!swap.Apply(action, ModifierMapping{}), "new chord uses new mapping");
 }
 
+void TestRemoteModifierLookup() {
+  // Paste and the Mission Control key ask which remote modifiers are held.
+  const ModifierMapping by_name;
+  const auto swap = ModifierMapping::FromPreset(ModifierMapping::kPresetSwapControlMeta);
+  const auto position = ModifierMapping::FromPreset(ModifierMapping::kPresetSwapAltMeta);
+  Expect(by_name.Sends(ModifierKey::Control, true, false, false) &&
+             !by_name.Sends(ModifierKey::Control, false, true, true),
+         "by name, only Ctrl sends Ctrl");
+  Expect(swap.Sends(ModifierKey::Control, false, false, true) &&
+             !swap.Sends(ModifierKey::Control, true, false, false),
+         "swapped, Command sends Ctrl");
+  Expect(position.Sends(ModifierKey::Meta, false, true, false) &&
+             !position.Sends(ModifierKey::Meta, false, false, true),
+         "by position, Option sends Win");
+  Expect(by_name.LocalFor(ModifierKey::Meta) == ModifierKey::Meta &&
+             swap.LocalFor(ModifierKey::Meta) == ModifierKey::Control &&
+             position.LocalFor(ModifierKey::Meta) == ModifierKey::Alt,
+         "local key that sends Win");
+  const ModifierMapping no_win{ModifierKey::Control, ModifierKey::Alt, ModifierKey::Control};
+  Expect(!no_win.LocalFor(ModifierKey::Meta), "no local key sends Win");
+
+  MacosModifierSwap state;
+  Expect(!state.ChordMapping(), "no chord");
+  auto action = Key(0xA4, true);
+  state.Apply(action, position);
+  Expect(state.ChordMapping() == position, "a held chord exposes its mapping");
+  action = Key(0xA4, false);
+  state.Apply(action, by_name);
+  Expect(!state.ChordMapping(), "the chord ends with its last key");
+}
+
 void TestKeyboardState() {
   MacosModifierSwap swap;
   RemoteAction action{};
@@ -147,6 +178,7 @@ int main() {
   TestCtrlCommandSwapMatchesOriginalTable();
   TestKeyPositionPreset();
   TestMappingIsKeptUntilChordEnds();
+  TestRemoteModifierLookup();
   TestKeyboardState();
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

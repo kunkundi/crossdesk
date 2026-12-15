@@ -1,0 +1,10 @@
+<resources>
+    <!-- Stable IDs let Android restore scroll positions, text, selection and switches. -->
+    <item type="id" name="page_scroll" />
+    <item type="id" name="server_fields" />
+    <item type="id" name="custom_server" />
+    <item type="id" name="server_address" />
+    <item type="id" name="server_port" />
+    <item type="id" name="network_proxy" />
+    <item type="id" name="session_proxy" />
+</resources>

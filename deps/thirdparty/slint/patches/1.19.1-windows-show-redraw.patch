@@ -1,5 +1,5 @@
 diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
-index eec1c23..4d92e46 100644
+index eec1c23..cc39c04 100644
 --- a/internal/backends/winit/winitwindowadapter.rs
 +++ b/internal/backends/winit/winitwindowadapter.rs
 @@ -1978,8 +1978,10 @@ impl WinitWindowAdapter {
@@ -7,9 +7,9 @@ index eec1c23..4d92e46 100644
              // started: on iOS the only initial one is delivered during `resumed`, and on Wayland
              // none comes when the initial configure matches the requested size and scale.
 -            if !self.has_presentable_frame.get() {
-+            // Restoring an existing HWND can also discard its pixels without an
-+            // Occluded event. Present the full dirty region marked after set_visible().
-+            if !self.has_presentable_frame.get() || (cfg!(target_os = "windows") && recreating_window) {
++            // Windows may discard the frame drawn before the HWND was visible.
++            // Repaint after both the first show and subsequent tray restores.
++            if cfg!(target_os = "windows") || !self.has_presentable_frame.get() {
                  self.request_redraw();
              }
  

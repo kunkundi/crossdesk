@@ -30,6 +30,7 @@ struct PrivacyHealth {
   std::string failure;
   bool emergency_exit = false;
   bool ready = true;
+  bool verification_pending = false;  // Report uncertainty while keeping an active cover.
 };
 
 // Lifecycle, message pumping and native resource operations run on the

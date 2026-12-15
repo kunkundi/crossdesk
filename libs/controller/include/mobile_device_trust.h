@@ -22,12 +22,16 @@ class DeviceTrustIdentity {
   static std::string GeneratePrivateKey();
   static void ClearSecret(std::string& value);
   static std::string Advertise(std::string_view host_information);
+  static bool VerifySignature(const std::string& key, std::string_view transcript,
+                              const std::string& signature);
   static bool IsChallenge(std::string_view data) noexcept;
   std::string PairingInfo(const std::string& device_id, const std::string& name) const;
   const std::string& Fingerprint() const;
   // nullopt: ordinary control message; empty: unsupported/malformed challenge.
+  // Supplying the output nonce also advertises Windows unlock in the signed-in session.
   std::optional<std::string> ChallengeResponse(std::string_view data,
-      const std::string& device_id, const std::string& name) const noexcept;
+      const std::string& device_id, const std::string& name,
+      std::string* windows_unlock_nonce = nullptr) const noexcept;
  private:
   class Impl;
   std::unique_ptr<Impl> impl_;

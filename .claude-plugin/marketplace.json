@@ -1,0 +1,25 @@
+{
+  "name": "crossdesk",
+  "description": "Agent skills marketplace for CrossDesk (remote desktop, terminal CLI, MCP tools, and builds)",
+  "owner": {
+    "name": "kunkundi",
+    "url": "https://github.com/kunkundi"
+  },
+  "plugins": [
+    {
+      "name": "crossdesk",
+      "source": "./plugins/crossdesk",
+      "description": "Teach coding agents to use and contribute to CrossDesk: desktop remote control, terminal CLI, MCP tools, builds, and self-hosting.",
+      "category": "productivity",
+      "keywords": [
+        "crossdesk",
+        "remote-desktop",
+        "webrtc",
+        "cli",
+        "mcp",
+        "self-hosting",
+        "agent-skills"
+      ]
+    }
+  ]
+}

@@ -3,7 +3,6 @@
 
 #include <slint-platform.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -125,15 +124,13 @@ int main() {
       }
     }
   }
-  // A 4:3 source in the 16:9 window produces pillarboxes. Its physical
-  // resolution is double the decoded resolution in each dimension.
+  // A 4:3 source in the 16:9 window produces pillarboxes.
   stream->set_has_frame(true);
   stream->set_remote_cursor_active(true);
   stream->set_remote_cursor_frame_width(1920);
   stream->set_remote_cursor_frame_height(1440);
-  stream->set_remote_cursor_display_width(1920);
-  stream->set_remote_cursor_display_height(1440);
-  stream->set_remote_cursor_scale_factor(2.0f);
+  constexpr float scale = 21.f / 32.f;
+  stream->set_remote_cursor_bitmap_scale(scale);
   stream->set_remote_cursor_image_width(32);
   stream->set_remote_cursor_image_height(32);
   stream->set_remote_cursor_hotspot_x(12);
@@ -142,8 +139,6 @@ int main() {
   for (auto& pixel : cursor_pixels) pixel = {255, 0, 0, 255};
   stream->set_remote_cursor_image(slint::Image(std::move(cursor_pixels)));
   stream->set_remote_cursor_use_bitmap(true);
-  const float scale = std::min(stream->get_video_area_width() / 3840,
-                               stream->get_video_area_height() / 2880);
   const auto red = [&](int x, int y) {
     const auto pixel = adapter.pixels[(int(top) + y) * 1280 + x];
     return pixel.r == 255 && pixel.g == 0 && pixel.b == 0;
@@ -154,14 +149,14 @@ int main() {
       std::abs(stream->get_remote_cursor_draw_y() - (320 - 8 * scale)) > 0.01f ||
       std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f ||
       !red(640, 320)) {
-    std::cerr << "Remote bitmap must align its hotspot with the pointer and scale with the display\n";
+    std::cerr << "Remote bitmap must align its scaled hotspot with the pointer\n";
     return 1;
   }
-  stream->set_remote_cursor_display_width(0);
-  stream->set_remote_cursor_display_height(0);
+  stream->set_remote_cursor_frame_width(3840);
+  stream->set_remote_cursor_frame_height(2880);
   tick();
   if (std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f) {
-    std::cerr << "Missing display metadata must retain the source bitmap scale\n";
+    std::cerr << "Changing stream resolution must preserve the on-screen cursor size\n";
     return 1;
   }
   const slint::LogicalPosition first({640, top + 320});
@@ -319,5 +314,85 @@ int main() {
     std::cerr << "Aspect-ratio rounding must keep the left cursor edge inside the video surface\n";
     return 1;
   }
+  auto detached = crossdesk::ui::DisplayWindow::create();
+  detached->window().dispatch_resize_event(slint::LogicalSize({1280, 720}));
+  detached->set_frame(slint::Image(slint::SharedPixelBuffer<slint::Rgba8Pixel>(144, 256)));
+  detached->set_control_enabled(true);
+  detached->set_owns_pointer(true);
+  detached->set_suppress_local_cursor(true);
+  detached->show();
+  const auto move = [&](float x, float y) {
+    detached->window().dispatch_pointer_move_event(slint::LogicalPosition({x, y}));
+    return detached->get_local_cursor_hidden();
+  };
+  if (!move(640, 360) || move(50, 360) || move(1250, 360)) {
+    std::cerr << "A detached portrait stream must hide the local cursor only over its picture\n";
+    return 1;
+  }
+  move(640, 360);
+  detached->set_status("Waiting");
+  if (detached->get_local_cursor_hidden()) return 1;
+  detached->set_status("");
+  detached->set_control_enabled(false);
+  if (detached->get_local_cursor_hidden()) return 1;
+  detached->set_control_enabled(true);
+  detached->set_suppress_local_cursor(false);
+  if (detached->get_local_cursor_hidden()) return 1;
+  // A separate bitmap follows the local hotspot immediately, including when
+  // the video stays static.
+  detached->set_remote_cursor_image(stream->get_remote_cursor_image());
+  detached->set_remote_cursor_hotspot_x(8);
+  detached->set_remote_cursor_hotspot_y(8);
+  detached->set_remote_cursor_bitmap_scale(scale);
+  auto& display_adapter = *backend->adapter;
+  const auto display_red = [&](int x, int y) {
+    const auto pixel = display_adapter.pixels[y * 1280 + x];
+    return pixel.r == 255 && pixel.g == 0 && pixel.b == 0;
+  };
+  move(640, 360);
+  display_adapter.Render();
+  if (!detached->get_native_cursor_wants_bitmap() || !display_red(636, 356) || display_red(631, 351)) {
+    std::cerr << "The detached cursor bitmap must use its scaled hotspot\n";
+    return 1;
+  }
+  move(690, 360);
+  display_adapter.Render();
+  if (!display_red(686, 356) || display_red(636, 356)) return 1;
+  detached->set_native_cursor_active(true);
+  display_adapter.Render();
+  if (display_red(686, 356)) return 1;
+  detached->set_native_cursor_active(false);
+  detached->set_control_enabled(false);
+  auto position = detached->get_host_cursor();
+  position.valid = true;
+  position.x = position.y = 0.25f;
+  detached->set_host_cursor(position);
+  display_adapter.Render();
+  if (detached->get_local_cursor_hidden() || !display_red(538, 180) || display_red(686, 356)) {
+    std::cerr << "A view-only detached window must draw the host position without capturing input\n";
+    return 1;
+  }
+  position.valid = false;
+  detached->set_host_cursor(position);
+  display_adapter.Render();
+  if (display_red(538, 180)) return 1;
+  // Merging a screen routes its reported position to the main window. The
+  // same bitmap must be visible there even when mouse input is disabled.
+  stream->set_mouse_control_enabled(false);
+  stream->set_remote_cursor_suppressed(false);
+  stream->set_remote_cursor_frame_width(144);
+  stream->set_remote_cursor_frame_height(256);
+  position.valid = true;
+  position.x = position.y = 0.5f;
+  stream->set_host_cursor(position);
+  tick();
+  const auto merged_frame = stream->get_video_frame();
+  const int mx = int(merged_frame.x + merged_frame.width / 2);
+  const int my = int(merged_frame.y + merged_frame.height / 2);
+  if (!red(mx, my)) return 1;
+  position.valid = false;
+  stream->set_host_cursor(position);
+  tick();
+  if (red(mx, my)) return 1;
   std::cout << "Stream stats and cursor retained-buffer rendering passed.\n";
 }

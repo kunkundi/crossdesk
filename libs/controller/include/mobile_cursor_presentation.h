@@ -10,8 +10,6 @@
 #include <remote_cursor_presentation.h>
 #include <remote_cursor_bitmap.h>
 
-#include <algorithm>
-
 #include <chrono>
 #include <optional>
 
@@ -28,7 +26,15 @@ struct MobileCursorPresentation {
     if (!unsequenced && sequence && static_cast<int32_t>(state.seq - *sequence) <= 0)
       return false;
     sequence = state.seq;
-    last_state = state;
+    CursorState merged = state;
+    // Appearance-only packets do not move the last reported hotspot.
+    if (!state.position_update) {
+      merged.position_valid = last_state.position_valid;
+      merged.display_id = last_state.display_id;
+      merged.x = last_state.x;
+      merged.y = last_state.y;
+    }
+    last_state = merged;
     embedded = state.render_mode == CursorRenderMode::embedded;
     policy.Observe(state, Now());
     return true;
@@ -48,11 +54,8 @@ struct MobileCursorPresentation {
     return found ? *found : nullptr;
   }
 
-  // Wire pixels per logical unit. Bound the on-screen allocation even if a
-  // peer supplies a tiny positive DPI scale.
   static float DisplayScale(const CapturedCursorImage& image) {
-    return std::max(image.scale_factor, float(std::max(image.width, image.height)) /
-                                        float(kMaxCursorImageEdge));
+    return CursorPixelsPerLogicalUnit(image, 15.f);
   }
 
   void NoteInput() { policy.NoteInput(Now()); }

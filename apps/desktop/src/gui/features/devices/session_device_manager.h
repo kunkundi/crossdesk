@@ -9,8 +9,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -23,22 +26,24 @@
 
 #include "device_controller.h"
 #include "display_info.h"
+#include "features/devices/peer_audio_stream.h"
 #include "features/input/captured_keyboard_queue.h"
 #include "features/input/remote_mouse_buttons.h"
 #include "native_touch_session.h"
 #include "screen_sharing_power.h"
 #include "speaker_capture_controller.h"
 #ifdef __APPLE__
+#include "platform/macos/input/mac_keyboard_input_source.h"
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
 
-struct SDL_AudioStream;
 #ifdef _WIN32
 struct tagMSG;
 #endif
 
 namespace crossdesk {
 
+namespace lan { struct Session; }
 class GuiRuntime;
 class DeviceControllerFactory;
 class ScreenCapturerFactory;
@@ -53,12 +58,11 @@ public:
   ~SessionDeviceManager();
 
   void Initialize();
-  void UpdateInteractions(bool window_shortcut_in_progress = false);
-  // Call after changing the controller map. UpdateInteractions consumes this
-  // notification on the UI thread before reading the map under its mutex.
-  void OnControllerConnectionsChanged() {
-    cursor_capture_dirty_.store(true, std::memory_order_relaxed);
-  }
+  void UpdateInteractions(bool window_shortcut_in_progress = false,
+                          bool gallery_keyboard_active = false);
+  // Called with connection_status_mutex_ held after changing the controller map.
+  void OnControllerConnectionsChanged(const std::string& id,
+                                      std::weak_ptr<lan::Session> direct = {});
   void DestroyDevices();
   void DestroyFactories();
 
@@ -68,22 +72,38 @@ public:
   int StopScreenCapturer();
   bool ReleaseRemoteMouseButtons();
   bool ReleaseRemoteMouseButtons(const std::string& remote_id,
-                                 unsigned mask = 7);
+                                 unsigned mask = kAllMouseButtons);
   template <typename Send>
   InputOutcome ApplyRemoteMouse(const std::string& remote_id, MouseFlag flag,
                                  Send send) {
+#ifdef _WIN32
+    // Focus can change between down and up. Clear both injection paths on
+    // every release, even for buttons that do not need native reconciliation.
+    if (flag == MouseFlag::right_down || IsMouseButtonUp(flag) || IsSideButton(flag))
+      return ApplyWindowsButton(remote_id, flag, std::move(send));
+#endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
+  void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
+    if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
+  }
+  void SetOptionSelectsText(bool selects) {
+    if (keyboard_capturer_) keyboard_capturer_->SetOptionSelectsText(selects);
+  }
 #ifdef _WIN32
+  // Windows cancels power requests on user-initiated sleep. Reacquire them
+  // from current settings and controllers at the next UpdateInteractions.
+  void OnSystemResume() { screen_sharing_power_.Reset(); }
   void ObserveWindowKeyRelease(const tagMSG& message);
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
-  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
+  std::string SendServiceMouseCommand(int x, int y, const Mouse& mouse);
 #endif
   // Requests are asynchronous; Stop drains/revokes audio delivery before
   // returning so the connection peer can be destroyed safely.
   void StartSpeakerCapturer();
   void StopSpeakerCapturer();
+  void StopIdleSpeakerCapturer() { speaker_capture_.StopIfIdle(); }
   bool TakeLocalMuteFailure() { return speaker_capture_.TakeMuteFailure(); }
   int StartMouseController();
   // Returns 1 while background releases are pending. force is only used
@@ -97,7 +117,17 @@ public:
     if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(std::move(filter));
   }
   int StopKeyboardCapturer();
+  void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
   void DrainCapturedKeyboardInput();
+#ifdef __APPLE__
+  void UpdateMacRelayTarget(bool active);
+  void QueueRelayedText(const std::string& text, const std::string& target) {
+    captured_keyboard_inputs_.PushText(text, target);
+  }
+  void QueueRelayedKey(const KeyboardInput& input) {
+    captured_keyboard_inputs_.Push(input);
+  }
+#endif
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
 
@@ -109,7 +139,10 @@ public:
   void PushAudio(const std::string& remote_id, const char *data, size_t size);
 
   bool SupportsTextInput() const;
-  bool SendTextCommand(const std::string& text);
+#ifdef __APPLE__
+  bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
+#endif
+  bool SendTextCommand(const std::string& text, const TextInputContext& context = {});
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativePen() const {
@@ -121,6 +154,7 @@ public:
 #endif
   }
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  const char* CaptureMethod() const { return capture_method_.load(); }
   bool WaylandShareEnded() const { return wayland_share_ended_.load(); }
   bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
@@ -140,7 +174,8 @@ public:
 
 private:
 #if defined(__linux__) && !defined(__OHOS__)
-  uint64_t wayland_failed_epoch_ = 0;
+  bool TryDetachEndedWaylandPointer();
+  std::atomic<uint64_t> wayland_failed_epoch_{0};
   unsigned long xwayland_keyboard_window_ = 0;
 #endif
   int InitializeAudioOutput();
@@ -150,14 +185,37 @@ private:
   bool ShouldCaptureCursor() const;
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
+  void UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers);
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
-  std::unique_ptr<ScreenCapturer> StartDisplayWindowCapture(int slot, const DisplayInfo& display);
-  struct DisplayCapture {
-    std::unique_ptr<ScreenCapturer> capturer;
-    std::optional<DisplayInfo> target;
-    std::chrono::steady_clock::time_point retry_at{};
+  struct DisplayCaptureKey {
+    int slot;
+    bool separate_cursor;
+    uint64_t privacy_revision = 0;
+    auto operator<=>(const DisplayCaptureKey&) const = default;
   };
-  std::unordered_map<int, DisplayCapture> display_captures_;
+  struct DisplayCapture {
+    struct Source {
+      std::string stream;
+#ifdef _WIN32
+      ~Source();
+      void* cursor_monitor = nullptr;
+      bool embedded = false;
+      std::atomic<std::chrono::steady_clock::time_point> last_frame{std::chrono::steady_clock::now()};
+#endif
+    };
+    std::optional<DisplayInfo> target;
+    std::shared_ptr<Source> source;
+    std::chrono::steady_clock::time_point retry_at{};
+#ifdef _WIN32
+    bool prefer_dxgi = false;
+#endif
+    std::unique_ptr<ScreenCapturer> capturer;
+  };
+  bool StartDisplayWindowCapture(DisplayCaptureKey key, DisplayCapture& capture,
+                                 std::unique_ptr<ScreenCapturer> backend, int fps);
+  // Serialize the input worker's primary-output switch with auxiliary startup.
+  std::mutex display_captures_mutex_;
+  std::map<DisplayCaptureKey, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();
   uint64_t RecordCaptureCadence(std::chrono::steady_clock::time_point now,
@@ -165,17 +223,24 @@ private:
 
   GuiRuntime &owner_;
   uint32_t output_device_ = 0;
-  std::unordered_map<std::string, SDL_AudioStream*> output_streams_;
+  std::unordered_map<std::string, PeerAudioStream> output_streams_;
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;
+  std::atomic<const char*> capture_method_{""};
   std::atomic<bool> wayland_share_ended_{false};
   bool capture_stop_pending_ = false;  // Device thread only.
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
+  MacKeyboardInputSource mac_keyboard_source_;
+  struct MacWindowKeyMonitor;
+  std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;
+  void MonitorMacWindowKeys();
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
+  struct CaptureDemand;
+  std::shared_ptr<CaptureDemand> capture_demand_;
   SpeakerCaptureController speaker_capture_;
   DeviceControllerFactory *device_controller_factory_ = nullptr;
   MouseController *mouse_controller_ = nullptr;
@@ -192,11 +257,17 @@ private:
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
+  std::function<void()> keyboard_wakeup_;  // Installed before capture starts.
   std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
 #ifdef _WIN32
+  InputOutcome ApplyWindowsButton(const std::string& id, MouseFlag flag,
+                                  const std::function<InputOutcome()>& send);
+  bool ReconcileWindowsButton(unsigned index);
+  void ForgetWindowsButton(unsigned bit);
+  unsigned observed_windows_buttons_ = 0;  // Protected by remote_mouse_buttons_.
   std::mutex service_mouse_mutex_;
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;

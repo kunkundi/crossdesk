@@ -16,7 +16,7 @@ FileReceiver::FileReceiver(const std::filesystem::path& output_dir)
             FileTransferAck ack{};
             return on_send_ack_ && DecodeFileTransferAck(data, size, &ack)
                 ? on_send_ack_(ack) : 0;
-          }, {}, {}, [this](const file_transfer::ReceiveState& progress) {
+          }, {}, {false, false, 0, true}, [this](const file_transfer::ReceiveState& progress) {
             if (on_receive_progress_) on_receive_progress_(progress);
           }) {
   session_.SetDirectory(output_dir);
@@ -29,7 +29,7 @@ std::filesystem::path FileReceiver::GetDefaultDesktopPath() {
   const auto desktop_path = platform::GetCachePath("CrossDesk") / "Received Files";
 #else
 #ifdef _WIN32
-  const char* home_env = std::getenv("USERPROFILE");
+  const wchar_t* home_env = _wgetenv(L"USERPROFILE");
 #else
   const char* home_env = std::getenv("HOME");
 #endif

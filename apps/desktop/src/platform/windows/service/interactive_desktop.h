@@ -91,9 +91,7 @@ inline bool IsCurrentSessionUnlocked(std::string* reason = nullptr) {
   return true;
 }
 
-inline bool IsCurrentSessionUserDesktopActive(std::string* reason = nullptr) {
-  // LockApp can be visible on Default while the session is still locked.
-  if (!IsCurrentSessionUnlocked(reason)) return false;
+inline bool IsDefaultDesktopReceivingInput(std::string* reason = nullptr) {
   HDESK desktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
   if (desktop == nullptr)
     return DesktopProbeFailed(reason, "open_input_desktop_failed", GetLastError());
@@ -110,6 +108,11 @@ inline bool IsCurrentSessionUserDesktopActive(std::string* reason = nullptr) {
   if (!receiving_input) return DesktopProbeFailed(reason, "desktop_not_receiving_input", 0);
   if (!is_default) return DesktopProbeFailed(reason, "desktop_not_default", 0);
   return true;
+}
+
+inline bool IsCurrentSessionUserDesktopActive(std::string* reason = nullptr) {
+  // LockApp can be visible on Default while the session is still locked.
+  return IsCurrentSessionUnlocked(reason) && IsDefaultDesktopReceivingInput(reason);
 }
 
 // Use only on worker threads without windows or hooks. Restore the original

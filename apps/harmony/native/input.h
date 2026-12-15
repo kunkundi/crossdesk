@@ -20,7 +20,7 @@ class Input {
   bool LockWorkstation();
  private:
   bool Key(const KeyboardKey& key, bool down);
-  bool Pointer(int flag, float x, float y, int scroll);
+  bool Pointer(MouseFlag flag, float x, float y, int scroll);
   int width_ = 0, height_ = 0, display_ = 0;
   float x_ = 0.5f, y_ = 0.5f;
   PressedKeys keys_;

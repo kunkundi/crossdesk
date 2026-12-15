@@ -10,6 +10,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <app_version.h>
 #include <variant>
+#include "network/https_proxy.h"
 
 namespace crossdesk {
 
@@ -19,6 +20,7 @@ using UpdateCheckResult = std::variant<UpdateCheckError, VersionInfo>;
 
 std::optional<VersionInfo> ParseVersionInfo(const nlohmann::json& json);
 UpdateCheckResult CheckUpdate();
+UpdateCheckResult CheckUpdateViaProxy(const HttpProxyRoute& proxy);
 
 }  // namespace crossdesk
 

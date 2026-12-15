@@ -51,6 +51,8 @@ class RemoteInputDispatcher {
   Result Push(const std::string& id, const RemoteAction& action,
               Completion completion = {});
   void Disconnect(const std::string& id);
+  // Called by the worker between characters of an in-flight text commit.
+  bool CanContinueInput(const std::string& id);
 
   // WaitIdle drains immediate work. HasPendingWork also includes releases
   // scheduled for retry, so the device thread can poll before teardown.

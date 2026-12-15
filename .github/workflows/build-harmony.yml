@@ -1,0 +1,196 @@
+name: Build HarmonyOS
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - ".github/workflows/build-harmony.yml"
+      - ".github/workflows/build.yml"
+      - ".gitmodules"
+      - "LICENSE"
+      - "PRIVACY.md"
+      - "apps/harmony/**"
+      - "apps/desktop/**"
+      - "apps/android/licenses/**"
+      - "apps/ios/CrossDeskMobile/Resources/ThirdPartyLicenses.json"
+      - "deps/submodules/minirtc"
+      - "deps/thirdparty/slint/**"
+      - "libs/**"
+      - "localization/catalog.json"
+      - "scripts/version.py"
+      - "version.json"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  XMAKE_MIN_VERSION: "3.1.1"
+  HARMONY_CLT_VERSION: "26.0.0.821"
+  # This public mirror repackages the Linux CLI as a split tar archive.
+  # Pin the archive, not a moving action or a checksum downloaded at build time.
+  HARMONY_CLT_SHA256: "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2"
+
+jobs:
+  build:
+    name: Build HarmonyOS ${{ matrix.client }} (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: desktop
+            project: slint-poc/desktop-project
+          - client: mobile
+            project: mobile-project
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Check shared client version
+        run: python3 scripts/version.py check client
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake ninja-build pkg-config autoconf automake libtool nasm \
+            libfontconfig1 libfreetype6
+
+      - name: Restore HarmonyOS Command Line Tools
+        id: sdk-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/harmony-cli
+          key: harmony-cli-linux-amd64-${{ env.HARMONY_CLT_SHA256 }}
+
+      - name: Install HarmonyOS Command Line Tools
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/ErBWs/ohos-sdk/releases/download/${HARMONY_CLT_VERSION}"
+          archive="${RUNNER_TEMP}/ohos-sdk-linux-amd64.tar.gz"
+          for part in aa ab; do
+            curl --fail --location --retry 3 --retry-all-errors --connect-timeout 30 --max-time 900 \
+              "${base}/ohos-sdk-linux-amd64.tar.gz.${part}" -o "${archive}.${part}"
+          done
+          cat "${archive}.aa" "${archive}.ab" > "$archive"
+          printf '%s  %s\n' "$HARMONY_CLT_SHA256" "$archive" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/harmony-cli"
+          tar -xzf "$archive" -C "${RUNNER_TEMP}/harmony-cli"
+          rm "$archive" "${archive}.aa" "${archive}.ab"
+
+      - name: Save HarmonyOS Command Line Tools
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/harmony-cli
+          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
+
+      - name: Expose the CLI tools through the existing DevEco build interface
+        run: |
+          cli="${RUNNER_TEMP}/harmony-cli/command-line-tools"
+          studio="${RUNNER_TEMP}/crossdesk-deveco"
+          # Only the directory layout is adapted; use the bundled tools as-is.
+          mkdir -p "$studio/tools" "$studio/jbr/Contents"
+          ln -s "$cli/sdk" "$studio/sdk"
+          ln -s "$cli/tool/node" "$studio/tools/node"
+          ln -s "$cli/ohpm" "$studio/tools/ohpm"
+          ln -s "$cli/hvigor" "$studio/tools/hvigor"
+          ln -s "$JAVA_HOME" "$studio/jbr/Contents/Home"
+          jq -e '.data.apiVersion == "26" and .data.platformVersion == "26.0.0"' \
+            "$cli/sdk/default/sdk-pkg.json"
+          "$cli/sdk/default/openharmony/native/llvm/bin/clang++" --version
+          "$cli/tool/node/bin/node" --version
+          printf 'DEVECO_STUDIO_HOME=%s\nDEVECO_SDK_HOME=%s\n' \
+            "$studio" "$cli/sdk" >> "$GITHUB_ENV"
+
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_MIN_VERSION }}
+          actions-cache-folder: .xmake-toolchain-cache
+          actions-cache-key: ubuntu24.04-x64-harmony-xmake${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Cache native dependency packages
+        uses: actions/cache@v5
+        with:
+          path: apps/harmony/.native/packages
+          key: harmony-${{ matrix.client }}-ubuntu24.04-x64-${{ env.HARMONY_CLT_SHA256 }}-xmake${{ env.XMAKE_MIN_VERSION }}-${{ hashFiles('apps/harmony/native/xmake.lua', 'deps/submodules/minirtc/xmake.lua', 'deps/submodules/minirtc/thirdparty/**') }}
+
+      - name: Set up Rust for the desktop runtime
+        if: matrix.client == 'desktop'
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: aarch64-unknown-linux-ohos
+
+      - name: Install the host Slint compiler
+        if: matrix.client == 'desktop'
+        run: |
+          archive="${RUNNER_TEMP}/slint-compiler.tar.gz"
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 30 --max-time 120 \
+            https://github.com/slint-ui/slint/releases/download/v1.19.1/slint-compiler-Linux-x86_64.tar.gz \
+            -o "$archive"
+          printf '%s  %s\n' \
+            f143b592e7806bae90e79bfd5ac7e2e46d35e377609ebc619cc12d627d911f95 "$archive" \
+            | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/slint-compiler"
+          tar -xzf "$archive" -C "${RUNNER_TEMP}/slint-compiler"
+          "${RUNNER_TEMP}/slint-compiler/slint-compiler" --version
+          echo "SLINT_COMPILER=${RUNNER_TEMP}/slint-compiler/slint-compiler" >> "$GITHUB_ENV"
+
+      - name: Build and verify the unsigned HAP
+        env:
+          CLIENT: ${{ matrix.client }}
+        run: |
+          args=(--release)
+          if [[ "$CLIENT" == desktop ]]; then
+            args+=(--version "$(python3 scripts/version.py show desktop --field version)")
+          else
+            args+=(--mobile)
+          fi
+          # build.py runs verify_hap.py against the actual packaged ArkTS/ELF files.
+          python3 apps/harmony/scripts/build.py "${args[@]}" 2>&1 \
+            | tee "${RUNNER_TEMP}/harmony-${CLIENT}-build.log"
+
+      - name: Run host-side regression tests
+        timeout-minutes: 10
+        env:
+          CLIENT: ${{ matrix.client }}
+          # SDK availability attributes require Clang, not Ubuntu's default GCC.
+          CXX: clang++
+        run: python3 apps/harmony/tests/run.py "--${CLIENT}"
+
+      - name: Upload the unsigned HAP
+        uses: actions/upload-artifact@v7
+        with:
+          name: crossdesk-harmony-${{ matrix.client }}-arm64-unsigned
+          path: apps/harmony/.native/${{ matrix.project }}/entry/build/default/outputs/default/entry-default-unsigned.hap
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: crossdesk-harmony-${{ matrix.client }}-build-log
+          path: ${{ runner.temp }}/harmony-${{ matrix.client }}-build.log
+          if-no-files-found: ignore
+          retention-days: 7

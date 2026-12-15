@@ -94,9 +94,9 @@ bool Capture::Start(int width, int height, uint64_t display, Frame frame, State 
       !check("microphone disable", OH_AVScreenCapture_SetMicrophoneEnabled(capture_, false))) {
     Stop(); return false;
   }
-  if (persistent_permission) {
-    // With CUSTOM_SCREEN_RECORDING granted, the system can reuse consent for
-    // this specified display. Disabling the picker alone never grants access.
+  if (persistent_permission || picker_ == PickerMode::SpecifiedDisplay) {
+    // Skip only the content picker. Without CUSTOM_SCREEN_RECORDING the OS
+    // still asks for consent, and frames stay gated on the STARTED callback.
     auto* strategy = OH_AVScreenCapture_CreateCaptureStrategy();
     bool configured = false;
     if (strategy) {
@@ -104,8 +104,12 @@ bool Capture::Start(int width, int height, uint64_t display, Frame frame, State 
                    OH_AVScreenCapture_SetCaptureStrategy(capture_, strategy) == AV_SCREEN_CAPTURE_ERR_OK;
       OH_AVScreenCapture_ReleaseCaptureStrategy(strategy);
     }
-    if (!configured)
-      OH_LOG_Print(LOG_APP, LOG_WARN, 0, "SlintDesktop", "Persistent capture strategy unavailable; using system authorization");
+    if (configured)
+      OH_LOG_Print(LOG_APP, LOG_INFO, 0, "SlintDesktop",
+                   "Capture picker disabled for specified display, persistent permission=%{public}d",
+                   int(persistent_permission));
+    else
+      OH_LOG_Print(LOG_APP, LOG_WARN, 0, "SlintDesktop", "Capture picker configuration failed; using system default");
   }
   if (!check("start", surface_mode ? OH_AVScreenCapture_StartScreenCaptureWithSurface(capture_, window_)
                                    : OH_AVScreenCapture_StartScreenCapture(capture_))) {

@@ -4,12 +4,13 @@
 #include <windowsx.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <winternl.h>
 
 #include <cmath>
 #include <memory>
 #include <optional>
 
-#include "crossdesk_ui.h"
+#include "ui/ui_theme.h"
 
 namespace crossdesk {
 namespace {
@@ -20,7 +21,6 @@ constexpr UINT_PTR kTitlebarSubclassId = 1;
 // A native non-client edge makes DWM end the caption buttons at the visible
 // border. Winit includes this extended frame style when sizing a no-frame window.
 constexpr DWORD kCaptionEdge = WS_EX_DLGMODALFRAME;
-using WeakStream = slint::ComponentWeakHandle<ui::StreamWindow>;
 
 std::optional<DWORD> ReadSetting(const wchar_t* key, const wchar_t* name) {
   DWORD value = 0;
@@ -41,14 +41,39 @@ COLORREF CaptionText(COLORREF background) {
   return brightness > 8 * 128 ? RGB(0, 0, 0) : RGB(255, 255, 255);
 }
 
-void ApplyTitlebarTheme(HWND window, const ui::StreamWindow& stream) {
-  const auto& theme = stream.global<ui::WindowsTitlebarTheme>();
+bool HighContrastEnabled() {
   HIGHCONTRASTW contrast{sizeof(contrast)};
-  const bool high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast),
+  return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast),
       &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON);
-  theme.set_high_contrast(high_contrast);
-  const BOOL dark = !high_contrast && ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0;
+}
+
+bool ApplyCaptionAppearance(HWND window, ui_theme::ColorScheme scheme, bool high_contrast) {
+  const BOOL dark = !high_contrast && (scheme == ui_theme::ColorScheme::Dark ||
+      (scheme == ui_theme::ColorScheme::Unknown && ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0));
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+  return dark;
+}
+
+// Winit can restore the system appearance when Windows broadcasts a theme
+// change. Reapply a manual choice after the native window handles the message.
+LRESULT CALLBACK NativeCaptionProc(HWND window, UINT message, WPARAM wparam,
+                                   LPARAM lparam, UINT_PTR id, DWORD_PTR) {
+  if (message == WM_NCDESTROY) RemoveWindowSubclass(window, NativeCaptionProc, id);
+  const auto result = DefSubclassProc(window, message, wparam, lparam);
+  if (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED || message == WM_SYSCOLORCHANGE) {
+    DWORD_PTR data = 0;
+    if (GetWindowSubclass(window, NativeCaptionProc, id, &data))
+      ApplyCaptionAppearance(window, static_cast<ui_theme::ColorScheme>(data), HighContrastEnabled());
+  }
+  return result;
+}
+
+void ApplyTitlebarTheme(HWND window, const auto& stream, bool multiple_displays) {
+  const auto& theme = stream.template global<ui::WindowsTitlebarTheme>();
+  const bool high_contrast = HighContrastEnabled();
+  theme.set_high_contrast(high_contrast);
+  const auto scheme = stream.template global<ui::UiTheme>().get_color_scheme();
+  const bool dark = ApplyCaptionAppearance(window, scheme, high_contrast);
   if (high_contrast) {
     theme.set_active_background(ToColor(GetSysColor(COLOR_ACTIVECAPTION)));
     theme.set_active_text(ToColor(GetSysColor(COLOR_CAPTIONTEXT)));
@@ -58,36 +83,43 @@ void ApplyTitlebarTheme(HWND window, const ui::StreamWindow& stream) {
     theme.set_highlight_text(ToColor(GetSysColor(COLOR_HIGHLIGHTTEXT)));
     return;
   }
-  const COLORREF neutral = dark ? RGB(32, 32, 32) : RGB(255, 255, 255);
+  // Match the entire DWM caption, including the area behind the system buttons.
+  const COLORREF neutral = multiple_displays
+      ? (dark ? RGB(29, 31, 36) : RGB(237, 240, 245))
+      : (dark ? RGB(35, 36, 39) : RGB(255, 255, 255));
   const auto accent = ReadSetting(kDwm, L"AccentColor");
   const bool color_caption = ReadSetting(kDwm, L"ColorPrevalence").value_or(0) != 0;
   const auto inactive_accent = color_caption ? ReadSetting(kDwm, L"AccentColorInactive")
                                              : std::nullopt;
   const COLORREF active = color_caption ? accent.value_or(neutral) : neutral;
-  const COLORREF muted_text = dark ? RGB(170, 170, 170) : RGB(102, 102, 102);
+  const COLORREF muted_text = dark ? RGB(178, 181, 189) : RGB(102, 102, 102);
   const COLORREF highlight = accent.value_or(GetSysColor(COLOR_HIGHLIGHT));
   theme.set_active_background(ToColor(active));
-  theme.set_active_text(ToColor(CaptionText(active)));
+  const COLORREF tab_text = dark ? RGB(193, 198, 208) : RGB(72, 81, 95);
+  theme.set_active_text(ToColor(multiple_displays && active == neutral ? tab_text : CaptionText(active)));
   theme.set_inactive_background(ToColor(inactive_accent.value_or(neutral)));
   theme.set_inactive_text(ToColor(inactive_accent ? CaptionText(*inactive_accent) : muted_text));
   theme.set_highlight(ToColor(highlight));
   theme.set_highlight_text(ToColor(CaptionText(highlight)));
 }
 
-void ApplyCaptionColor(HWND window, const ui::StreamWindow& stream, bool active) {
-  const auto& theme = stream.global<ui::WindowsTitlebarTheme>();
+void ApplyCaptionColor(HWND window, const auto& stream, bool active) {
+  const auto& theme = stream.template global<ui::WindowsTitlebarTheme>();
   const auto background = active ? theme.get_active_background() : theme.get_inactive_background();
   const COLORREF color = theme.get_high_contrast() ? DWMWA_COLOR_DEFAULT :
       RGB(background.red(), background.green(), background.blue());
   DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &color, sizeof(color));
 }
 
+template <typename Window>
 struct Titlebar {
-  WeakStream stream;
+  slint::ComponentWeakHandle<Window> stream;
   bool added_edge;
   int height = 0;
   UINT dpi = 0;
   DWORD frame_style = 0;
+  std::optional<ui_theme::ColorScheme> color_scheme;
+  bool multiple_displays = false;
 };
 
 bool AdjustForCaptionEdge(HWND window, RECT& bounds) {
@@ -108,7 +140,7 @@ bool SetCaptionEdge(HWND window, DWORD ex_style) {
                       bounds.bottom - bounds.top, flags);
 }
 
-bool UpdateFrame(HWND window, const ui::StreamWindow& stream, Titlebar& bar) {
+bool UpdateFrame(HWND window, const auto& stream, auto& bar) {
   if (IsIconic(window)) return true;
   const DWORD style = GetWindowLongW(window, GWL_STYLE);
   const DWORD frame_style = style & (WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE);
@@ -140,7 +172,7 @@ bool UpdateFrame(HWND window, const ui::StreamWindow& stream, Titlebar& bar) {
   return true;
 }
 
-LRESULT HitTest(HWND window, const ui::StreamWindow& stream, const Titlebar& bar,
+LRESULT HitTest(HWND window, const auto& stream, const auto& bar,
                 WPARAM wparam, LPARAM lparam) {
   const POINT screen{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
   POINT point = screen;
@@ -176,11 +208,12 @@ LRESULT HitTest(HWND window, const ui::StreamWindow& stream, const Titlebar& bar
   return HTCLIENT;
 }
 
+template <typename Window>
 LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam,
                              UINT_PTR id, DWORD_PTR data) {
-  auto* bar = reinterpret_cast<Titlebar*>(data);
+  auto* bar = reinterpret_cast<Titlebar<Window>*>(data);
   if (message == WM_NCDESTROY) {
-    RemoveWindowSubclass(window, TitlebarProc, id);
+    RemoveWindowSubclass(window, TitlebarProc<Window>, id);
     delete bar;
     return DefSubclassProc(window, message, wparam, lparam);
   }
@@ -212,6 +245,10 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
       LRESULT result = 0;
       if (DwmDefWindowProc(window, message, wparam, lparam, &result)) return result;
     }
+  } else if (message == WM_NCCALCSIZE && wparam && IsZoomed(window)) {
+    // Winit removes the caption for fullscreen but retains the maximized state.
+    // Keep the proposed client rect so it also covers the taskbar.
+    return 0;
   }
   switch (message) {
     case WM_SETTINGCHANGE:
@@ -220,7 +257,7 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     case WM_DWMCOLORIZATIONCOLORCHANGED:
     case WM_DWMCOMPOSITIONCHANGED:
       if (auto stream = bar->stream.lock()) {
-        ApplyTitlebarTheme(window, **stream);
+        ApplyTitlebarTheme(window, **stream, bar->multiple_displays);
         ApplyCaptionColor(window, **stream, GetActiveWindow() == window);
         bar->frame_style = ~DWORD{0};
       }
@@ -233,11 +270,12 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
+template <typename Window>
 void ResetCaptionFrame(HWND window) {
   DWORD_PTR data = 0;
-  if (!GetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, &data) ||
-      !RemoveWindowSubclass(window, TitlebarProc, kTitlebarSubclassId)) return;
-  std::unique_ptr<Titlebar> bar(reinterpret_cast<Titlebar*>(data));
+  if (!GetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, &data) ||
+      !RemoveWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId)) return;
+  std::unique_ptr<Titlebar<Window>> bar(reinterpret_cast<Titlebar<Window>*>(data));
   if (bar->added_edge)
     SetWindowLongW(window, GWL_EXSTYLE, GetWindowLongW(window, GWL_EXSTYLE) & ~kCaptionEdge);
   MARGINS reset{};
@@ -247,28 +285,76 @@ void ResetCaptionFrame(HWND window) {
 }
 }  // namespace
 
-bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<ui::StreamWindow>& stream) {
+bool SupportsWindowsStreamTitlebar() {
+  // On Windows 10 some OpenGL drivers draw an undecorated client one caption
+  // below its input origin. Use the standard frame before creating the HWND.
+  using GetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+  const auto get_version = reinterpret_cast<GetVersion>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+  RTL_OSVERSIONINFOW version{};
+  version.dwOSVersionInfoSize = sizeof(version);
+  return get_version && get_version(&version) == 0 && version.dwBuildNumber >= 22000;
+}
+
+template <typename Window>
+void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<Window>& component) {
+  const HWND window = component->window().win32_hwnd();
+  if (!window) return;
+  const auto scheme = component->template global<ui::UiTheme>().get_color_scheme();
+  DWORD_PTR previous = 0;
+  const bool installed = GetWindowSubclass(window, NativeCaptionProc, kTitlebarSubclassId, &previous);
+  if (scheme == ui_theme::ColorScheme::Unknown) {
+    if (!installed) return;
+    RemoveWindowSubclass(window, NativeCaptionProc, kTitlebarSubclassId);
+  } else {
+    const auto data = static_cast<DWORD_PTR>(scheme);
+    if (installed && previous == data) return;
+    SetWindowSubclass(window, NativeCaptionProc, kTitlebarSubclassId, data);
+  }
+  ApplyCaptionAppearance(window, scheme, HighContrastEnabled());
+}
+
+template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::MainWindow>&);
+template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::FileBrowserWindow>&);
+template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::StreamWindow>&);
+template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::DisplayWindow>&);
+
+template <typename Window>
+bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream) {
   const HWND window = stream->window().win32_hwnd();
   if (!window) return false;
   DWORD_PTR data = 0;
-  if (!GetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, &data)) {
+  if (!GetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, &data)) {
     if (IsIconic(window) || (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) != WS_CAPTION)
       return true;
     const DWORD ex_style = GetWindowLongW(window, GWL_EXSTYLE);
-    auto bar = std::make_unique<Titlebar>(Titlebar{WeakStream(stream), !(ex_style & kCaptionEdge)});
+    auto bar = std::make_unique<Titlebar<Window>>(slint::ComponentWeakHandle(stream), !(ex_style & kCaptionEdge));
     data = reinterpret_cast<DWORD_PTR>(bar.get());
-    if (!SetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, data)) return false;
+    if (!SetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, data)) return false;
     bar.release();  // The subclass owns its state until WM_NCDESTROY.
     if (!SetCaptionEdge(window, ex_style)) {
-      ResetCaptionFrame(window);
+      ResetCaptionFrame<Window>(window);
       return false;
     }
-    ApplyTitlebarTheme(window, *stream);
+  }
+  auto* bar = reinterpret_cast<Titlebar<Window>*>(data);
+  const auto scheme = stream->template global<ui::UiTheme>().get_color_scheme();
+  bool multiple_displays = false;
+  if constexpr (requires { stream->get_displays(); }) {
+    const auto displays = stream->get_displays();
+    multiple_displays = displays && displays->row_count() > 1;
+  }
+  if (bar->color_scheme != scheme || bar->multiple_displays != multiple_displays) {
+    bar->color_scheme = scheme;
+    bar->multiple_displays = multiple_displays;
+    ApplyTitlebarTheme(window, *stream, multiple_displays);
     ApplyCaptionColor(window, *stream, GetActiveWindow() == window);
   }
-  auto* bar = reinterpret_cast<Titlebar*>(data);
   if (UpdateFrame(window, *stream, *bar)) return true;
-  ResetCaptionFrame(window);
+  ResetCaptionFrame<Window>(window);
   return false;
 }
+template bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<ui::StreamWindow>&);
+template bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<ui::DisplayWindow>&);
+
 }  // namespace crossdesk
