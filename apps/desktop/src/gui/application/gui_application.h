@@ -123,6 +123,7 @@ private:
   void RestoreWindowGeometry(bool before_show = false,
                              bool gallery_window = false);
   void SyncGallery();
+  bool SyncGalleryInputFocus();
   void GalleryAction(const std::string& action, const std::string& value,
                      bool gallery_window = true);
   bool AddGalleryDevice(const std::string& id, const std::string& password,
@@ -138,6 +139,7 @@ private:
   void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
   void EndGameMouse(StreamView& view);
   bool FlushGameMouseMotion(StreamView& view);
+  void ReleaseInput(bool preserve_local_ui = false);
   void ReleaseControl(bool preserve_local_ui = false);
   void SyncAudioPlayback();
   void SaveGalleryWindowState();
@@ -171,6 +173,8 @@ private:
   bool RequestWindowFullscreen(StreamView& view);
   bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused, int slot = -1);
+  void CaptureClipboard(const std::shared_ptr<RemoteSession>& viewer,
+                        RemoteSession::ClipboardTarget target);
   void RestoreClipboardFocus(RemoteSession& session);
   bool UpdateStreamKeyboardCapture(StreamView& view);
   bool AcceptStreamInput(StreamView& view, int slot = -1);

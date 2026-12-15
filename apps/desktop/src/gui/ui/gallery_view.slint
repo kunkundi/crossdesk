@@ -664,7 +664,8 @@ export component GalleryView inherits Rectangle {
                     changed active-control => { if self.active-control { self.focus(); } }
                     width: parent.width; height: parent.height;
                     focus-on-click: true;
-                    focus-lost => { if root.controlling { root.action("release", ""); } }
+                    focus-gained => { if root.controlling { root.action("input-focus", "gained"); } }
+                    focus-lost => { if root.controlling { root.action("input-focus", "lost"); } }
                     key-pressed(event) => {
                         if root.controlling && !root.input-suspended {
                             if event.text == Key.Escape && event.modifiers.shift && (event.modifiers.control || event.modifiers.meta) {

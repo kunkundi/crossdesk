@@ -139,6 +139,15 @@ struct RemoteSession {
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> clipboard_focused_{false};
   bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
+  // One viewer can queue a local copy while the user is in another app.
+  // Only a focused viewer may actually publish it to the remote clipboard.
+  enum class ClipboardTarget { Inactive, Stream, Gallery };
+  std::atomic<ClipboardTarget> clipboard_target_{ClipboardTarget::Inactive};
+  bool IsFileClipboardTarget() const {
+    const auto target = clipboard_target_.load();
+    return target == ClipboardTarget::Gallery ||
+           (target == ClipboardTarget::Stream && stream_window_open_);
+  }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};
@@ -253,7 +262,6 @@ struct RemoteSession {
   std::shared_ptr<VideoLatencyStats> video_latency_ =
       std::make_shared<VideoLatencyStats>();
   std::atomic<bool> frame_dirty_{true};
-  std::atomic<bool> last_focused_stream_{false};
   std::atomic<bool> stream_window_open_{true};
   std::string remote_host_name_;
   // Host metadata and dismissal state belong to this connection and are
