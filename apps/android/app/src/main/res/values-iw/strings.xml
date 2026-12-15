@@ -57,6 +57,8 @@
     <string name="text_d087671ca7df7f0f" formatted="false">"למחוק את ההודעה הזו?"</string>
     <string name="text_33e7584cd5c252d7" formatted="false">"רענון ההודעות"</string>
     <string name="text_8c10e2c1728ddf8e" formatted="false">"לוח העריכה"</string>
+    <string name="text_942ec7468150ec6c" formatted="false">"סנכרון אוטומטי של טקסט בשני הכיוונים"</string>
+    <string name="text_90d6c18906df36df" formatted="false">"בחיבור הנוכחי בלבד. בחזרה ליישום, טקסט שהועתק לאחרונה יישלח למחשב המרוחק. טקסט שמועתק שם יחליף את תוכן הלוח המקומי."</string>
     <string name="text_517405bc78cc0f2f" formatted="false">"אין טקסט בלוח העריכה"</string>
     <string name="text_4927a53bcc886afb" formatted="false">"טוען…"</string>
     <string name="text_af90a08fec8ee28d" formatted="false">"טעינת עוד"</string>
@@ -253,7 +255,7 @@
     <string name="text_5c34f7d0e2124dca" formatted="false">"רישיונות והודעות זכויות יוצרים"</string>
     <string name="text_e24134b643a17975" formatted="false">"הרישיונות והודעות זכויות היוצרים זמינים גם בלי חיבור לאינטרנט."</string>
     <string name="text_5e7628f043ce71d0" formatted="false">"שמירת זהות המכשיר נכשלה. צריך לבדוק את האחסון המאובטח"</string>
-    <string name="text_5d35ee0d7945fcbc" formatted="false">"זהות המכשיר וסיסמאות הגישה שבחרתם לשמור מוצפנות באמצעות Android Keystore. היסטוריית החיבורים נשמרת רק במכשיר הזה ולא נכללת בגיבוי המכשיר. תוכן לוח העריכה נמחק בסיום הסשן. אחרי יציאה מהאפליקציה הסשן ממשיך דרך תמונה בתוך תמונה או התראת החיבור, ואפשר לנתק מהאפליקציה או מההתראה."</string>
+    <string name="text_c7b97577fad7a3bd" formatted="false">"זהות המכשיר וסיסמאות הגישה שבחרתם לשמור מוצפנות באמצעות Android Keystore. היסטוריית החיבורים נשמרת רק במכשיר הזה ולא נכללת בגיבוי המכשיר. בסיום החיבור, היישום מוחק את הטקסט מהלוח המרוחק שנשמר במטמון. אחרי יציאה מהאפליקציה הסשן ממשיך דרך תמונה בתוך תמונה או התראת החיבור, ואפשר לנתק מהאפליקציה או מההתראה."</string>
     <string name="text_df3d58c7d84b85f2" formatted="false">"הגדרות"</string>
     <string name="text_4f8771952222a011" formatted="false">"הגדרות, יש גרסה חדשה"</string>
     <string name="text_f4f712d5be91721a" formatted="false">"סיסמת גישה"</string>

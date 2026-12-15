@@ -268,7 +268,7 @@ final class SessionControls extends FrameLayout {
         // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
         mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
     }
-    void refreshMicrophone() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
+    void refreshSessionControls() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
     boolean acceptsRemappedMouseButton() {
@@ -464,6 +464,7 @@ final class SessionControls extends FrameLayout {
                     control.addView(index == PIN_POINTER ? pointerLockIcon(icon, pinned) : icon, ui.size(19,19));
                     ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
+                            || (index == 8 && gameSession != null && gameSession.clipboardSync.enabled())
                             || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
                             || (index == PIN_POINTER && pinned) || (index == INVERT_WHEEL && inverted)) {
                         control.setSelected(true);

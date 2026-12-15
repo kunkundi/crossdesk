@@ -8,6 +8,7 @@
 #include <remote_action.h>
 #include <app_version.h>
 #include <stream_names.h>
+#include <web_clipboard_protocol.h>
 #include <display_stream_id.h>
 #include <nlohmann/json.hpp>
 #include <array>
@@ -348,7 +349,8 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
       FreeRemoteAction(action);
     }
   }
-  if (name == kClipboardStream) ctx->owner->Event(6, data, size);
+  if (name == kClipboardStream && web_clipboard::ValidText({data, size}, kMaxClipboardBytes))
+    ctx->owner->Event(6, data, size);
 }
 void Audio(const char* data, size_t size, const char*, size_t,
            const char* stream, size_t stream_size, void* user) {

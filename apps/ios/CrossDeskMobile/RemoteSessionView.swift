@@ -1841,6 +1841,12 @@ private struct FloatingSessionMenu: View {
             TransferList(transfers: session.transfers, canSend: session.isConnected && !session.viewOnly)
         } else if page == .clipboard {
             VStack(alignment: .leading, spacing: 8) {
+                Toggle(NSLocalizedString("双向自动同步文本剪贴板", comment: ""),
+                       isOn: Binding(get: { session.clipboardSyncEnabled }, set: session.setClipboardSync))
+                    .font(.subheadline)
+                Text(NSLocalizedString("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
+                    .font(.caption).foregroundStyle(MobileTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField(NSLocalizedString("要发送到远端的文本", comment: ""), text: $clipboardDraft, axis: .vertical)
                     .lineLimit(2...4).textFieldStyle(.roundedBorder)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
@@ -1964,6 +1970,7 @@ private struct FloatingSessionMenu: View {
                     }
                     if !session.viewOnly {
                         FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
+                                              selected: session.clipboardSyncEnabled,
                                               action: { page = .clipboard })
                     }
                     if !session.viewOnly {

@@ -57,6 +57,8 @@
     <string name="text_d087671ca7df7f0f" formatted="false">"Bu duyuru silinsin mi?"</string>
     <string name="text_33e7584cd5c252d7" formatted="false">"Duyuruları yenile"</string>
     <string name="text_8c10e2c1728ddf8e" formatted="false">"Pano"</string>
+    <string name="text_942ec7468150ec6c" formatted="false">"Pano metnini iki yönde otomatik eşitle"</string>
+    <string name="text_90d6c18906df36df" formatted="false">"Yalnızca bu oturumda geçerlidir. Uygulamaya döndüğünüzde yeni kopyalanan metin uzak bilgisayara gönderilir. Orada kopyalanan metin yerel panonun içeriğini değiştirir."</string>
     <string name="text_517405bc78cc0f2f" formatted="false">"Panoda metin yok"</string>
     <string name="text_4927a53bcc886afb" formatted="false">"Yükleniyor…"</string>
     <string name="text_af90a08fec8ee28d" formatted="false">"Daha fazla yükle"</string>
@@ -253,7 +255,7 @@
     <string name="text_5c34f7d0e2124dca" formatted="false">"Lisanslar ve telif hakkı bildirimleri"</string>
     <string name="text_e24134b643a17975" formatted="false">"Lisans ve telif hakkı bildirimlerini çevrimdışı okuyabilirsiniz."</string>
     <string name="text_5e7628f043ce71d0" formatted="false">"Cihaz kimliği kaydedilemedi. Güvenli depolamayı kontrol edin"</string>
-    <string name="text_5d35ee0d7945fcbc" formatted="false">"Cihaz kimliği ve kaydetmeyi seçtiğiniz erişim parolaları Android Keystore ile şifrelenir. Bağlantı kayıtları yalnızca bu cihazda saklanır ve cihaz yedeklerine dahil edilmez. Oturum sona erdiğinde pano temizlenir. Uygulamadan ayrıldığınızda oturum resim içinde resim veya bağlantı bildirimi aracılığıyla sürer. Bağlantıyı uygulamadan veya bildirimden kesebilirsiniz."</string>
+    <string name="text_c7b97577fad7a3bd" formatted="false">"Cihaz kimliği ve kaydetmeyi seçtiğiniz erişim parolaları Android Keystore ile şifrelenir. Bağlantı kayıtları yalnızca bu cihazda saklanır ve cihaz yedeklerine dahil edilmez. Oturum sona erdiğinde uygulama, uzak panodan önbelleğe aldığı metni siler. Uygulamadan ayrıldığınızda oturum resim içinde resim veya bağlantı bildirimi aracılığıyla sürer. Bağlantıyı uygulamadan veya bildirimden kesebilirsiniz."</string>
     <string name="text_df3d58c7d84b85f2" formatted="false">"Ayarlar"</string>
     <string name="text_4f8771952222a011" formatted="false">"Ayarlar, yeni sürüm mevcut"</string>
     <string name="text_f4f712d5be91721a" formatted="false">"Erişim parolası"</string>

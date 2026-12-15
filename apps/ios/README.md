@@ -652,7 +652,7 @@ a data-channel problem:
 2. **Audio:** play continuous sound on the remote computer, then toggle the
    speaker button. Audio is Opus-decoded by MiniRTC and played as 48 kHz mono
    16-bit PCM through `AVAudioEngine`.
-3. **Clipboard.** Open **Clipboard** in the floating menu. Type text or tap **Paste from this device**, then **Send text**. Focus the destination on the remote computer and tap **Paste to remote**. To use received text locally, tap **Copy to this device**. Each transfer supports up to 128 KiB of UTF-8 text.
+3. **Clipboard.** Open **Clipboard** in the floating menu and enable **Auto-sync clipboard text both ways** for this session. Copy text in another app, return to CrossDesk, allow pasting if prompted and paste on the remote computer. Copy there while CrossDesk is active to paste in a local app. Sync starts with the next copy and turns off in **View only** or on disconnect. For manual transfer, type text or tap **Paste from this device**, then **Send text**. Focus the destination and tap **Paste to remote**. Tap **Copy to this device** to use received text locally. Each transfer supports up to 128 KiB of UTF-8 text.
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.

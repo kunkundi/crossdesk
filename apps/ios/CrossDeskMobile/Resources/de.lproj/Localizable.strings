@@ -59,6 +59,9 @@
 "删除这条公告？" = "Diese Ankündigung löschen?";
 "刷新公告" = "Ankündigung aktualisieren";
 "剪贴板" = "Zwischenablage";
+"双向自动同步文本剪贴板" = "Zwischenablagetext automatisch in beide Richtungen synchronisieren";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Nur für diese Sitzung. Bei der Rückkehr zur App wird neu kopierter Text an den Remotecomputer gesendet. Dort kopierter Text überschreibt die lokale Zwischenablage.";
+"无法访问剪贴板，请重试。" = "Kein Zugriff auf die Zwischenablage. Bitte erneut versuchen.";
 "剪贴板中没有文本" = "Kein Text in der Zwischenablage";
 "剪贴板文本超过 128 KiB" = "Der Text in der Zwischenablage ist größer als 128 KiB";
 "加载中…" = "Laden…";

@@ -513,7 +513,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnected = false {
         didSet {
             transfers.pauseSending(!isConnected || viewOnly)
-            if oldValue && !isConnected { cancelWindowsUnlock(); stopMicrophone(); audioPlayer.setEnabled(false) }
+            if oldValue && !isConnected {
+                setClipboardSync(false)
+                cancelWindowsUnlock()
+                stopMicrophone()
+                audioPlayer.setEnabled(false)
+            }
         }
     }
     @Published private(set) var sessionVisible = false
@@ -534,7 +539,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         didSet {
             bridge.viewOnly = viewOnly
             transfers.pauseSending(viewOnly || !isConnected)
-            if viewOnly { remoteFiles.reset(); stopMicrophone(); cancelWindowsUnlock() }
+            if viewOnly {
+                setClipboardSync(false)
+                remoteFiles.reset()
+                stopMicrophone()
+                cancelWindowsUnlock()
+            }
         }
     }
     @Published private(set) var lockOnDisconnect: Bool?
@@ -551,6 +561,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var receivedClipboard = ""
+    @Published private(set) var clipboardSyncEnabled = false
+    private var clipboardChange = 0
+    private static let remoteClipboardType = "com.chunkdash.crossdesk.remote-clipboard"
     @Published private(set) var keyboardInputStatus = ""
     var nativeTouchEnabled: Bool { !viewOnly && supportsNativeTouch && preferences.nativeTouch }
     @Published private(set) var supportsNativePen = false
@@ -714,6 +727,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         refreshRecentConnectionPresenceAfterForeground()
         refreshAnnouncements()
         resumeVideoAfterForeground()
+        syncLocalClipboard()
     }
 
     func applicationDidEnterBackground() {
@@ -1788,6 +1802,56 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         updateAudioPlayback()
     }
 
+    private var canSyncClipboard: Bool {
+        appIsActive && UIApplication.shared.applicationState == .active &&
+            hasNetworkConsent && isConnected && sessionVisible && !viewOnly
+    }
+
+    func setClipboardSync(_ enabled: Bool) {
+        guard enabled != clipboardSyncEnabled, !enabled || canSyncClipboard else { return }
+        clipboardSyncEnabled = enabled
+        clipboardStatus = ""
+        if enabled {
+            // Establish a baseline without reading anything copied before opt-in.
+            clipboardChange = UIPasteboard.general.changeCount
+            NotificationCenter.default.addObserver(self, selector: #selector(clipboardDidChange(_:)),
+                                                   name: UIPasteboard.changedNotification, object: UIPasteboard.general)
+        } else {
+            NotificationCenter.default.removeObserver(self, name: UIPasteboard.changedNotification, object: nil)
+        }
+    }
+
+    @objc private func clipboardDidChange(_ notification: Notification) {
+        syncLocalClipboard()
+    }
+
+    // A new local copy takes precedence over an incoming write. Change
+    // notifications can be delayed or coalesced, including for our own writes.
+    @discardableResult private func syncLocalClipboard() -> Bool {
+        guard clipboardSyncEnabled, canSyncClipboard else { return false }
+        let board = UIPasteboard.general
+        let change = board.changeCount
+        let previous = clipboardChange
+        guard change != previous else { return false }
+        clipboardChange = change
+        guard !board.types.contains(Self.remoteClipboardType) else { return false }
+        guard board.hasStrings else { return true }
+        guard let text = board.string else {
+            clipboardStatus = NSLocalizedString("无法访问剪贴板，请重试。", comment: "")
+            return true
+        }
+        // Reading another app's text can wait for the system paste prompt.
+        guard clipboardSyncEnabled, clipboardChange == change else { return true }
+        guard canSyncClipboard else {
+            // If the prompt temporarily deactivated the app, retry on resume.
+            clipboardChange = previous
+            return true
+        }
+        guard board.changeCount == change else { return true }
+        sendClipboard(text)
+        return true
+    }
+
     func localClipboardText() -> String? {
         guard isConnected, !viewOnly else { return nil }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
@@ -1799,7 +1863,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func copyReceivedClipboard() {
         guard isConnected, !viewOnly, !receivedClipboard.isEmpty else { return }
-        UIPasteboard.general.string = receivedClipboard
+        if clipboardSyncEnabled {
+            // UIKit may batch change notifications until the next run loop. Mark
+            // the item itself so a later user copy of identical text still syncs.
+            let board = UIPasteboard.general
+            board.setItems([["public.utf8-plain-text": receivedClipboard, Self.remoteClipboardType: Data([1])]],
+                           options: [.localOnly: true])
+            clipboardChange = board.changeCount
+        } else {
+            UIPasteboard.general.string = receivedClipboard
+        }
         clipboardStatus = NSLocalizedString("已复制远端文本", comment: "")
     }
 
@@ -2233,6 +2306,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
         receivedClipboard = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
+        if clipboardSyncEnabled, canSyncClipboard, !syncLocalClipboard() {
+            copyReceivedClipboard()
+        }
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveServiceAvailable available: Bool,

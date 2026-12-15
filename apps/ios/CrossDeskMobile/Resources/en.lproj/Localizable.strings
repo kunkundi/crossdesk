@@ -59,6 +59,9 @@
 "删除这条公告？" = "Delete this announcement?";
 "刷新公告" = "Refresh announcement";
 "剪贴板" = "Clipboard";
+"双向自动同步文本剪贴板" = "Auto-sync clipboard text both ways";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "This session only. When you return, newly copied text is sent to the remote computer. Text copied there replaces your local clipboard.";
+"无法访问剪贴板，请重试。" = "Cannot access the clipboard. Please try again.";
 "剪贴板中没有文本" = "No text in clipboard";
 "剪贴板文本超过 128 KiB" = "Clipboard text exceeds 128 KiB";
 "加载中…" = "Loading…";

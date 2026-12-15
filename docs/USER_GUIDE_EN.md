@@ -463,7 +463,18 @@ On Android, iOS, iPadOS, and HarmonyOS phones and tablets, open **File transfers
 - Choose **Remote files** to browse the computer’s home folder or drives. Open a folder, select up to 256 files, and tap **Download**. Save each completed file from the transfer list. On Android, save before disconnecting. On iOS and iPadOS, you can also share files from `Documents/Received`.
 - View-only mode prevents browsing and starting transfers. If remote browsing is unavailable, open **Controlled** in the computer’s CrossDesk window, select your phone or tablet, and choose **Send file**.
 
-Open **Clipboard** in the floating menu. Type text or tap **Paste from this device**, then **Send text**. Focus the destination on the remote computer and tap **Paste to remote**. To use received text locally, tap **Copy to this device**. Each transfer supports up to 128 KiB of UTF-8 text.
+**Copy text between a phone or tablet and a computer**
+
+On the computer, enable **Settings → General → Privacy → Clipboard sync**. Each transfer supports up to 128 KiB of UTF-8 text.
+
+On iOS, iPadOS or Android, open **Clipboard** in the floating menu and turn on **Auto-sync clipboard text both ways**. This option is off by default and applies only to the current session, starting with the next copy.
+
+- To paste **on Windows**, copy text in another app on your phone or tablet. Return to CrossDesk, focus the destination in Windows and press `Ctrl+V` or right-click and choose **Paste**. Allow pasting if iOS or iPadOS asks.
+- To paste **on your phone or tablet**, copy text in Windows while CrossDesk is in the foreground. Switch to a local app, touch and hold the text field and choose **Paste**.
+
+Sync replaces the clipboard on the other device. Turn it off before copying sensitive information such as passwords. CrossDesk pauses automatic access to the local clipboard in the background and in picture-in-picture. It checks for new local text when you return. Switching to **View only** or disconnecting turns sync off.
+
+**Manual transfer** is also available on HarmonyOS phones and tablets. Open **Clipboard** in the floating menu, type text or tap **Paste from this device**, then tap **Send text**. Focus the destination and tap **Paste to remote**. Tap **Copy to this device** to put received text on your local clipboard.
 
 On iOS, Android and HarmonyOS phones and tablets, open **Settings → Session settings**, select a recent device, and turn on **Use device-specific settings** to start it with a copy of your global defaults. Changes to input and video settings then apply to that device. Turning the switch off clears its custom settings and restores the global defaults. In-session changes to video quality, frame rate and adaptation preference are saved after the host confirms them.
 

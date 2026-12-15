@@ -59,6 +59,9 @@
 "删除这条公告？" = "¿Eliminar este anuncio?";
 "刷新公告" = "Actualizar anuncio";
 "剪贴板" = "Portapapeles";
+"双向自动同步文本剪贴板" = "Sincronizar texto automáticamente en ambos sentidos";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Solo en esta sesión. Al volver a la app, el texto recién copiado se envía al equipo remoto. El texto que copies allí reemplaza el contenido del portapapeles local.";
+"无法访问剪贴板，请重试。" = "No se puede acceder al portapapeles. Inténtelo de nuevo.";
 "剪贴板中没有文本" = "No hay texto en el portapapeles";
 "剪贴板文本超过 128 KiB" = "El texto del portapapeles supera los 128 KiB";
 "加载中…" = "Cargando…";

@@ -1,5 +1,6 @@
 package cn.crossdesk.mobile;
 
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
@@ -56,6 +57,7 @@ final class NativeSession implements AutoCloseable {
     private final Context context;
     private final String cacheDirectory;
     private volatile Listener listener;
+    final ClipboardSync clipboardSync;
     private final SecretStore secrets;
     private final RemoteResolutionStore resolutionStore;
     static final String PROXY_PREFERENCE = "signalingProxy";
@@ -103,6 +105,7 @@ final class NativeSession implements AutoCloseable {
         viewOnly = value;
         files.pauseSending(value);
         if (value) {
+            clipboardSync.setEnabled(false);
             downloadPending = false;
             execute(() -> nFileBrowser(handle, null, false, false));
             stopMicrophone();
@@ -354,6 +357,8 @@ final class NativeSession implements AutoCloseable {
 
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
+        clipboardSync = new ClipboardSync(this.context.getSystemService(ClipboardManager.class),
+                this::sendAutomaticClipboard, error -> this.listener.controlFeedback(error));
         cacheDirectory = this.context.getCacheDir().getAbsolutePath();
         this.host = host; this.port = port; this.remote = remote; this.password = password;
         forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -776,11 +781,21 @@ final class NativeSession implements AutoCloseable {
             privacyScreen.failed(request);listener.privacyChanged();
         });});
     }
-    void sendClipboard(byte[] bytes, java.util.function.Consumer<Boolean> completion) {
-        if (viewOnly) return;
+    private void sendAutomaticClipboard(String value) {
+        sendClipboard(value, error -> {
+            if (!error.isEmpty() && clipboardSync.enabled()) listener.controlFeedback(error);
+        });
+    }
+
+    void sendClipboard(String value, java.util.function.Consumer<String> completion) {
+        if (viewOnly || closed) return;
+        if (value.isEmpty()) { completion.accept(L10n.tr("剪贴板中没有文本")); return; }
+        if (value.indexOf(0) >= 0) { completion.accept(L10n.tr("指令发送失败，请重试")); return; }
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_CLIPBOARD_BYTES) { completion.accept(L10n.tr("剪贴板文本超过 128 KiB")); return; }
         execute(() -> {
             boolean sent = !viewOnly && connected && nClipboard(handle, bytes);
-            ui(() -> completion.accept(sent));
+            ui(() -> completion.accept(sent ? "" : L10n.tr("指令发送失败，请重试")));
         });
     }
     void secureAttention() {
@@ -812,6 +827,7 @@ final class NativeSession implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return;
+        clipboardSync.setEnabled(false);
         cancelWindowsUnlock();
         closed = true; files.close(); main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);
         RTC.execute(() -> {

@@ -59,6 +59,9 @@
 "删除这条公告？" = "Bu duyuru silinsin mi?";
 "刷新公告" = "Duyuruları yenile";
 "剪贴板" = "Pano";
+"双向自动同步文本剪贴板" = "Pano metnini iki yönde otomatik eşitle";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Yalnızca bu oturumda geçerlidir. Uygulamaya döndüğünüzde yeni kopyalanan metin uzak bilgisayara gönderilir. Orada kopyalanan metin yerel panonun içeriğini değiştirir.";
+"无法访问剪贴板，请重试。" = "Panoya erişilemedi. Tekrar deneyin.";
 "剪贴板中没有文本" = "Panoda metin yok";
 "剪贴板文本超过 128 KiB" = "Panodaki metin 128 KiB sınırını aşıyor";
 "加载中…" = "Yükleniyor…";

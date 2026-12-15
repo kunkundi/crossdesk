@@ -59,6 +59,9 @@
 "删除这条公告？" = "Supprimer cette annonce ?";
 "刷新公告" = "Actualiser l'annonce";
 "剪贴板" = "Presse-papiers";
+"双向自动同步文本剪贴板" = "Synchroniser automatiquement le texte dans les deux sens";
+"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Pour cette session uniquement. À votre retour, le texte nouvellement copié est envoyé à l’ordinateur distant. Le texte copié à distance remplace le contenu du presse-papiers local.";
+"无法访问剪贴板，请重试。" = "Impossible d’accéder au presse-papiers. Réessayez.";
 "剪贴板中没有文本" = "Aucun texte dans le presse-papiers";
 "剪贴板文本超过 128 KiB" = "Le texte du presse-papiers dépasse 128 Ko";
 "加载中…" = "Chargement…";
