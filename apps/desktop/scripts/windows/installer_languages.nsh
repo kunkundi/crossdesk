@@ -11,6 +11,7 @@
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 !insertmacro MUI_LANGUAGE "Turkish"
 !insertmacro MUI_LANGUAGE "Hebrew"
+!insertmacro MUI_LANGUAGE "Vietnamese"
 
 LangString WelcomeDrivers ${LANG_ENGLISH} "Setup will install CrossDesk and prepare the Amyuni virtual display driver and VB-Audio’s VB-CABLE virtual audio device. Existing drivers will be reused.$\r$\n$\r$\nVB-CABLE is donationware. To donate or buy a license, visit www.vb-cable.com."
 LangString WelcomeDrivers ${LANG_SIMPCHINESE} "安装程序将安装 CrossDesk，并准备 Amyuni 虚拟显示驱动和 VB-Audio 的 VB-CABLE 虚拟声卡。已有驱动将直接复用。$\r$\n$\r$\nVB-CABLE 是捐赠软件，欢迎在 www.vb-cable.com 支持作者或购买许可。"
@@ -24,6 +25,7 @@ LangString WelcomeDrivers ${LANG_SPANISH} "Se instalará CrossDesk y se preparar
 LangString WelcomeDrivers ${LANG_PORTUGUESEBR} "O instalador instalará o CrossDesk e preparará o driver de vídeo virtual da Amyuni e o dispositivo de áudio virtual VB-CABLE da VB-Audio. Os drivers existentes serão reutilizados.$\r$\n$\r$\nO VB-CABLE é mantido por doações. Para doar ou comprar uma licença, acesse www.vb-cable.com."
 LangString WelcomeDrivers ${LANG_TURKISH} "Kurulum, CrossDesk’i yükleyecek ve Amyuni sanal ekran sürücüsü ile VB-Audio’nun VB-CABLE sanal ses aygıtını hazırlayacak. Yüklü sürücüler yeniden kullanılacak.$\r$\n$\r$\nVB-CABLE bağışlarla desteklenir. Bağış yapmak veya lisans satın almak için www.vb-cable.com adresini ziyaret edin."
 LangString WelcomeDrivers ${LANG_HEBREW} "תוכנית ההתקנה תתקין את CrossDesk ותכין את מנהל ההתקן של הצג הווירטואלי של Amyuni ואת התקן השמע הווירטואלי VB-CABLE של VB-Audio. מנהלי התקנים קיימים ישמשו גם בהתקנה זו.$\r$\n$\r$\n‏VB-CABLE נתמך בתרומות. לתרומה או לרכישת רישיון בקרו באתר www.vb-cable.com."
+LangString WelcomeDrivers ${LANG_VIETNAMESE} "Trình cài đặt sẽ cài đặt CrossDesk và chuẩn bị trình điều khiển màn hình ảo Amyuni cùng card âm thanh ảo VB-CABLE của VB-Audio. Các trình điều khiển hiện có sẽ được dùng lại.$\r$\n$\r$\nVB-CABLE là phần mềm nhận đóng góp tự nguyện. Để đóng góp hoặc mua giấy phép, truy cập www.vb-cable.com."
 
 LangString WindowsVersion ${LANG_ENGLISH} "CrossDesk requires Windows 10 or later."
 LangString WindowsVersion ${LANG_SIMPCHINESE} "CrossDesk 需要 Windows 10 或更高版本。"
@@ -37,6 +39,7 @@ LangString WindowsVersion ${LANG_SPANISH} "CrossDesk requiere Windows 10 o poste
 LangString WindowsVersion ${LANG_PORTUGUESEBR} "O CrossDesk requer o Windows 10 ou posterior."
 LangString WindowsVersion ${LANG_TURKISH} "CrossDesk için Windows 10 veya üzeri gerekir."
 LangString WindowsVersion ${LANG_HEBREW} "לשימוש ב־CrossDesk נדרשת מערכת Windows 10 ואילך."
+LangString WindowsVersion ${LANG_VIETNAMESE} "CrossDesk yêu cầu Windows 10 trở lên."
 
 LangString UseX86 ${LANG_ENGLISH} "For 32-bit Windows, use the CrossDesk x86 installer."
 LangString UseX86 ${LANG_SIMPCHINESE} "请在 32 位 Windows 上使用 CrossDesk x86 安装包。"
@@ -50,6 +53,7 @@ LangString UseX86 ${LANG_SPANISH} "En Windows de 32 bits, use el instalador de C
 LangString UseX86 ${LANG_PORTUGUESEBR} "No Windows de 32 bits, use o instalador do CrossDesk x86."
 LangString UseX86 ${LANG_TURKISH} "32 bit Windows için CrossDesk x86 yükleyicisini kullanın."
 LangString UseX86 ${LANG_HEBREW} "ב־Windows של 32 סיביות השתמשו בתוכנית ההתקנה של CrossDesk x86."
+LangString UseX86 ${LANG_VIETNAMESE} "Trên Windows 32-bit, hãy dùng bộ cài CrossDesk x86."
 
 LangString CloseToInstall ${LANG_ENGLISH} "CrossDesk is running. Close it and continue installing?"
 LangString CloseToInstall ${LANG_SIMPCHINESE} "CrossDesk 正在运行。是否关闭并继续安装？"
@@ -63,6 +67,7 @@ LangString CloseToInstall ${LANG_SPANISH} "CrossDesk está en ejecución. ¿Dese
 LangString CloseToInstall ${LANG_PORTUGUESEBR} "O CrossDesk está em execução. Deseja fechá-lo e continuar a instalação?"
 LangString CloseToInstall ${LANG_TURKISH} "CrossDesk çalışıyor. Kapatıp kuruluma devam etmek istiyor musunuz?"
 LangString CloseToInstall ${LANG_HEBREW} "‏CrossDesk פועל. לסגור אותו ולהמשיך בהתקנה?"
+LangString CloseToInstall ${LANG_VIETNAMESE} "CrossDesk đang chạy. Đóng ứng dụng và tiếp tục cài đặt?"
 
 LangString CloseToUninstall ${LANG_ENGLISH} "CrossDesk is running. Close it and continue uninstalling?"
 LangString CloseToUninstall ${LANG_SIMPCHINESE} "CrossDesk 正在运行。是否关闭并继续卸载？"
@@ -76,6 +81,7 @@ LangString CloseToUninstall ${LANG_SPANISH} "CrossDesk está en ejecución. ¿De
 LangString CloseToUninstall ${LANG_PORTUGUESEBR} "O CrossDesk está em execução. Deseja fechá-lo e continuar a desinstalação?"
 LangString CloseToUninstall ${LANG_TURKISH} "CrossDesk çalışıyor. Kapatıp kaldırma işlemine devam etmek istiyor musunuz?"
 LangString CloseToUninstall ${LANG_HEBREW} "‏CrossDesk פועל. לסגור אותו ולהמשיך בהסרה?"
+LangString CloseToUninstall ${LANG_VIETNAMESE} "CrossDesk đang chạy. Đóng ứng dụng và tiếp tục gỡ cài đặt?"
 
 LangString RetryAutostart ${LANG_ENGLISH} "CrossDesk will retry migrating auto-start settings the next time you open it."
 LangString RetryAutostart ${LANG_SIMPCHINESE} "下次打开 CrossDesk 时会重试迁移开机自启设置。"
@@ -89,6 +95,7 @@ LangString RetryAutostart ${LANG_SPANISH} "CrossDesk volverá a intentar migrar 
 LangString RetryAutostart ${LANG_PORTUGUESEBR} "O CrossDesk tentará migrar as configurações de inicialização automática novamente na próxima vez que for aberto."
 LangString RetryAutostart ${LANG_TURKISH} "CrossDesk bir sonraki açılışta otomatik başlatma ayarlarını aktarmayı yeniden deneyecek."
 LangString RetryAutostart ${LANG_HEBREW} "בפתיחה הבאה של CrossDesk ייעשה ניסיון נוסף להעביר את הגדרות ההפעלה האוטומטית."
+LangString RetryAutostart ${LANG_VIETNAMESE} "Lần tới khi bạn mở CrossDesk, ứng dụng sẽ thử chuyển cài đặt tự khởi động cùng hệ thống thêm một lần nữa."
 
 LangString RemoveAutostartFailed ${LANG_ENGLISH} "Could not disable CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
 LangString RemoveAutostartFailed ${LANG_SIMPCHINESE} "未能移除 CrossDesk 开机自启设置。请在任务计划程序中删除残留的 CrossDesk Autostart 任务。"
@@ -102,6 +109,7 @@ LangString RemoveAutostartFailed ${LANG_SPANISH} "No se pudo desactivar el inici
 LangString RemoveAutostartFailed ${LANG_PORTUGUESEBR} "Não foi possível desativar a inicialização automática do CrossDesk. Remova as tarefas CrossDesk Autostart restantes no Agendador de Tarefas."
 LangString RemoveAutostartFailed ${LANG_TURKISH} "CrossDesk’in otomatik başlatılması devre dışı bırakılamadı. Görev Zamanlayıcı’da kalan CrossDesk Autostart görevlerini silin."
 LangString RemoveAutostartFailed ${LANG_HEBREW} "לא ניתן היה לבטל את ההפעלה האוטומטית של CrossDesk. מחקו את משימות CrossDesk Autostart שנותרו במתזמן המשימות."
+LangString RemoveAutostartFailed ${LANG_VIETNAMESE} "Không tắt được tính năng tự khởi động cùng hệ thống của CrossDesk. Hãy xóa các tác vụ CrossDesk Autostart còn sót lại trong Task Scheduler."
 
 LangString KeepData ${LANG_ENGLISH} "Local data is kept by default for future installations."
 LangString KeepData ${LANG_SIMPCHINESE} "默认保留本地数据，供重新安装时使用。"
@@ -115,6 +123,7 @@ LangString KeepData ${LANG_SPANISH} "Por defecto se conservan los datos locales 
 LangString KeepData ${LANG_PORTUGUESEBR} "Por padrão, os dados locais são mantidos para reinstalação."
 LangString KeepData ${LANG_TURKISH} "Yerel veriler yeniden kurulum için varsayılan olarak saklanır."
 LangString KeepData ${LANG_HEBREW} "כברירת מחדל הנתונים המקומיים נשמרים להתקנה חוזרת."
+LangString KeepData ${LANG_VIETNAMESE} "Theo mặc định, dữ liệu cục bộ được giữ lại cho lần cài đặt sau."
 
 LangString PurgeData ${LANG_ENGLISH} "Also delete local CrossDesk data"
 LangString PurgeData ${LANG_SIMPCHINESE} "同时删除 CrossDesk 本地数据"
@@ -128,6 +137,7 @@ LangString PurgeData ${LANG_SPANISH} "Eliminar también los datos locales de Cro
 LangString PurgeData ${LANG_PORTUGUESEBR} "Excluir também os dados locais do CrossDesk"
 LangString PurgeData ${LANG_TURKISH} "CrossDesk’in yerel verilerini de sil"
 LangString PurgeData ${LANG_HEBREW} "מחיקת הנתונים המקומיים של CrossDesk גם כן"
+LangString PurgeData ${LANG_VIETNAMESE} "Xóa cả dữ liệu cục bộ của CrossDesk"
 
 LangString PurgeWarning ${LANG_ENGLISH} "This deletes this device’s ID, saved passwords, trusted devices, the current user’s settings and connection history, and application and service logs. This cannot be undone."
 LangString PurgeWarning ${LANG_SIMPCHINESE} "删除本机设备 ID、保存的密码、可信设备、当前用户的设置和连接记录，以及应用和服务日志。删除后无法恢复。"
@@ -141,6 +151,7 @@ LangString PurgeWarning ${LANG_SPANISH} "Se eliminarán el ID de este dispositiv
 LangString PurgeWarning ${LANG_PORTUGUESEBR} "Isso exclui o ID deste dispositivo, as senhas salvas, os dispositivos confiáveis, as configurações e o histórico de conexões do usuário atual e os logs do aplicativo e do serviço. Essa ação não pode ser desfeita."
 LangString PurgeWarning ${LANG_TURKISH} "Bu aygıtın kimliği, kayıtlı parolalar, güvenilen aygıtlar, geçerli kullanıcının ayarları ve bağlantı geçmişi ile uygulama ve hizmet günlükleri silinecek. Bu işlem geri alınamaz."
 LangString PurgeWarning ${LANG_HEBREW} "יימחקו מזהה המכשיר הזה, הסיסמאות השמורות, המכשירים המהימנים, ההגדרות והיסטוריית החיבורים של המשתמש הנוכחי ויומני היישום והשירות. לא ניתן לבטל פעולה זו."
+LangString PurgeWarning ${LANG_VIETNAMESE} "Thao tác này sẽ xóa ID của thiết bị này, mật khẩu đã lưu, thiết bị tin cậy, cài đặt và lịch sử kết nối của người dùng hiện tại, cùng nhật ký của ứng dụng và dịch vụ. Không thể hoàn tác thao tác này."
 
 LangString PurgeFailed ${LANG_ENGLISH} "Some CrossDesk data could not be deleted. Close programs using these files and run the uninstaller again."
 LangString PurgeFailed ${LANG_SIMPCHINESE} "未能清除全部 CrossDesk 数据。请关闭占用这些文件的程序，然后重新运行卸载。"
@@ -154,6 +165,7 @@ LangString PurgeFailed ${LANG_SPANISH} "No se pudieron eliminar todos los datos 
 LangString PurgeFailed ${LANG_PORTUGUESEBR} "Não foi possível excluir todos os dados do CrossDesk. Feche os programas que usam esses arquivos e execute o desinstalador novamente."
 LangString PurgeFailed ${LANG_TURKISH} "Bazı CrossDesk verileri silinemedi. Bu dosyaları kullanan programları kapatıp kaldırma işlemini yeniden başlatın."
 LangString PurgeFailed ${LANG_HEBREW} "לא ניתן היה למחוק את כל נתוני CrossDesk. סגרו תוכניות שמשתמשות בקבצים האלה והפעילו שוב את תוכנית ההסרה."
+LangString PurgeFailed ${LANG_VIETNAMESE} "Không xóa được một phần dữ liệu CrossDesk. Hãy đóng các chương trình đang dùng những tệp này rồi chạy lại trình gỡ cài đặt."
 
 LangString PrepareDriver ${LANG_ENGLISH} "Preparing the $DriverName driver"
 LangString PrepareDriver ${LANG_SIMPCHINESE} "正在准备 $DriverName 驱动"
@@ -167,6 +179,7 @@ LangString PrepareDriver ${LANG_SPANISH} "Preparando el controlador de $DriverNa
 LangString PrepareDriver ${LANG_PORTUGUESEBR} "Preparando o driver de $DriverName"
 LangString PrepareDriver ${LANG_TURKISH} "$DriverName sürücüsü hazırlanıyor"
 LangString PrepareDriver ${LANG_HEBREW} "מכין את מנהל ההתקן של $DriverName"
+LangString PrepareDriver ${LANG_VIETNAMESE} "Đang chuẩn bị trình điều khiển $DriverName"
 
 LangString DriverPending ${LANG_ENGLISH} "The $DriverName driver is installed. Waiting for Windows to initialize the device (3010)."
 LangString DriverPending ${LANG_SIMPCHINESE} "$DriverName 驱动已安装，等待 Windows 完成设备初始化（3010）。"
@@ -180,6 +193,7 @@ LangString DriverPending ${LANG_SPANISH} "Se instaló el controlador de $DriverN
 LangString DriverPending ${LANG_PORTUGUESEBR} "O driver de $DriverName foi instalado. Aguardando o Windows inicializar o dispositivo (3010)."
 LangString DriverPending ${LANG_TURKISH} "$DriverName sürücüsü yüklendi. Windows’un aygıtı başlatması bekleniyor (3010)."
 LangString DriverPending ${LANG_HEBREW} "מנהל ההתקן של $DriverName הותקן. ממתין לאתחול ההתקן על ידי Windows ‏(3010)."
+LangString DriverPending ${LANG_VIETNAMESE} "Đã cài đặt trình điều khiển $DriverName. Đang chờ Windows khởi tạo thiết bị (3010)."
 
 LangString DriverDeferred ${LANG_ENGLISH} "Installation of $DriverName was deferred because the previous driver is still being removed (3017)."
 LangString DriverDeferred ${LANG_SIMPCHINESE} "$DriverName 旧驱动尚未完成卸载，本次已暂缓安装（3017）。"
@@ -193,6 +207,7 @@ LangString DriverDeferred ${LANG_SPANISH} "Se pospuso la instalación de $Driver
 LangString DriverDeferred ${LANG_PORTUGUESEBR} "A instalação de $DriverName foi adiada porque o driver anterior ainda está sendo removido (3017)."
 LangString DriverDeferred ${LANG_TURKISH} "Önceki sürücü hâlâ kaldırıldığı için $DriverName kurulumu ertelendi (3017)."
 LangString DriverDeferred ${LANG_HEBREW} "התקנת $DriverName נדחתה כי הסרת מנהל ההתקן הקודם טרם הסתיימה (3017)."
+LangString DriverDeferred ${LANG_VIETNAMESE} "Đã hoãn cài đặt $DriverName vì trình điều khiển cũ vẫn đang được gỡ (3017)."
 
 LangString DriverFailed ${LANG_ENGLISH} "Could not prepare the $DriverName driver (error $0)."
 LangString DriverFailed ${LANG_SIMPCHINESE} "$DriverName 驱动准备失败（错误码 $0）。"
@@ -206,6 +221,7 @@ LangString DriverFailed ${LANG_SPANISH} "No se pudo preparar el controlador de $
 LangString DriverFailed ${LANG_PORTUGUESEBR} "Não foi possível preparar o driver de $DriverName (erro $0)."
 LangString DriverFailed ${LANG_TURKISH} "$DriverName sürücüsü hazırlanamadı (hata $0)."
 LangString DriverFailed ${LANG_HEBREW} "לא ניתן היה להכין את מנהל ההתקן של $DriverName (שגיאה $0)."
+LangString DriverFailed ${LANG_VIETNAMESE} "Không chuẩn bị được trình điều khiển $DriverName (lỗi $0)."
 
 LangString DriverRetry ${LANG_ENGLISH} "CrossDesk setup will continue. Run the installer again to retry."
 LangString DriverRetry ${LANG_SIMPCHINESE} "CrossDesk 将继续安装。可以重新运行安装包重试。"
@@ -219,6 +235,7 @@ LangString DriverRetry ${LANG_SPANISH} "La instalación de CrossDesk continuará
 LangString DriverRetry ${LANG_PORTUGUESEBR} "A instalação do CrossDesk continuará. Execute o instalador novamente para tentar de novo."
 LangString DriverRetry ${LANG_TURKISH} "CrossDesk kurulumu devam edecek. Yeniden denemek için yükleyiciyi tekrar çalıştırın."
 LangString DriverRetry ${LANG_HEBREW} "התקנת CrossDesk תימשך. כדי לנסות שוב, הפעילו מחדש את תוכנית ההתקנה."
+LangString DriverRetry ${LANG_VIETNAMESE} "Quá trình cài đặt CrossDesk sẽ tiếp tục. Để thử lại, hãy chạy lại trình cài đặt."
 
 LangString DriverInstalled ${LANG_ENGLISH} "The $DriverName driver is installed."
 LangString DriverInstalled ${LANG_SIMPCHINESE} "$DriverName 驱动已安装。"
@@ -232,6 +249,7 @@ LangString DriverInstalled ${LANG_SPANISH} "Se ha instalado el controlador de $D
 LangString DriverInstalled ${LANG_PORTUGUESEBR} "O driver de $DriverName foi instalado."
 LangString DriverInstalled ${LANG_TURKISH} "$DriverName sürücüsü yüklendi."
 LangString DriverInstalled ${LANG_HEBREW} "מנהל ההתקן של $DriverName הותקן."
+LangString DriverInstalled ${LANG_VIETNAMESE} "Đã cài đặt trình điều khiển $DriverName."
 
 LangString DriverMarkerFailed ${LANG_ENGLISH} "Could not record pending removal of usbmmidd. The driver was left in place."
 LangString DriverMarkerFailed ${LANG_SIMPCHINESE} "无法记录 usbmmidd 的待卸载状态，已保留驱动。"
@@ -245,6 +263,7 @@ LangString DriverMarkerFailed ${LANG_SPANISH} "No se pudo registrar la eliminaci
 LangString DriverMarkerFailed ${LANG_PORTUGUESEBR} "Não foi possível registrar a remoção pendente de usbmmidd. O driver foi mantido."
 LangString DriverMarkerFailed ${LANG_TURKISH} "usbmmidd kaldırma isteği kaydedilemedi. Sürücü korundu."
 LangString DriverMarkerFailed ${LANG_HEBREW} "לא ניתן היה לסמן את usbmmidd להסרה. מנהל ההתקן נשאר במקומו."
+LangString DriverMarkerFailed ${LANG_VIETNAMESE} "Không ghi lại được trạng thái chờ gỡ usbmmidd. Trình điều khiển vẫn được giữ lại."
 
 LangString RemoveDriver ${LANG_ENGLISH} "Removing the usbmmidd virtual display driver installed by CrossDesk"
 LangString RemoveDriver ${LANG_SIMPCHINESE} "正在移除 CrossDesk 安装的 usbmmidd 虚拟显示驱动"
@@ -258,6 +277,7 @@ LangString RemoveDriver ${LANG_SPANISH} "Quitando el controlador de pantalla vir
 LangString RemoveDriver ${LANG_PORTUGUESEBR} "Removendo o driver de vídeo virtual usbmmidd instalado pelo CrossDesk"
 LangString RemoveDriver ${LANG_TURKISH} "CrossDesk tarafından yüklenen usbmmidd sanal ekran sürücüsü kaldırılıyor"
 LangString RemoveDriver ${LANG_HEBREW} "מסיר את מנהל התקן הצג הווירטואלי usbmmidd שהותקן על ידי CrossDesk"
+LangString RemoveDriver ${LANG_VIETNAMESE} "Đang gỡ trình điều khiển màn hình ảo usbmmidd do CrossDesk cài đặt"
 
 LangString RestartToRemove ${LANG_ENGLISH} "Removing usbmmidd requires a restart. Its installation marker was kept."
 LangString RestartToRemove ${LANG_SIMPCHINESE} "移除 usbmmidd 驱动需要重启，已保留安装标记。"
@@ -271,6 +291,7 @@ LangString RestartToRemove ${LANG_SPANISH} "Se requiere reiniciar para quitar us
 LangString RestartToRemove ${LANG_PORTUGUESEBR} "É necessário reiniciar para remover o usbmmidd. O marcador de instalação foi mantido."
 LangString RestartToRemove ${LANG_TURKISH} "usbmmidd sürücüsünü kaldırmak için yeniden başlatma gerekiyor. Kurulum kaydı korundu."
 LangString RestartToRemove ${LANG_HEBREW} "הסרת usbmmidd דורשת הפעלה מחדש. סימון ההתקנה נשמר."
+LangString RestartToRemove ${LANG_VIETNAMESE} "Cần khởi động lại để gỡ usbmmidd. Thông tin đánh dấu usbmmidd đã được cài đặt vẫn được giữ lại."
 
 LangString DriverRemovalFailed ${LANG_ENGLISH} "Removing usbmmidd returned $2. Its installation marker was kept. If “USB Mobile Monitor Virtual Display” remains, remove it in Device Manager."
 LangString DriverRemovalFailed ${LANG_SIMPCHINESE} "移除 usbmmidd 返回 $2，已保留安装标记。若设备仍在，请在设备管理器中移除“USB Mobile Monitor Virtual Display”。"
@@ -284,6 +305,7 @@ LangString DriverRemovalFailed ${LANG_SPANISH} "La eliminación de usbmmidd devo
 LangString DriverRemovalFailed ${LANG_PORTUGUESEBR} "A remoção do usbmmidd retornou $2. O marcador de instalação foi mantido. Se “USB Mobile Monitor Virtual Display” ainda aparecer, remova-o no Gerenciador de Dispositivos."
 LangString DriverRemovalFailed ${LANG_TURKISH} "usbmmidd kaldırma işlemi $2 kodunu döndürdü. Kurulum kaydı korundu. “USB Mobile Monitor Virtual Display” hâlâ görünüyorsa Aygıt Yöneticisi’nden kaldırın."
 LangString DriverRemovalFailed ${LANG_HEBREW} "הסרת usbmmidd החזירה קוד $2. סימון ההתקנה נשמר. אם ההתקן USB Mobile Monitor Virtual Display עדיין מופיע, הסירו אותו במנהל ההתקנים."
+LangString DriverRemovalFailed ${LANG_VIETNAMESE} "Thao tác gỡ usbmmidd trả về $2. Thông tin đánh dấu usbmmidd đã được cài đặt vẫn được giữ lại. Nếu vẫn còn “USB Mobile Monitor Virtual Display”, hãy gỡ thiết bị này trong Device Manager."
 
 LangString DriverRemovalUnknown ${LANG_ENGLISH} "Could not confirm removal of usbmmidd (query returned $2). Its installation marker was kept."
 LangString DriverRemovalUnknown ${LANG_SIMPCHINESE} "无法确认 usbmmidd 已移除（查询返回 $2），已保留安装标记。"
@@ -297,6 +319,7 @@ LangString DriverRemovalUnknown ${LANG_SPANISH} "No se pudo confirmar la elimina
 LangString DriverRemovalUnknown ${LANG_PORTUGUESEBR} "Não foi possível confirmar a remoção do usbmmidd (consulta retornou $2). O marcador de instalação foi mantido."
 LangString DriverRemovalUnknown ${LANG_TURKISH} "usbmmidd sürücüsünün kaldırıldığı doğrulanamadı (sorgu sonucu $2). Kurulum kaydı korundu."
 LangString DriverRemovalUnknown ${LANG_HEBREW} "לא ניתן היה לאמת את הסרת usbmmidd (קוד שאילתה $2). סימון ההתקנה נשמר."
+LangString DriverRemovalUnknown ${LANG_VIETNAMESE} "Không xác nhận được usbmmidd đã được gỡ (truy vấn trả về $2). Thông tin đánh dấu usbmmidd đã được cài đặt vẫn được giữ lại."
 
 LangString StopService ${LANG_ENGLISH} "Stopping the CrossDesk service"
 LangString StopService ${LANG_SIMPCHINESE} "正在停止 CrossDesk 服务"
@@ -310,6 +333,7 @@ LangString StopService ${LANG_SPANISH} "Deteniendo el servicio de CrossDesk"
 LangString StopService ${LANG_PORTUGUESEBR} "Parando o serviço do CrossDesk"
 LangString StopService ${LANG_TURKISH} "CrossDesk hizmeti durduruluyor"
 LangString StopService ${LANG_HEBREW} "עוצר את שירות CrossDesk"
+LangString StopService ${LANG_VIETNAMESE} "Đang dừng dịch vụ CrossDesk"
 
 LangString StopFailed ${LANG_ENGLISH} "Could not stop the CrossDesk service."
 LangString StopFailed ${LANG_SIMPCHINESE} "无法停止 CrossDesk 服务。"
@@ -323,6 +347,7 @@ LangString StopFailed ${LANG_SPANISH} "No se pudo detener el servicio de CrossDe
 LangString StopFailed ${LANG_PORTUGUESEBR} "Não foi possível parar o serviço do CrossDesk."
 LangString StopFailed ${LANG_TURKISH} "CrossDesk hizmeti durdurulamadı."
 LangString StopFailed ${LANG_HEBREW} "לא ניתן היה לעצור את שירות CrossDesk."
+LangString StopFailed ${LANG_VIETNAMESE} "Không dừng được dịch vụ CrossDesk."
 
 LangString InstallFilesFailed ${LANG_ENGLISH} "Could not replace the CrossDesk files. Close other copies of CrossDesk and its installer, check free disk space and try again."
 LangString InstallFilesFailed ${LANG_SIMPCHINESE} "无法替换 CrossDesk 文件。请关闭其他正在运行的 CrossDesk 和安装程序，检查磁盘空间后重试。"
@@ -336,6 +361,7 @@ LangString InstallFilesFailed ${LANG_SPANISH} "No se pudieron reemplazar los arc
 LangString InstallFilesFailed ${LANG_PORTUGUESEBR} "Não foi possível substituir os arquivos do CrossDesk. Feche as outras instâncias do CrossDesk e do instalador, verifique o espaço livre em disco e tente novamente."
 LangString InstallFilesFailed ${LANG_TURKISH} "CrossDesk dosyaları değiştirilemedi. Diğer CrossDesk ve yükleyici örneklerini kapatın, boş disk alanını kontrol edip tekrar deneyin."
 LangString InstallFilesFailed ${LANG_HEBREW} "לא ניתן להחליף את קובצי CrossDesk. סגרו מופעים אחרים של CrossDesk ושל תוכנית ההתקנה, בדקו את המקום הפנוי בדיסק ונסו שוב."
+LangString InstallFilesFailed ${LANG_VIETNAMESE} "Không thay thế được các tệp CrossDesk. Hãy đóng các bản sao CrossDesk khác và trình cài đặt đang chạy, kiểm tra dung lượng đĩa còn trống rồi thử lại."
 
 LangString RestoreFilesFailed ${LANG_ENGLISH} "Some CrossDesk files could not be restored. Run the full installer again in the original installation folder."
 LangString RestoreFilesFailed ${LANG_SIMPCHINESE} "未能恢复全部 CrossDesk 文件。请用完整安装包重新安装到原目录。"
@@ -349,6 +375,7 @@ LangString RestoreFilesFailed ${LANG_SPANISH} "No se pudieron restaurar todos lo
 LangString RestoreFilesFailed ${LANG_PORTUGUESEBR} "Não foi possível restaurar todos os arquivos do CrossDesk. Reinstale o CrossDesk na pasta original com o instalador completo."
 LangString RestoreFilesFailed ${LANG_TURKISH} "Bazı CrossDesk dosyaları geri yüklenemedi. Tam yükleyiciyi kullanarak CrossDesk’i özgün klasörüne yeniden yükleyin."
 LangString RestoreFilesFailed ${LANG_HEBREW} "לא ניתן היה לשחזר את כל קובצי CrossDesk. התקינו מחדש בתיקייה המקורית באמצעות תוכנית ההתקנה המלאה."
+LangString RestoreFilesFailed ${LANG_VIETNAMESE} "Không khôi phục được một số tệp CrossDesk. Hãy chạy lại bộ cài đầy đủ để cài vào thư mục ban đầu."
 
 LangString RegisterService ${LANG_ENGLISH} "Registering the CrossDesk service"
 LangString RegisterService ${LANG_SIMPCHINESE} "正在注册 CrossDesk 服务"
@@ -362,6 +389,7 @@ LangString RegisterService ${LANG_SPANISH} "Registrando el servicio de CrossDesk
 LangString RegisterService ${LANG_PORTUGUESEBR} "Registrando o serviço do CrossDesk"
 LangString RegisterService ${LANG_TURKISH} "CrossDesk hizmeti kaydediliyor"
 LangString RegisterService ${LANG_HEBREW} "רושם את שירות CrossDesk"
+LangString RegisterService ${LANG_VIETNAMESE} "Đang đăng ký dịch vụ CrossDesk"
 
 LangString ServiceRegistered ${LANG_ENGLISH} "The CrossDesk service has been registered."
 LangString ServiceRegistered ${LANG_SIMPCHINESE} "CrossDesk 服务已注册。"
@@ -375,6 +403,7 @@ LangString ServiceRegistered ${LANG_SPANISH} "Se ha registrado el servicio de Cr
 LangString ServiceRegistered ${LANG_PORTUGUESEBR} "O serviço do CrossDesk foi registrado."
 LangString ServiceRegistered ${LANG_TURKISH} "CrossDesk hizmeti kaydedildi."
 LangString ServiceRegistered ${LANG_HEBREW} "שירות CrossDesk נרשם."
+LangString ServiceRegistered ${LANG_VIETNAMESE} "Đã đăng ký dịch vụ CrossDesk."
 
 LangString ServiceLaunchFailed ${LANG_ENGLISH} "Could not start crossdesk_service.exe to register the service. Check the installation files and whether Windows blocked the program."
 LangString ServiceLaunchFailed ${LANG_SIMPCHINESE} "无法启动服务注册程序 crossdesk_service.exe。请检查安装文件和系统拦截记录。"
@@ -388,6 +417,7 @@ LangString ServiceLaunchFailed ${LANG_SPANISH} "No se pudo iniciar crossdesk_ser
 LangString ServiceLaunchFailed ${LANG_PORTUGUESEBR} "Não foi possível iniciar crossdesk_service.exe para registrar o serviço. Verifique os arquivos de instalação e se o Windows bloqueou o programa."
 LangString ServiceLaunchFailed ${LANG_TURKISH} "Hizmeti kaydetmek için crossdesk_service.exe başlatılamadı. Kurulum dosyalarını ve Windows’un programı engelleyip engellemediğini kontrol edin."
 LangString ServiceLaunchFailed ${LANG_HEBREW} "לא ניתן היה להפעיל את crossdesk_service.exe לרישום השירות. בדקו את קובצי ההתקנה ואם Windows חסם את התוכנית."
+LangString ServiceLaunchFailed ${LANG_VIETNAMESE} "Không chạy được crossdesk_service.exe để đăng ký dịch vụ. Hãy kiểm tra các tệp cài đặt và xem Windows có chặn chương trình hay không."
 
 LangString RegistrationFailed ${LANG_ENGLISH} "Could not register the CrossDesk service (exit code $0). See the installation details or the following log file."
 LangString RegistrationFailed ${LANG_SIMPCHINESE} "CrossDesk 服务注册失败（退出码 $0）。请查看安装详情或日志文件"
@@ -401,6 +431,7 @@ LangString RegistrationFailed ${LANG_SPANISH} "No se pudo registrar el servicio 
 LangString RegistrationFailed ${LANG_PORTUGUESEBR} "Falha ao registrar o serviço do CrossDesk (código de saída $0). Consulte os detalhes da instalação ou o arquivo de log a seguir."
 LangString RegistrationFailed ${LANG_TURKISH} "CrossDesk hizmeti kaydedilemedi (çıkış kodu $0). Kurulum ayrıntılarına veya aşağıdaki günlük dosyasına bakın."
 LangString RegistrationFailed ${LANG_HEBREW} "רישום שירות CrossDesk נכשל (קוד יציאה $0). בדקו את פרטי ההתקנה או את קובץ היומן הבא."
+LangString RegistrationFailed ${LANG_VIETNAMESE} "Không đăng ký được dịch vụ CrossDesk (mã thoát $0). Xem chi tiết cài đặt hoặc tệp nhật ký bên dưới."
 
 LangString NoServiceFiles ${LANG_ENGLISH} "The installer is missing CrossDesk service files."
 LangString NoServiceFiles ${LANG_SIMPCHINESE} "安装包缺少 CrossDesk 服务文件。"
@@ -414,6 +445,7 @@ LangString NoServiceFiles ${LANG_SPANISH} "Faltan archivos del servicio de Cross
 LangString NoServiceFiles ${LANG_PORTUGUESEBR} "Faltam arquivos do serviço do CrossDesk no instalador."
 LangString NoServiceFiles ${LANG_TURKISH} "Kurulum paketinde CrossDesk hizmet dosyaları eksik."
 LangString NoServiceFiles ${LANG_HEBREW} "חסרים בתוכנית ההתקנה קבצים של שירות CrossDesk."
+LangString NoServiceFiles ${LANG_VIETNAMESE} "Bộ cài thiếu các tệp của dịch vụ CrossDesk."
 
 LangString RemoveService ${LANG_ENGLISH} "Removing the CrossDesk service"
 LangString RemoveService ${LANG_SIMPCHINESE} "正在移除 CrossDesk 服务"
@@ -427,6 +459,7 @@ LangString RemoveService ${LANG_SPANISH} "Quitando el servicio de CrossDesk"
 LangString RemoveService ${LANG_PORTUGUESEBR} "Removendo o serviço do CrossDesk"
 LangString RemoveService ${LANG_TURKISH} "CrossDesk hizmeti kaldırılıyor"
 LangString RemoveService ${LANG_HEBREW} "מסיר את שירות CrossDesk"
+LangString RemoveService ${LANG_VIETNAMESE} "Đang gỡ dịch vụ CrossDesk"
 
 LangString RemoveFailed ${LANG_ENGLISH} "Could not remove the CrossDesk service."
 LangString RemoveFailed ${LANG_SIMPCHINESE} "无法移除 CrossDesk 服务。"
@@ -440,6 +473,7 @@ LangString RemoveFailed ${LANG_SPANISH} "No se pudo quitar el servicio de CrossD
 LangString RemoveFailed ${LANG_PORTUGUESEBR} "Não foi possível remover o serviço do CrossDesk."
 LangString RemoveFailed ${LANG_TURKISH} "CrossDesk hizmeti kaldırılamadı."
 LangString RemoveFailed ${LANG_HEBREW} "לא ניתן היה להסיר את שירות CrossDesk."
+LangString RemoveFailed ${LANG_VIETNAMESE} "Không gỡ được dịch vụ CrossDesk."
 
 LangString UpgradeIncomplete ${LANG_ENGLISH} "The service upgrade did not complete."
 LangString UpgradeIncomplete ${LANG_SIMPCHINESE} "服务升级未完成。"
@@ -453,6 +487,7 @@ LangString UpgradeIncomplete ${LANG_SPANISH} "No se completó la actualización 
 LangString UpgradeIncomplete ${LANG_PORTUGUESEBR} "A atualização do serviço não foi concluída."
 LangString UpgradeIncomplete ${LANG_TURKISH} "Hizmet yükseltmesi tamamlanmadı."
 LangString UpgradeIncomplete ${LANG_HEBREW} "שדרוג השירות לא הושלם."
+LangString UpgradeIncomplete ${LANG_VIETNAMESE} "Quá trình nâng cấp dịch vụ chưa hoàn tất."
 
 LangString RepairShortcut ${LANG_ENGLISH} "Repair CrossDesk Service"
 LangString RepairShortcut ${LANG_SIMPCHINESE} "CrossDesk 服务修复"
@@ -466,6 +501,7 @@ LangString RepairShortcut ${LANG_SPANISH} "Reparar el servicio de CrossDesk"
 LangString RepairShortcut ${LANG_PORTUGUESEBR} "Reparar o serviço do CrossDesk"
 LangString RepairShortcut ${LANG_TURKISH} "CrossDesk Hizmetini Onar"
 LangString RepairShortcut ${LANG_HEBREW} "תיקון שירות CrossDesk"
+LangString RepairShortcut ${LANG_VIETNAMESE} "Sửa chữa dịch vụ CrossDesk"
 
 LangString RepairHint ${LANG_ENGLISH} "Open “$(RepairShortcut)” from the Start menu and approve the administrator prompt. You can also double-click the following file."
 LangString RepairHint ${LANG_SIMPCHINESE} "请从开始菜单打开“$(RepairShortcut)”，并允许管理员授权。也可以双击以下文件。"
@@ -479,6 +515,7 @@ LangString RepairHint ${LANG_SPANISH} "Abra «$(RepairShortcut)» en el menú In
 LangString RepairHint ${LANG_PORTUGUESEBR} "Abra “$(RepairShortcut)” no menu Iniciar e conceda permissão de administrador. Você também pode clicar duas vezes no arquivo a seguir."
 LangString RepairHint ${LANG_TURKISH} "Başlat menüsünden “$(RepairShortcut)” seçeneğini açın ve yönetici izni isteğini onaylayın. Aşağıdaki dosyaya çift tıklayabilirsiniz."
 LangString RepairHint ${LANG_HEBREW} "פתחו את ״$(RepairShortcut)״ מתפריט התחל ואשרו את בקשת הרשאות מנהל המערכת. אפשר גם ללחוץ פעמיים על הקובץ הבא."
+LangString RepairHint ${LANG_VIETNAMESE} "Mở “$(RepairShortcut)” từ menu Start và chấp thuận yêu cầu cấp quyền quản trị viên. Cũng có thể nhấp đúp vào tệp bên dưới."
 
 !macro RemoveRepairShortcuts
     Delete "$SMPROGRAMS\CrossDesk Hizmetini Onar.lnk"
@@ -490,6 +527,7 @@ LangString RepairHint ${LANG_HEBREW} "פתחו את ״$(RepairShortcut)״ מתפ
     Delete "$SMPROGRAMS\Reparar el servicio de CrossDesk.lnk"
     Delete "$SMPROGRAMS\Reparar o serviço do CrossDesk.lnk"
     Delete "$SMPROGRAMS\Réparer le service CrossDesk.lnk"
+    Delete "$SMPROGRAMS\Sửa chữa dịch vụ CrossDesk.lnk"
     Delete "$SMPROGRAMS\Восстановление службы CrossDesk.lnk"
     Delete "$SMPROGRAMS\תיקון שירות CrossDesk.lnk"
     Delete "$SMPROGRAMS\修復 CrossDesk 服務.lnk"

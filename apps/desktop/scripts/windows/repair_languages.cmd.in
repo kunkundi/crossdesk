@@ -10,6 +10,7 @@ if /i "%lang%"=="es" goto messages_es
 if /i "%lang%"=="pt-BR" goto messages_pt-BR
 if /i "%lang%"=="tr" goto messages_tr
 if /i "%lang%"=="he" goto messages_he
+if /i "%lang%"=="vi" goto messages_vi
 :messages_en
 set "RepairShortcut=Repair CrossDesk Service"
 set "RepairStart=Repairing the CrossDesk service. Approve the Windows administrator prompt. Remote sessions will be interrupted briefly."
@@ -129,4 +130,14 @@ set "RepairMissing=חסרים קובצי התקנה. התקינו מחדש את 
 set "RepairFailed=התיקון נכשל. אם דחיתם את בקשת הרשאות מנהל המערכת, הפעילו שוב את הכלי. אחרת התקינו מחדש את החבילה המלאה בתיקייה המקורית."
 set "RepairNotVerified=האימות נכשל. בדקו את הסיבה לעיל."
 set "RepairReinstall=אם הגרסאות שונות או שזמן האימות הקצוב חלף, התקינו מחדש את החבילה המלאה בתיקייה המקורית."
+exit /b 0
+:messages_vi
+set "RepairShortcut=Sửa chữa dịch vụ CrossDesk"
+set "RepairStart=Đang sửa chữa dịch vụ CrossDesk. Hãy chấp thuận yêu cầu cấp quyền quản trị viên của Windows. Các phiên điều khiển từ xa sẽ gián đoạn trong chốc lát."
+set "RepairVerify=Đang kiểm tra phiên bản dịch vụ. Nếu đã bật tự khởi động cùng hệ thống, việc kiểm tra thiết bị được điều khiển ở chế độ không giám sát có thể mất tới hai phút."
+set "RepairDone=Đã hoàn tất sửa chữa dịch vụ và kiểm tra phiên bản. Có thể kết nối lại ngay."
+set "RepairMissing=Thiếu tệp cài đặt. Hãy dùng bộ cài đầy đủ để cài lại vào thư mục ban đầu rồi thử lại."
+set "RepairFailed=Sửa chữa thất bại. Nếu đã từ chối cấp quyền quản trị viên, hãy chạy lại công cụ này. Nếu đã cấp quyền, hãy dùng bộ cài đầy đủ để cài lại vào thư mục ban đầu."
+set "RepairNotVerified=Xác minh thất bại. Xem nguyên nhân ở trên."
+set "RepairReinstall=Nếu phiên bản không khớp hoặc hết thời gian chờ xác minh, hãy dùng bộ cài đầy đủ để cài lại vào thư mục ban đầu."
 exit /b 0
