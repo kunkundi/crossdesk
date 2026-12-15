@@ -238,7 +238,8 @@ private:
   void ConnectFromUi(const std::string &remote_id, bool view_only);
   void SetSessionViewOnly(const std::shared_ptr<RemoteSession>& session, bool view_only);
   void DisconnectSession(const std::string &remote_id);
-  void RequestDisconnectLock(StreamView& view);
+  // True defers disconnect until SyncStreamWindow consumes the lock result.
+  bool TryRequestDisconnectLock(StreamView& view);
   uint32_t next_disconnect_lock_request_ = 0;
   void CloseDisconnectedSessions();
   void ResetPointerMotion();

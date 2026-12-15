@@ -3578,10 +3578,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       if (microphone_target_ == props) StopMicrophone();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
-      if (view.window->get_manual_disconnect_lock() || view.window->get_automatic_disconnect_lock()) {
-        view.window->invoke_open_disconnect_menu();
-        return;
-      }
+      if (view.window->get_disconnect_lock_pending()) return;
+      if (view.window->invoke_load_disconnect_lock() && TryRequestDisconnectLock(view)) return;
       DisconnectSession(props->remote_id_);
     }
   };
@@ -3867,7 +3865,13 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SetStreamFullscreen(view, fullscreen);
     SaveToolbarPreference(*view.session, &ToolbarPreferences::fullscreen, fullscreen);
   });
-  stream->on_lock_and_disconnect([this, &view] { RequestDisconnectLock(view); });
+  stream->on_load_disconnect_lock([this, &view] {
+    return remote_display_settings_.GetToolbarPreferences(view.session->device_preference_key_).lock_remote;
+  });
+  stream->on_save_disconnect_lock([this, &view](bool enabled) {
+    SaveToolbarPreference(*view.session, &ToolbarPreferences::lock_remote, enabled);
+  });
+  stream->on_lock_and_disconnect([this, &view] { TryRequestDisconnectLock(view); });
   stream->on_disconnect([this, &view] {
     if (FindRemoteSession(view.session->remote_id_) == view.session)
       DisconnectSession(view.session->remote_id_);
@@ -8597,17 +8601,17 @@ void GuiApplication::CloseDisconnectedSessions() {
   }
 }
 
-void GuiApplication::RequestDisconnectLock(StreamView& view) {
+bool GuiApplication::TryRequestDisconnectLock(StreamView& view) {
   const auto& session = view.session;
   if (!session->peer_ || session->closing_ || session->view_only_ ||
       session->connection_status_ != MiniRtcConnectionConnected ||
-      FindRemoteSession(session->remote_id_) != session) return;
+      FindRemoteSession(session->remote_id_) != session) return false;
   RemoteAction action{};
   action.type = ControlType::disconnect_lock_request;
   {
     std::lock_guard lock(session->remote_version_mutex_);
-    if (session->lock_on_disconnect_ != false || session->other_controllers_connected_ ||
-        session->disconnect_lock_request_.id) return;
+    if (session->disconnect_lock_request_.id) return true;
+    if (session->lock_on_disconnect_ != false || session->other_controllers_connected_) return false;
     if (++next_disconnect_lock_request_ == 0) ++next_disconnect_lock_request_;
     action.lock_request_id = next_disconnect_lock_request_;
     session->disconnect_lock_request_.Begin(action.lock_request_id);
@@ -8620,6 +8624,7 @@ void GuiApplication::RequestDisconnectLock(StreamView& view) {
     std::lock_guard lock(session->remote_version_mutex_);
     session->disconnect_lock_request_.Complete(action.lock_request_id, false);
   }
+  return true;
 }
 
 void GuiApplication::DisconnectSession(const std::string& id) {

@@ -54,6 +54,7 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
         read("privacy_screen", saved.privacy_screen);
         read("audio", saved.audio);
         read("fullscreen", saved.fullscreen);
+        read("lock_remote", saved.lock_remote);
       }
     }
     return true;
@@ -149,7 +150,8 @@ bool RemoteDisplaySettingsStore::Save(const Resolutions &resolutions,
       json["video_settings"][id] = {settings.quality, settings.frame_rate, settings.preference};
     for (const auto &[id, saved] : toolbars)
       json["toolbar"][id] = {{"privacy_screen", saved.privacy_screen},
-                             {"audio", saved.audio}, {"fullscreen", saved.fullscreen}};
+                             {"audio", saved.audio}, {"fullscreen", saved.fullscreen},
+                             {"lock_remote", saved.lock_remote}};
     const auto text = json.dump(2);
     if (text.size() > kMaxStoreBytes) return false;
     private_file::EnsureDirectory(path_.parent_path());
