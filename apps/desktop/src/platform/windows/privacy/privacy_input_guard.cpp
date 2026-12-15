@@ -323,9 +323,16 @@ LRESULT CALLBACK PrivacyInputGuard::MouseHook(int code, WPARAM wp, LPARAM lp) {
   if (code < 0 || !self) return CallNextHookEx(nullptr, code, wp, lp);
   const auto& mouse = *reinterpret_cast<MSLLHOOKSTRUCT*>(lp);
   if (!(mouse.flags & LLMHF_INJECTED)) return 1;
-  if (mouse.dwExtraInfo != kInjectedMouseInputMarker &&
-      !touch_mouse_promotion.Accept(wp, mouse, GetTickCount64()))
+  if (mouse.dwExtraInfo == kInjectedMouseInputMarker) {
+    // Gesture hooks may replace a click with unmarked input that privacy
+    // mode must block. Keep remote right and middle clicks intact, but let
+    // hooks finish any local presses released during the initial handoff.
+    if ((wp == WM_RBUTTONDOWN || wp == WM_RBUTTONUP ||
+         wp == WM_MBUTTONDOWN || wp == WM_MBUTTONUP) && self->healthy_.load())
+      return 0;
+  } else if (!touch_mouse_promotion.Accept(wp, mouse, GetTickCount64())) {
     return 1;
+  }
   return CallNextHookEx(nullptr, code, wp, lp);
 }
 
