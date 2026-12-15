@@ -5325,6 +5325,12 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->set_offline_warning(UiText(offline_warning_text_));
     show_offline_warning_window_ = false;
   }
+  if (password_save_warning_) {
+    const auto window = ui_->Window(ui_->wall->window().is_visible());
+    if (window->get_offline_warning().empty() && password_save_warning_.exchange(false))
+      window->set_offline_warning(UiText(localization::Literal(
+          "无法保存密码，请检查系统凭据库后重试。", localization_language_index_)));
+  }
 
   // Keep this filter separate from DeskHub's current group, keyed by name so
   // adding/removing groups does not silently select a different one by index.
@@ -6699,6 +6705,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   if (props->toolbar_save_failed_.exchange(false))
     stream->invoke_show_drop_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
+  if (visible && props->password_save_failed_ && !props->password_save_warning_shown_) {
+    stream->invoke_show_drop_error(UiText(localization::Literal(
+        "无法保存密码，请检查系统凭据库后重试。", localization_language_index_)));
+    props->password_save_warning_shown_ = true;
+  }
   if (visible || status != MiniRtcConnectionConnected)
     stream->set_session_connected(status == MiniRtcConnectionConnected);
   bool restore_privacy = false;

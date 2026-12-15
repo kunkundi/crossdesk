@@ -61,6 +61,7 @@ struct InfrastructureState {
 
 struct RecentConnectionsState {
   std::shared_ptr<Thumbnail> thumbnail_;
+  std::atomic<bool> password_save_warning_{false};
   std::vector<std::pair<std::string, Thumbnail::RecentConnection>>
       recent_connections_;
   std::vector<std::string> recent_connection_ids_;

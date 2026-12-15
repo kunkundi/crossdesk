@@ -111,6 +111,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
             add_frameworks("Foundation", "Security", {public = true})
         elseif is_os("windows") then
+            add_deps("rd_log")
             add_syslinks("Advapi32", {public = true})
         elseif is_os("linux") then
             add_syslinks("dl", {public = true})

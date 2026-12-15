@@ -189,6 +189,9 @@ struct RemoteSession {
   std::atomic<bool> was_connected_{false};
   // Transport callbacks publish changes; the UI thread persists history.
   std::atomic<bool> recent_connection_dirty_{false};
+  // Only the UI thread presents the warning, once per connection.
+  bool password_save_failed_ = false;
+  bool password_save_warning_shown_ = false;
   bool rejoin_ = false;
   bool net_traffic_stats_button_pressed_ = false;
   bool enable_mouse_control_ = true;

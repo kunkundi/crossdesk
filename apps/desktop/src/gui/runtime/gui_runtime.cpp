@@ -711,10 +711,16 @@ void GuiRuntime::HandleRecentConnections() {
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",
               platform, direct ? &target : nullptr, props->history_generation_,
-              props->history_password_revision_, props->used_temporary_password_) == 0)
+              props->history_password_revision_, props->used_temporary_password_,
+              &props->password_save_failed_) == 0)
         reload_recent_connections_ = true;
       else
         LOG_ERROR("Failed to save recent connection");
+      if (props->password_save_failed_ && !props->stream_window_open_ &&
+          !props->password_save_warning_shown_) {
+        password_save_warning_ = true;
+        props->password_save_warning_shown_ = true;
+      }
     }
   }
   if (session_cleanup_tasks_.empty() && reload_recent_connections_ && thumbnail_) {

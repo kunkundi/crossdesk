@@ -675,7 +675,8 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
       : std::shared_future<void>{};
   session_cleanup_tasks_[props->remote_id_] = session_cleanup_queue_.PostTask(
       [props, peer_closed, frame_snapshot, video_width, video_height, platform,
-       thumbnail = props->history_store_, queued_at]() mutable {
+       thumbnail = props->history_store_, queued_at,
+       warned = props->password_save_warning_shown_, &warning = password_save_warning_]() mutable {
         if (peer_closed.valid()) peer_closed.get();
         else if (props->peer_events_) props->peer_events_->Deactivate();
         if (thumbnail && props->was_connected_) {
@@ -688,14 +689,17 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
                                             direct->channel->peer_fingerprint}
                      : Thumbnail::LanTarget{};
           const auto& record_id = props->DeviceRecordId();
+          bool password_failed = false;
           if (thumbnail->SaveToThumbnail(
                   nv12, video_width, video_height, record_id,
                   props->remote_host_name_,
                   props->remember_password_ ? props->remote_password_ : "",
                   platform, direct ? &target : nullptr, props->history_generation_,
-                  props->history_password_revision_, props->used_temporary_password_) != 0) {
+                  props->history_password_revision_, props->used_temporary_password_,
+                  &password_failed) != 0) {
             LOG_ERROR("Failed to save recent connection");
           }
+          if (password_failed && !warned) warning = true;
         }
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - queued_at).count();

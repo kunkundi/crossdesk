@@ -3,6 +3,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wincred.h>
+
+#include "rd_log.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include <dlfcn.h>
 #endif
@@ -17,7 +19,9 @@ bool Load(Purpose, const std::string& target, Secret& result, bool* missing) {
   const std::wstring name(target.begin(), target.end());
   PCREDENTIALW item = nullptr;
   if (!CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &item)) {
-    if (missing) *missing = GetLastError() == ERROR_NOT_FOUND;
+    const auto error = GetLastError();
+    if (missing) *missing = error == ERROR_NOT_FOUND;
+    if (error != ERROR_NOT_FOUND) LOG_WARN("CredReadW failed: error={}", error);
     return false;
   }
   const bool valid = item->CredentialBlobSize && item->CredentialBlobSize <= kMaxEntrySize;
@@ -35,11 +39,18 @@ bool Save(Purpose, const std::string& target, const Secret& value) {
   item.Persist = CRED_PERSIST_LOCAL_MACHINE;
   item.CredentialBlobSize = static_cast<DWORD>(value.text.size());
   item.CredentialBlob = reinterpret_cast<BYTE*>(const_cast<char*>(value.text.data()));
-  return CredWriteW(&item, 0) != FALSE;
+  if (CredWriteW(&item, 0)) return true;
+  const auto error = GetLastError();
+  LOG_WARN("CredWriteW failed: error={}", error);
+  return false;
 }
 bool Remove(Purpose, const std::string& target) {
   const std::wstring name(target.begin(), target.end());
-  return CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND;
+  if (CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0)) return true;
+  const auto error = GetLastError();
+  if (error == ERROR_NOT_FOUND) return true;
+  LOG_WARN("CredDeleteW failed: error={}", error);
+  return false;
 }
 #elif defined(__linux__) && !defined(__OHOS__)
 // Secret Service is optional at runtime. Keep one-time unlock available on minimal desktops.
