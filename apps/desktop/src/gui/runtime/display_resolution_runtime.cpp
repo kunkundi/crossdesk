@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_timer.h>
 
+#include "filesystem_utf8.h"
 #include "rd_log.h"
 
 #ifdef _WIN32
@@ -99,11 +100,16 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
       (!pixel_size || selected->pixel_size == pixel_size)) return true;
   const auto displays = devices_.display_info_list();
   std::lock_guard lock(native_display_resolution_mutex);
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  const auto prepare = [&](const DisplayModeRecord& record) {
+    return display_resolution_restoration_.Prepare(change.display_key, record);
+  };
+#endif
 #ifdef _WIN32
   if (!IsCurrentSessionUserDesktopActive()) return false;
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureWindowsDisplayResolution(displays, change); },
-      [&] { return ApplyWindowsDisplayResolution(displays, change); });
+      [&] { return ApplyWindowsDisplayResolution(displays, change, prepare); });
 #elif defined(__APPLE__)
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureMacDisplayResolution(displays, change); },
@@ -111,7 +117,7 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
 #elif defined(__linux__) && !defined(__OHOS__)
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureLinuxDisplayResolution(displays, change); },
-      [&] { return ApplyLinuxDisplayResolution(displays, change); });
+      [&] { return ApplyLinuxDisplayResolution(displays, change, prepare); });
 #else
   return false;
 #endif
@@ -144,7 +150,21 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
 }
 
 void GuiRuntime::HandleDisplayResolutionChanges() {
-  RestoreHostDisplayResolutions();
+  // Recover before a fast reconnect can establish a new baseline. The
+  // unattended host uses its own cache and may start on the lock screen.
+  bool startup_recovery = false;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  if (!display_resolution_restoration_.Initialized() && !cache_path_.empty()) {
+    const auto path = PathFromUtf8(cache_path_) / "display_mode_recovery.json";
+#ifdef _WIN32
+    display_resolution_restoration_.Load(path, RecoverWindowsDisplayResolution);
+#else
+    display_resolution_restoration_.Load(path, RecoverLinuxDisplayResolution);
+#endif
+    startup_recovery = true;
+  }
+#endif
+  RestoreHostDisplayResolutions(startup_recovery);
   std::vector<std::pair<std::string, InitialDisplayResolutions>> initial;
   {
     std::lock_guard lock(display_resolution_commands_mutex_);
