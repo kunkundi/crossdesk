@@ -21614,6 +21614,36 @@
       "tr": "Otomatik başlatma açıkken ve hizmet çalışırken Windows oturumu açılmadan önce de kullanılabilir.",
       "he": "כשהפעלה אוטומטית פעילה והשירות פועל, התכונה זמינה גם לפני הכניסה ל-Windows.",
       "vi": "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows."
+    },
+    "松开以在独立窗口显示": {
+      "zh-Hans": "松开以在独立窗口显示",
+      "en": "Release to open in a separate window",
+      "ru": "Отпустите, чтобы открыть в отдельном окне",
+      "zh-Hant": "放開以在獨立視窗顯示",
+      "ja": "離すと別ウィンドウで開きます",
+      "ko": "놓으면 별도 창으로 열립니다",
+      "de": "Loslassen, um in einem eigenen Fenster zu öffnen",
+      "fr": "Relâcher pour ouvrir dans une fenêtre séparée",
+      "es": "Suelta para abrir en una ventana independiente",
+      "pt-BR": "Solte para abrir em uma janela separada",
+      "tr": "Ayrı pencerede açmak için bırakın",
+      "he": "שחרר כדי לפתוח בחלון נפרד",
+      "vi": "Thả để mở trong cửa sổ riêng"
+    },
+    "松开以合并到此窗口": {
+      "zh-Hans": "松开以合并到此窗口",
+      "en": "Release to dock back into this window",
+      "ru": "Отпустите, чтобы вернуть в это окно",
+      "zh-Hant": "放開以合併至此視窗",
+      "ja": "離すとこのウィンドウに戻します",
+      "ko": "놓으면 이 창으로 다시 합칩니다",
+      "de": "Loslassen, um in dieses Fenster zurückzudocken",
+      "fr": "Relâcher pour réintégrer dans cette fenêtre",
+      "es": "Suelta para acoplar de nuevo en esta ventana",
+      "pt-BR": "Solte para acoplar novamente nesta janela",
+      "tr": "Bu pencereye geri yerleştirmek için bırakın",
+      "he": "שחרר כדי לעגן חזרה לחלון זה",
+      "vi": "Thả để ghép lại vào cửa sổ này"
     }
   },
   "desktop": {
@@ -23302,7 +23332,9 @@
       "观察超时",
       "已跳过",
       "正在等待",
-      "启用开机自启且服务运行时，登录 Windows 前也可操作。"
+      "启用开机自启且服务运行时，登录 Windows 前也可操作。",
+      "松开以在独立窗口显示",
+      "松开以合并到此窗口"
     ],
     "android": [
       "主题模式",

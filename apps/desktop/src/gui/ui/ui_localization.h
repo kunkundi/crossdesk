@@ -489,6 +489,10 @@ inline int ApplyStreamWindowStrings(
       Text(localization::transport_encryption_enabled[language]));
   strings.set_stats_encryption_disabled(
       Text(localization::transport_encryption_disabled[language]));
+  strings.set_release_to_detach(
+      Text(localization::Literal("松开以在独立窗口显示", language)));
+  strings.set_release_to_merge(
+      Text(localization::Literal("松开以合并到此窗口", language)));
   return language;
 }
 
