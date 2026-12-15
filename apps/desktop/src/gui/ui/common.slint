@@ -39,8 +39,8 @@ export component HoverTooltip inherits Rectangle {
     in property <TextWrap> wrap: word-wrap;
     width: min(root.available-width, measure.preferred-width + 16px);
     height: contents.preferred-height + 12px;
-    background: #30343bf5;
-    border-radius: UiRadius.control;
+    background: UiTheme.pick(#181d26f2, #111318f2);
+    border-radius: 7px;
     measure := Text {
         visible: false; text: root.text; font-size: ImGuiFontStyle.body;
     }
@@ -55,38 +55,37 @@ export global FloatingBarStyle {
     out property <length> corner-radius: UiRadius.menu;
 }
 
-// Fields and selection controls share a muted fill.
+// Aero Command unified control fills (Light #FFFFFF/#F7F9FC, Dark #212121/#292A2D, zero gradients).
 export global ControlStyle {
-    out property <color> surface: UiTheme.pick(#dce6f3, #303236);
-    out property <color> hover: UiTheme.pick(#cedef1, #393b40);
-    out property <color> pressed: UiTheme.pick(#bfd2ec, #43464b);
-    out property <color> selected: UiTheme.pick(#bcd4f7, #263c63);
-    out property <color> selected-hover: UiTheme.pick(#adcaf1, #314b78);
-    out property <color> selected-pressed: UiTheme.pick(#99bce8, #3c598b);
-    out property <color> selected-text: UiTheme.pick(#1d4e9e, #d6e5ff);
-    out property <color> disabled: UiTheme.pick(#f0f2f5, #2a2b2f);
-    out property <color> icon: UiTheme.pick(#52657f, #bcbfc6);
-    out property <color> input-surface: UiTheme.pick(#dee7f2, #2d2f33);
-    out property <color> input-focused: UiTheme.pick(#e5ecf5, #292c32);
-    out property <color> input-placeholder: UiTheme.pick(#566a84, #a5a9b2);
-    // Tint the standard Fluent editor to match the custom fields.
-    out property <color> input-tint: UiTheme.pick(#235eaa26, #8c96b00b);
-    out property <color> input-focus-tint: UiTheme.pick(#235eaa1e, #779cff13);
+    out property <color> surface: UiTheme.pick(#f4f7fb, #292a2d);
+    out property <color> hover: UiTheme.pick(#ebf1f9, #34363c);
+    out property <color> pressed: UiTheme.pick(#e0e9f5, #3d4048);
+    out property <color> selected: UiTheme.accent-soft;
+    out property <color> selected-hover: UiTheme.pick(#dceafe, #2a3e59);
+    out property <color> selected-pressed: UiTheme.pick(#cde0fd, #314969);
+    out property <color> selected-text: UiTheme.accent-soft-text;
+    out property <color> disabled: UiTheme.pick(#f1f4f8, #28292d);
+    out property <color> icon: UiTheme.pick(#5b6779, #a3aab4);
+    out property <color> input-surface: UiTheme.pick(#f4f7fb, #1b1c1e);
+    out property <color> input-focused: UiTheme.pick(#ffffff, #212121);
+    out property <color> input-placeholder: UiTheme.pick(#8d98a8, #747b86);
+    out property <color> input-tint: UiTheme.pick(#1a73e808, #ffffff05);
+    out property <color> input-focus-tint: UiTheme.pick(#1a73e806, #4d9bff08);
 }
 
-// Keep the button surface distinct from the field fill.
+// Zero-gradient Aero blue primary + crisp secondary buttons.
 export global ButtonStyle {
-    out property <color> surface: UiTheme.surface;
-    out property <color> hover: UiTheme.pick(#f0f5ff, #323439);
-    out property <color> pressed: UiTheme.pick(#dfe9fa, #3c3f44);
-    out property <color> border: UiTheme.pick(#b8c7db, #4b4d53);
-    out property <color> hover-border: UiTheme.pick(#7e9fd1, #6d717a);
-    out property <color> pressed-border: UiTheme.pick(#6488bf, #606671);
-    out property <color> disabled-border: UiTheme.pick(#dce2eb, #37393e);
-    out property <color> selected: UiTheme.pick(#3564e3, #3567db);
-    out property <color> selected-hover: UiTheme.pick(#4574f0, #3d6fe4);
-    out property <color> selected-pressed: UiTheme.pick(#254cc0, #2d58bb);
-    out property <color> danger-hover: #b42318;
+    out property <color> surface: UiTheme.pick(#ffffff, #292a2d);
+    out property <color> hover: UiTheme.pick(#f4f7fb, #32343a);
+    out property <color> pressed: UiTheme.pick(#e9eff7, #3a3d45);
+    out property <color> border: UiTheme.pick(#e2e8f0, #3b3e45);
+    out property <color> hover-border: UiTheme.pick(#c4d3e6, #525660);
+    out property <color> pressed-border: UiTheme.pick(#9cb7d9, #606570);
+    out property <color> disabled-border: UiTheme.pick(#eef2f7, #313338);
+    out property <color> selected: UiTheme.accent;
+    out property <color> selected-hover: UiTheme.pick(#1565d0, #63a8ff);
+    out property <color> selected-pressed: UiTheme.pick(#1053b3, #3a89f0);
+    out property <color> danger-hover: #c92a2a;
 }
 
 // ImGui loads a 32px font atlas and applies per-window font scales. These
@@ -112,32 +111,45 @@ export global FontAwesomeIcons {
     out property <string> arrow-up: "\u{f062}";
     out property <string> arrow-up-right-from-square: "\u{f35d}";
     out property <string> bars: "\u{f0c9}";
+    out property <string> bell: "\u{f0f3}";
+    out property <string> bolt: "\u{f0e7}";
     out property <string> check: "\u{f00c}";
+    out property <string> circle-info: "\u{f05a}";
     out property <string> clipboard: "\u{f328}";
     out property <string> circle-arrow-up: "\u{f0aa}";
     out property <string> code: "\u{f121}";
+    out property <string> comment: "\u{f075}";
     out property <string> compress: "\u{f066}";
     out property <string> computer-mouse: "\u{f8cc}";
     out property <string> copy: "\u{f0c5}";
     out property <string> display: "\u{e163}";
+    out property <string> ellipsis: "\u{f141}";
+    out property <string> envelope: "\u{f0e0}";
     out property <string> expand: "\u{f065}";
     out property <string> eye: "\u{f06e}";
     out property <string> eye-slash: "\u{f070}";
     out property <string> file-lines: "\u{f15c}";
     out property <string> folder-open: "\u{f07c}";
+    out property <string> gear: "\u{f013}";
+    out property <string> globe: "\u{f0ac}";
+    out property <string> hard-drive: "\u{f0a0}";
     out property <string> hourglass-half: "\u{f252}";
+    out property <string> house: "\u{f015}";
     out property <string> key: "\u{f084}";
     out property <string> lock: "\u{f023}";
     out property <string> keyboard: "\u{f11c}";
     out property <string> layer-group: "\u{f5fd}";
     out property <string> microphone: "\u{f130}";
     out property <string> minus: "\u{f068}";
+    out property <string> moon: "\u{f186}";
     out property <string> pen: "\u{f304}";
     out property <string> play: "\u{f04b}";
     out property <string> rotate: "\u{f2f1}";
     out property <string> signal: "\u{f012}";
     out property <string> shield-halved: "\u{f3ed}";
+    out property <string> sliders: "\u{f1de}";
     out property <string> square-full: "\u{f45c}";
+    out property <string> sun: "\u{f185}";
     out property <string> tags: "\u{f02c}";
     out property <string> trash-can: "\u{f2ed}";
     out property <string> user-secret: "\u{f21b}";
@@ -265,19 +277,22 @@ export component CompactComboBox inherits FlatSurface {
         return root.enabled-options.length == 0
             || (index >= 0 && index < root.enabled-options.length && root.enabled-options[index]);
     }
-    in property <length> maximum-popup-height: root.model.length * 23px + 8px;
+    in property <length> maximum-popup-height: min(234px, root.model.length * root.item-height + 10px);
     in-out property <int> current-index: 0;
     in property <bool> enabled: true;
     in property <bool> subtle: false;
     in property <bool> show-arrow: true;
     in property <color> normal-outline-color: ButtonStyle.border;
     in property <color> hover-outline-color: ButtonStyle.hover-border;
+    private property <length> item-height: root.subtle ? 28px : 24px;
+    private property <length> shadow-pad-x: 16px;
+    private property <length> shadow-pad-top: 8px;
+    private property <length> shadow-pad-bottom: 18px;
+    private property <length> card-height: min(root.maximum-popup-height, root.model.length * root.item-height + 10px);
     property <bool> popup-animation-enabled: false;
     property <float> popup-progress: 0.0;
     callback selected(int);
 
-    // Session state can disable a setting while its popup is already open.
-    // Remove the stale options and stop a pending reveal on every backend.
     changed enabled => {
         if !root.enabled {
             popup-open-timer.running = false;
@@ -288,16 +303,17 @@ export component CompactComboBox inherits FlatSurface {
     }
 
     animate popup-progress {
-        duration: 160ms;
+        duration: 150ms;
         easing: ease-out;
         enabled: root.popup-animation-enabled;
     }
 
     width: 73px;
-    height: 24px;
+    height: 28px;
     background: !root.enabled ? ControlStyle.disabled
         : combo-touch.pressed ? ButtonStyle.pressed
-        : combo-popup.is-open || combo-touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface;
+        : combo-popup.is-open || combo-touch.has-hover ? ButtonStyle.hover
+        : root.subtle ? UiTheme.canvas : ButtonStyle.surface;
     outline-focused: root.enabled && combo-popup.is-open;
     outline-color: !root.enabled ? ButtonStyle.disabled-border
         : combo-popup.is-open ? UiSurface.focus
@@ -314,21 +330,20 @@ export component CompactComboBox inherits FlatSurface {
 
     Text {
         x: root.subtle ? 10px : 8px;
-        width: parent.width - self.x - (root.show-arrow ? 28px : self.x);
+        width: parent.width - self.x - (root.show-arrow ? 26px : self.x);
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled && root.option-enabled(root.current-index) ? UiTheme.primary-text(#202124) : UiTheme.disabled-text;
+        color: root.enabled && root.option-enabled(root.current-index) ? UiTheme.text : UiTheme.disabled-text;
         font-size: root.subtle ? 12px : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
         accessible-role: none;
     }
     if root.show-arrow: Text {
-        x: parent.width - 26px;
-        width: 18px; height: parent.height;
-        // Switch glyphs so the software renderer also shows the open state.
+        x: parent.width - 24px;
+        width: 16px; height: parent.height;
         text: combo-popup.is-open ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down;
-        color: !root.enabled ? UiTheme.inactive-text(#98a2b3) : combo-popup.is-open ? UiSurface.focus : ControlStyle.icon;
+        color: !root.enabled ? UiTheme.disabled-text : combo-popup.is-open ? UiSurface.focus : ControlStyle.icon;
         font-family: "Font Awesome 6 Free";
         font-weight: 900;
         font-size: 10px;
@@ -346,8 +361,6 @@ export component CompactComboBox inherits FlatSurface {
         }
     }
 
-    // Start on the next frame so the native popup first renders at zero
-    // height, making the downward expansion visible on every backend.
     popup-open-timer := Timer {
         interval: 16ms;
         running: false;
@@ -361,79 +374,80 @@ export component CompactComboBox inherits FlatSurface {
     }
 
     combo-popup := PopupWindow {
-        x: 0px;
-        y: root.height + 4px;
-        width: root.width;
-        height: min(root.maximum-popup-height, root.model.length * 23px + 8px);
+        x: -root.shadow-pad-x;
+        y: root.height + 4px - root.shadow-pad-top;
+        width: root.width + root.shadow-pad-x * 2;
+        height: root.card-height + root.shadow-pad-top + root.shadow-pad-bottom;
         close-policy: close-on-click-outside;
 
+        TouchArea { clicked => { combo-popup.close(); } }
+
+        // Elevated Aero floating card with generous transparent gutter so shadow never clips.
         FlatSurface {
-            // Keep the reveal anchored to the popup's top edge while the
-            // content settles downward into its final position.
-            y: (1.0 - root.popup-progress) * -8px;
-            width: parent.width;
-            height: parent.height * root.popup-progress;
+            x: root.shadow-pad-x;
+            y: root.shadow-pad-top + (1.0 - root.popup-progress) * -6px;
+            width: root.width;
+            height: max(1px, root.card-height * root.popup-progress);
             opacity: root.popup-progress;
-            background: UiTheme.surface;
-            outline-color: root.normal-outline-color;
+            background: UiTheme.floating;
+            outline-color: UiSurface.floating-border;
             border-radius: UiRadius.menu;
-            clip: true;
-            Flickable {
-                x: 4px; y: 4px;
-                width: parent.width - 8px;
-                height: max(0px, parent.height - 8px);
-                content-width: self.width;
-                content-height: root.model.length * 23px;
-                for choice[index] in root.model: Rectangle {
-                    property <bool> selectable: root.enabled && root.option-enabled(index);
-                    accessible-role: list-item;
-                    accessible-label: choice;
-                    accessible-enabled: self.selectable;
-                    accessible-action-default => { option-touch.clicked(); }
-                    y: index * 23px;
-                    width: parent.width;
-                    height: 23px;
-                    border-radius: UiRadius.control;
-                    background: !self.selectable ? UiTheme.surface : index == root.current-index
-                        ? (option-touch.pressed ? ButtonStyle.pressed : ButtonStyle.hover)
-                        : option-touch.pressed ? ButtonStyle.pressed : option-touch.has-hover ? ButtonStyle.hover : UiTheme.surface;
-                    Text {
-                        x: 6px; width: parent.width - 28px; height: parent.height; text: choice;
-                        color: !parent.selectable ? UiTheme.disabled-text : index == root.current-index ? ControlStyle.selected-text : UiTheme.primary-text(#202124);
-                        accessible-role: none;
-                        font-weight: index == root.current-index ? 600 : 400;
-                        font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
-                    }
-                    if index == root.current-index: Text {
-                        x: parent.width - 20px; width: 14px; height: parent.height;
-                        text: FontAwesomeIcons.check; color: parent.selectable ? UiSurface.focus : UiTheme.disabled-text;
-                        font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 10px;
-                        horizontal-alignment: center; vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                    option-touch := TouchArea {
-                        enabled: parent.selectable;
-                        mouse-cursor: self.enabled ? pointer : default;
-                        clicked => {
-                            if !self.enabled || index < 0 || index >= root.model.length { return; }
-                            popup-open-timer.running = false;
-                            root.popup-animation-enabled = false;
-                            root.popup-progress = 0.0;
-                            root.current-index = index;
-                            root.selected(index);
-                            combo-popup.close();
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: UiTheme.shadow;
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                border-radius: UiRadius.menu;
+                clip: true;
+                Flickable {
+                    x: 5px; y: 5px;
+                    width: parent.width - 10px;
+                    height: max(0px, parent.height - 10px);
+                    content-width: self.width;
+                    content-height: root.model.length * root.item-height;
+                    for choice[index] in root.model: Rectangle {
+                        property <bool> selectable: root.enabled && root.option-enabled(index);
+                        accessible-role: list-item;
+                        accessible-label: choice;
+                        accessible-enabled: self.selectable;
+                        accessible-action-default => { option-touch.clicked(); }
+                        y: index * root.item-height;
+                        width: parent.width;
+                        height: root.item-height;
+                        border-radius: UiRadius.control;
+                        background: !self.selectable ? transparent : index == root.current-index
+                            ? (option-touch.pressed ? ControlStyle.selected-pressed : option-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
+                            : option-touch.pressed ? ControlStyle.pressed : option-touch.has-hover ? ControlStyle.hover : transparent;
+                        Text {
+                            x: 8px; width: parent.width - 30px; height: parent.height; text: choice;
+                            color: !parent.selectable ? UiTheme.disabled-text : index == root.current-index ? ControlStyle.selected-text : UiTheme.text;
+                            accessible-role: none;
+                            font-weight: index == root.current-index ? 600 : 400;
+                            font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
+                        }
+                        if index == root.current-index: Text {
+                            x: parent.width - 22px; width: 14px; height: parent.height;
+                            text: FontAwesomeIcons.check; color: parent.selectable ? UiTheme.accent : UiTheme.disabled-text;
+                            font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 10px;
+                            horizontal-alignment: center; vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        option-touch := TouchArea {
+                            enabled: parent.selectable;
+                            mouse-cursor: self.enabled ? pointer : default;
+                            clicked => {
+                                if !self.enabled || index < 0 || index >= root.model.length { return; }
+                                popup-open-timer.running = false;
+                                root.popup-animation-enabled = false;
+                                root.popup-progress = 0.0;
+                                root.current-index = index;
+                                root.selected(index);
+                                combo-popup.close();
+                            }
                         }
                     }
                 }
-            }
-            FlatSurface {
-                width: parent.width;
-                height: parent.height;
-                background: transparent;
-                clip: true;
-                outline-color: root.normal-outline-color;
-                border-radius: UiRadius.menu;
-                z: 2;
             }
         }
     }
@@ -471,21 +485,24 @@ export component MiniToggleSwitch inherits Rectangle {
     in property <bool> interactive: true;
     callback toggled(bool);
 
-    width: 29px;
-    height: 16px;
-    background: !root.enabled ? (root.checked ? UiTheme.pick(#6e9ddacc, #466aa3cc) : UiTheme.pick(#9a9a9acc, #62656ccc))
-              : root.checked ? UiTheme.pick(#2463c7, ButtonStyle.selected) : UiTheme.pick(#9a9a9a, #62656c);
-    border-radius: 8px;
+    width: 30px;
+    height: 17px;
+    background: !root.enabled ? ControlStyle.disabled
+              : root.checked ? UiTheme.accent : UiTheme.pick(#d3dce8, #464950);
+    border-radius: self.height / 2;
+    animate background { duration: 150ms; easing: ease-out; }
     Rectangle {
         x: root.checked ? parent.width - self.width - 2px : 2px;
         y: 2px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
+        width: 13px;
+        height: 13px;
+        border-radius: 6.5px;
         background: white;
+        animate x { duration: 150ms; easing: ease-out; }
     }
     if root.interactive: TouchArea {
         enabled: root.enabled;
+        mouse-cursor: pointer;
         clicked => { root.checked = !root.checked; root.toggled(root.checked); }
     }
 }
@@ -595,21 +612,28 @@ export component ToggleSwitch inherits Rectangle {
 
     width: 36px;
     height: 20px;
-    background: !root.enabled ? UiTheme.pick(#d0d5dd, #404248) : root.checked ? UiTheme.pick(#2463c7, ButtonStyle.selected) : UiTheme.inactive-text(#98a2b3);
+    background: !root.enabled ? ControlStyle.disabled
+        : root.checked ? UiTheme.accent : UiTheme.pick(#d3dce8, #464950);
     border-radius: self.height / 2;
+    opacity: root.enabled ? 1 : 0.5;
+    animate background { duration: 150ms; easing: ease-out; }
 
     Rectangle {
-        x: root.checked ? parent.width - self.width - 3px : 3px;
-        y: 3px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
+        x: root.checked ? parent.width - self.width - 2.5px : 2.5px;
+        y: 2.5px;
+        width: 15px;
+        height: 15px;
+        border-radius: 7.5px;
         background: white;
-        animate x { duration: 100ms; easing: ease-in-out; }
+        drop-shadow-blur: 2px;
+        drop-shadow-offset-y: 0.75px;
+        drop-shadow-color: UiTheme.pick(#0f172a20, #00000044);
+        animate x { duration: 150ms; easing: ease-out; }
     }
 
     TouchArea {
         enabled: root.enabled;
+        mouse-cursor: pointer;
         clicked => {
             if root.toggle-on-click {
                 root.checked = !root.checked;
@@ -621,14 +645,14 @@ export component ToggleSwitch inherits Rectangle {
 }
 
 export component SectionTitle inherits Text {
-    color: UiTheme.secondary-text(#00000080);
+    color: UiTheme.muted-text;
     font-size: ImGuiFontStyle.section-title;
-    font-weight: 500;
+    font-weight: 600;
     vertical-alignment: center;
 }
 
 export component DialogSurface inherits FlatSurface {
-    background: UiTheme.surface;
-    outline-color: UiSurface.edge;
+    background: UiTheme.canvas;
+    outline-color: UiSurface.floating-border;
     border-radius: UiRadius.surface;
 }

@@ -13,10 +13,10 @@ export component GallerySettings inherits Rectangle {
         title: GalleryStrings.texts[145]; rows: 3;
         SettingsRow {
             label: GalleryStrings.texts[146];
-            label-reserve: self.width - 112px;
+            label-reserve: 204px;
             SettingsSelect {
                 border-radius: UiRadius.control;
-                x: 136px; y: 4px; width: parent.width - 150px;
+                x: parent.width - self.width - 16px; y: 8px; width: 180px;
                 current-index <=> root.resolution-index;
                 model: [GalleryStrings.texts[147],
                     "320 × 180", "640 × 360", "1280 × 720", "1920 × 1080", "2560 × 1440", "3840 × 2160",
@@ -25,27 +25,27 @@ export component GallerySettings inherits Rectangle {
         }
         SettingsRow {
             label: GalleryStrings.texts[149];
-            label-reserve: self.width - 112px;
+            label-reserve: 204px;
             SettingsSelect {
                 border-radius: UiRadius.control;
-                x: 136px; y: 4px; width: parent.width - 150px;
+                x: parent.width - self.width - 16px; y: 8px; width: 180px;
                 current-index <=> root.frame-rate-index;
                 model: [GalleryStrings.texts[150], "15 FPS", "30 FPS", "60 FPS", "120 FPS", "144 FPS"];
             }
         }
         SettingsRow {
             label: GalleryStrings.texts[151];
-            label-reserve: self.width - 112px; divider: false;
+            label-reserve: 204px; divider: false;
             SettingsSelect {
                 border-radius: UiRadius.control;
-                x: 136px; y: 4px; width: parent.width - 150px;
+                x: parent.width - self.width - 16px; y: 8px; width: 180px;
                 current-index <=> root.bandwidth-index;
                 model: ["2 Mbps", "5 Mbps", "10 Mbps", "20 Mbps", "50 Mbps", "100 Mbps"];
             }
         }
     }
     if root.error != "": Text {
-        x: 2px; y: 144px; width: parent.width - 4px; height: 32px;
+        x: 2px; y: 168px; width: parent.width - 4px; height: 32px;
         text: root.error; color: UiTheme.error-text(#c53e3e); font-size: 11px; wrap: word-wrap;
     }
 }

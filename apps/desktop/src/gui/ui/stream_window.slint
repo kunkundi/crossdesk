@@ -119,11 +119,11 @@ struct ControlBarTooltip {
     anchor-x: length,
 }
 
-// Shared surface treatment for the capsule and its detached detail cards.
+// Aero Command floating Dynamic-Island capsule and detached detail cards.
 component StreamControlSurface inherits FlatSurface {
-    background: UiTheme.surface;
-    outline-color: UiSurface.edge;
-    border-radius: 16px;
+    background: UiTheme.floating;
+    outline-color: UiSurface.floating-border;
+    border-radius: 18px;
 }
 
 component StreamNotice inherits FlatSurface {

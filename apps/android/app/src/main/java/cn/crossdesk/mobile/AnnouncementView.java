@@ -35,8 +35,9 @@ final class AnnouncementView extends ScrollView {
         super(ui.context);this.ui=ui;this.inbox=inbox;this.open=open;this.authorize=authorize;
         detail=selected!=null;id=detail?selected.id:0;revision=detail?selected.revision:0;
         slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
-        setId(R.id.page_scroll);setFillViewport(true);setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
-        content=ui.column();content.setPadding(ui.dp(20),ui.dp(detail?20:16),ui.dp(20),ui.dp(28));
+        setId(R.id.page_scroll);setFillViewport(true);setVerticalScrollBarEnabled(false);
+        content=ui.column();content.setPadding(ui.dp(16),ui.dp(detail?12:4),ui.dp(16),ui.dp(detail?28:88));
+        setClipToPadding(false);
         addView(content,new ScrollView.LayoutParams(-1,-2));
         setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(y>oldY)loadVisiblePage();});
         render();
@@ -61,8 +62,8 @@ final class AnnouncementView extends ScrollView {
             error.addView(ui.action(L10n.tr("重试"),ui.blue,inbox::refresh),ui.size(64,48));content.addView(error);ui.gap(content,8);
         }
         LinearLayout header=ui.row();
-        header.setPaddingRelative(ui.dp(16),0,ui.dp(16),0);
-        header.setMinimumHeight(ui.dp(48));
+        header.setPaddingRelative(ui.dp(4),0,ui.dp(4),0);
+        header.setMinimumHeight(ui.dp(36));
         countLabel=ui.text(L10n.format("共 {0} 条 · {1} 条未读",inbox.total,inbox.unread),13,false);
         countLabel.setTextColor(ui.secondary);
         header.addView(countLabel,new LinearLayout.LayoutParams(0,-2,1));
@@ -74,7 +75,7 @@ final class AnnouncementView extends ScrollView {
             header.addView(readAll,new LinearLayout.LayoutParams(0,-2,1));
         }
         content.addView(header,ui.size(-1,-2));
-        LinearLayout card=ui.column();ui.card(card,12);content.addView(card);
+        LinearLayout card=ui.column();ui.card(card,MobileUi.CARD_RADIUS);content.addView(card);
         for(AnnouncementInbox.Item item:inbox.items){
             if(card.getChildCount()>0)ui.divider(card);
             card.addView(itemRow(item),ui.size(-1,-2));
@@ -90,15 +91,17 @@ final class AnnouncementView extends ScrollView {
         }
     }
     private View itemRow(AnnouncementInbox.Item item){
-        LinearLayout row=ui.row();row.setBackgroundColor(ui.surface);row.setPadding(ui.dp(16),ui.dp(16),ui.dp(12),ui.dp(16));
+        LinearLayout row=ui.row();row.setBackgroundColor(ui.surface);row.setPadding(ui.dp(14),ui.dp(13),ui.dp(10),ui.dp(13));
         LinearLayout words=ui.column();
         LinearLayout top=ui.row();top.setGravity(Gravity.TOP);
         View dot=new View(getContext());dot.setBackground(ui.background(item.read?Color.TRANSPARENT:ui.blue,4));
-        LinearLayout.LayoutParams dotLayout=ui.size(7,7);dotLayout.topMargin=ui.dp(7);dotLayout.rightMargin=ui.dp(10);top.addView(dot,dotLayout);
-        TextView title=ui.text(item.title,16,!item.read);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
-        words.addView(title,ui.size(-1,-2));ui.gap(words,7);TextView date=ui.text(date(item),12,false);date.setTextColor(ui.secondary);words.addView(date);
+        LinearLayout.LayoutParams dotLayout=ui.size(7,7);dotLayout.topMargin=ui.dp(6);dotLayout.rightMargin=ui.dp(9);top.addView(dot,dotLayout);
+        TextView title=ui.text(item.title,14,!item.read);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(title,ui.size(-1,-2));ui.gap(words,5);TextView date=ui.text(date(item),11,false);date.setTextColor(ui.secondary);words.addView(date);
         top.addView(words,new LinearLayout.LayoutParams(0,-2,1));row.addView(top,new LinearLayout.LayoutParams(0,-2,1));
-        TextView chevron=ui.text("›",23,false);chevron.setTextColor(ui.mutedIcon);chevron.setPadding(ui.dp(10),0,0,0);row.addView(chevron);
+        LinearLayout.LayoutParams chevLp = ui.size(14, 14);
+        chevLp.setMarginStart(ui.dp(8));
+        row.addView(ui.icon("chevron", ui.mutedIcon), chevLp);
         row.setContentDescription(item.title+"，"+date(item)+"，"+(item.read?L10n.tr("已读"):L10n.tr("未读")));row.setFocusable(true);
         row.setOnClickListener(v->open.accept(item));row.setOnLongClickListener(v->{confirmDelete(item);return true;});
         return new SwipeRow(row,()->confirmDelete(item));

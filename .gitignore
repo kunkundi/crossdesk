@@ -2,6 +2,7 @@
 .xmake/
 .xmake-toolchain-cache/
 build/
+tmp/
 apps/ios/Vendor/
 apps/ios/DerivedData*/
 apps/ios/.xmake/

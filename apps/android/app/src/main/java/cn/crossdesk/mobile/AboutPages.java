@@ -105,7 +105,7 @@ final class AboutPages {
             LinearLayout row=ui.row();row.setPadding(ui.dp(16),ui.dp(12),ui.dp(12),ui.dp(12));
             LinearLayout labels=ui.column();labels.addView(ui.text(item.name,16,false));ui.gap(labels,4);
             TextView license=ui.text(item.license,12,false);license.setTextColor(ui.secondary);labels.addView(license);
-            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView chevron=ui.text(" ›",23,false);chevron.setTextColor(ui.mutedIcon);row.addView(chevron);
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.addView(ui.icon("chevron",ui.mutedIcon),ui.size(14,14));
             row.setContentDescription(item.name+"，"+item.license);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->component(item,this::components));list.addView(row);
         }
         activity.footer(content,L10n.tr("各组件遵循所列开源许可证，其授予的权利不受本应用普通使用条款限制。查看源码需要网络连接。"));

@@ -108,20 +108,20 @@ final class VirtualMouseBar extends LinearLayout {
         // Isolate SRC so each face replaces the panel fill without erasing the video.
         int layer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ui.surface);
+        paint.setColor(ui.floatingBg);
         paint.setAlpha(panelAlpha);
-        canvas.drawRoundRect(0, 0, getWidth(), getHeight(), ui.dp(18), ui.dp(18), paint);
+        canvas.drawRoundRect(0, 0, getWidth(), getHeight(), ui.dp(16), ui.dp(16), paint);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(ui.dp(.5f));
-        paint.setColor(ui.dark ? ui.line : 0xFFD4DAE2);
+        paint.setStrokeWidth(ui.dp(1f));
+        paint.setColor(ui.floatingBorder);
         paint.setAlpha(panelAlpha);
-        float inset = paint.getStrokeWidth() / 2f, radius = ui.dp(18) - inset;
+        float inset = paint.getStrokeWidth() / 2f, radius = ui.dp(16) - inset;
         canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset, radius, radius, paint);
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < keys.length; i++) {
             boolean pressed = keys[i].isPressed();
             if (i == 1 && !pressed) continue;
-            paint.setColor(pressed ? ui.primaryFill : ui.dark ? 0xFF727272 : 0xFFC2C2C2);
+            paint.setColor(pressed ? ui.primaryFill : ui.dark ? 0xFF5A5E68 : 0xFFC8D1DE);
             paint.setAlpha(pressed ? ACTIVE_ALPHA : panelAlpha);
             canvas.drawPath(faces[i], paint);
         }

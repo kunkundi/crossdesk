@@ -4,7 +4,7 @@ import { UiRadius } from "ui_radius.slint";
 import { CompactComboBox, ToggleSwitch, DialogSurface, IconButton, FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
 import { WorkbenchStyle } from "workbench_controls.slint";
 
-// Shared visual treatment for the global settings pages.
+// Shared Aero Command visual treatment for Settings, About, Messages, and Dialogs.
 export component SettingsButton inherits FlatSurface {
     in property <string> text;
     in property <length> text-size: 12px;
@@ -20,14 +20,14 @@ export component SettingsButton inherits FlatSurface {
     callback clicked();
     width: 88px; height: 32px; border-radius: UiRadius.control;
     background: !root.enabled ? ControlStyle.disabled
-        : root.primary ? (touch.pressed ? UiTheme.pick(#1e4fa3, ButtonStyle.selected-pressed)
-            : touch.has-hover ? UiTheme.pick(#2866c9, ButtonStyle.selected-hover)
-            : UiTheme.pick(#3275dc, ButtonStyle.selected))
-        : touch.pressed ? (root.destructive ? UiTheme.pick(#f6babb, #63383f) : ButtonStyle.pressed)
-        : touch.has-hover ? (root.destructive ? UiTheme.error-fill(#fbe0e0) : ButtonStyle.hover)
+        : root.primary ? (touch.pressed ? ButtonStyle.selected-pressed
+            : touch.has-hover ? ButtonStyle.selected-hover : ButtonStyle.selected)
+        : touch.pressed ? (root.destructive ? UiTheme.pick(#fcd5d5, #572b2e) : ButtonStyle.pressed)
+        : touch.has-hover ? (root.destructive ? UiTheme.error-fill(#feecec) : ButtonStyle.hover)
         : root.quiet ? transparent : ButtonStyle.surface;
     outline-enabled: !root.quiet && !root.primary;
     outline-color: !root.enabled ? ButtonStyle.disabled-border
+        : root.destructive && (touch.has-hover || touch.pressed) ? UiSurface.error
         : touch.pressed ? ButtonStyle.pressed-border
         : touch.has-hover ? ButtonStyle.hover-border : ButtonStyle.border;
     animate background, outline-color { duration: 120ms; }
@@ -50,9 +50,9 @@ export component SettingsButton inherits FlatSurface {
         button-label := Text {
             x: root.has-icon ? 24px : 0px;
             width: parent.width - self.x; height: parent.height;
-            text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 400;
-            color: !root.enabled ? UiTheme.inactive-text(#98a2b3) : root.primary ? white
-                : root.destructive ? UiTheme.error-text(#c43c43) : root.quiet ? UiTheme.secondary-text(#65758b) : UiTheme.primary-text(#3c4d63);
+            text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 500;
+            color: !root.enabled ? UiTheme.disabled-text : root.primary ? white
+                : root.destructive ? UiTheme.danger-text : root.quiet ? UiTheme.muted-text : UiTheme.text;
             horizontal-alignment: root.align-left ? left : center; vertical-alignment: center; overflow: elide;
         }
     }
@@ -68,28 +68,32 @@ export component SettingsDialog inherits DialogSurface {
     in property <string> header-status;
     in property <string> action-text;
     in property <bool> action-enabled: true;
-    out property <length> content-top: 64px;
+    out property <length> content-top: 62px;
     callback action();
     callback close();
-    background: UiTheme.panel;
-    outline-color: UiSurface.edge;
+    background: UiTheme.canvas;
+    outline-color: UiSurface.floating-border;
     TouchArea { }
     HorizontalLayout {
         x: 24px; y: 18px; width: parent.width - 48px; height: 28px;
         spacing: 10px;
         Text {
-            text: root.title; font-size: 20px; font-weight: 600;
+            text: root.title; font-size: 18px; font-weight: 700;
             color: WorkbenchStyle.text; vertical-alignment: center;
         }
         if root.badge-count > 0: Rectangle {
-            width: max(24px, count-label.preferred-width + 14px); height: 22px;
-            border-radius: 11px; background: UiTheme.accent-fill(#e8efff);
-            accessible-role: text; accessible-label: root.badge-label;
-            count-label := Text {
-                text: "" + root.badge-count; color: WorkbenchStyle.accent;
-                font-size: 11px; font-weight: 600;
-                horizontal-alignment: center; vertical-alignment: center;
-                accessible-role: none;
+            width: max(22px, count-label.preferred-width + 12px); height: 28px;
+            background: transparent;
+            Rectangle {
+                x: 0px; y: 4px; width: parent.width; height: 20px;
+                border-radius: 10px; background: UiTheme.accent-soft;
+                accessible-role: text; accessible-label: root.badge-label;
+                count-label := Text {
+                    text: "" + root.badge-count; color: UiTheme.accent-soft-text;
+                    font-size: 11px; font-weight: 600;
+                    horizontal-alignment: center; vertical-alignment: center;
+                    accessible-role: none;
+                }
             }
         }
         Rectangle { horizontal-stretch: 1; }
@@ -105,9 +109,9 @@ export component SettingsDialog inherits DialogSurface {
         }
         if root.show-close-button: IconButton {
             width: 28px; height: 28px;
-            icon: FontAwesomeIcons.xmark; icon-size: 14px;
+            icon: FontAwesomeIcons.xmark; icon-size: 13px;
             icon-color: WorkbenchStyle.muted;
-            normal-background: ControlStyle.surface;
+            normal-background: UiTheme.tonal;
             hover-background: WorkbenchStyle.hover-surface;
             pressed-background: WorkbenchStyle.pressed-surface;
             accessible-role: button; accessible-label: root.close-label;
@@ -129,14 +133,15 @@ export component SettingsSelect inherits CompactComboBox {
 export component SettingsGroup inherits Rectangle {
     in property <string> title;
     in property <int> rows: 1;
-    height: 24px + root.rows * 36px;
-    Text {
-        x: 2px; y: 0px; width: parent.width - 4px; height: 18px; text: root.title;
-        font-size: 11px; font-weight: 600; color: UiTheme.secondary-text(#718096); vertical-alignment: center;
+    height: (root.title != "" ? 28px : 0px) + root.rows * 44px;
+    if root.title != "": Text {
+        x: 4px; y: 0px; width: parent.width - 8px; height: 22px; text: root.title;
+        font-size: 11.5px; font-weight: 600; color: UiTheme.muted-text; vertical-alignment: center;
     }
     FlatSurface {
-        y: 24px; width: parent.width; height: parent.height - self.y;
-        background: UiTheme.surface; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+        y: root.title != "" ? 28px : 0px; width: parent.width; height: parent.height - self.y;
+        background: UiTheme.tonal; border-radius: UiRadius.surface;
+        outline-enabled: false;
         VerticalLayout { padding: 0px; spacing: 0px; @children }
     }
 }
@@ -146,14 +151,14 @@ export component SettingsRow inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> divider: true;
     in property <length> label-reserve: 128px;
-    height: 36px;
+    height: 44px;
     Text {
-        x: 12px; width: parent.width - root.label-reserve; height: parent.height;
-        text: root.label; color: root.enabled ? UiTheme.primary-text(#34445a) : UiTheme.inactive-text(#9ba5b3);
-        font-size: 12px; overflow: elide; vertical-alignment: center;
+        x: 16px; width: parent.width - root.label-reserve; height: parent.height;
+        text: root.label; color: root.enabled ? UiTheme.text : UiTheme.disabled-text;
+        font-size: 12.5px; overflow: elide; vertical-alignment: center;
     }
     if root.divider: SurfaceSeparator {
-        x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; outline-color: UiSurface.separator;
+        x: 16px; y: parent.height - 1px; width: parent.width - 32px; height: 1px; outline-color: UiSurface.separator;
     }
     @children
 }
@@ -162,9 +167,9 @@ export component SettingsToggleRow inherits SettingsRow {
     in-out property <bool> checked;
     in property <bool> toggle-on-click: true;
     callback clicked();
-    label-reserve: 64px;
+    label-reserve: 68px;
     ToggleSwitch {
-        x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2;
+        x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2;
         checked <=> root.checked; enabled: root.enabled;
         toggle-on-click: root.toggle-on-click;
         clicked => { root.clicked(); }
@@ -173,7 +178,7 @@ export component SettingsToggleRow inherits SettingsRow {
 
 export component SettingsHintArea inherits TouchArea {
     callback hover-changed(bool, length, length);
-    height: 36px;
+    height: 44px;
     function update-hint() {
         root.hover-changed(self.has-hover, self.absolute-position.x + self.mouse-x,
             self.absolute-position.y + self.mouse-y);
