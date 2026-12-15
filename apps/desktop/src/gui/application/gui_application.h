@@ -29,6 +29,7 @@ namespace crossdesk {
 class UpdateChecker;
 class UnattendedPower;
 namespace updater { class Controller; }
+namespace feedback { enum class ExportError; }
 
 // Slint application shell. GuiRuntime remains the owner of transport, media,
 // device, clipboard, transfer and settings behavior.
@@ -105,7 +106,9 @@ private:
   bool IdleForUpdate();
 #endif
   std::string DiagnosticReport(bool failure) const;
-  void ExportDiagnosticLogs();
+  void ExportDiagnosticLogs(bool gallery_window);
+  void SaveDiagnosticLogs(std::string path);
+  void FinishDiagnosticExport(feedback::ExportError error);
   void PollDiagnosticExport();
   void ShareLocalCursorState();
   bool RequestPasswordChange(const std::string &password);
@@ -269,8 +272,8 @@ private:
   void OpenFileDialog(const std::string& title,
                       std::function<void(std::string)> completion);
 #if _WIN32
-  void PollReceiveFolderDialog();
-  void CancelReceiveFolderDialog();
+  void PollWindowsPathDialog();
+  void CancelWindowsPathDialog();
 #endif
   bool OpenUrl(const std::string &url);
 
