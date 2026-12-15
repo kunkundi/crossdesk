@@ -42,12 +42,13 @@ class PlatformMouseController final : public MouseController {
 
  private:
   using Clock = std::chrono::steady_clock;
+  enum class TapTarget { none, desktop_icon, caption_button };
   struct FingerStroke {
     POINT down;
     POINT target;
     POINT last;
     SIZE drag_threshold;
-    bool desktop_icon;
+    TapTarget tap_target;
     Clock::time_point down_time;
     Clock::time_point last_move{};
     bool dragging = false;

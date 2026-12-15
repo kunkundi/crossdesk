@@ -4,6 +4,10 @@
 #include <sstream>
 #include <string>
 
+#ifdef _WIN32
+#include "../src/platform/windows/input/mouse/touch_input.h"
+#endif
+
 namespace {
 
 std::filesystem::path FindRepoRoot() {
@@ -41,6 +45,54 @@ bool ExpectContains(const char* name, const std::string& value,
   return false;
 }
 
+#ifdef _WIN32
+bool TestNativeTouch() {
+  bool ok = true;
+  auto expect = [&](bool condition, const char* message) {
+    if (!condition) {
+      std::cerr << "native touch: " << message << "\n";
+      ok = false;
+    }
+  };
+
+  POINTER_TOUCH_INFO touch{};
+  touch.pointerInfo.ptPixelLocation = {110, 60};
+  touch.pointerInfo.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INCONTACT;
+  crossdesk::SetTouchContactArea(touch, 8);
+  expect(touch.touchMask == (TOUCH_MASK_CONTACTAREA | TOUCH_MASK_ORIENTATION |
+                             TOUCH_MASK_PRESSURE) &&
+             touch.orientation == 90 && touch.pressure == 512,
+         "missing contact properties");
+  expect(touch.rcContact.left == 102 && touch.rcContact.right == 118 &&
+             touch.rcContact.top == 52 && touch.rcContact.bottom == 68,
+         "contact area must be centered on the final point");
+
+  touch.pointerInfo.ptPixelLocation = {20, 25};
+  touch.pointerInfo.pointerFlags = POINTER_FLAG_UP;
+  crossdesk::SetTouchContactArea(touch, 5);
+  expect(touch.pressure == 0 && touch.rcContact.left == 15 && touch.rcContact.top == 20,
+         "lift must use the new coordinates with no pressure");
+  touch.pointerInfo.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INCONTACT;
+  crossdesk::SetTouchContactArea(touch, 5);
+  expect(touch.pressure == 512, "final drag update must restore pressure");
+  touch.pointerInfo.pointerFlags = POINTER_FLAG_UP | POINTER_FLAG_CANCELED;
+  crossdesk::SetTouchContactArea(touch, 5);
+  expect(touch.pressure == 0, "cancel must clear pressure");
+
+  auto snap = [](LONG icon, LONG last, POINT point) {
+    return crossdesk::ShouldSnapDesktopTap(icon, last, point, {-200, 300}, {16, 18});
+  };
+  expect(snap(3, 3, {-150, 310}), "same icon must tolerate a wider double-tap");
+  expect(snap(0, 3, {-184, 282}), "nearby background should snap");
+  expect(!snap(0, 3, {-183, 300}) && !snap(0, 3, {-200, 319}),
+         "distant background must stay precise");
+  expect(!snap(4, 3, {-199, 301}), "a different icon must keep its own tap");
+  expect(!snap(-1, 3, {-199, 301}) && !snap(0, 0, {-199, 301}),
+         "missing hit data must not create an icon tap");
+  return ok;
+}
+#endif
+
 }  // namespace
 
 int main() {
@@ -58,5 +110,10 @@ int main() {
                        "INPUT ip = {0};");
   ok &= ExpectContains("mouse_controller.cpp", mouse_controller,
                        "SendInput failed for mouse");
+  ok &= ExpectContains("mouse_controller.cpp", mouse_controller,
+                       "SetTouchContactArea(");
+#ifdef _WIN32
+  ok &= TestNativeTouch();
+#endif
   return ok ? 0 : 1;
 }
