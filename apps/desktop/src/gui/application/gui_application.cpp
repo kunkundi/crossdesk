@@ -57,6 +57,7 @@
 #include "features/input/stream_keyboard_focus.h"
 #include "drop_directory.h"
 #include "filesystem_utf8.h"
+#include "keyboard_layout_mode.h"
 #include "localization.h"
 #include "platform.h"
 #ifndef __OHOS__
@@ -714,12 +715,7 @@ uint32_t DecodeFirstUtf8CodePoint(const std::string& text) {
 
 int SlintKeyToWindowsVk(const std::string& text) {
   const uint32_t key = DecodeFirstUtf8CodePoint(text);
-  if (key >= 'a' && key <= 'z') {
-    return static_cast<int>(key - 'a' + 'A');
-  }
-  if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) {
-    return static_cast<int>(key);
-  }
+  if (const int vk = UsTypingKey(key).vk) return vk;
   if (key >= 0xF704 && key <= 0xF71B) {
     return 0x70 + static_cast<int>(key - 0xF704);
   }
@@ -802,59 +798,6 @@ int SlintKeyToWindowsVk(const std::string& text) {
       return 0x5D;
     case 0xF748:
       return 0xA6;
-    case ';':
-    case ':':
-      return 0xBA;
-    case '\'':
-    case '"':
-      return 0xDE;
-    case '`':
-    case '~':
-      return 0xC0;
-    case ',':
-    case '<':
-      return 0xBC;
-    case '.':
-    case '>':
-      return 0xBE;
-    case '/':
-    case '?':
-      return 0xBF;
-    case '\\':
-    case '|':
-      return 0xDC;
-    case '[':
-    case '{':
-      return 0xDB;
-    case ']':
-    case '}':
-      return 0xDD;
-    case '-':
-    case '_':
-      return 0xBD;
-    case '=':
-    case '+':
-      return 0xBB;
-    case '!':
-      return '1';
-    case '@':
-      return '2';
-    case '#':
-      return '3';
-    case '$':
-      return '4';
-    case '%':
-      return '5';
-    case '^':
-      return '6';
-    case '&':
-      return '7';
-    case '*':
-      return '8';
-    case '(':
-      return '9';
-    case ')':
-      return '0';
     default:
       return -1;
   }
@@ -9159,9 +9102,7 @@ KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
         props->connection_status_ != MiniRtcConnectionConnected) continue;
     const auto peer_mode = props->keyboard_layout_mode_.load();
     if (peer_mode == KeyboardLayoutMode::Physical) return peer_mode;
-    if (peer_mode == KeyboardLayoutMode::PhysicalWithText ||
-        (peer_mode == KeyboardLayoutMode::Ime && mode == KeyboardLayoutMode::Text))
-      mode = peer_mode;
+    mode = (std::min)(mode, peer_mode);
     has_recipient = true;
   }
   return has_recipient ? mode : KeyboardLayoutMode::Physical;
@@ -9216,8 +9157,8 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
     text_chord = !control;
 #endif
     if (!meta && text_chord) {
-      const bool prefer_key = layout_mode == KeyboardLayoutMode::Ime &&
-          text.size() == 1 && ImeTypingKey(character, shift);
+      const bool prefer_key = text.size() == 1 &&
+          ImeTypingKey(character, shift, layout_mode) == virtual_key;
       keyboard_.SyncPointerShift(shift);
       keyboard_.SendWindowKey(virtual_key, pressed, shift, false, text, prefer_key);
       return;

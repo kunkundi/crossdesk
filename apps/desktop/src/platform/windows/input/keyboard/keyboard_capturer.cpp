@@ -361,13 +361,12 @@ bool PlatformKeyboardCapturer::Capture::CaptureLayoutText(int code, uint32_t sca
     return true;
   }
   if (!count) return false;
-  // Only a fresh, unmodified layout match can become an IME key. AltGr,
-  // dead-key compositions and repeats of text presses must stay text.
+  // Require the same VK and Shift state. AltGr, dead-key compositions
+  // and repeats of text presses must stay text.
   const bool composing = dead_key_layout_ != nullptr;
   dead_key_layout_ = nullptr;
-  if (layout_mode_ == KeyboardLayoutMode::Ime && count == 1 && !altgr &&
-      !composing && !text_keys_.test(code) &&
-      ImeTypingKey(chars[0], state[VK_SHIFT] != 0) == code)
+  if (count == 1 && !altgr && !composing && !text_keys_.test(code) &&
+      ImeTypingKey(chars[0], state[VK_SHIFT] != 0, layout_mode_.load()) == code)
     return false;
   if (std::any_of(chars, chars + count, [](wchar_t c) {
         return c < L' ' || (c >= 0x7f && c <= 0x9f);

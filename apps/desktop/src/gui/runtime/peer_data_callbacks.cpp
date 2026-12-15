@@ -617,7 +617,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
           layout_mode = KeyboardLayoutMode::PhysicalWithText;
           if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
-          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::ImeFallback;
 #endif
         }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
@@ -625,10 +625,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
           // Older Macs can advertise text while an IME is already active.
           // Keep ordinary typing keys available to that IME until the host
           // explicitly identifies a plain keyboard layout.
-          if (remote_action.prefers_ime_keys.value_or(remote_action.i.supports_text_input))
+          if (remote_action.prefers_ime_keys.value_or(false))
             layout_mode = KeyboardLayoutMode::Ime;
           else if (remote_action.i.supports_text_input)
-            layout_mode = KeyboardLayoutMode::Text;
+            layout_mode = remote_action.prefers_ime_keys.has_value()
+                              ? KeyboardLayoutMode::Text
+                              : KeyboardLayoutMode::ImeFallback;
         }
 #endif
         props->supports_text_input_ = remote_action.i.supports_text_input;

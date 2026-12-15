@@ -11,33 +11,68 @@
 
 namespace crossdesk {
 
-// PhysicalWithText accepts committed Unicode from typing tools while leaving
-// ordinary keys (including IME composition) on the physical path.
-enum class KeyboardLayoutMode { Physical, PhysicalWithText, Text, Ime };
+// Group control uses the lowest mode requested by any peer.
+// PhysicalWithText accepts commits from typing tools but keeps ordinary keys
+// physical. ImeFallback is for hosts that cannot report their active IME.
+enum class KeyboardLayoutMode {
+  Physical,
+  PhysicalWithText,
+  ImeFallback,
+  Ime,
+  Text
+};
 
 inline bool TranslatesLayoutKeys(KeyboardLayoutMode mode) {
-  return mode == KeyboardLayoutMode::Text || mode == KeyboardLayoutMode::Ime;
+  return mode >= KeyboardLayoutMode::ImeFallback;
 }
 
-// IMEs compose from key edges and use the number row to select candidates.
-// Return the corresponding Windows VK, or 0 to keep the layout text.
-inline int ImeTypingKey(uint32_t character, bool shift) {
-  if (character >= 'a' && character <= 'z' && !shift) return character - 'a' + 'A';
-  if (character >= 'A' && character <= 'Z' && shift) return character;
-  if (shift) return 0;
-  if (character >= '0' && character <= '9') return character;
-  // Syllable separators, double-pinyin keys and common candidate paging keys.
-  switch (character) {
-    case ';': return 0xBA;
-    case '=': return 0xBB;
-    case ',': return 0xBC;
-    case '-': return 0xBD;
-    case '.': return 0xBE;
-    case '[': return 0xDB;
-    case ']': return 0xDD;
-    case '\'': return 0xDE;
-    default: return 0;
+struct TypingKey {
+  int vk;
+  bool shift;
+};
+
+// Map both levels of the US keyboard used by the remote VK conversion.
+// Native capture and window fallback must agree on the key behind a symbol.
+inline TypingKey UsTypingKey(uint32_t character) {
+  if (character < '!' || character > '~') return {};
+  if (character >= 'a' && character <= 'z')
+    return {static_cast<int>(character - 'a' + 'A'), false};
+  if (character >= 'A' && character <= 'Z')
+    return {static_cast<int>(character), true};
+
+  static constexpr struct {
+    uint32_t plain, shifted;
+    int vk;
+  } keys[] = {
+      {'1', '!', '1'},  {'2', '@', '2'},  {'3', '#', '3'},  {'4', '$', '4'},
+      {'5', '%', '5'},  {'6', '^', '6'},  {'7', '&', '7'},  {'8', '*', '8'},
+      {'9', '(', '9'},  {'0', ')', '0'},  {'-', '_', 0xBD}, {'=', '+', 0xBB},
+      {'`', '~', 0xC0}, {'[', '{', 0xDB}, {']', '}', 0xDD}, {'\\', '|', 0xDC},
+      {';', ':', 0xBA}, {'\'', '"', 0xDE}, {',', '<', 0xBC}, {'.', '>', 0xBE},
+      {'/', '?', 0xBF},
+  };
+  for (const auto& key : keys) {
+    if (character == key.plain) return {key.vk, false};
+    if (character == key.shifted) return {key.vk, true};
   }
+  return {};
+}
+
+// Let the remote IME compose punctuation and select candidates. A character
+// requiring a different Shift state belongs to the controller's layout.
+inline int ImeTypingKey(uint32_t character, bool shift,
+                        KeyboardLayoutMode mode = KeyboardLayoutMode::Ime) {
+  if (mode != KeyboardLayoutMode::Ime && mode != KeyboardLayoutMode::ImeFallback)
+    return 0;
+  const auto key = UsTypingKey(character);
+  if (key.shift != shift) return 0;
+  if (mode == KeyboardLayoutMode::Ime) return key.vk;
+
+  // Without a confirmed IME, preserve layout text except for letters,
+  // candidate digits, syllable separators and paging keys.
+  if (key.vk >= 'A' && key.vk <= 'Z') return key.vk;
+  if (shift || character == '/' || character == '\\' || character == '`') return 0;
+  return key.vk;
 }
 
 }  // namespace crossdesk
