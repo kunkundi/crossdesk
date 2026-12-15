@@ -1043,6 +1043,8 @@ export component StreamWindow inherits Window {
     in property <bool> has-frame: false;
     in property <string> status-text: "";
     in property <string> receiving-text: "";
+    // A disconnect can arrive while a minimized window still holds its last frame.
+    private property <bool> show-frame: root.has-frame && root.status-text == "";
     in property <string> service-warning: "";
     in property <string> video-warning: "";
     private property <string> drop-error;
@@ -1900,7 +1902,7 @@ export component StreamWindow inherits Window {
         video := Rectangle {
             y: 0px;
             height: parent.height - self.y;
-            background: root.native-video-enabled ? transparent : black;
+            background: root.native-video-enabled && root.status-text == "" ? transparent : black;
             clip: true;
 
             frame-image := Image {
@@ -1909,17 +1911,14 @@ export component StreamWindow inherits Window {
                 height: parent.height - self.y;
                 source: root.frame;
                 image-fit: contain;
-                visible: root.has-frame && !root.native-video-enabled;
+                visible: root.show-frame && !root.native-video-enabled;
             }
 
             Text {
-                // A connection state and the frame-waiting state may change in
-                // the same UI tick. Render them through one text item so two
-                // independent labels can never occupy the center together.
-                visible: !root.has-frame && (root.receiving-text != "" || root.status-text != "");
-                text: root.receiving-text != "" ? root.receiving-text : root.status-text;
-                color: root.receiving-text != "" ? #ffffffea : white;
-                font-size: root.receiving-text != "" ? 14px : ImGuiFontStyle.prominent;
+                visible: !root.show-frame && self.text != "";
+                text: root.status-text != "" ? root.status-text : root.receiving-text;
+                color: root.status-text != "" ? white : #ffffffea;
+                font-size: root.status-text != "" ? ImGuiFontStyle.prominent : 14px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -2023,7 +2022,7 @@ export component StreamWindow inherits Window {
                     return x >= self.frame-x && x < self.frame-x + self.frame-width
                         && y >= self.frame-y && y < self.frame-y + self.frame-height;
                 }
-                out property <bool> over-frame: !root.game-mouse-active && root.has-frame
+                out property <bool> over-frame: !root.game-mouse-active && root.show-frame
                     && !root.modal-visible && !root.control-menu-open && !root.control-drag-pending
                     && (root.sensitivity-capture-active
                         || (pointer.remote-hover-or-grab && root.inside-video-surface(self.local-x, self.local-y)))
@@ -2045,7 +2044,7 @@ export component StreamWindow inherits Window {
 
             if !root.mouse-control-enabled && root.host-cursor.valid
                 && !cursor-bitmap.over-frame && !root.game-mouse-active
-                && root.has-frame && !root.modal-visible: StreamCursorSprite {
+                && root.show-frame && !root.modal-visible: StreamCursorSprite {
                 x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
                 width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;
                 bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;

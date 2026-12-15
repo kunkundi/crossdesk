@@ -82,6 +82,7 @@ struct SharedFrameState {
   std::array<FrameSlot, kFrameSlotCount> slots;
   std::string selected_stream;
   uint64_t next_sequence = 1;
+  uint64_t selection_start_sequence = 1;
 #if defined(_WIN32)
   using Clock = VideoLatencyFrame::Clock;
   Clock::time_point catch_up_deadline{};
@@ -482,7 +483,6 @@ struct OpenGlVideoRenderer::Impl {
   int cpu_texture_height = 0;
   bool pixel_unpack_buffer_available = false;
   bool unpack_subimage_available = false;
-  std::string uploaded_stream;
   uint64_t uploaded_sequence = 0;
   VideoLatencyFrame uploaded_timing;
 
@@ -840,7 +840,6 @@ struct OpenGlVideoRenderer::Impl {
     texture_height = 0;
     cpu_texture_width = 0;
     cpu_texture_height = 0;
-    uploaded_stream.clear();
     uploaded_sequence = 0;
 #if CROSSDESK_OPENGL_CUDA_INTEROP
     displayed_cuda_upload_slot = kCudaUploadSlotCount;
@@ -1262,6 +1261,9 @@ bool OpenGlVideoRenderer::SetSelectedStream(std::string remote_id) {
     return false;
   }
   impl_->frames->selected_stream = std::move(remote_id);
+  // The presenter can reselect the same ID after disconnect. Reject any
+  // texture uploaded before this selection, including uploads still in flight.
+  impl_->frames->selection_start_sequence = impl_->frames->next_sequence;
 #if defined(_WIN32)
   impl_->frames->catch_up_deadline = {};
 #endif
@@ -1279,12 +1281,12 @@ bool OpenGlVideoRenderer::SetSelectedStream(std::string remote_id) {
 void OpenGlVideoRenderer::DiscardStream(std::string_view remote_id) {
   std::lock_guard lock(impl_->frames->mutex);
   for (auto &slot : impl_->frames->slots) {
-    if (slot.remote_id == remote_id && slot.use != SlotUse::uploading) {
-      slot.valid = false;
-      slot.use = SlotUse::available;
-      slot.remote_id.clear();
-      slot.native_frame.Reset();
-    }
+    if (slot.remote_id != remote_id) continue;
+    slot.valid = false;
+    // An upload retains its own native frame but still borrows slot.bytes.
+    if (slot.use != SlotUse::uploading) slot.use = SlotUse::available;
+    slot.remote_id.clear();
+    slot.native_frame.Reset();
   }
   if (impl_->frames->selected_stream == remote_id) {
     impl_->frames->selected_stream.clear();
@@ -1707,20 +1709,23 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     if (updated) {
       impl_->texture_width = source_width;
       impl_->texture_height = source_height;
-      impl_->uploaded_stream.assign(remote_id);
       impl_->uploaded_sequence = sequence;
       impl_->uploaded_timing = timing;
     }
   }
 
+  bool current_texture;
   {
-    std::lock_guard lock(impl_->frames->mutex);
+    auto &frames = *impl_->frames;
+    std::lock_guard lock(frames.mutex);
+    current_texture = frames.selected_stream == remote_id &&
+                      impl_->uploaded_sequence >= frames.selection_start_sequence;
     if (slot_index != kFrameSlotCount) {
-      auto &slot = impl_->frames->slots[slot_index];
+      auto &slot = frames.slots[slot_index];
       if (slot.sequence == sequence && slot.use == SlotUse::uploading) {
         bool newer_pending = false;
         if (upload_deferred) {
-          for (const auto &other : impl_->frames->slots) {
+          for (const auto &other : frames.slots) {
             if (other.valid && other.use == SlotUse::pending &&
                 other.remote_id == remote_id && other.sequence > sequence) {
               newer_pending = true;
@@ -1728,7 +1733,7 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
             }
           }
         }
-        if (upload_deferred && !newer_pending) {
+        if (slot.valid && upload_deferred && !newer_pending) {
           // Keep the unuploaded frame pending so NeedsRedraw retries once a
           // CUDA/OpenGL upload slot becomes available.
           slot.use = SlotUse::pending;
@@ -1745,7 +1750,7 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   const int content_y = std::clamp(top_inset_pixels, 0, target_height);
   const int content_height = target_height - content_y;
   const bool has_video =
-      upload_succeeded && impl_->uploaded_stream == remote_id &&
+      upload_succeeded && current_texture &&
       impl_->texture_width > 0 && impl_->texture_height > 0 &&
       content_height > 0;
   int video_x = 0;

@@ -11112,6 +11112,10 @@ void GuiApplication::SyncGallery() {
   for (auto& pending : pending_previews) {
     auto& props = pending.props;
     auto& demand = pending.demand;
+    // A frame already in flight when we paused can repopulate received_display_.
+    // Only a fresh frame should stop keyframe retries after resuming video.
+    if (demand.fps > 0 && props->preview_requested_.request_id && props->preview_requested_.fps == 0)
+      props->received_display_ = -1;
     const int slot = PrimaryFrameRefreshTarget(*props, demand.fps > 0 && pending.primary_visible,
                                                pending.primary_presented, now);
     if (slot >= 0) RequestDisplayKeyFrame(*props, slot);
