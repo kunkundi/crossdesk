@@ -158,13 +158,14 @@ void RequestDisplayKeyFrame(gui_detail::RemoteSession& session, int display) {
   MiniRtcRequestRemoteVideoKeyFrame(session.peer_, id.data(), id.size(), stream.c_str());
 }
 
-bool PrimaryFrameRefreshDue(gui_detail::RemoteSession& session, bool expected, bool presented,
-                            FirstFrameRetry::Clock::time_point now) {
+int PrimaryFrameRefreshTarget(gui_detail::RemoteSession& session, bool expected, bool presented,
+                              FirstFrameRetry::Clock::time_point now) {
   if (!expected && session.primary_video_expected_) session.received_display_ = -1;
   session.primary_video_expected_ = expected;
-  const int slot = session.selected_display_.load();
+  const auto display = session.display_windows_.Poll(now);
+  const int slot = display.pending >= 0 ? display.pending : display.current;
   const bool waiting = expected && (!presented || session.received_display_ != slot);
-  return session.first_frame_retry_.Due(waiting, now);
+  return session.first_frame_retry_.Due(waiting, now) ? slot : -1;
 }
 
 bool IsPreciseScrollEvent([[maybe_unused]] const slint::Window& window) {
@@ -1368,6 +1369,7 @@ struct GuiApplication::StreamView {
         [](const auto& entry) { return entry.second.frame->visible.load(); });
   }
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
+  std::optional<std::pair<int, int>> detach_after_switch;  // Detached slot and replacement.
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
@@ -3613,10 +3615,13 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (slot >= kMaxResolutionDisplays || view.display_windows.contains(slot)) return;
     if (slot == session->selected_display_) {
       const int next = view.tab_displays[tab == 0 ? 1 : tab - 1];
-      if (!SwitchStreamDisplay(view, next)) return;
+      // Keep the current tab until the replacement actually delivers video.
+      if (SwitchStreamDisplay(view, next)) view.detach_after_switch.emplace(slot, next);
+      return;
     }
     auto frame = session->display_windows_.Open(
         slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
+    if (!frame) return;
     auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
     BindDisplayWindowInput(view, slot);
     SyncStreamDisplayTabs(view, true);
@@ -3632,7 +3637,6 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       platform::ActivateWaylandWindow(native.wayland_display(), native.wayland_surface(), {});
     }
 #endif
-    SyncDisplayWindows(view);
   });
   stream->on_switch_display([this, &view](int tab) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
@@ -6282,16 +6286,9 @@ bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
     if (send(props->peer_, message.data(), message.size(), channel.c_str()) != 0) return false;
   }
   LOG_DEBUG("Requested display {} for {} on {}", slot + 1, props->remote_id_, channel);
-  props->received_display_ = -1;
-  props->selected_display_ = slot;
+  view.detach_after_switch.reset();
+  props->display_windows_.Request(slot);
   props->first_frame_retry_ = {};
-  view.resolution_choices = {};
-  view.window->global<ui::RemoteCursor>().invoke_reset();
-  if (controlled_remote_id_ == props->remote_id_) ui_->pointer_motion = {};
-  {
-    std::lock_guard lock(props->remote_cursor_state_mutex_);
-    props->cursor_presentation_ = {};
-  }
   return true;
 }
 
@@ -6305,10 +6302,28 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     legacy_input.Reset();
   if (reset) {
     view.subscribed_displays.clear();
+    view.detach_after_switch.reset();
     if (view.display_windows.empty()) session.display_windows_.Reset();
   }
-  if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
   const auto now = std::chrono::steady_clock::now();
+  const auto selection = session.display_windows_.Poll(now);
+  if (session.selected_display_ != selection.current) {
+    if (controlled_remote_id_ == session.remote_id_ && ui_->input_display < 0)
+      ReleasePressedInput();
+    session.selected_display_ = selection.current;
+    view.resolution_choices = {};
+    view.window->global<ui::RemoteCursor>().invoke_reset();
+    std::lock_guard lock(session.remote_cursor_state_mutex_);
+    session.cursor_presentation_ = {};
+  }
+  if (view.detach_after_switch && selection.pending < 0) {
+    const auto [slot, replacement] = *view.detach_after_switch;
+    view.detach_after_switch.reset();
+    const auto tab = std::find(view.tab_displays.begin(), view.tab_displays.end(), slot);
+    if (available && replacement == selection.current && tab != view.tab_displays.end())
+      view.window->invoke_open_display_window(int(tab - view.tab_displays.begin()));
+  }
+  if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
   bool physical_displays_off;
   {
     std::lock_guard lock(session.privacy_status_mutex_);
@@ -6397,15 +6412,16 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   if (legacy_input.Target() >= 0 && session.peer_) {
     const bool owns_input = controlled_remote_id_ == session.remote_id_ && ui_->gallery_control_id.empty();
     const int target = owns_input && ui_->input_display >= 0 && session.control_mouse_ && !session.view_only_
-        ? ui_->input_display : selected;
+        ? ui_->input_display : selection.pending >= 0 ? selection.pending : selected;
     legacy_input.Select(session.peer_, target);
     if (!session.control_mouse_ || session.view_only_) legacy_input.DiscardPending();
     legacy_input.Flush(session.peer_);
     if (view.display_windows.empty() && legacy_input.Ready()) legacy_input.Reset();
   }
-  // The old host's primary capture follows input focus. Keep the main
-  // window's video subscribed when a detached screen becomes that capture.
-  if (!session.display_input_supported_ && !requested.empty() && view.Visible() &&
+  // Another controller can move the shared capture at any time. Pin our
+  // visible main view even if every detached window is minimized. The host
+  // skips independent capture of whichever slot it is already broadcasting.
+  if (!view.display_windows.empty() && view.Visible() &&
       selected >= 0 && selected < int(count) && selected < kMaxResolutionDisplays)
     requested.insert(std::lower_bound(requested.begin(), requested.end(), selected), selected);
   if (!available) {
@@ -6424,6 +6440,8 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     else
       view.retry_display_subscription = now + std::chrono::milliseconds(250);
   }
+  if (view.display_windows.empty() && view.subscribed_displays.empty())
+    session.display_windows_.Unsubscribed();
 }
 
 void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
@@ -6439,7 +6457,6 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     const char* reason = props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。";
     if (!connected || props->closing_) reason = "未连接";
     stream->set_display_window_disabled_hint(UiText(localization::Literal(reason, localization_language_index_)));
-    if (props->selected_display_ >= int(props->display_info_list_.size())) props->selected_display_ = 0;
     display_info = props->display_info_list_;
   }
   displays.reserve(display_info.size());
@@ -10929,7 +10946,7 @@ void GuiApplication::SyncGallery() {
         ui_->gallery_selected_model->set_row_data(i, device);
     }
   auto& pending_previews = ui_->gallery_pending_previews;
-  std::vector<std::shared_ptr<RemoteSession>> legacy_refreshes;
+  std::vector<std::pair<std::shared_ptr<RemoteSession>, int>> legacy_refreshes;
   auto& bandwidth_demands = ui_->gallery_bandwidth_demands;
   pending_previews.clear();
   bandwidth_demands.clear();
@@ -10954,6 +10971,7 @@ void GuiApplication::SyncGallery() {
       }
       const bool connected = props->connection_status_ == MiniRtcConnectionConnected;
       const auto* view = FindStreamView(id);
+      if (!view) props->selected_display_ = props->display_windows_.Poll(now).current;
       const bool stream_visible = view && view->Visible() && props->stream_window_open_;
       const bool preview_visible = preview_ids.count(gallery_id);
       const bool primary_visible = stream_visible || preview_visible;
@@ -10961,8 +10979,8 @@ void GuiApplication::SyncGallery() {
       const bool primary_presented = (!stream_visible || view->window->get_has_frame()) &&
           (!preview_visible || (cached != ui_->gallery_previews.end() && cached->second.session.lock() == props));
       if (!connected || !props->preview_subscription_supported_) {
-        if (PrimaryFrameRefreshDue(*props, connected && primary_visible, primary_presented, now))
-          legacy_refreshes.push_back(props);
+        const int slot = PrimaryFrameRefreshTarget(*props, connected && primary_visible, primary_presented, now);
+        if (slot >= 0) legacy_refreshes.emplace_back(props, slot);
       } else {
         if (wall_mode && !ui_->gallery_hidden_active_ids.count(gallery_id))
           props->wall_managed_ = true;
@@ -11017,8 +11035,7 @@ void GuiApplication::SyncGallery() {
   }
   const auto& allocations = ui_->gallery_bandwidth_allocator.Allocate(
       bandwidth_demands, wall.stream_settings.bandwidth_mbps * 1'000'000);
-  for (const auto& props : legacy_refreshes)
-    RequestDisplayKeyFrame(*props, props->selected_display_.load());
+  for (const auto& [props, slot] : legacy_refreshes) RequestDisplayKeyFrame(*props, slot);
   for (size_t i = 0; i < pending_previews.size(); ++i) {
     if (bandwidth_demands[i].fps == 0) continue;
     auto& demand = pending_previews[i].demand;
@@ -11030,9 +11047,9 @@ void GuiApplication::SyncGallery() {
   for (auto& pending : pending_previews) {
     auto& props = pending.props;
     auto& demand = pending.demand;
-    if (PrimaryFrameRefreshDue(*props, demand.fps > 0 && pending.primary_visible,
-                               pending.primary_presented, now))
-      RequestDisplayKeyFrame(*props, props->selected_display_.load());
+    const int slot = PrimaryFrameRefreshTarget(*props, demand.fps > 0 && pending.primary_visible,
+                                               pending.primary_presented, now);
+    if (slot >= 0) RequestDisplayKeyFrame(*props, slot);
     std::lock_guard lock(props->video_settings_mutex_);
     const bool acknowledged = props->confirmed_frame_rate_.PreviewAcknowledged(props->preview_request_);
     if (pending.needs_sync || !demand.SameSettings(props->preview_requested_) ||

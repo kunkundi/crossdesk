@@ -565,6 +565,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->disconnect_lock_request_ = {};
           props->display_windows_reported_ = false;
           props->display_info_list_.clear();
+          props->display_windows_.SetDisplayCount(0);
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;

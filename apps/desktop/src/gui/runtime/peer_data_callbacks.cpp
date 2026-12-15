@@ -706,6 +706,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
                             remote_action.i.left[i], remote_action.i.top[i],
                             remote_action.i.right[i], remote_action.i.bottom[i]));
           }
+          props->display_windows_.SetDisplayCount(props->display_info_list_.size());
         }
         props->recent_connection_dirty_ = true;
       }
