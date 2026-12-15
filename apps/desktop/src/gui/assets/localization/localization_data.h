@@ -827,6 +827,14 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"连接失败", {"连接失败", "Connection failed", "Соединение не удалось", "連線失敗", "接続に失敗しました", "연결 실패", "Verbindung fehlgeschlagen", "Échec de la connexion", "Error de conexión", "Falha na conexão", "Bağlantı kurulamadı", "החיבור נכשל"}},
   {"服务器证书无效或已过期", {"服务器证书无效或已过期", "Invalid or expired server certificate", "Сертификат сервера недействителен или просрочен", "伺服器憑證無效或已過期", "サーバー証明書が無効か期限切れです", "서버 인증서가 유효하지 않거나 만료되었습니다", "Serverzertifikat ungültig oder abgelaufen", "Certificat du serveur invalide ou expiré", "Certificado del servidor no válido o caducado", "Certificado do servidor inválido ou expirado", "Sunucu sertifikası geçersiz veya süresi dolmuş", "אישור השרת אינו תקף או שפג תוקפו"}},
   {"请先在原服务器完成密码修改。", {"请先在原服务器完成密码修改。", "Finish the password change on the original server first.", "Сначала завершите смену пароля на исходном сервере.", "請先在原伺服器完成密碼變更。", "元のサーバーでパスワード変更を完了してください。", "기존 서버에서 비밀번호 변경을 먼저 완료하세요.", "Zuerst die Passwortänderung auf dem ursprünglichen Server abschließen.", "Terminez d’abord le changement de mot de passe sur le serveur d’origine.", "Completa el cambio de contraseña en el servidor original primero.", "Conclua a alteração da senha no servidor original primeiro.", "Önce asıl sunucuda parola değişikliğini tamamlayın.", "תחילה יש לסיים את שינוי הסיסמה בשרת המקורי."}},
+  {"修饰键映射", {"修饰键映射", "Modifier key mapping", "Назначение клавиш-модификаторов", "修飾鍵對應", "修飾キーの割り当て", "보조 키 매핑", "Zuordnung der Sondertasten", "Correspondance des touches de modification", "Asignación de teclas modificadoras", "Mapeamento de teclas modificadoras", "Değiştirici tuş eşlemesi", "מיפוי מקשי שינוי"}},
+  {"按键盘位置（⌃⌥⌘ → Ctrl Win Alt）", {"按键盘位置（⌃⌥⌘ → Ctrl Win Alt）", "By key position (⌃⌥⌘ → Ctrl Win Alt)", "По расположению (⌃⌥⌘ → Ctrl Win Alt)", "依鍵盤位置（⌃⌥⌘ → Ctrl Win Alt）", "キー位置どおり（⌃⌥⌘ → Ctrl Win Alt）", "키 위치 기준 (⌃⌥⌘ → Ctrl Win Alt)", "Nach Tastenposition (⌃⌥⌘ → Ctrl Win Alt)", "Selon la position (⌃⌥⌘ → Ctrl Win Alt)", "Según la posición (⌃⌥⌘ → Ctrl Win Alt)", "Pela posição (⌃⌥⌘ → Ctrl Win Alt)", "Tuş konumuna göre (⌃⌥⌘ → Ctrl Win Alt)", "לפי מיקום המקשים (⌃⌥⌘ → Ctrl Win Alt)"}},
+  {"按键盘位置（Ctrl Win Alt → ⌃⌥⌘）", {"按键盘位置（Ctrl Win Alt → ⌃⌥⌘）", "By key position (Ctrl Win Alt → ⌃⌥⌘)", "По расположению (Ctrl Win Alt → ⌃⌥⌘)", "依鍵盤位置（Ctrl Win Alt → ⌃⌥⌘）", "キー位置どおり（Ctrl Win Alt → ⌃⌥⌘）", "키 위치 기준 (Ctrl Win Alt → ⌃⌥⌘)", "Nach Tastenposition (Ctrl Win Alt → ⌃⌥⌘)", "Selon la position (Ctrl Win Alt → ⌃⌥⌘)", "Según la posición (Ctrl Win Alt → ⌃⌥⌘)", "Pela posição (Ctrl Win Alt → ⌃⌥⌘)", "Tuş konumuna göre (Ctrl Win Alt → ⌃⌥⌘)", "לפי מיקום המקשים (Ctrl Win Alt → ⌃⌥⌘)"}},
+  {"自定义", {"自定义", "Custom", "Пользовательский", "自定義", "カスタム", "커스텀", "Benutzerdefiniert", "Personnalisé", "Personalizado", "Personalizado", "Özel", "מותאם אישית"}},
+  {"按键名对应", {"按键名对应", "By key name", "По названию клавиш", "依按鍵名稱", "キー名どおり", "키 이름 기준", "Nach Tastenname", "Selon le nom des touches", "Según el nombre de la tecla", "Pelo nome da tecla", "Tuş adına göre", "לפי שם המקש"}},
+  {"键盘", {"键盘", "Keyboard", "Клавиатура", "鍵盤", "キーボード", "키보드", "Tastatur", "Clavier", "Teclado", "Teclado", "Klavye", "מקלדת"}},
+  {"发送系统快捷键", {"发送系统快捷键", "Send system shortcuts", "Передавать системные сочетания клавиш", "傳送系統快速鍵", "システムショートカットを送信", "시스템 단축키 보내기", "Systemkurzbefehle senden", "Envoyer les raccourcis système", "Enviar atajos del sistema", "Enviar atalhos do sistema", "Sistem kısayollarını gönder", "שליחת קיצורי המערכת"}},
+  {"会话窗口获得焦点时，将 ⌘Tab、⌘空格、⌃← / ⌃→ 等系统快捷键发送到远端，不在本机执行。辅助功能快捷键除外。", {"会话窗口获得焦点时，将 ⌘Tab、⌘空格、⌃← / ⌃→ 等系统快捷键发送到远端，不在本机执行。辅助功能快捷键除外。", "While the session window has focus, system shortcuts such as ⌘Tab, ⌘Space, and ⌃← / ⌃→ are sent to the remote device instead of running locally. Accessibility shortcuts are not affected.", "Пока окно сеанса активно, системные сочетания клавиш, например ⌘Tab, ⌘Space и ⌃← / ⌃→, передаются на удалённое устройство и не выполняются локально. Сочетания универсального доступа не затрагиваются.", "工作階段視窗取得焦點時，將 ⌘Tab、⌘空白鍵、⌃← / ⌃→ 等系統快速鍵傳送到遠端，不在本機執行。輔助使用快速鍵除外。", "セッションウインドウにフォーカスがある間、⌘Tab、⌘Space、⌃← / ⌃→ などのシステムショートカットをローカルで実行せずにリモートへ送信します。アクセシビリティのショートカットは対象外です。", "세션 창에 포커스가 있는 동안 ⌘Tab, ⌘Space, ⌃← / ⌃→ 등 시스템 단축키를 로컬에서 실행하지 않고 원격 기기로 보냅니다. 손쉬운 사용 단축키는 제외됩니다.", "Solange das Sitzungsfenster aktiv ist, werden Systemkurzbefehle wie ⌘Tab, ⌘Leertaste und ⌃← / ⌃→ an das entfernte Gerät gesendet statt lokal ausgeführt. Kurzbefehle der Bedienungshilfen sind ausgenommen.", "Lorsque la fenêtre de session est active, les raccourcis système comme ⌘Tab, ⌘Espace et ⌃← / ⌃→ sont envoyés à l’appareil distant au lieu d’être exécutés localement. Les raccourcis d’accessibilité ne sont pas concernés.", "Mientras la ventana de la sesión tiene el foco, los atajos del sistema como ⌘Tab, ⌘Espacio y ⌃← / ⌃→ se envían al dispositivo remoto en lugar de ejecutarse localmente. Los atajos de accesibilidad no se ven afectados.", "Enquanto a janela da sessão estiver em foco, atalhos do sistema como ⌘Tab, ⌘Espaço e ⌃← / ⌃→ são enviados ao dispositivo remoto em vez de executados localmente. Os atalhos de acessibilidade não são afetados.", "Oturum penceresi odaktayken ⌘Tab, ⌘Boşluk ve ⌃← / ⌃→ gibi sistem kısayolları yerel olarak çalıştırılmak yerine uzak cihaza gönderilir. Erişilebilirlik kısayolları etkilenmez.", "כשחלון ההפעלה בפוקוס, קיצורי מערכת כמו ⌘Tab,‏ ⌘Space ו-⌃← / ⌃→ נשלחים למכשיר המרוחק במקום לפעול במחשב המקומי. קיצורי נגישות אינם מושפעים."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1243,6 +1251,14 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"server_tls", "服务器证书无效或已过期"},
   {"server_recovery", "请先在原服务器完成密码修改。"},
   {"invert_wheel", "翻转滚轮方向"},
+  {"keyboard_settings", "键盘"},
+  {"modifier_mapping", "修饰键映射"},
+  {"modifier_preset_by_name", "按键名对应"},
+  {"modifier_preset_position_from_macos", "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）"},
+  {"modifier_preset_position_to_macos", "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）"},
+  {"modifier_preset_custom", "自定义"},
+  {"send_system_shortcuts", "发送系统快捷键"},
+  {"send_system_shortcuts_hint", "会话窗口获得焦点时，将 ⌘Tab、⌘空格、⌃← / ⌃→ 等系统快捷键发送到远端，不在本机执行。辅助功能快捷键除外。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1954,7 +1970,15 @@ inline constexpr const char* kSlintLiterals[] = {
   X(server_switch_failed) \
   X(server_tls) \
   X(server_recovery) \
-  X(invert_wheel)
+  X(invert_wheel) \
+  X(keyboard_settings) \
+  X(modifier_mapping) \
+  X(modifier_preset_by_name) \
+  X(modifier_preset_position_from_macos) \
+  X(modifier_preset_position_to_macos) \
+  X(modifier_preset_custom) \
+  X(send_system_shortcuts) \
+  X(send_system_shortcuts_hint)
 
 }  // namespace localization
 }  // namespace crossdesk

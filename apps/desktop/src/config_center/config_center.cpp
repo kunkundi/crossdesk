@@ -366,6 +366,8 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  send_system_shortcuts_.store(
+      ini_->GetBoolValue(section_, "send_system_shortcuts", false));
   use_remote_cursor_.store(ini_->GetBoolValue(section_, "use_remote_cursor", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
   auto read_devices = [&](const char* key) {
@@ -379,8 +381,18 @@ int ConfigCenter::Load(LoadMode mode) {
   };
   ini_->clipboard_disabled_devices = read_devices("clipboard_disabled_devices");
   ini_->inverted_wheel_devices = read_devices("inverted_wheel_devices");
-  swap_macos_ctrl_cmd_.store(
-      ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true));
+  // modifier_mapping replaces swap_macos_ctrl_cmd; older configs keep their
+  // Ctrl <-> Command choice.
+  const auto modifier_mapping =
+      ModifierMapping::Parse(ini_->GetValue(section_, "modifier_mapping", ""));
+  modifier_mapping_.store(
+      (modifier_mapping
+           ? *modifier_mapping
+           : ModifierMapping::FromPreset(
+                 ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true)
+                     ? ModifierMapping::kPresetSwapControlMeta
+                     : ModifierMapping::kPresetByName))
+          .Pack());
 #ifdef _WIN32
   global_keyboard_hook_.store(ini_->GetBoolValue(section_, "global_keyboard_hook", true));
 #endif
@@ -542,10 +554,17 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "send_system_shortcuts",
+                    send_system_shortcuts_.load());
   ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
-  ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
-                    swap_macos_ctrl_cmd_.load());
+  {
+    const auto mapping = GetModifierMapping();
+    ini_->SetValue(section_, "modifier_mapping", mapping.ToString().c_str());
+    // Keep the legacy key readable by older versions.
+    ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
+                       mapping.Preset() == ModifierMapping::kPresetSwapControlMeta);
+  }
 #ifdef _WIN32
   ini_->SetBoolValue(section_, "global_keyboard_hook", global_keyboard_hook_.load());
 #endif
@@ -1249,6 +1268,18 @@ bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
 }
 
+int ConfigCenter::SetSendSystemShortcuts(bool enabled) {
+  if (StoreValues({{"send_system_shortcuts", enabled ? "true" : "false"}}) != 0) {
+    return -1;
+  }
+  send_system_shortcuts_.store(enabled);
+  return 0;
+}
+
+bool ConfigCenter::IsSendSystemShortcuts() const {
+  return send_system_shortcuts_.load();
+}
+
 int ConfigCenter::SetUseRemoteCursor(bool enabled) {
   if (UseRemoteCursor() == enabled) return 0;
   if (StoreValues({{"use_remote_cursor", enabled ? "true" : "false"}}) != 0) return -1;
@@ -1279,12 +1310,15 @@ int ConfigCenter::SetDeviceClipboardSyncEnabled(const std::string& device, bool 
   return 0;
 }
 
-int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
-  if (swap_macos_ctrl_cmd_.load() == enabled) return 0;
-  if (StoreValues({{"swap_macos_ctrl_cmd", enabled ? "true" : "false"}}) != 0) {
+int ConfigCenter::SetModifierMapping(const ModifierMapping& mapping) {
+  if (GetModifierMapping() == mapping) return 0;
+  const bool legacy_swap =
+      mapping.Preset() == ModifierMapping::kPresetSwapControlMeta;
+  if (StoreValues({{"modifier_mapping", mapping.ToString()},
+                   {"swap_macos_ctrl_cmd", legacy_swap ? "true" : "false"}}) != 0) {
     return -1;
   }
-  swap_macos_ctrl_cmd_.store(enabled);
+  modifier_mapping_.store(mapping.Pack());
   return 0;
 }
 

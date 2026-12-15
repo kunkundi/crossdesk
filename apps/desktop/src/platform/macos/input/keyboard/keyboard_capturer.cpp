@@ -231,6 +231,7 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   const bool check_commit = key == kVK_ANSI_A && mode != KeyboardLayoutMode::Physical;
   if (!translate) dead_key_state_ = 0;
   if ((!translate && !check_commit) || !on_text_ ||
+      (!option_selects_text_ && (flags & kCGEventFlagMaskAlternate)) ||
       (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
                 kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
     dead_key_state_ = 0;

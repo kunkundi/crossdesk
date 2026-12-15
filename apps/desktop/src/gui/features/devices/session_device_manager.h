@@ -33,6 +33,7 @@
 #include "screen_sharing_power.h"
 #include "speaker_capture_controller.h"
 #ifdef __APPLE__
+#include "platform/macos/input/keyboard/system_shortcuts_mac.h"
 #include "platform/macos/input/mac_keyboard_input_source.h"
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
@@ -86,6 +87,9 @@ public:
   }
   void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
+  }
+  void SetOptionSelectsText(bool selects) {
+    if (keyboard_capturer_) keyboard_capturer_->SetOptionSelectsText(selects);
   }
 #ifdef _WIN32
   // Windows cancels power requests on user-initiated sleep. Reacquire them
@@ -236,6 +240,7 @@ private:
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
+  MacSystemShortcuts system_shortcuts_;
   MacKeyboardInputSource mac_keyboard_source_;
   struct MacWindowKeyMonitor;
   std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;

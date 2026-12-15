@@ -117,7 +117,11 @@ SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
                                                 owner_.audio_label_.c_str(),
                                                 wire.data(), wire.size());
                   });
-          }) {}
+          }) {
+#ifdef __APPLE__
+  MacSystemShortcuts::RestoreAfterExit();
+#endif
+}
 
 SessionDeviceManager::~SessionDeviceManager() { speaker_capture_.Shutdown(); }
 
@@ -861,6 +865,7 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 int SessionDeviceManager::StopKeyboardCapturer() {
   owner_.keyboard_capturer_is_started_ = false;
 #ifdef __APPLE__
+  system_shortcuts_.SetPassedThrough(false);
   window_key_monitor_.reset();
   owner_.keyboard_.SetMacRelayTarget({});
   DrainCapturedKeyboardInput();
@@ -1220,6 +1225,11 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
         StartKeyboardCapturer() == 0) {
       owner_.keyboard_capturer_is_started_ = true;
     }
+#ifdef __APPLE__
+    system_shortcuts_.SetPassedThrough(
+        owner_.keyboard_capturer_is_started_ &&
+        owner_.config_center_->IsSendSystemShortcuts());
+#endif
     if (owner_.keyboard_capturer_is_started_) {
       if (!owner_.keyboard_capturer_uses_window_events_ &&
           (!keyboard_capturer_ || !keyboard_capturer_->IsHookActive())) {

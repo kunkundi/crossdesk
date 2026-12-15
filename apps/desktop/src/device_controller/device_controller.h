@@ -67,6 +67,9 @@ class KeyboardCapturer : public DeviceController {
     on_text_ = std::move(callback);
   }
   virtual void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
+  // Option chooses layout characters on macOS unless it is mapped to another
+  // remote modifier; its chords are then shortcuts.
+  void SetOptionSelectsText(bool selects) { option_selects_text_ = selects; }
   void SetCaptureFilter(std::function<bool()> filter) {
     capture_filter_ = std::move(filter);
   }
@@ -98,6 +101,7 @@ class KeyboardCapturer : public DeviceController {
  protected:
   std::function<void(std::string)> on_text_;
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
+  std::atomic<bool> option_selects_text_{true};
 
   std::function<bool()> capture_filter_;
   OnLocalFullscreen on_local_fullscreen_ = nullptr;
