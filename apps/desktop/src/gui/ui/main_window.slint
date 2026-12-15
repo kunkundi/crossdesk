@@ -63,11 +63,11 @@ component UpdateBadge inherits WorkbenchButton {
     height: 18px; border-radius: 9px;
     vertical-hit-padding: 4px;
     text-size: 11px;
-    text-color: root.ready ? UiTheme.success-text(#116a46) : UiTheme.accent-text(#1d4ed8);
-    normal-background: root.ready ? UiTheme.success-fill(#dcf6e9) : UiTheme.pick(#dbeafe, #314465);
+    text-color: UiTheme.accent-text(#1d4ed8);
+    normal-background: UiTheme.pick(#dbeafe, #314465);
     normal-outline-color: self.normal-background;
-    hover-background: root.ready ? UiTheme.pick(#c3efda, #28513d) : UiTheme.pick(#c9e0ff, #314465);
-    pressed-background: root.ready ? UiTheme.pick(#ace6ca, #305e48) : UiTheme.pick(#b4d2ff, #3f4e69);
+    hover-background: UiTheme.pick(#c9e0ff, #314465);
+    pressed-background: UiTheme.pick(#b4d2ff, #3f4e69);
     tooltip-above: true;
 }
 
