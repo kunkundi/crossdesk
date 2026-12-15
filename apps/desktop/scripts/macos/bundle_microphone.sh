@@ -12,7 +12,7 @@ driver="$stage/root/CrossDeskMicrophone.driver"
 mkdir -p "$driver/Contents/MacOS" "$(dirname "$destination")"
 install -m 0644 "$desktop_dir/resources/macos/CrossDeskMicrophone-Info.plist" "$driver/Contents/Info.plist"
 xcrun --sdk macosx clang++ -std=c++17 -O2 -bundle -fvisibility=hidden \
-    -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
+    -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
     "$desktop_dir/src/platform/macos/virtual_microphone/crossdesk_microphone.cpp" \
     -framework CoreFoundation -framework CoreAudio -o "$driver/Contents/MacOS/CrossDeskMicrophone"
 

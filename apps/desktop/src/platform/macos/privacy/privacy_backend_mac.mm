@@ -309,16 +309,22 @@ class MacPrivacyBackend final : public PrivacyBackend {
   }
   PrivacyCapabilities Query() override { return QueryForMode(false); }
   PrivacyCapabilities QueryForMode(bool display_off) override {
-    if (@available(macOS 14.0, *)) {
-      if (!CGPreflightScreenCaptureAccess())
-        return {false, false, "Grant Screen Recording permission to use privacy screen"};
-      if (!AXIsProcessTrusted())
-        return {false, false, "Grant Accessibility permission to protect local input and enable local recovery"};
-      if (!display_off && !MacPrivacyCursor::Supported())
-        return {false, false, "Background cursor control unavailable on this macOS version"};
-      return {true, true, "macOS privacy screen available (ScreenCaptureKit)"};
+    // Cover and black-screen overlays only need ScreenCaptureKit window
+    // exclusion, which works on macOS 13+. Turning physical displays off still
+    // depends on the macOS 14 virtual-display isolation path.
+    if (display_off) {
+      bool available = false;
+      if (@available(macOS 14.0, *)) available = true;
+      if (!available)
+        return {false, false, "Turning off physical displays requires macOS 14 or newer"};
     }
-    return {false, false, "Privacy screen requires macOS 14 or newer"};
+    if (!CGPreflightScreenCaptureAccess())
+      return {false, false, "Grant Screen Recording permission to use privacy screen"};
+    if (!AXIsProcessTrusted())
+      return {false, false, "Grant Accessibility permission to protect local input and enable local recovery"};
+    if (!display_off && !MacPrivacyCursor::Supported())
+      return {false, false, "Background cursor control unavailable on this macOS version"};
+    return {true, true, "macOS privacy screen available (ScreenCaptureKit)"};
   }
   bool Enable(bool block_input, const PrivacyScreenText& text, std::string& error) override {
     const auto caps = QueryForMode(text.display_off);

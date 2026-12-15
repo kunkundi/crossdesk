@@ -133,9 +133,9 @@ static int CopyCapturedPixelBufferToNv12(void *owner, uint8_t *destination,
 
 // The ScreenCaptureKit API was available in macOS 12.3, but full-screen capture
 // was reported to be broken before macOS 13 - see http://crbug.com/40234870.
-// Also, the `SCContentFilter` fields `contentRect` and `pointPixelScale` were
-// introduced in macOS 14.
-API_AVAILABLE(macos(14.0))
+// `SCContentFilter.contentRect`, `SCContentFilter.pointPixelScale`, and
+// `SCStreamConfiguration.captureResolution` require macOS 14. This capturer
+// runs on macOS 13+, so derive display geometry from CoreGraphics instead.
 @interface SckHelper : NSObject <SCStreamDelegate, SCStreamOutput>
 
 - (instancetype)initWithCapturer:(ScreenCapturerSckImpl *)capturer;
@@ -155,7 +155,7 @@ API_AVAILABLE(macos(14.0))
                 configuration:(SCStreamConfiguration*)configuration error:(NSError*)error;
 @end
 
-class API_AVAILABLE(macos(14.0)) ScreenCapturerSckImpl : public ScreenCapturer {
+class ScreenCapturerSckImpl : public ScreenCapturer {
  public:
   explicit ScreenCapturerSckImpl();
 
@@ -872,8 +872,20 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
   config.colorMatrix = kCGDisplayStreamYCbCrMatrix_ITU_R_601_4;
   config.colorSpaceName = kCGColorSpaceSRGB;
   config.showsCursor = show_cursor;
-  const CGSize points = filter.contentRect.size;
-  const CGFloat scale = filter.pointPixelScale;
+  // Replaces SCContentFilter.contentRect / pointPixelScale (macOS 14+):
+  // CGDisplayBounds is the full-display logical size in points, and the ratio
+  // between the mode's pixel width and point width is the backing scale.
+  const CGDirectDisplayID display_id = captured_display.displayID;
+  const CGSize points = CGDisplayBounds(display_id).size;
+  CGFloat scale = 1.0;
+  if (CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display_id)) {
+    const size_t mode_width = CGDisplayModeGetWidth(mode);
+    const size_t pixel_width = CGDisplayModeGetPixelWidth(mode);
+    if (mode_width > 0 && pixel_width > 0) {
+      scale = static_cast<CGFloat>(pixel_width) / static_cast<CGFloat>(mode_width);
+    }
+    CGDisplayModeRelease(mode);
+  }
   const CGFloat physical_width = points.width * scale;
   const CGFloat physical_height = points.height * scale;
   constexpr int kMaxDimension = std::numeric_limits<int>::max();
@@ -887,7 +899,9 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
       static_cast<int>(physical_width), static_cast<int>(physical_height), 0, 0);
   config.width = width;
   config.height = height;
-  config.captureResolution = SCCaptureResolutionAutomatic;
+  if (@available(macOS 14.0, *)) {
+    config.captureResolution = SCCaptureResolutionAutomatic;
+  }
   std::unique_lock<std::mutex> lock(lock_);
   config.minimumFrameInterval = CMTimeMake(1, fps_);
   if (!capture_requested_ || generation != configuration_generation_) return;

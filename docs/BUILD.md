@@ -60,12 +60,12 @@ xmake b crossdesk
 ```bash
 git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
 cd crossdesk
-xmake f -c -m release --target_minver=14.0 --CROSSDESK_VERSION=1.4.3 --USE_CUDA=false -y
+xmake f -c -m release --target_minver=13.0 --CROSSDESK_VERSION=1.4.3 --USE_CUDA=false -y
 xmake b -vy crossdesk
 xmake r crossdesk
 ```
 
-当前 CI 对 Intel 与 Apple Silicon 均设置 macOS 14.0 为最低目标版本，使用的 Xcode/SDK 版本见 [CI 工作流](../.github/workflows/build.yml)。打包时按本机架构执行一个脚本：
+当前 CI 对 Intel 与 Apple Silicon 均设置 macOS 13.0 为最低目标版本，使用的 Xcode/SDK 版本见 [CI 工作流](../.github/workflows/build.yml)。打包时按本机架构执行一个脚本：
 
 ```bash
 # Apple Silicon
