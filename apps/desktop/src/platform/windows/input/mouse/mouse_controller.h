@@ -34,7 +34,7 @@ class PlatformMouseController final : public MouseController {
                        uint64_t modifier_flags = 0) override;
   bool SupportsNativeTouch() const override;
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
-  void ClearTouchTapHistory() override { last_tap_.reset(); }
+  void ClearTouchTapHistory() override;
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
   unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override;

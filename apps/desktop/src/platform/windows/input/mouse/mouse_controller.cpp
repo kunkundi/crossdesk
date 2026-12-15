@@ -13,6 +13,7 @@
 
 #include "absolute_mouse_coordinates.h"
 #include "rd_log.h"
+#include "touch_mouse_promotion.h"
 #include "windows_input_injector.h"
 #include "windows_input_marker.h"
 #include "windows_thread_dpi.h"
@@ -50,11 +51,21 @@ const auto destroy_touch = reinterpret_cast<decltype(&DestroySyntheticPointerDev
     GetProcAddress(user32, "DestroySyntheticPointerDevice"));
 
 bool InjectPointers(HSYNTHETICPOINTERDEVICE device, const POINTER_TYPE_INFO* pointers,
-                    UINT32 count) {
+                    UINT32 count, POINT virtual_origin) {
+  const bool touch = pointers[0].type == PT_TOUCH;
+  const auto& info = touch ? pointers[0].touchInfo.pointerInfo
+                           : pointers[0].penInfo.pointerInfo;
+  // Publish the final, icon-adjusted coordinates before injection: Windows
+  // may call the privacy hook before InjectSyntheticPointerInput returns.
+  if (touch && count == 1 && !(info.pointerFlags & POINTER_FLAG_CANCELED))
+    touch_mouse_promotion.Record(info, virtual_origin, GetTickCount64());
+  else
+    touch_mouse_promotion.Cancel();
   if (inject_touch(device, pointers, count)) return true;
   const auto error = GetLastError();
+  touch_mouse_promotion.Cancel();
   LOG_WARN("Windows pointer injection failed: contacts={}, flags={}, error={}",
-           count, pointers[0].pointerInfo.pointerFlags, error);
+           count, info.pointerFlags, error);
   SetLastError(error);
   return false;
 }
@@ -121,7 +132,7 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
     finger_ = FingerStroke{raw, target, target, threshold, icon.has_value(), now};
   }
   // A remaining finger after a pinch keeps its original native stream.
-  if (!finger_) return InjectPointers(device, &pointer, 1);
+  if (!finger_) return InjectPointers(device, &pointer, 1, virtual_origin);
   auto& stroke = *finger_;
   if (std::abs(raw.x - stroke.down.x) > stroke.drag_threshold.cx ||
       std::abs(raw.y - stroke.down.y) > stroke.drag_threshold.cy)
@@ -136,12 +147,12 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
       auto move = pointer;
       move.touchInfo.pointerInfo.pointerFlags =
           POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
-      if (!InjectPointers(device, &move, 1)) return false;
+      if (!InjectPointers(device, &move, 1, virtual_origin)) return false;
       stroke.last_move = Clock::now();
     }
     std::this_thread::sleep_until(stroke.last_move + std::chrono::milliseconds(16));
   }
-  if (!InjectPointers(device, &pointer, 1)) return false;
+  if (!InjectPointers(device, &pointer, 1, virtual_origin)) return false;
   if (phase == TouchPhase::move && changed) stroke.last_move = Clock::now();
   stroke.last = position;
   if (phase == TouchPhase::up) {
@@ -167,7 +178,7 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
       [](const TouchContact& p) { return p.phase == TouchPhase::cancel; });
   if (cancel_all || !SupportsNativeTouch()) {
     finger_.reset();
-    last_tap_.reset();
+    ClearTouchTapHistory();
     if (device) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(device));
     device = nullptr;
     return cancel_all;
@@ -209,12 +220,17 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
     return InjectSingleFinger(handle, pointers[0], frame.front().phase, virtual_origin);
   finger_.reset();
   last_tap_.reset();
-  return InjectPointers(handle, pointers, static_cast<UINT32>(frame.size()));
+  return InjectPointers(handle, pointers, static_cast<UINT32>(frame.size()), virtual_origin);
 }
 
 PlatformMouseController::PlatformMouseController() {}
 
 PlatformMouseController::~PlatformMouseController() { Destroy(); }
+
+void PlatformMouseController::ClearTouchTapHistory() {
+  last_tap_.reset();
+  touch_mouse_promotion.Cancel();
+}
 
 int PlatformMouseController::Init(std::vector<DisplayInfo> display_info_list) {
   std::lock_guard<std::mutex> lock(display_info_mutex_);
@@ -241,7 +257,7 @@ void PlatformMouseController::UpdateDisplayInfoList(
 
 int PlatformMouseController::Destroy() {
   finger_.reset();
-  last_tap_.reset();
+  ClearTouchTapHistory();
   if (touch_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(touch_device_));
   touch_device_ = nullptr;
   if (pen_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(pen_device_));
