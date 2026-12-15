@@ -586,7 +586,12 @@ InputOutcome SessionDeviceManager::ApplyWindowsButton(
       else observed_windows_buttons_ &= ~bit;
     }
     return outcome;
-  }, [this, index] { return ReconcileWindowsButton(index); });
+  }, [this, index, flag] {
+    // A foreground change can deny GetAsyncKeyState even on the active
+    // desktop. Keep the owner's explicit RIGHTUP for WM_CONTEXTMENU and
+    // reconcile stale presses on the next down or disconnect instead.
+    return flag != MouseFlag::right_up && ReconcileWindowsButton(index);
+  });
 }
 
 std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y, const Mouse& mouse) {
