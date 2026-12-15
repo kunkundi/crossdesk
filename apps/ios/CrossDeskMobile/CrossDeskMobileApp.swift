@@ -12,21 +12,37 @@ final class CrossDeskAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+enum SessionOrientation: String, Codable {
+    case automatic, portrait, landscapeLeft, landscapeRight
+
+    @MainActor static var current: Self {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        switch scene?.effectiveGeometry.interfaceOrientation {
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
+        default: return .portrait
+        }
+    }
+
+    var mask: UIInterfaceOrientationMask {
+        switch self {
+        case .automatic: return .allButUpsideDown
+        case .portrait: return .portrait
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
+        }
+    }
+}
+
 @MainActor
 enum AppOrientation {
     private static var sessionOrientations: UIInterfaceOrientationMask?
 
-    private static func lockedLandscape() -> UIInterfaceOrientationMask {
-        // A single orientation keeps the current side even when the phone turns upside down.
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
-        return scene?.effectiveGeometry.interfaceOrientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
-    }
-
-    nonisolated static func setSessionAutoRotate(_ enabled: Bool) {
+    nonisolated static func setSessionOrientation(_ orientation: SessionOrientation) {
         DispatchQueue.main.async {
-            let orientations: UIInterfaceOrientationMask = enabled ? .allButUpsideDown : lockedLandscape()
+            let orientations = orientation.mask
             guard sessionOrientations != orientations else { return }
             sessionOrientations = orientations
             apply(to: orientations)

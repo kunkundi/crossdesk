@@ -26,6 +26,7 @@ export class MobilePlatform {
   private backgroundActive: boolean = false;
   private active: boolean = false;
   private autoRotate: boolean = true;
+  private lockedLandscape: boolean = false;
   private autoPictureInPicture: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
@@ -53,9 +54,11 @@ export class MobilePlatform {
       win.on('windowStatusChange', this.windowChanged);
     } catch { /* Window events may be unavailable. */ }
   }
-  async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true): Promise<void> {
+  async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true,
+    lockedLandscape: boolean = false): Promise<void> {
     if (this.active) return;
     this.autoRotate = autoRotate;
+    this.lockedLandscape = lockedLandscape;
     this.autoPictureInPicture = autoPictureInPicture;
     this.active = true; const generation = ++this.generation;
     this.muted = false; this.updateWindow();
@@ -72,8 +75,16 @@ export class MobilePlatform {
     });
     await this.backgroundQueue;
   }
-  setAutoRotate(enabled: boolean): void {
+  isLandscape(): boolean {
+    try {
+      const win = this.context.windowStage.getMainWindowSync();
+      const rect = win.getWindowProperties().windowRect;
+      return win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN && rect.width > rect.height;
+    } catch { return false; }
+  }
+  setAutoRotate(enabled: boolean, lockedLandscape: boolean): void {
     this.autoRotate = enabled;
+    this.lockedLandscape = lockedLandscape;
     this.updateWindow();
   }
   async surface(controller: XComponentController, width: number, height: number): Promise<void> {
@@ -179,8 +190,11 @@ export class MobilePlatform {
         let orientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
         if (phone && narrow && fullScreen) {
           if (!session) orientation = window.Orientation.PORTRAIT;
-          else if (this.autoRotate) orientation = window.Orientation.AUTO_ROTATION;
-          else orientation = rect.width > rect.height ? window.Orientation.LOCKED : window.Orientation.LANDSCAPE;
+          else if (!this.autoRotate) {
+            // Restore the saved direction first, then lock the current side on windowSizeChange.
+            if ((rect.width > rect.height) === this.lockedLandscape) orientation = window.Orientation.LOCKED;
+            else orientation = this.lockedLandscape ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
+          }
         }
         if (win.getPreferredOrientation() !== orientation) await win.setPreferredOrientation(orientation);
       } catch { /* Window may already be going away. */ }

@@ -126,14 +126,21 @@ struct MobileSessionPreferences: Codable {
         get { storedSwapCtrlAndCommand ?? false }
         set { storedSwapCtrlAndCommand = newValue }
     }
-    // Profiles saved before this option used the global landscape lock.
-    private static var legacyAutoRotate: Bool {
-        !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
-    }
+    private static let orientationKey = "crossdesk.mobile.session-orientation"
     private var storedAutoRotate: Bool?
-    var autoRotate: Bool {
-        get { storedAutoRotate ?? Self.legacyAutoRotate }
-        set { storedAutoRotate = newValue }
+    private var storedOrientation: SessionOrientation?
+    var orientation: SessionOrientation {
+        if let storedOrientation { return storedOrientation }
+        // Only the original landscape switch explicitly requested landscape.
+        if let storedAutoRotate { return storedAutoRotate ? .automatic : .portrait }
+        return UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape") ? .landscapeRight : .automatic
+    }
+    @MainActor var autoRotate: Bool {
+        get { orientation == .automatic }
+        set {
+            storedAutoRotate = newValue
+            storedOrientation = newValue ? .automatic : .current
+        }
     }
     var fixedPicture = false
     var gameMode = false
@@ -159,7 +166,8 @@ struct MobileSessionPreferences: Codable {
                     storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
                     storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
-                    storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
+                    storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool,
+                    storedOrientation: defaults.string(forKey: orientationKey).flatMap(SessionOrientation.init(rawValue:)),
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -179,7 +187,8 @@ struct MobileSessionPreferences: Codable {
         defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
         defaults.set(invertWheel, forKey: "crossdesk.mobile.invert-wheel")
         defaults.set(swapCtrlAndCommand, forKey: "crossdesk.mobile.swap-ctrl-command")
-        defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
+        defaults.set(orientation == .automatic, forKey: "crossdesk.mobile.auto-rotate")
+        defaults.set(orientation.rawValue, forKey: Self.orientationKey)
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
@@ -455,8 +464,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             value.saveGlobal()
         }
         if key == activeProfileKey {
-            if sessionVisible && value.autoRotate != preferences.autoRotate {
-                AppOrientation.setSessionAutoRotate(value.autoRotate)
+            if sessionVisible && value.orientation != preferences.orientation {
+                AppOrientation.setSessionOrientation(value.orientation)
             }
             preferences = value
         } else { objectWillChange.send() }
@@ -2003,7 +2012,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recordSuccessfulConnectionIfNeeded()
             presentWindowsUnlockIfReady()
             updateAudioPlayback()
-            AppOrientation.setSessionAutoRotate(preferences.autoRotate)
+            AppOrientation.setSessionOrientation(preferences.orientation)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
         case 4:

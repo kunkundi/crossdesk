@@ -300,7 +300,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Las vistas previas pueden contener información personal o laboral de la computadora remota. Después de encenderlo, cada conexión guardará automáticamente una imagen en la máquina y la mostrará en las conexiones recientes. Puedes cerrar y borrar en cualquier momento.";
 "高" = "Alta";
 "默认" = "Predeterminado";
-"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "En sesiones a pantalla completa en el teléfono, activa esta opción para seguir la orientación del teléfono o desactívala para mantener la pantalla en horizontal.";
+"手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。" = "En sesiones a pantalla completa en el teléfono, activa esta opción para usar los ajustes de rotación del sistema o desactívala para bloquear la orientación actual de la pantalla.";
 "鼠标右键" = "Botón derecho del ratón";
 "鼠标左键" = "Botón izquierdo del ratón";
 "鼠标控制" = "Control del ratón";

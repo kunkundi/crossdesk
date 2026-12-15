@@ -10,7 +10,7 @@ import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; fixedPicture: boolean;
-  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean; invertWheel?: boolean;
+  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {
@@ -38,6 +38,11 @@ export class MobileStore {
   }
   text(key: string, fallback: string = ''): string { const value = this.data.getSync(key, fallback); return typeof value === 'string' ? value : fallback; }
   flag(key: string, fallback: boolean = false): boolean { const value = this.data.getSync(key, fallback); return typeof value === 'boolean' ? value : fallback; }
+  has(key: string): boolean { return this.data.hasSync(key); }
+  setRotation(autoRotate: boolean, lockedLandscape: boolean): void {
+    this.data.putSync('lockedLandscape', lockedLandscape);
+    this.put('autoRotate', autoRotate);
+  }
   number(key: string, fallback: number): number { const value = this.data.getSync(key, fallback); return typeof value === 'number' ? value : fallback; }
   put(key: string, value: string | number | boolean): void { this.data.putSync(key, value); this.data.flushSync(); }
   static scope(server: string, port: number): string { return `${server.trim().toLowerCase().replace(/\.$/, '')}:${port}`; }
