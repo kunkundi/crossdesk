@@ -325,7 +325,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Previews may contain personal or work information from the remote computer. After turning it on, each connection will automatically save a picture on the machine and display it in recent connections. You can close and clear at any time."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"High"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Default"</string>
-    <string name="text_373755be8efae9c8" formatted="false">"In full-screen phone sessions, turn this on to follow the phone’s orientation or off to stay in landscape."</string>
+    <string name="text_ac466cb1978626c8" formatted="false">"In full-screen phone sessions, turn this on to follow the system rotation settings or off to lock the current screen orientation."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Right mouse button, press and drag, release to end dragging"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Left mouse button, press and drag, release to end dragging"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Mouse control"</string>
