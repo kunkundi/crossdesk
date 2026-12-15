@@ -510,7 +510,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             float maxY = mouseBarMaxY(active);
             float density = getResources().getDisplayMetrics().density;
             if (mouseBarMode == Mode.PINNED) {
-                float inset = VirtualMouseBar.PINNED_CURSOR_EXTENT_DP * density;
+                float inset = VirtualMouseBar.PINNED_HOTSPOT_INSET_DP * density;
                 float barX = Math.max(0, Math.min(barMaxX, active.fittedRight() - Math.min(inset, active.baseWidth() / 2f) - inset));
                 float lift = virtualMouse.pointerLift;
                 float fittedTipY = active.fittedBottom() - Math.min(lift, active.baseHeight() / 2f);
@@ -1526,7 +1526,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 canvas.clipRect(viewport.left(), viewport.top(), viewport.left() + viewport.width(),
                         viewport.top() + viewport.height());
                 drawPointer(canvas, viewport.left() + hostX * viewport.width(),
-                        viewport.top() + hostY * viewport.height(), false);
+                        viewport.top() + hostY * viewport.height());
                 canvas.restoreToCount(saved);
                 return;
             }
@@ -1535,11 +1535,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (!bar && nativeTouch && !gameMode) return;
             float px = pointerPinned() ? fixedTipX : viewport.left() + (bar ? virtualX : x) * viewport.width();
             float py = pointerPinned() ? fixedTipY : viewport.top() + (bar ? virtualY : y) * viewport.height();
-            drawPointer(canvas, px, py, pointerPinned());
+            drawPointer(canvas, px, py);
         }
-        private void drawPointer(Canvas canvas, float px, float py, boolean pinned) {
+        private void drawPointer(Canvas canvas, float px, float py) {
             if (bitmap != null) {
-                bitmap.draw(canvas, px, py, density, pinned ? VirtualMouseBar.PINNED_CURSOR_EXTENT_DP : Float.POSITIVE_INFINITY);
+                bitmap.draw(canvas, px, py, density);
                 return;
             }
             int saved = canvas.save();

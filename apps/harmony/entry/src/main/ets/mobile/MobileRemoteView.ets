@@ -17,7 +17,7 @@ interface KeyRow { keys: string[]; }
 interface WarningObstacle { x: number; y: number; width: number; height: number; }
 const mouseBarWidth: number = 140;
 const mousePointerLift: number = 24;
-const pinnedCursorExtent: number = 16;
+const pinnedHotspotInset: number = 16;
 const wheelThreshold: number = 8;
 const middleHoldMs: number = 350;
 // The arrow paints 21.5 of the SVG viewBox's 48 units.
@@ -293,7 +293,7 @@ export struct MobileRemoteView {
       { x: this.viewport.x(maxX - 8), y: this.viewport.y(Math.max(0, maxY - mousePointerLift) - 16) };
     if (pinned) {
       const right = this.viewport.baseLeft + this.viewport.baseWidth;
-      x = clamp(right - Math.min(pinnedCursorExtent, this.viewport.baseWidth / 2) - pinnedCursorExtent, 0, maxX);
+      x = clamp(right - Math.min(pinnedHotspotInset, this.viewport.baseWidth / 2) - pinnedHotspotInset, 0, maxX);
       const bottom = this.viewport.baseTop + this.viewport.baseHeight;
       const fittedTipY = bottom - Math.min(mousePointerLift, this.viewport.baseHeight / 2);
       barY = clamp(Math.min(this.viewHeight * 0.8 - mouseBarHeight, fittedTipY + mousePointerLift), 0, maxY);
@@ -316,7 +316,7 @@ export struct MobileRemoteView {
       }
     }
     if (kb && !this.followsPointer()) {
-      const headroom = pinned ? mousePointerLift + pinnedCursorExtent : 0;
+      const headroom = pinned ? mousePointerLift + pinnedHotspotInset : 0;
       if (x < kb.x + this.keyboardWidth() && x + mouseBarWidth > kb.x &&
           barY - headroom < kb.y + this.keyboardHeight && barY + mouseBarHeight > kb.y) {
         const above = kb.y - mouseBarHeight - 6;
@@ -324,7 +324,7 @@ export struct MobileRemoteView {
         barY = above >= headroom || below > maxY ? clamp(above, Math.min(headroom, maxY), maxY) : below;
       }
     }
-    const hotspot: TouchPoint = { x: x + pinnedCursorExtent, y: Math.max(0, barY - mousePointerLift) };
+    const hotspot: TouchPoint = { x: x + pinnedHotspotInset, y: Math.max(0, barY - mousePointerLift) };
     this.mouse.fixedHotspot = pinned ? hotspot : undefined;
     if (pinned) {
       target = { x: this.viewport.x(hotspot.x), y: this.viewport.y(hotspot.y) };
@@ -1084,10 +1084,12 @@ export struct MobileRemoteView {
             .onTouch((event: TouchEvent) => this.barTouch(event, button))
         })
       }.height(48).direction(Direction.Ltr)
-    }.width(mouseBarWidth).height(this.mouseBarHeight()).backgroundColor(this.mouseFill(this.theme.surface)).borderRadius(18)
+    }.width(mouseBarWidth).height(this.mouseBarHeight()).borderRadius(18)
+      .backgroundColor(this.pointerPinned() ? Color.Transparent : this.mouseFill(this.theme.surface))
       // Isolate SRC to replace the panel fill under each key without touching the video.
       .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
-      .border({ width: 0.5, color: this.mouseFill(this.theme.mouseBorder) }).position(this.mouseBarPosition)
+      .border({ width: 0.5, color: this.pointerPinned() ? Color.Transparent : this.mouseFill(this.theme.mouseBorder) })
+      .position(this.mouseBarPosition)
       .onAreaChange((_old: Area, area: Area) => {
         this.mouseBarGlobal = { x: Number(area.globalPosition.x), y: Number(area.globalPosition.y) };
       })
@@ -1096,20 +1098,15 @@ export struct MobileRemoteView {
       this.Cursor(true)
     }
   }
-  private bitmapPixelSize(virtualMouse: boolean): number {
-    const bitmap = this.state.cursorBitmap;
-    return virtualMouse && this.pointerPinned() && bitmap ?
-      Math.min(this.cursorPixelSize, pinnedCursorExtent / Math.max(bitmap.width, bitmap.height)) : this.cursorPixelSize;
-  }
   @Builder
   Cursor(virtualMouse: boolean) {
     if (this.cursorPixels && this.state.cursorBitmap) {
       Image(this.cursorPixels).objectFit(ImageFit.Fill)
         .interpolation(ImageInterpolation.High)
-        .width(this.state.cursorBitmap.width * this.bitmapPixelSize(virtualMouse))
-        .height(this.state.cursorBitmap.height * this.bitmapPixelSize(virtualMouse))
-        .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - this.state.cursorBitmap.hotX * this.bitmapPixelSize(virtualMouse),
-                    y: (virtualMouse ? this.mouseTip.y : this.cursorY) - this.state.cursorBitmap.hotY * this.bitmapPixelSize(virtualMouse) })
+        .width(this.state.cursorBitmap.width * this.cursorPixelSize)
+        .height(this.state.cursorBitmap.height * this.cursorPixelSize)
+        .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - this.state.cursorBitmap.hotX * this.cursorPixelSize,
+                    y: (virtualMouse ? this.mouseTip.y : this.cursorY) - this.state.cursorBitmap.hotY * this.cursorPixelSize })
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     } else {
       Image($rawfile(`cursors/${this.state.cursorShape}.svg`)).syncLoad(true)

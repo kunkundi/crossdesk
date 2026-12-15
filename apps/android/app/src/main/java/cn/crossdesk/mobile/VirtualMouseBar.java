@@ -21,7 +21,7 @@ import android.widget.TextView;
 @SuppressLint("ViewConstructor")
 final class VirtualMouseBar extends LinearLayout {
     static final int WIDTH_DP = 140, HEIGHT_DP = 68, PINNED_HEIGHT_DP = 48;
-    static final int PINNED_CURSOR_EXTENT_DP = 16;
+    static final int PINNED_HOTSPOT_INSET_DP = 16;
     private static final int FILL_ALPHA = Math.round(255 * .55f);
     private static final int ACTIVE_ALPHA = Math.round(255 * .85f);
     private static final int MIDDLE_HOLD_MS = 350;
@@ -107,21 +107,23 @@ final class VirtualMouseBar extends LinearLayout {
         int panelAlpha = gripPointer == MotionEvent.INVALID_POINTER_ID ? FILL_ALPHA : ACTIVE_ALPHA;
         // Isolate SRC so each face replaces the panel fill without erasing the video.
         int layer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ui.surface);
-        paint.setAlpha(panelAlpha);
-        canvas.drawRoundRect(0, 0, getWidth(), getHeight(), ui.dp(18), ui.dp(18), paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(ui.dp(.5f));
-        paint.setColor(ui.dark ? ui.line : 0xFFD4DAE2);
-        paint.setAlpha(panelAlpha);
-        float inset = paint.getStrokeWidth() / 2f, radius = ui.dp(18) - inset;
-        canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset, radius, radius, paint);
+        if (dragHandle.getVisibility() == VISIBLE) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ui.surface);
+            paint.setAlpha(panelAlpha);
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), ui.dp(18), ui.dp(18), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(ui.dp(.5f));
+            paint.setColor(ui.dark ? ui.line : 0xFFD4DAE2);
+            paint.setAlpha(panelAlpha);
+            float inset = paint.getStrokeWidth() / 2f, radius = ui.dp(18) - inset;
+            canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset, radius, radius, paint);
+        }
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < keys.length; i++) {
             boolean pressed = keys[i].isPressed();
-            if (i == 1 && !pressed) continue;
-            paint.setColor(pressed ? ui.primaryFill : ui.dark ? 0xFF727272 : 0xFFC2C2C2);
+            int fill = i == 1 ? ui.surface : ui.dark ? 0xFF727272 : 0xFFC2C2C2;
+            paint.setColor(pressed ? ui.primaryFill : fill);
             paint.setAlpha(pressed ? ACTIVE_ALPHA : panelAlpha);
             canvas.drawPath(faces[i], paint);
         }
