@@ -1084,18 +1084,14 @@ window_geometry::PhysicalRect PhysicalDisplayBounds(const SDL_Rect& bounds) {
 }
 #endif
 
-bool PositionWindowAtCenter(slint::Window& window, const slint::Window& anchor,
-                            float logical_width, float logical_height) {
-#if defined(_WIN32)
-  if (PositionWindowsStreamWindow(window, anchor, logical_width, logical_height)) return true;
-#endif
-  if (!CanUseGlobalPointerPosition()) {
+bool PositionWindowOnDisplay(slint::Window& window, SDL_DisplayID display,
+                             float logical_width, float logical_height) {
+  if (!CanUseGlobalPointerPosition() || display == 0) {
     return false;
   }
 
-  const SDL_DisplayID display = DisplayForSlintWindow(anchor);
   SDL_Rect usable_bounds{};
-  if (display == 0 || !SDL_GetDisplayUsableBounds(display, &usable_bounds)) {
+  if (!SDL_GetDisplayUsableBounds(display, &usable_bounds)) {
     LOG_WARN("Unable to obtain usable display bounds for stream window: {}",
              SDL_GetError());
     return false;
@@ -1118,6 +1114,50 @@ bool PositionWindowAtCenter(slint::Window& window, const slint::Window& anchor,
       slint::Point<int32_t>{target.x, target.y}));
 #endif
   return true;
+}
+
+std::optional<SDL_Point> GlobalPhysicalPointerPoint() {
+#if defined(_WIN32)
+  POINT pt{};
+  if (GetCursorPos(&pt)) return SDL_Point{pt.x, pt.y};
+  return std::nullopt;
+#else
+  if (!CanUseGlobalPointerPosition()) return std::nullopt;
+  float x = 0.0f, y = 0.0f;
+  SDL_GetGlobalMouseState(&x, &y);
+  return SDL_Point{static_cast<int>(std::lround(x)),
+                   static_cast<int>(std::lround(y))};
+#endif
+}
+
+std::optional<SDL_DisplayID> PickAlternateDisplay(const slint::Window& anchor) {
+  if (!CanUseGlobalPointerPosition()) return std::nullopt;
+  const SDL_DisplayID current = DisplayForSlintWindow(anchor);
+  int count = 0;
+  SDL_DisplayID* displays = SDL_GetDisplays(&count);
+  if (!displays) return std::nullopt;
+  std::optional<SDL_DisplayID> alternate;
+  for (int i = 0; i < count; ++i) {
+    if (displays[i] != 0 && displays[i] != current) {
+      alternate = displays[i];
+      break;
+    }
+  }
+  SDL_free(displays);
+  return alternate;
+}
+
+bool PositionWindowAtCenter(slint::Window& window, const slint::Window& anchor,
+                            float logical_width, float logical_height) {
+#if defined(_WIN32)
+  if (PositionWindowsStreamWindow(window, anchor, logical_width, logical_height)) return true;
+#endif
+  if (!CanUseGlobalPointerPosition()) {
+    return false;
+  }
+
+  const SDL_DisplayID display = DisplayForSlintWindow(anchor);
+  return PositionWindowOnDisplay(window, display, logical_width, logical_height);
 }
 
 template <typename WindowHandle>
@@ -1300,6 +1340,8 @@ struct GuiApplication::StreamView {
 #endif
     std::weak_ptr<const CapturedCursorImage> cursor_pixels;
     void* native_cursor_window = nullptr;
+    std::optional<SDL_DisplayID> target_display;
+    int position_attempts = 0;
     void DetachCursor() {
       if (auto* handle = std::exchange(native_cursor_window, nullptr)) ClearNativeStreamCursor(handle);
     }
@@ -1316,7 +1358,12 @@ struct GuiApplication::StreamView {
         [](const auto& entry) { return entry.second.frame->visible.load(); });
   }
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
-  std::optional<std::pair<int, int>> detach_after_switch;  // Detached slot and replacement.
+  struct PendingDetach {
+    int slot = -1;
+    int replacement = -1;
+    std::optional<SDL_DisplayID> target_display;
+  };
+  std::optional<PendingDetach> detach_after_switch;
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
@@ -1635,6 +1682,15 @@ struct GuiApplication::SlintUi {
   float pointer_x = 0, pointer_y = 0;
   std::set<int> pressed_mouse_buttons;
   PointerMotion pointer_motion;
+  struct TabDragState {
+    std::string remote_id;
+    int source_slot = -1;
+    int tab_index = -1;
+    bool active = false;
+    bool capture_held = false;
+    int start_x = 0;
+    int start_y = 0;
+  } tab_drag;
   uint64_t announcement_version = UINT64_MAX;
   std::string announcement_selected_id, announcement_selected_revision;
   // Share the window shell and dialogs, but keep each component's UI state and
@@ -3563,36 +3619,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     window.set_maximized(maximize);
   });
   stream->on_open_display_window([this, &view](int tab) {
-    const auto& session = view.session;
-    if (tab < 0 || size_t(tab) >= view.tab_displays.size() || view.tab_displays.size() < 2 ||
-        !session->display_windows_supported_ || session->closing_ ||
-        session->connection_status_ != MiniRtcConnectionConnected) return;
-    const int slot = view.tab_displays[tab];
-    if (slot >= kMaxResolutionDisplays || view.display_windows.contains(slot)) return;
-    if (slot == session->selected_display_) {
-      const int next = view.tab_displays[tab == 0 ? 1 : tab - 1];
-      // Keep the current tab until the replacement actually delivers video.
-      if (SwitchStreamDisplay(view, next)) view.detach_after_switch.emplace(slot, next);
-      return;
-    }
-    auto frame = session->display_windows_.Open(
-        slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
-    if (!frame) return;
-    auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
-    BindDisplayWindowInput(view, slot);
-    SyncStreamDisplayTabs(view, true);
-    display.window->window().set_minimized(false);
-    display.window->show();
-#if defined(__APPLE__)
-    MacActivateWindow(display.window->window().appkit_view());
-#elif defined(_WIN32)
-    SetForegroundWindow(display.window->window().win32_hwnd());
-#elif defined(__linux__) && !defined(__OHOS__)
-    auto& native = display.window->window();
-    if (native.wayland_surface()) {
-      platform::ActivateWaylandWindow(native.wayland_display(), native.wayland_surface(), {});
-    }
-#endif
+    OpenDisplayWindowForTab(view, tab, PickAlternateDisplay(view.window->window()));
+  });
+  stream->on_tab_drag([this, &view](int tab, int phase) {
+    HandleDisplayTabDrag(view, -1, tab, phase);
   });
   stream->on_switch_display([this, &view](int tab) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
@@ -6046,6 +6076,20 @@ void GuiApplication::SyncStreamWindows() {
     if (created) InitializeStreamWindow(it->second);
     SyncStreamWindow(it->second);
   }
+#if defined(_WIN32)
+  if (!ui_->tab_drag.remote_id.empty() &&
+      (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) {
+    const std::string remote_id = ui_->tab_drag.remote_id;
+    const int source_slot = ui_->tab_drag.source_slot;
+    const int tab_index = ui_->tab_drag.tab_index;
+    if (auto* drag_view = FindStreamView(remote_id)) {
+      HandleDisplayTabDrag(*drag_view, source_slot, tab_index, 0);
+    } else {
+      if (ui_->tab_drag.capture_held) ReleaseCapture();
+      ui_->tab_drag = {};
+    }
+  }
+#endif
 }
 
 void GuiApplication::InitializeStreamWindow(StreamView& view) {
@@ -6248,6 +6292,9 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   });
   window->on_close_stream_window([&display] { display.Hide(); });
 #endif
+  window->on_tab_drag([this, &view, slot](int tab, int phase) {
+    HandleDisplayTabDrag(view, slot, tab, phase);
+  });
   window->window().on_close_requested([&display] {
     display.DetachCursor();
     return slint::CloseRequestResponse::HideWindow;
@@ -6278,6 +6325,206 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
     if (AcceptStreamInput(view, slot) && UpdateStreamKeyboardCapture(view))
       SendKeyInput(std::string(text), pressed, control, alt, shift, meta);
   });
+}
+
+void GuiApplication::OpenDisplayWindowForTab(
+    StreamView& view, int tab, std::optional<uint32_t> target_display) {
+  const auto& session = view.session;
+  if (tab < 0 || size_t(tab) >= view.tab_displays.size() || view.tab_displays.size() < 2 ||
+      !session->display_windows_supported_ || session->closing_ ||
+      session->connection_status_ != MiniRtcConnectionConnected) return;
+  const int slot = view.tab_displays[tab];
+  if (slot >= kMaxResolutionDisplays || view.display_windows.contains(slot)) return;
+  if (slot == session->selected_display_) {
+    const int next = view.tab_displays[tab == 0 ? 1 : tab - 1];
+    // Keep the current tab until the replacement actually delivers video.
+    if (SwitchStreamDisplay(view, next)) {
+      view.detach_after_switch = StreamView::PendingDetach{
+          slot, next,
+          target_display && *target_display != 0
+              ? std::optional<SDL_DisplayID>(static_cast<SDL_DisplayID>(*target_display))
+              : std::nullopt};
+    }
+    return;
+  }
+  auto frame = session->display_windows_.Open(
+      slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
+  if (!frame) return;
+  auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
+  if (target_display && *target_display != 0) {
+    display.target_display = static_cast<SDL_DisplayID>(*target_display);
+    display.position_attempts = 2;
+  }
+  BindDisplayWindowInput(view, slot);
+  SyncStreamDisplayTabs(view, true);
+  display.window->window().set_minimized(false);
+  display.window->show();
+  if (display.target_display && NativeWindowReady(display.window->window())) {
+    if (PositionWindowOnDisplay(display.window->window(), *display.target_display, 960.0f, 570.0f)) {
+      if (display.position_attempts > 0) --display.position_attempts;
+    }
+  }
+#if defined(__APPLE__)
+  MacActivateWindow(display.window->window().appkit_view());
+#elif defined(_WIN32)
+  SetForegroundWindow(display.window->window().win32_hwnd());
+#elif defined(__linux__) && !defined(__OHOS__)
+  auto& native = display.window->window();
+  if (native.wayland_surface()) {
+    platform::ActivateWaylandWindow(native.wayland_display(), native.wayland_surface(), {});
+  }
+#endif
+}
+
+void GuiApplication::HandleDisplayTabDrag(StreamView& view, int source_slot,
+                                          int tab, int phase) {
+  auto clear_indicators = [&view] {
+    view.window->set_tab_drop_target(false);
+    view.window->set_tab_detach_preview(false);
+    for (auto& [_, disp] : view.display_windows) {
+      disp.window->set_tab_drop_target(false);
+      disp.window->set_tab_detach_preview(false);
+    }
+  };
+  auto release_drag_capture = [this] {
+#if defined(_WIN32)
+    if (ui_->tab_drag.capture_held) {
+      ReleaseCapture();
+      ui_->tab_drag.capture_held = false;
+    }
+#else
+    ui_->tab_drag.capture_held = false;
+#endif
+  };
+  auto is_over_window = [](const auto& handle, const SDL_Point& pt) {
+    if (!handle->window().is_visible() || handle->window().is_minimized()) return false;
+#if defined(_WIN32)
+    HWND hwnd = handle->window().win32_hwnd();
+    if (hwnd) {
+      RECT rect{};
+      if (GetWindowRect(hwnd, &rect)) {
+        return pt.x >= rect.left && pt.x <= rect.right &&
+               pt.y >= rect.top && pt.y <= rect.bottom;
+      }
+    }
+#endif
+    const auto pos = handle->window().position();
+    const auto size = handle->window().size();
+    return pt.x >= pos.x && pt.x <= pos.x + static_cast<int>(size.width) &&
+           pt.y >= pos.y && pt.y <= pos.y + static_cast<int>(size.height);
+  };
+  auto is_over_titlebar = [](const auto& handle, const SDL_Point& pt) {
+    const auto pos = handle->window().position();
+    const auto size = handle->window().size();
+    const float scale = std::max(1.0f, handle->window().scale_factor());
+    const int bar_px = static_cast<int>(std::lround(44.0f * scale));
+    return pt.x >= pos.x - 16 && pt.x <= pos.x + static_cast<int>(size.width) + 16 &&
+           pt.y >= pos.y - 16 && pt.y <= pos.y + bar_px;
+  };
+
+  if (phase == 1) {
+    release_drag_capture();
+    const auto pt = GlobalPhysicalPointerPoint().value_or(SDL_Point{0, 0});
+    ui_->tab_drag = {view.session->remote_id_, source_slot, tab, false, false, pt.x, pt.y};
+    clear_indicators();
+    return;
+  }
+  if (phase == 3) {
+    release_drag_capture();
+    ui_->tab_drag = {};
+    clear_indicators();
+    return;
+  }
+
+  const auto pt = GlobalPhysicalPointerPoint();
+  if (phase == 2) {
+    if (ui_->tab_drag.remote_id != view.session->remote_id_ ||
+        ui_->tab_drag.source_slot != source_slot ||
+        ui_->tab_drag.tab_index != tab || !pt) {
+      return;
+    }
+    const bool can_drag = source_slot >= 0 ||
+        (view.session->display_windows_supported_ && view.tab_displays.size() >= 2);
+    if (!can_drag) return;
+    if (!ui_->tab_drag.active &&
+        (std::abs(pt->x - ui_->tab_drag.start_x) > 8 ||
+         std::abs(pt->y - ui_->tab_drag.start_y) > 8)) {
+      ui_->tab_drag.active = true;
+#if defined(_WIN32)
+      HWND source_hwnd = nullptr;
+      if (source_slot < 0) {
+        source_hwnd = view.window->window().win32_hwnd();
+      } else if (auto it = view.display_windows.find(source_slot); it != view.display_windows.end()) {
+        source_hwnd = it->second.window->window().win32_hwnd();
+      }
+      if (source_hwnd) {
+        SetCapture(source_hwnd);
+        ui_->tab_drag.capture_held = true;
+      }
+#endif
+    }
+    clear_indicators();
+    if (!ui_->tab_drag.active) return;
+    if (source_slot < 0) {
+      if (!is_over_titlebar(view.window, *pt)) {
+        view.window->set_tab_detach_preview(true);
+      }
+    } else if (is_over_window(view.window, *pt)) {
+      view.window->set_tab_drop_target(true);
+    }
+    return;
+  }
+
+  if (phase == 0) {
+    const bool matching = ui_->tab_drag.remote_id == view.session->remote_id_ &&
+                          ui_->tab_drag.source_slot == source_slot &&
+                          ui_->tab_drag.tab_index == tab;
+    const bool was_dragging = matching && ui_->tab_drag.active;
+    release_drag_capture();
+    ui_->tab_drag = {};
+    clear_indicators();
+    if (!was_dragging) {
+      if (source_slot < 0 && tab >= 0 && size_t(tab) < view.tab_displays.size()) {
+        SwitchStreamDisplay(view, view.tab_displays[tab]);
+      }
+      return;
+    }
+    if (!pt) return;
+    if (source_slot < 0) {
+      if (!is_over_titlebar(view.window, *pt)) {
+        const SDL_DisplayID drop_display = SDL_GetDisplayForPoint(&*pt);
+        std::optional<uint32_t> target;
+        if (drop_display != 0) target = static_cast<uint32_t>(drop_display);
+        OpenDisplayWindowForTab(view, tab, target);
+      }
+    } else {
+      auto it = view.display_windows.find(source_slot);
+      if (it == view.display_windows.end()) return;
+      if (is_over_window(view.window, *pt)) {
+        it->second.Hide();
+        SyncDisplayWindows(view);
+        SyncStreamDisplayTabs(view, true);
+        SwitchStreamDisplay(view, source_slot);
+        view.window->window().set_minimized(false);
+        view.window->show();
+#if defined(_WIN32)
+        SetForegroundWindow(view.window->window().win32_hwnd());
+#elif defined(__APPLE__)
+        MacActivateWindow(view.window->window().appkit_view());
+#endif
+      } else {
+        const SDL_DisplayID drop_display = SDL_GetDisplayForPoint(&*pt);
+        if (drop_display != 0 && drop_display != DisplayForSlintWindow(it->second.window->window())) {
+          it->second.target_display = drop_display;
+          it->second.position_attempts = 2;
+          if (NativeWindowReady(it->second.window->window()) &&
+              PositionWindowOnDisplay(it->second.window->window(), drop_display, 960.0f, 570.0f)) {
+            --it->second.position_attempts;
+          }
+        }
+      }
+    }
+  }
 }
 
 bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
@@ -6335,11 +6582,16 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     session.cursor_presentation_ = {};
   }
   if (view.detach_after_switch && selection.pending < 0) {
-    const auto [slot, replacement] = *view.detach_after_switch;
+    const auto pending = *view.detach_after_switch;
     view.detach_after_switch.reset();
-    const auto tab = std::find(view.tab_displays.begin(), view.tab_displays.end(), slot);
-    if (available && replacement == selection.current && tab != view.tab_displays.end())
-      view.window->invoke_open_display_window(int(tab - view.tab_displays.begin()));
+    const auto tab = std::find(view.tab_displays.begin(), view.tab_displays.end(), pending.slot);
+    if (available && pending.replacement == selection.current && tab != view.tab_displays.end()) {
+      OpenDisplayWindowForTab(
+          view, int(tab - view.tab_displays.begin()),
+          pending.target_display
+              ? std::optional<uint32_t>(static_cast<uint32_t>(*pending.target_display))
+              : std::nullopt);
+    }
   }
   if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
   bool physical_displays_off;
@@ -6382,6 +6634,13 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       display.window->set_windows_titlebar(false);
     if (!display.window->get_windows_titlebar()) ConfigureWindowsNativeTitlebar(display.window);
 #endif
+    if (display.position_attempts > 0 && display.target_display &&
+        NativeWindowReady(native)) {
+      if (PositionWindowOnDisplay(native, *display.target_display, 960.0f, 570.0f))
+        --display.position_attempts;
+      else
+        display.position_attempts = 0;
+    }
     auto& frame = *display.frame;
     const bool visible = !display.window->window().is_minimized();
     const bool was_visible = frame.visible.exchange(visible);
