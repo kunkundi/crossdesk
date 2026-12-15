@@ -89,6 +89,24 @@ bool TestNativeTouch() {
   expect(!snap(4, 3, {-199, 301}), "a different icon must keep its own tap");
   expect(!snap(-1, 3, {-199, 301}) && !snap(0, 0, {-199, 301}),
          "missing hit data must not create an icon tap");
+
+  using crossdesk::TouchDragStart;
+  auto drag = [](POINT point, int ms) {
+    return crossdesk::ClassifyTouchDrag(point, {100, 100}, crossdesk::TouchContactRadius(48),
+                                         std::chrono::milliseconds(ms));
+  };
+  expect(drag({100, 100}, 2000) == TouchDragStart::pending,
+         "a stationary long tap must not turn into a drag");
+  expect(drag({115, 100}, 90) == TouchDragStart::pending &&
+             drag({112, 91}, 800) == TouchDragStart::pending,
+         "finger jitter must not consume a later long-press drag");
+  expect(drag({116, 100}, 80) == TouchDragStart::direct,
+         "immediate motion must keep its native stream");
+  expect(drag({115, 104}, 650) == TouchDragStart::after_hold,
+         "diagonal movement must start the drag before a right-button event");
+  expect(drag({84, 100}, 350) == TouchDragStart::after_hold &&
+             drag({100, 136}, 2300) == TouchDragStart::after_hold,
+         "a held finger moving past the contact must start a normal drag");
   return ok;
 }
 #endif

@@ -49,6 +49,7 @@ class PlatformMouseController final : public MouseController {
     POINT last;
     SIZE drag_threshold;
     TapTarget tap_target;
+    HWND hold_window;
     Clock::time_point down_time;
     Clock::time_point last_move{};
     bool dragging = false;

@@ -4,9 +4,15 @@
 #include <Windows.h>
 #include <oleacc.h>
 
-#include <cstdlib>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 
 namespace crossdesk {
+
+inline LONG TouchContactRadius(int icon_size) {
+  return (std::max)(4, icon_size / 6);
+}
 
 // Derive the rectangle and pressure from the final injected frame. Both the
 // position of a snapped tap and the flags of a last drag update can change.
@@ -22,6 +28,19 @@ inline void SetTouchContactArea(POINTER_TOUCH_INFO& touch, LONG radius) {
 inline bool WithinTouchThreshold(POINT point, POINT origin, SIZE threshold) {
   return std::abs(point.x - origin.x) <= threshold.cx &&
          std::abs(point.y - origin.y) <= threshold.cy;
+}
+
+// Small movements can exceed the mouse drag threshold while Windows still
+// recognizes a press and hold. Wait for a full contact width before deciding.
+enum class TouchDragStart { pending, direct, after_hold };
+
+inline TouchDragStart ClassifyTouchDrag(POINT point, POINT origin, LONG radius,
+                                        std::chrono::steady_clock::duration elapsed) {
+  // Account for diagonal movement before Windows emits a right-button event.
+  const auto distance = std::hypot(double(point.x) - origin.x, double(point.y) - origin.y);
+  if (distance <= 2 * radius - 1) return TouchDragStart::pending;
+  return elapsed >= std::chrono::milliseconds(350) ? TouchDragStart::after_hold
+                                                   : TouchDragStart::direct;
 }
 
 // Only forgive a near miss on the background. Never steal another icon

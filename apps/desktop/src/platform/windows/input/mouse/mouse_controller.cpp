@@ -54,7 +54,7 @@ const auto destroy_touch = reinterpret_cast<decltype(&DestroySyntheticPointerDev
 bool InjectPointers(HSYNTHETICPOINTERDEVICE device, POINTER_TYPE_INFO* pointers,
                     UINT32 count) {
   if (pointers[0].type == PT_TOUCH) {
-    const LONG radius = std::max(4, GetSystemMetrics(SM_CXICON) / 6);
+    const LONG radius = TouchContactRadius(GetSystemMetrics(SM_CXICON));
     for (UINT32 i = 0; i < count; ++i)
       SetTouchContactArea(pointers[i].touchInfo, radius);
   }
@@ -164,13 +164,44 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
     else if (IsCaptionButton(window, raw)) tap = TapTarget::caption_button;
     const SIZE threshold = FingerDragThreshold(tap != TapTarget::none);
     last_tap_.reset();
-    finger_ = FingerStroke{raw, target, target, threshold, tap, now};
+    HWND hold_window = window;
+    if (icon) hold_window = DesktopIconList(window);
+    if (tap == TapTarget::caption_button) hold_window = nullptr;
+    finger_ = FingerStroke{raw, target, target, threshold, tap, hold_window, now};
   }
   // A remaining finger after a pinch keeps its original native stream.
   if (!finger_) return InjectPointers(device, &pointer, 1);
   auto& stroke = *finger_;
   if (!WithinTouchThreshold(raw, stroke.down, stroke.drag_threshold))
     stroke.dragging = true;
+  if (stroke.dragging && stroke.hold_window) {
+    const auto drag = ClassifyTouchDrag(raw, stroke.down,
+                                        TouchContactRadius(GetSystemMetrics(SM_CXICON)),
+                                        now - stroke.down_time);
+    const HWND window = stroke.hold_window;
+    if (drag != TouchDragStart::pending) stroke.hold_window = nullptr;
+    // Windows can promote a stationary finger to a right-button drag. Only
+    // restart once movement confirms a drag, never on a stationary long tap.
+    // Retiring the device avoids delivering a right-button up to Explorer.
+    const auto same_window = [&] {
+      HWND current = WindowFromPoint(stroke.target);
+      if (stroke.tap_target == TapTarget::desktop_icon) current = DesktopIconList(current);
+      return current == window;
+    };
+    if (drag == TouchDragStart::after_hold && same_window()) {
+      destroy_touch(device);
+      device = create_touch(PT_TOUCH, kMaxTouchContacts, POINTER_FEEDBACK_DEFAULT);
+      touch_device_ = device;
+      if (!device) return false;
+      auto start = pointer;
+      auto& down = start.touchInfo.pointerInfo;
+      down.ptPixelLocation = {stroke.target.x - virtual_origin.x,
+                              stroke.target.y - virtual_origin.y};
+      down.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+      if (!InjectPointers(device, &start, 1)) return false;
+      stroke.last = stroke.target;
+    }
+  }
   const POINT position = stroke.tap_target != TapTarget::none && !stroke.dragging
                              ? stroke.target : raw;
   info.ptPixelLocation = {position.x - virtual_origin.x, position.y - virtual_origin.y};

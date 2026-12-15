@@ -11,6 +11,11 @@
 #include <chrono>
 #include <optional>
 #include <utility>
+#ifdef _WIN32
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#endif
 
 #include "device_controller.h"
 #include "features/input/input_outcome.h"
@@ -84,6 +89,8 @@ class NativeTouchSession {
 
   // Windows can cancel a stationary synthetic contact when the phone stops
   // reporting moves. Only repeat frames that were successfully injected.
+  std::optional<Clock::time_point> NextRefresh() const { return refresh_after_; }
+
   void RefreshStationaryContacts(MouseController& controller, Clock::time_point now) {
     if (!refresh_after_ || now < *refresh_after_) return;
     if (controller.InjectTouch(contacts_, *display_)) {
@@ -100,6 +107,42 @@ class NativeTouchSession {
   std::optional<DisplayInfo> display_;
   std::vector<TouchContact> contacts_;
 };
+
+#ifdef _WIN32
+// The UI can sleep or block for longer than the synthetic contact timeout.
+// Serialize refreshes with real input, cancellation and controller replacement.
+class WindowsTouchRefresh {
+ public:
+  WindowsTouchRefresh(std::mutex& mutex, NativeTouchSession& session, MouseController*& controller)
+      : mutex_(mutex), session_(session), controller_(controller) {}
+
+  // Called under mutex_ when a new finger gesture needs its first refresh.
+  void Arm() {
+    if (worker_.joinable()) {
+      ready_.notify_one();
+      return;
+    }
+    worker_ = std::jthread([this](std::stop_token stop) {
+      std::unique_lock lock(mutex_);
+      while (ready_.wait(lock, stop, [this] { return controller_ && session_.NextRefresh(); })) {
+        const auto due = *session_.NextRefresh();
+        ready_.wait_until(lock, stop, due, [] { return false; });
+        if (stop.stop_requested()) break;
+        // A move, lift or reset during the wait may have changed the deadline.
+        if (controller_)
+          session_.RefreshStationaryContacts(*controller_, std::chrono::steady_clock::now());
+      }
+    });
+  }
+
+ private:
+  std::mutex& mutex_;
+  NativeTouchSession& session_;
+  MouseController*& controller_;
+  std::condition_variable_any ready_;
+  std::jthread worker_;  // Stop and join before destroying the condition variable.
+};
+#endif
 
 }  // namespace crossdesk
 
