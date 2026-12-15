@@ -53,9 +53,10 @@ class Clipboard {
 #else
   static std::optional<std::vector<std::string>> GetFiles();
 #endif
-  // Snapshot the current copy. A busy clipboard is retried without advancing
-  // the baseline. Compression runs later on the transfer worker.
-  static std::optional<ClipboardImage> GetImage(uint64_t& sequence);
+  // Inspect native pixels alongside the file list from the same copy.
+  // An empty image preserves the files. Retry a busy clipboard on nullopt.
+  static std::optional<ClipboardImage> GetImage(uint64_t& sequence,
+                                                const std::vector<std::string>& files);
   static bool SetFiles(const std::vector<std::string>& paths);
   // Publish metadata only. File contents are requested by an actual OS paste.
   // Keep enumerators distinct from X11 macros, including None and Success.

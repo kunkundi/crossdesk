@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace crossdesk {
@@ -25,6 +26,20 @@ struct ClipboardImage {
   static bool ValidSize(uint32_t width, uint32_t height) {
     return width && height && width <= 16384 && height <= 16384 &&
            uint64_t(width) * height * 4 <= kMaxBytes;
+  }
+  // Screenshot tools can attach a file to the native pixels. Never open
+  // that path to obtain the image or replace a multi-file selection.
+  static bool CanPreferImage(const std::vector<std::string>& files) {
+    if (files.empty()) return true;
+    if (files.size() != 1) return false;
+    const auto dot = files.front().rfind('.');
+    if (dot == std::string::npos) return false;
+    auto ext = files.front().substr(dot);
+    for (auto& c : ext) {
+      if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    }
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" ||
+           ext == ".tif" || ext == ".tiff" || ext == ".webp" || ext == ".avif";
   }
   // GlobalSize on Windows can include allocation padding after IEND.
   // Keep only the PNG stream and check its dimensions before decoding.

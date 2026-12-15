@@ -759,8 +759,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!snapshot) return;
   auto files = std::move(*snapshot);
   ClipboardImage image;
-  // Preserve file and text priority. A rich document may supply a bitmap
-  // preview alongside its text. Do not materialize a pre-session image.
+  // Do not materialize a pre-session image.
   // X11 can report an ownership change just before SDL learns the formats.
   const bool check_image = !change || (!baseline && (change != sampled_change_ ||
       (kPollClipboardContents && !last_image_ && update == LocalUpdate::ExternalChange)));
@@ -769,14 +768,16 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     std::lock_guard lock(file_sessions_mutex_);
     return !file_sessions_.empty();
   };
-  if (files.empty() && check_image && has_file_channel()) {
-    auto captured = Clipboard::GetImage(file_sequence);
+  if (check_image && has_file_channel()) {
+    auto captured = Clipboard::GetImage(file_sequence, files);
     if (!captured || (kPollClipboardContents && change != LocalChangeCount())) {
       read_interrupted_ = true;
       next_poll_ = now + std::chrono::milliseconds(16);
       return;
     }
     image = std::move(*captured);
+    // Keep the original files as a fallback until we have native pixels.
+    if (image) files.clear();
   } else if (files.empty() && !check_image && last_image_ && !baseline) {
     // Linux polls even when its native change counter has not advanced.
     if (local_files_) SendLocalFiles(false);

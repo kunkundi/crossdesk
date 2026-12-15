@@ -105,11 +105,21 @@ ClipboardImage::Bytes ClipboardImage::Convert(const Bytes& input, bool to_png) {
   return result;
 }
 
-std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence) {
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence,
+                                                  const std::vector<std::string>& files) {
+  if (!ClipboardImage::CanPreferImage(files)) return ClipboardImage{};
   @autoreleasepool {
     NSPasteboard* board = NSPasteboard.generalPasteboard;
+    if (sequence != uint64_t(board.changeCount)) return std::nullopt;
     NSString* type = [board availableTypeFromArray:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
-    if (!type || [board.types containsObject:NSPasteboardTypeString]) return ClipboardImage{};
+    if (!type) return ClipboardImage{};
+    // A document may include a bitmap preview. File copies already take
+    // precedence over their accompanying text, which can be a file URL.
+    if (files.empty() && [board.types containsObject:NSPasteboardTypeString]) {
+      NSString* text = [board stringForType:NSPasteboardTypeString];
+      if (!text || sequence != uint64_t(board.changeCount)) return std::nullopt;
+      if (text.length) return ClipboardImage{};
+    }
     NSData* data = [board dataForType:type];
     if (!data || sequence != uint64_t(board.changeCount)) return std::nullopt;
     if (!data.length || data.length > ClipboardImage::kMaxBytes) return ClipboardImage{};
