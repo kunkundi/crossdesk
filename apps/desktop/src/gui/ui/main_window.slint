@@ -241,6 +241,11 @@ export global UiStrings {
     in-out property <string> unknown-platform: "Unknown platform";
     in-out property <string> privacy-local-unlock: "Allow privacy screen unlock while controlled";
     in-out property <string> auto-virtual-display: "Create a virtual display when no monitor is connected";
+    in-out property <string> keyboard-settings: "Keyboard";
+    in-out property <string> modifier-mapping: "Modifier key mapping";
+    in-out property <[string]> modifier-presets: ["By key name", "Swap Ctrl and Command", "By key position", "Custom"];
+    in-out property <[string]> modifier-local-keys: ["Ctrl", "Alt", "Win"];
+    in-out property <[string]> modifier-remote-keys: ["Control", "Option", "Command"];
     in-out property <string> privacy-mode: "Privacy screen mode";
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> capture-all-audio-outputs: "Capture all audio outputs";
@@ -1087,6 +1092,46 @@ export component MainWindow inherits Window {
     in-out property <bool> auto-virtual-display: true;
     in property <bool> immersive-fullscreen-available: false;
     in-out property <bool> immersive-fullscreen: true;
+    // Modifier mapping: preset 0 by key name, 1 Ctrl <-> Command, 2 key position,
+    // 3 custom. Key indices are 0 Ctrl, 1 Alt/Option, 2 Win/Command.
+    in property <bool> modifier-mapping-available: false;
+    in-out property <int> modifier-preset-index: 0;
+    in-out property <int> modifier-control-index: 0;
+    in-out property <int> modifier-alt-index: 1;
+    in-out property <int> modifier-meta-index: 2;
+    private property <int> saved-modifier-preset-index: 0;
+    private property <int> saved-modifier-control-index: 0;
+    private property <int> saved-modifier-alt-index: 1;
+    private property <int> saved-modifier-meta-index: 2;
+    out property <bool> modifier-mapping-edited:
+        root.modifier-preset-index != root.saved-modifier-preset-index
+        || (root.modifier-preset-index == 3
+            && (root.modifier-control-index != root.saved-modifier-control-index
+                || root.modifier-alt-index != root.saved-modifier-alt-index
+                || root.modifier-meta-index != root.saved-modifier-meta-index));
+    public function sync-modifier-mapping(preset: int, control: int, alt: int, meta: int) {
+        if !root.modifier-mapping-edited {
+            root.modifier-preset-index = preset;
+            root.modifier-control-index = control;
+            root.modifier-alt-index = alt;
+            root.modifier-meta-index = meta;
+        }
+        root.saved-modifier-preset-index = preset;
+        root.saved-modifier-control-index = control;
+        root.saved-modifier-alt-index = alt;
+        root.saved-modifier-meta-index = meta;
+    }
+    // Choosing a preset also fills the custom rows, so switching to Custom
+    // starts from the mapping that was just selected.
+    function choose-modifier-preset(index: int) {
+        if index == 0 {
+            root.modifier-control-index = 0; root.modifier-alt-index = 1; root.modifier-meta-index = 2;
+        } else if index == 1 {
+            root.modifier-control-index = 2; root.modifier-alt-index = 1; root.modifier-meta-index = 0;
+        } else if index == 2 {
+            root.modifier-control-index = 0; root.modifier-alt-index = 2; root.modifier-meta-index = 1;
+        }
+    }
     in property <[string]> privacy-mode-options;
     in property <[bool]> privacy-modes-enabled;
     in-out property <int> privacy-mode-index: 0;
@@ -3831,6 +3876,48 @@ export component MainWindow inherits Window {
                             if root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;
                                 checked <=> root.auto-virtual-display;
+                            }
+                        }
+                        if root.modifier-mapping-available: SettingsGroup {
+                            title: UiStrings.keyboard-settings;
+                            rows: root.modifier-preset-index == 3 ? 4 : 1;
+                            SettingsRow {
+                                label: UiStrings.modifier-mapping;
+                                label-reserve: modifier-preset-select.width + 28px;
+                                divider: root.modifier-preset-index == 3;
+                                modifier-preset-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 268px;
+                                    model: UiStrings.modifier-presets;
+                                    current-index <=> root.modifier-preset-index;
+                                    selected(index) => { root.choose-modifier-preset(index); }
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[0];
+                                label-reserve: 188px;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-control-index;
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[1];
+                                label-reserve: 188px;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-alt-index;
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[2];
+                                label-reserve: 188px; divider: false;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-meta-index;
+                                }
                             }
                         }
                         SettingsGroup {

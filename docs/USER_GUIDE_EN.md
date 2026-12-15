@@ -274,7 +274,14 @@ Open **Video settings** on the control bar and adjust **Scroll sensitivity** for
 
 On Windows controllers, **Video settings → Forward system shortcuts (global hook)** is on by default. Turn it off to keep system shortcuts such as `Alt+Tab` and `Win+D` on the local PC. The session window still forwards ordinary keys. This setting applies to all sessions and persists across restarts.
 
-When connecting between macOS and Windows or Linux, **Video settings → Swap Ctrl and Command** on the session toolbar is on by default. From Windows or Linux, `Ctrl` sends `Command` and `Win` or `Super` sends `Control`. From macOS, `Command` sends `Ctrl` and `Control` sends `Win` or `Super`. Changes apply to all supported sessions and persist across restarts.
+When controlling between macOS and Windows / Linux, use **Video settings → Modifier key mapping** on the session toolbar (or **Settings → Keyboard → Modifier key mapping** in the main window) to choose how Ctrl, Alt / Option, and Win / Super / Command correspond:
+
+- **By key name**: the Windows `Win` key or Linux `Super` key sends macOS `Command`, and `Alt` sends `Option`.
+- **Swap Ctrl and Command** (default): when controlling macOS from Windows or Linux, local `Ctrl` sends remote `Command` and `Win` or `Super` sends remote `Control`; when controlling Windows or Linux from macOS, local `Command` sends remote `Ctrl` and local `Control` sends remote `Win` or `Super`.
+- **By key position**: keys correspond by their position at the bottom-left of the keyboard, so macOS `⌃` `⌥` `⌘` send Windows `Ctrl` `Win` `Alt` (Alt / Option and Win / Command are swapped), and the same applies in the other direction.
+- **Custom**: in the main window settings, choose which remote modifier local Ctrl, Alt / Option, and Win / Super / Command each send. The in-session Video settings menu switches between presets only.
+
+Changes apply to all supported sessions and persist across restarts. A mapping change made while a modifier is held takes effect after all modifiers are released.
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux requires X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are not supported. Choices come from the monitor or virtual display server; no additional modes are created for virtual screens that expose only one mode.
 
@@ -325,6 +332,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Video Encode Format | Choose H.264, H.265, or AV1. The default, H.265, falls back to H.264 when either peer lacks support. Select H.264 to use it exclusively. Upgrading maps the combined H.264/H.265 setting to H.265 and preserves AV1. Windows and CUDA-enabled Linux x86-64 builds support hardware AV1 encoding and decoding on compatible GPUs. Macs encode AV1 with SVT-AV1 and can decode it in hardware on supported models. Desktop software fallbacks are SVT-AV1 for encoding and dav1d for decoding. |
 | Low-load encoding | On by default. New desktop connections prefer the encoder’s low-load settings when available. |
 | Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
+| Modifier key mapping | Applies when controlling between macOS and Windows / Linux; Ctrl and Command are swapped by default. Choose By key name, By key position, or a custom mapping for each modifier; presets can also be switched in the session toolbar’s Video settings menu, see [Session controls](#session). |
 | Connection mode | ID connections only, IP direct only, or ID and direct IP. New installations default to ID and direct IP. |
 | Use third-party network time | Off by default. If work requires a different system date, turn this on and save. CrossDesk uses Roughtime to check ID server certificates and relay credential expiry without changing your system clock. In dual mode, direct IP connections also use this time to create and verify certificates. At startup, connections wait for verified time and the client retries automatically. IP-only mode and proxy configurations continue to use system time. Allow outbound IPv4 traffic on UDP port 5319. |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |

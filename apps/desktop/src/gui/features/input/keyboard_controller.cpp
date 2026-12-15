@@ -146,21 +146,25 @@ void KeyboardController::SendCapturedEvent(const CapturedKeyboardQueue::Event& e
       return;
     }
     // Resolve the remote Win key after earlier events have been drained.
-    // A held chord keeps the swap preference it started with.
+    // A held chord keeps the modifier mapping it started with.
     auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
     if (!target) return;
-    const bool command = IsKeyPressed(0x5B) || IsKeyPressed(0x5C);
-    const bool control = IsKeyPressed(0x11) || IsKeyPressed(0xA2) || IsKeyPressed(0xA3);
-    bool swap = owner_.config_center_ && owner_.config_center_->IsSwapMacosCtrlCmd();
+    auto mapping = owner_.config_center_ ? owner_.config_center_->GetModifierMapping()
+                                         : ModifierMapping{};
     {
       std::lock_guard lock(target->remote_version_mutex_);
       if (target->remote_platform_ != HostPlatform::Windows) return;
-      if (command || control) swap = target->modifier_swap_.SwapsCurrentChord();
+      mapping = target->modifier_swap_.ChordMapping().value_or(mapping);
     }
-    const bool win_held = swap ? control : command;
+    const bool win_held = SendsRemoteModifier(mapping, ModifierKey::Meta);
     const bool task_view = event.system_key == MacSystemKey::MissionControl;
-    if ((swap ? command : control) || (task_view && IsKeyPressed(0x09))) return;
-    const int win = swap ? 0xA2 : 0x5B;
+    if (SendsRemoteModifier(mapping, ModifierKey::Control) ||
+        (task_view && IsKeyPressed(0x09))) return;
+    // A custom mapping may leave no local key that sends Win.
+    const auto local_win = mapping.LocalFor(ModifierKey::Meta);
+    if (!local_win) return;
+    static constexpr int kLeftKeys[] = {0xA2, 0xA4, 0x5B};  // Ctrl, Alt, Win
+    const int win = kLeftKeys[ModifierMapping::KeyIndex(*local_win)];
     if (!win_held) SendKeyCommand(win, true);
     if (task_view) {
       SendKeyCommand(0x09, true, 0x0F);
@@ -432,19 +436,28 @@ bool KeyboardController::IsPasteShortcut(int key_code) {
   if (key_code != 'V' && key_code != 0x2d) return false;
   const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
   if (!session || !session->CanSyncClipboard()) return false;
-  bool mac, swapped;
+  bool mac;
+  ModifierMapping mapping;
   {
     std::lock_guard lock(session->remote_version_mutex_);
     mac = session->remote_platform_ == HostPlatform::MacOS;
-    swapped = session->modifier_swap_.SwapsCurrentChord();
+    mapping = session->modifier_swap_.ChordMapping().value_or(mapping);
   }
   if (key_code == 0x2d)  // Shift+Insert on Windows and Linux
     return !mac && (IsKeyPressed(0x10) || IsKeyPressed(0xa0) || IsKeyPressed(0xa1));
-  const bool meta = IsKeyPressed(0x5b) || IsKeyPressed(0x5c);
-  const bool ctrl = IsKeyPressed(0x11) || IsKeyPressed(0xa2) || IsKeyPressed(0xa3);
+  const bool meta = SendsRemoteModifier(mapping, ModifierKey::Meta);
+  const bool ctrl = SendsRemoteModifier(mapping, ModifierKey::Control);
   // Use the mapping locked in when the modifier went down. Win+V on
   // Windows opens clipboard history and must remain a normal shortcut.
-  return mac != swapped ? meta && !ctrl : ctrl && !meta;
+  return mac ? meta && !ctrl : ctrl && !meta;
+}
+
+bool KeyboardController::SendsRemoteModifier(const ModifierMapping& mapping,
+                                             ModifierKey remote) {
+  return mapping.Sends(
+      remote, IsKeyPressed(0x11) || IsKeyPressed(0xA2) || IsKeyPressed(0xA3),
+      IsKeyPressed(0x12) || IsKeyPressed(0xA4) || IsKeyPressed(0xA5),
+      IsKeyPressed(0x5B) || IsKeyPressed(0x5C));
 }
 
 bool KeyboardController::DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise) {

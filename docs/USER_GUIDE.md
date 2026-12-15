@@ -280,7 +280,14 @@ Windows、macOS、Linux（X11 和 Wayland）及鸿蒙 PC 之间远控时，可�
 
 Windows 控制端默认开启控制栏中的 **画面设置 → 转发系统快捷键（全局键盘钩子）**。关闭后，普通按键仍通过会话窗口发送，`Alt+Tab`、`Win+D` 等系统快捷键由本机处理。此选项适用于所有会话，重启后仍然有效。
 
-macOS 与 Windows 或 Linux 互控时，控制栏 **画面设置 → 互换 Ctrl 与 Command** 默认开启。从 Windows 或 Linux 控制 macOS 时，`Ctrl` 对应 `Command`，`Win` 或 `Super` 对应 `Control`。反向控制时，`Command` 对应 `Ctrl`，`Control` 对应 `Win` 或 `Super`。切换后，所有适用的会话会同步更新，重启后保留选择。
+在 macOS 与 Windows / Linux 之间远控时，可在控制栏的 **画面设置 → 修饰键映射**（或主窗口 **设置 → 键盘 → 修饰键映射**）中调整 Ctrl、Alt / Option 与 Win / Super / Command 的对应关系：
+
+- **按键名对应**：Windows 的 `Win` 键或 Linux 的 `Super` 键对应 macOS 的 `Command`，`Alt` 对应 `Option`。
+- **互换 Ctrl 与 Command**（默认）：从 Windows 或 Linux 控制 macOS 时，本地 `Ctrl` 映射为远端 `Command`，`Win` 或 `Super` 映射为远端 `Control`；从 macOS 控制 Windows 或 Linux 时，本地 `Command` 映射为远端 `Ctrl`，本地 `Control` 映射为远端 `Win` 或 `Super`。
+- **按键盘位置**：按键盘左下角的物理位置对应，macOS 的 `⌃` `⌥` `⌘` 依次对应 Windows 的 `Ctrl` `Win` `Alt`（即 Alt / Option 与 Win / Command 互换），反向控制时同理。
+- **自定义**：在主窗口设置中分别指定本地 Ctrl、Alt / Option、Win / Super / Command 发送为远端的哪个修饰键。会话中的画面设置只能切换预设。
+
+更改后，所有适用的会话会同步更新，重启后保留选择。按住修饰键期间更改映射，会在所有修饰键松开后生效。
 
 被控端为 Windows、macOS 或 Linux X11 时，还可在 **画面设置 → 分辨率** 中选择当前显示器支持的桌面分辨率。调整无需重连，最后一个控制端断开后会恢复连接期间首次调整前的显示模式。Linux 需要使用 X11 采集及支持 RandR 的显示服务器；Wayland、XWayland 和使用自定义缩放或平移的显示配置暂不支持。可选分辨率由显示器或虚拟显示服务器提供，仅提供一个模式的虚拟屏不会额外生成模式。
 
@@ -331,6 +338,7 @@ macOS 与 Windows 或 Linux 互控时，控制栏 **画面设置 → 互换 Ctrl
 | 视频编码格式 | 可选 H.264、H.265 或 AV1。默认选择 H.265，两端支持时使用 H.265，否则回退到 H.264。选择 H.264 可固定使用该格式。升级后，原 H.264/H.265 选项变为 H.265，原 AV1 选项保持不变。Windows 和启用 CUDA 的 Linux x86-64 可在兼容硬件上使用 AV1 硬编和硬解。macOS 使用 SVT-AV1 编码，支持的机型可硬解。桌面端缺少 AV1 硬编或硬解时，分别使用 SVT-AV1 或 dav1d |
 | 低负载编码 | 默认开启，从下一次桌面连接起优先使用编码器支持的低负载设置 |
 | 最小化时暂停视频 | 默认开启，最小化普通控制窗口可减少本机视频解码开销。已开启的远端声音在窗口失焦或最小化时仍会播放，需要静音时点击会话工具栏的扬声器 |
+| 修饰键映射 | 在 macOS 与 Windows / Linux 之间远控时生效，默认互换 Ctrl 与 Command。可改为按键名对应、按键盘位置，或自定义每个修饰键；预设也可在会话工具栏的画面设置中即时切换，见[会话中的常用操作](#session) |
 | 连接模式 | 可选仅 ID 连接、仅 IP 直连、ID/IP 双模式。新安装默认使用 ID/IP 双模式。 |
 | 使用第三方网络时间 | 默认关闭。若电脑因工作需要设置了其他日期，打开此项并保存。客户端通过 Roughtime 获取网络时间，用于校验 ID 连接的服务器证书和中继凭据，不更改系统时钟。在 ID/IP 双模式下，IP 直连也使用该时间创建和验证证书。启动时需等授时成功，失败会自动重试。仅 IP 直连或启用代理时仍使用系统时间。请确认网络允许通过 IPv4 访问 UDP 5319 端口。 |
 | 强制中继连接 | 关闭时自动选择连接方式，允许 P2P 和 TURN 中继回退；开启时仅通过中继连接 |

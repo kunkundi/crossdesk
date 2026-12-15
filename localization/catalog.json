@@ -18857,6 +18857,62 @@
       "pt-BR": "Seleção: {0}",
       "tr": "{0} seçildi",
       "he": "נבחרו {0}"
+    },
+    "修饰键映射": {
+      "zh-Hans": "修饰键映射",
+      "en": "Modifier key mapping",
+      "ru": "Назначение клавиш-модификаторов",
+      "zh-Hant": "修飾鍵對應",
+      "ja": "修飾キーの割り当て",
+      "ko": "보조 키 매핑",
+      "de": "Zuordnung der Sondertasten",
+      "fr": "Correspondance des touches de modification",
+      "es": "Asignación de teclas modificadoras",
+      "pt-BR": "Mapeamento de teclas modificadoras",
+      "tr": "Değiştirici tuş eşlemesi",
+      "he": "מיפוי מקשי שינוי"
+    },
+    "按键名对应": {
+      "zh-Hans": "按键名对应",
+      "en": "By key name",
+      "ru": "По названию клавиш",
+      "zh-Hant": "依按鍵名稱",
+      "ja": "キー名どおり",
+      "ko": "키 이름 기준",
+      "de": "Nach Tastenname",
+      "fr": "Selon le nom des touches",
+      "es": "Según el nombre de la tecla",
+      "pt-BR": "Pelo nome da tecla",
+      "tr": "Tuş adına göre",
+      "he": "לפי שם המקש"
+    },
+    "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）": {
+      "zh-Hans": "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）",
+      "en": "By key position (⌃⌥⌘ → Ctrl Win Alt)",
+      "ru": "По расположению (⌃⌥⌘ → Ctrl Win Alt)",
+      "zh-Hant": "依鍵盤位置（⌃⌥⌘ → Ctrl Win Alt）",
+      "ja": "キー位置どおり（⌃⌥⌘ → Ctrl Win Alt）",
+      "ko": "키 위치 기준 (⌃⌥⌘ → Ctrl Win Alt)",
+      "de": "Nach Tastenposition (⌃⌥⌘ → Ctrl Win Alt)",
+      "fr": "Selon la position (⌃⌥⌘ → Ctrl Win Alt)",
+      "es": "Según la posición (⌃⌥⌘ → Ctrl Win Alt)",
+      "pt-BR": "Pela posição (⌃⌥⌘ → Ctrl Win Alt)",
+      "tr": "Tuş konumuna göre (⌃⌥⌘ → Ctrl Win Alt)",
+      "he": "לפי מיקום המקשים (⌃⌥⌘ → Ctrl Win Alt)"
+    },
+    "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）": {
+      "zh-Hans": "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）",
+      "en": "By key position (Ctrl Win Alt → ⌃⌥⌘)",
+      "ru": "По расположению (Ctrl Win Alt → ⌃⌥⌘)",
+      "zh-Hant": "依鍵盤位置（Ctrl Win Alt → ⌃⌥⌘）",
+      "ja": "キー位置どおり（Ctrl Win Alt → ⌃⌥⌘）",
+      "ko": "키 위치 기준 (Ctrl Win Alt → ⌃⌥⌘)",
+      "de": "Nach Tastenposition (Ctrl Win Alt → ⌃⌥⌘)",
+      "fr": "Selon la position (Ctrl Win Alt → ⌃⌥⌘)",
+      "es": "Según la posición (Ctrl Win Alt → ⌃⌥⌘)",
+      "pt-BR": "Pela posição (Ctrl Win Alt → ⌃⌥⌘)",
+      "tr": "Tuş konumuna göre (Ctrl Win Alt → ⌃⌥⌘)",
+      "he": "לפי מיקום המקשים (Ctrl Win Alt → ⌃⌥⌘)"
     }
   },
   "desktop": {
@@ -19271,7 +19327,13 @@
     "server_switch_failed": "连接失败",
     "server_tls": "服务器证书无效或已过期",
     "server_recovery": "请先在原服务器完成密码修改。",
-    "invert_wheel": "翻转滚轮方向"
+    "invert_wheel": "翻转滚轮方向",
+    "keyboard_settings": "键盘",
+    "modifier_mapping": "修饰键映射",
+    "modifier_preset_by_name": "按键名对应",
+    "modifier_preset_position_from_macos": "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）",
+    "modifier_preset_position_to_macos": "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）",
+    "modifier_preset_custom": "自定义"
   },
   "slint": [
     "此端口已被占用，",
@@ -20384,7 +20446,13 @@
       "使用旧 ID 登录",
       "连接失败",
       "服务器证书无效或已过期",
-      "请先在原服务器完成密码修改。"
+      "请先在原服务器完成密码修改。",
+      "修饰键映射",
+      "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）",
+      "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）",
+      "自定义",
+      "按键名对应",
+      "键盘"
     ],
     "android": [
       "主题模式",

@@ -827,6 +827,12 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"连接失败", {"连接失败", "Connection failed", "Соединение не удалось", "連線失敗", "接続に失敗しました", "연결 실패", "Verbindung fehlgeschlagen", "Échec de la connexion", "Error de conexión", "Falha na conexão", "Bağlantı kurulamadı", "החיבור נכשל"}},
   {"服务器证书无效或已过期", {"服务器证书无效或已过期", "Invalid or expired server certificate", "Сертификат сервера недействителен или просрочен", "伺服器憑證無效或已過期", "サーバー証明書が無効か期限切れです", "서버 인증서가 유효하지 않거나 만료되었습니다", "Serverzertifikat ungültig oder abgelaufen", "Certificat du serveur invalide ou expiré", "Certificado del servidor no válido o caducado", "Certificado do servidor inválido ou expirado", "Sunucu sertifikası geçersiz veya süresi dolmuş", "אישור השרת אינו תקף או שפג תוקפו"}},
   {"请先在原服务器完成密码修改。", {"请先在原服务器完成密码修改。", "Finish the password change on the original server first.", "Сначала завершите смену пароля на исходном сервере.", "請先在原伺服器完成密碼變更。", "元のサーバーでパスワード変更を完了してください。", "기존 서버에서 비밀번호 변경을 먼저 완료하세요.", "Zuerst die Passwortänderung auf dem ursprünglichen Server abschließen.", "Terminez d’abord le changement de mot de passe sur le serveur d’origine.", "Completa el cambio de contraseña en el servidor original primero.", "Conclua a alteração da senha no servidor original primeiro.", "Önce asıl sunucuda parola değişikliğini tamamlayın.", "תחילה יש לסיים את שינוי הסיסמה בשרת המקורי."}},
+  {"修饰键映射", {"修饰键映射", "Modifier key mapping", "Назначение клавиш-модификаторов", "修飾鍵對應", "修飾キーの割り当て", "보조 키 매핑", "Zuordnung der Sondertasten", "Correspondance des touches de modification", "Asignación de teclas modificadoras", "Mapeamento de teclas modificadoras", "Değiştirici tuş eşlemesi", "מיפוי מקשי שינוי"}},
+  {"按键盘位置（⌃⌥⌘ → Ctrl Win Alt）", {"按键盘位置（⌃⌥⌘ → Ctrl Win Alt）", "By key position (⌃⌥⌘ → Ctrl Win Alt)", "По расположению (⌃⌥⌘ → Ctrl Win Alt)", "依鍵盤位置（⌃⌥⌘ → Ctrl Win Alt）", "キー位置どおり（⌃⌥⌘ → Ctrl Win Alt）", "키 위치 기준 (⌃⌥⌘ → Ctrl Win Alt)", "Nach Tastenposition (⌃⌥⌘ → Ctrl Win Alt)", "Selon la position (⌃⌥⌘ → Ctrl Win Alt)", "Según la posición (⌃⌥⌘ → Ctrl Win Alt)", "Pela posição (⌃⌥⌘ → Ctrl Win Alt)", "Tuş konumuna göre (⌃⌥⌘ → Ctrl Win Alt)", "לפי מיקום המקשים (⌃⌥⌘ → Ctrl Win Alt)"}},
+  {"按键盘位置（Ctrl Win Alt → ⌃⌥⌘）", {"按键盘位置（Ctrl Win Alt → ⌃⌥⌘）", "By key position (Ctrl Win Alt → ⌃⌥⌘)", "По расположению (Ctrl Win Alt → ⌃⌥⌘)", "依鍵盤位置（Ctrl Win Alt → ⌃⌥⌘）", "キー位置どおり（Ctrl Win Alt → ⌃⌥⌘）", "키 위치 기준 (Ctrl Win Alt → ⌃⌥⌘)", "Nach Tastenposition (Ctrl Win Alt → ⌃⌥⌘)", "Selon la position (Ctrl Win Alt → ⌃⌥⌘)", "Según la posición (Ctrl Win Alt → ⌃⌥⌘)", "Pela posição (Ctrl Win Alt → ⌃⌥⌘)", "Tuş konumuna göre (Ctrl Win Alt → ⌃⌥⌘)", "לפי מיקום המקשים (Ctrl Win Alt → ⌃⌥⌘)"}},
+  {"自定义", {"自定义", "Custom", "Пользовательский", "自定義", "カスタム", "커스텀", "Benutzerdefiniert", "Personnalisé", "Personalizado", "Personalizado", "Özel", "מותאם אישית"}},
+  {"按键名对应", {"按键名对应", "By key name", "По названию клавиш", "依按鍵名稱", "キー名どおり", "키 이름 기준", "Nach Tastenname", "Selon le nom des touches", "Según el nombre de la tecla", "Pelo nome da tecla", "Tuş adına göre", "לפי שם המקש"}},
+  {"键盘", {"键盘", "Keyboard", "Клавиатура", "鍵盤", "キーボード", "키보드", "Tastatur", "Clavier", "Teclado", "Teclado", "Klavye", "מקלדת"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1243,6 +1249,12 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"server_tls", "服务器证书无效或已过期"},
   {"server_recovery", "请先在原服务器完成密码修改。"},
   {"invert_wheel", "翻转滚轮方向"},
+  {"keyboard_settings", "键盘"},
+  {"modifier_mapping", "修饰键映射"},
+  {"modifier_preset_by_name", "按键名对应"},
+  {"modifier_preset_position_from_macos", "按键盘位置（⌃⌥⌘ → Ctrl Win Alt）"},
+  {"modifier_preset_position_to_macos", "按键盘位置（Ctrl Win Alt → ⌃⌥⌘）"},
+  {"modifier_preset_custom", "自定义"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1954,7 +1966,13 @@ inline constexpr const char* kSlintLiterals[] = {
   X(server_switch_failed) \
   X(server_tls) \
   X(server_recovery) \
-  X(invert_wheel)
+  X(invert_wheel) \
+  X(keyboard_settings) \
+  X(modifier_mapping) \
+  X(modifier_preset_by_name) \
+  X(modifier_preset_position_from_macos) \
+  X(modifier_preset_position_to_macos) \
+  X(modifier_preset_custom)
 
 }  // namespace localization
 }  // namespace crossdesk

@@ -87,6 +87,9 @@ public:
   void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
+  void SetOptionSelectsText(bool selects) {
+    if (keyboard_capturer_) keyboard_capturer_->SetOptionSelectsText(selects);
+  }
 #ifdef _WIN32
   // Windows cancels power requests on user-initiated sleep. Reacquire them
   // from current settings and controllers at the next UpdateInteractions.

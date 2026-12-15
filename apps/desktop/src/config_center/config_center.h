@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "keep_awake_mode.h"
+#include "modifier_mapping.h"
 #include "proxy_settings.h"
 #include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
@@ -154,7 +155,7 @@ class ConfigCenter {
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetWheelInverted(const std::string& device, bool inverted);
-  int SetSwapMacosCtrlCmd(bool enabled);
+  int SetModifierMapping(const ModifierMapping& mapping);
 #ifdef _WIN32
   int SetGlobalKeyboardHook(bool enabled);
   bool IsGlobalKeyboardHookEnabled() const { return global_keyboard_hook_.load(); }
@@ -220,7 +221,9 @@ class ConfigCenter {
   bool UseRemoteCursor() const { return use_remote_cursor_.load(); }
   bool IsClipboardSyncEnabled() const { return clipboard_sync_enabled_.load(); }
   bool IsDeviceClipboardSyncEnabled(const std::string& device) const;
-  bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
+  ModifierMapping GetModifierMapping() const {
+    return ModifierMapping::Unpack(modifier_mapping_.load());
+  }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
   bool IsWheelInverted(const std::string& device) const;
@@ -302,7 +305,8 @@ class ConfigCenter {
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
-  std::atomic<bool> swap_macos_ctrl_cmd_{true};
+  std::atomic<uint32_t> modifier_mapping_{
+      ModifierMapping::FromPreset(ModifierMapping::kPresetSwapControlMeta).Pack()};
 #ifdef _WIN32
   std::atomic<bool> global_keyboard_hook_{true};
 #endif

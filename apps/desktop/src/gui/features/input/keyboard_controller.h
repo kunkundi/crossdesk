@@ -16,6 +16,7 @@
 
 #include <remote_action.h>
 
+#include "../../../config_center/modifier_mapping.h"
 #include "captured_keyboard_queue.h"
 #include "features/clipboard/clipboard_text_channels.h"
 #include "input_outcome.h"
@@ -105,6 +106,8 @@ private:
   WindowShiftState::Held HeldShift();
   bool HandleGameModeEnter(bool down, bool extended);
   bool IsPasteShortcut(int key_code);
+  // Whether the local modifiers now held send the remote modifier.
+  bool SendsRemoteModifier(const ModifierMapping& mapping, ModifierKey remote);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
   void RelayKey(RemoteState& state, KeyboardKey key, bool down);
