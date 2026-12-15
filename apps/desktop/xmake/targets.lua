@@ -686,6 +686,17 @@ function setup_targets()
         end
 
     if not is_config("CROSSDESK_PORTABLE", true) then
+        if is_os("windows") then
+            -- Embedded in NSIS only. It must run while all installed binaries
+            -- (including the installed updater) are being replaced.
+            target("crossdesk_install_files")
+                set_kind("binary")
+                add_files("apps/desktop/src/platform/windows/installer/install_files.cpp")
+                add_files("apps/desktop/resources/windows/crossdesk_install_files.rc",
+                    {defines = windows_resource_defines})
+                add_syslinks("Ole32")
+        end
+
         target("crossdesk_updater")
             set_kind("binary")
             add_deps("updater_core", "single_instance")
@@ -944,7 +955,7 @@ function setup_targets()
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
             if not is_config("CROSSDESK_PORTABLE", true) then
-                add_deps("crossdesk_unlock", {inherit = false})
+                add_deps("crossdesk_unlock", "crossdesk_install_files", {inherit = false})
             end
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
             before_build(function(target)

@@ -47,6 +47,7 @@ int Install(const fs::path& job) {
   if (!IsPrivileged()) return 2;
   fs::path stage;
   int result = 1;
+  bool restore_services = true;
   try {
     const auto request = ReadRequest(job);
     stage = PrivateDirectory();
@@ -79,6 +80,10 @@ int Install(const fs::path& job) {
         [&] { InstallPackage(package, request.application); }});
     result = 0;
 #ifdef _WIN32
+  } catch (const FileInstallFailure& error) {
+    std::cerr << error.what() << '\n';
+    result = error.exit_code;
+    restore_services = result != FileInstallFailure::restore_failed;
   } catch (const ServiceUpgradeIncomplete& error) {
     std::cerr << error.what() << '\n';
     result = ServiceUpgradeIncomplete::exit_code;
@@ -86,7 +91,7 @@ int Install(const fs::path& job) {
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
   }
-  RestoreServices();
+  if (restore_services) RestoreServices();
   if (!stage.empty()) {
     std::error_code ignored;
     fs::remove_all(stage, ignored);
@@ -99,7 +104,7 @@ int Coordinate(const fs::path& job) {
   std::vector<std::string> restart_arguments;
   bool committed = false;
   bool success = false;
-  bool exited = false;
+  bool can_restart = false;
   std::string error;
   platform::SingleInstanceGuard client;
   platform::SingleInstanceGuard launcher;
@@ -148,10 +153,12 @@ int Coordinate(const fs::path& job) {
           throw std::runtime_error("CrossDesk did not exit; no files were installed");
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
-      exited = true;
+      can_restart = true;
 #ifdef _WIN32
       // This relocated copy is held read-only across UAC and installation.
       const int code = RunElevated(ExecutablePath(), job);
+      if (code == FileInstallFailure::install_failed || code == FileInstallFailure::restore_failed)
+        throw FileInstallFailure(code);
       if (code == ServiceUpgradeIncomplete::exit_code) throw ServiceUpgradeIncomplete(application);
 #else
       // Hold the initiating user's launch guards through the result receipt, even
@@ -163,6 +170,12 @@ int Coordinate(const fs::path& job) {
                                               std::to_string(code) + ")");
       success = true;
     }
+#ifdef _WIN32
+  } catch (const FileInstallFailure& failure) {
+    error = failure.what();
+    // A partial rollback must be repaired before launching any installed binary.
+    if (failure.exit_code == FileInstallFailure::restore_failed) can_restart = false;
+#endif
   } catch (const std::exception& exception) { error = exception.what(); }
 #ifndef _WIN32
   if (elevated.valid()) {
@@ -178,7 +191,7 @@ int Coordinate(const fs::path& job) {
 #ifdef _WIN32
   maintenance.reset();
 #endif
-  if (committed && exited) {
+  if (committed && can_restart) {
     try {
       Restart(application, restart_arguments);
       if (success) {

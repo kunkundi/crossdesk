@@ -16,6 +16,17 @@
 
 namespace crossdesk::updater {
 #ifdef _WIN32
+class FileInstallFailure : public std::runtime_error {
+ public:
+  static constexpr int install_failed = 43;
+  static constexpr int restore_failed = 44;
+  explicit FileInstallFailure(int code) : std::runtime_error(code == restore_failed
+      ? "Windows could not restore all CrossDesk files. Run the full installer in the original directory."
+      : "Windows could not replace the CrossDesk files. Close other copies, check disk space and retry."),
+      exit_code(code) {}
+  const int exit_code;
+};
+
 class ServiceUpgradeIncomplete : public std::runtime_error {
  public:
   // The Windows installer returns this code after copying the application.

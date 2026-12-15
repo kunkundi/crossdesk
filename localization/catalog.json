@@ -18270,6 +18270,34 @@
       "tr": "CrossDesk hizmeti durdurulamadı.",
       "he": "לא ניתן היה לעצור את שירות CrossDesk."
     },
+    "无法替换 CrossDesk 文件。请关闭其他正在运行的 CrossDesk 和安装程序，检查磁盘空间后重试。": {
+      "zh-Hans": "无法替换 CrossDesk 文件。请关闭其他正在运行的 CrossDesk 和安装程序，检查磁盘空间后重试。",
+      "en": "Could not replace the CrossDesk files. Close other copies of CrossDesk and its installer, check free disk space and try again.",
+      "ru": "Не удалось заменить файлы CrossDesk. Закройте другие экземпляры CrossDesk и установщика, проверьте свободное место на диске и повторите попытку.",
+      "zh-Hant": "無法替換 CrossDesk 檔案。請關閉其他執行中的 CrossDesk 和安裝程式，檢查磁碟空間後再試。",
+      "ja": "CrossDesk のファイルを置き換えられませんでした。他の CrossDesk とインストーラーを閉じ、ディスクの空き容量を確認してから再試行してください。",
+      "ko": "CrossDesk 파일을 교체할 수 없습니다. 실행 중인 다른 CrossDesk와 설치 프로그램을 닫고 디스크 여유 공간을 확인한 후 다시 시도하세요.",
+      "de": "Die CrossDesk-Dateien konnten nicht ersetzt werden. Schließen Sie weitere Instanzen von CrossDesk und dem Installationsprogramm, prüfen Sie den freien Speicherplatz und versuchen Sie es erneut.",
+      "fr": "Impossible de remplacer les fichiers de CrossDesk. Fermez les autres instances de CrossDesk et du programme d’installation, vérifiez l’espace disque disponible et réessayez.",
+      "es": "No se pudieron reemplazar los archivos de CrossDesk. Cierre las demás instancias de CrossDesk y del instalador, compruebe el espacio libre en disco e inténtelo de nuevo.",
+      "pt-BR": "Não foi possível substituir os arquivos do CrossDesk. Feche as outras instâncias do CrossDesk e do instalador, verifique o espaço livre em disco e tente novamente.",
+      "tr": "CrossDesk dosyaları değiştirilemedi. Diğer CrossDesk ve yükleyici örneklerini kapatın, boş disk alanını kontrol edip tekrar deneyin.",
+      "he": "לא ניתן להחליף את קובצי CrossDesk. סגרו מופעים אחרים של CrossDesk ושל תוכנית ההתקנה, בדקו את המקום הפנוי בדיסק ונסו שוב."
+    },
+    "未能恢复全部 CrossDesk 文件。请用完整安装包重新安装到原目录。": {
+      "zh-Hans": "未能恢复全部 CrossDesk 文件。请用完整安装包重新安装到原目录。",
+      "en": "Some CrossDesk files could not be restored. Run the full installer again in the original installation folder.",
+      "ru": "Не удалось восстановить все файлы CrossDesk. Повторно установите программу в исходную папку с помощью полного установщика.",
+      "zh-Hant": "未能還原所有 CrossDesk 檔案。請使用完整安裝包重新安裝到原目錄。",
+      "ja": "一部の CrossDesk ファイルを復元できませんでした。完全版インストーラーで元のフォルダーに再インストールしてください。",
+      "ko": "일부 CrossDesk 파일을 복원할 수 없습니다. 전체 설치 프로그램으로 기존 폴더에 다시 설치하세요.",
+      "de": "Einige CrossDesk-Dateien konnten nicht wiederhergestellt werden. Installieren Sie CrossDesk mit dem vollständigen Installationspaket erneut im ursprünglichen Ordner.",
+      "fr": "Certains fichiers de CrossDesk n’ont pas pu être restaurés. Réinstallez CrossDesk dans le dossier d’origine avec le programme d’installation complet.",
+      "es": "No se pudieron restaurar todos los archivos de CrossDesk. Vuelva a instalar CrossDesk en la carpeta original con el instalador completo.",
+      "pt-BR": "Não foi possível restaurar todos os arquivos do CrossDesk. Reinstale o CrossDesk na pasta original com o instalador completo.",
+      "tr": "Bazı CrossDesk dosyaları geri yüklenemedi. Tam yükleyiciyi kullanarak CrossDesk’i özgün klasörüne yeniden yükleyin.",
+      "he": "לא ניתן היה לשחזר את כל קובצי CrossDesk. התקינו מחדש בתיקייה המקורית באמצעות תוכנית ההתקנה המלאה."
+    },
     "正在注册 CrossDesk 服务": {
       "zh-Hans": "正在注册 CrossDesk 服务",
       "en": "Registering the CrossDesk service",
@@ -21733,6 +21761,8 @@
     "DriverRemovalUnknown": "无法确认 usbmmidd 已移除（查询返回 {0}），已保留安装标记。",
     "StopService": "正在停止 CrossDesk 服务",
     "StopFailed": "无法停止 CrossDesk 服务。",
+    "InstallFilesFailed": "无法替换 CrossDesk 文件。请关闭其他正在运行的 CrossDesk 和安装程序，检查磁盘空间后重试。",
+    "RestoreFilesFailed": "未能恢复全部 CrossDesk 文件。请用完整安装包重新安装到原目录。",
     "RegisterService": "正在注册 CrossDesk 服务",
     "ServiceRegistered": "CrossDesk 服务已注册。",
     "ServiceLaunchFailed": "无法启动服务注册程序 crossdesk_service.exe。请检查安装文件和系统拦截记录。",
