@@ -322,13 +322,6 @@ int SessionDeviceManager::InitializeScreenCapturer() {
           return;
         }
 
-        const auto connected_remote_ids = owner_.ConnectedControllers();
-
-        // Capture can still deliver frames while ICE is gathering or after
-        // the final controller disconnects. Do not broadcast those frames to
-        // MiniRTC: a broadcast also reaches newly joining peers whose ICE
-        // transport is not ready yet.
-        if (connected_remote_ids.empty()) return;
 #ifdef _WIN32
         // Backend progress, including the isolated-frame acknowledgement,
         // must continue while we withhold transitional desktop frames.
@@ -347,6 +340,12 @@ int SessionDeviceManager::InitializeScreenCapturer() {
           return;
         }
         invalid_video_stream_id_logged_ = false;
+        // A late callback from the old output must not be delivered to the
+        // new output's subscribers. Detached windows can also use this feed.
+        const int slot = owner_.selected_display_.load();
+        if (stream_id != MakeDisplayStreamId(slot)) return;
+        const auto connected_remote_ids = DisplayViewers(slot);
+        if (connected_remote_ids.empty()) return;
         const bool request_keyframe = capture_restart_pending_.exchange(false) || source_changed;
         last_frame_from_secure_desktop_ = from_secure_desktop;
 
@@ -1088,7 +1087,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   }
 #endif
 
-  UpdateDisplayCaptures(controllers);
+  UpdateDisplayCaptures();
 
 #if defined(__linux__) && !defined(__OHOS__)
   // Use the same admission snapshot as capture. A late disconnect callback
@@ -1139,16 +1138,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 #endif
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
-#ifdef _WIN32
     std::unique_lock captures_lock(display_captures_mutex_, std::try_to_lock);
     const int active_display = captures_lock ? screen_capturer_->GetCurrentMonitorIndex() : -1;
-#else
-    const int active_display = screen_capturer_->GetCurrentMonitorIndex();
-#endif
     const auto displays = display_info_list();
     if (active_display >= 0 &&
         active_display < static_cast<int>(displays.size())) {
-      owner_.selected_display_ = active_display;
+      FollowPrimaryDisplay(active_display);
 #ifdef _WIN32
       if (displays[active_display].width <= 0 ||
           displays[active_display].height <= 0)
@@ -1340,34 +1335,78 @@ bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
   return false;
 }
 
-int SessionDeviceManager::SwitchDisplay(int display_id) {
-  if (!screen_capturer_) return -1;
-  if (display_id != owner_.selected_display_.load()) {
-    std::lock_guard lock(mouse_controller_mutex_);
-    if (!touch_.Cancel(mouse_controller_)) return -1;
+int SessionDeviceManager::SwitchDisplay(const std::string& remote_id, int display_id) {
+  if (!screen_capturer_ || display_id < 0 ||
+      size_t(display_id) >= registered_display_stream_count_.load()) return -1;
+  std::unique_lock captures_lock(display_captures_mutex_);
+  const int primary = owner_.selected_display_.load();
+  uint64_t epoch;
+  bool separate_cursor;
+  bool shared = false;
+  {
+    std::shared_lock lock(owner_.connection_status_mutex_);
+    const auto it = owner_.controller_displays_.find(remote_id);
+    if (it == owner_.controller_displays_.end()) return -1;
+    if (it->second.main_slot == display_id) return 0;
+    separate_cursor = it->second.separate_main_cursor;
+    epoch = owner_.controller_connection_epochs_.at(remote_id);
+    for (const auto& [id, sub] : owner_.controller_displays_) {
+      if (id != remote_id && sub.Wants(primary) && !owner_.UsesHostMirror(id)) {
+        shared = true;
+        break;
+      }
+    }
   }
-#ifdef _WIN32
-  std::lock_guard lock(display_captures_mutex_);
-  // DXGI permits one duplication of an output per process. Release the
-  // independent capture before the interactive capturer acquires that output.
-  std::erase_if(display_captures_, [display_id](const auto& item) { return item.first.slot == display_id; });
-#endif
-  const int ret = screen_capturer_->SwitchTo(display_id);
-  if (ret == 0) {
-    owner_.selected_display_ = display_id;
-    SyncDisplayInfo();
+  if (!ReleaseTouch(remote_id)) return -1;
+  // Starting or draining a backend may wait for a frame callback. Never
+  // hold the connection lock while doing so, or commit to a reconnected ID.
+  if (display_id != primary) {
+    if (shared) {
+      if (!PrepareIndependentDisplay(display_id, separate_cursor)) return -1;
+    } else if (SwitchPrimaryDisplay(display_id) != 0) {
+      return -1;
+    }
   }
-  return ret;
+  {
+    std::unique_lock lock(owner_.connection_status_mutex_);
+    const auto it = owner_.controller_connection_epochs_.find(remote_id);
+    if (it == owner_.controller_connection_epochs_.end() || it->second != epoch) return -1;
+    owner_.controller_displays_.at(remote_id).main_slot = display_id;
+  }
+  captures_lock.unlock();
+  // Rejoining an already-running stream does not change its capture source.
+  const auto stream = MakeDisplayStreamId(display_id);
+  owner_.WithController(remote_id, [&](MiniRtcPeerPtr* peer, const std::string&) {
+    return MiniRtcRequestVideoKeyFrame(peer, stream.c_str());
+  });
+  return 0;
+}
+
+int SessionDeviceManager::SwitchPrimaryDisplay(int slot) {
+  // DXGI permits one duplication of an output per process.
+  std::erase_if(display_captures_, [slot](const auto& item) { return item.first.slot == slot; });
+  if (screen_capturer_->SwitchTo(slot) != 0) return -1;
+  owner_.selected_display_ = slot;
+  SyncDisplayInfo();
+  return 0;
+}
+
+void SessionDeviceManager::FollowPrimaryDisplay(int slot) {
+  // A backend fallback (e.g. hot unplug) or a last-disconnect reset can
+  // change the physical capture without a controller requesting a switch.
+  if (owner_.selected_display_ == slot) return;
+  std::unique_lock lock(owner_.connection_status_mutex_);
+  const int previous = owner_.selected_display_.exchange(slot);
+  for (auto& [id, sub] : owner_.controller_displays_)
+    if (sub.main_slot == previous) sub.main_slot = slot;
 }
 
 InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   if (!screen_capturer_) {
     return InputOutcome::ignored;
   }
-#ifdef _WIN32
   std::lock_guard lock(display_captures_mutex_);
   std::erase_if(display_captures_, [](const auto& item) { return item.first.slot == 0; });
-#endif
   const int ret = screen_capturer_->ResetToInitialMonitor();
   if (ret != 0) {
     LOG_WARN("Reset to initial display failed, ret={}", ret);
@@ -1375,7 +1414,7 @@ InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   }
   // Capture backends start at display 0. Reset the input mapping as well so
   // the next connection cannot show that display while controlling another.
-  owner_.selected_display_ = 0;
+  FollowPrimaryDisplay(0);
   SyncDisplayInfo();
   return InputOutcome::applied;
 }
