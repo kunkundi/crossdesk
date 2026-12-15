@@ -17,12 +17,11 @@ struct NativeVideoView: UIViewRepresentable {
     let pictureInPicture: RemotePictureInPicture
 
     func makeUIView(context: Context) -> SampleBufferVideoView {
-        let view = SampleBufferVideoView(frame: .zero)
-        pictureInPicture.attach(view)
-        return view
+        SampleBufferVideoView(frame: .zero)
     }
 
     func updateUIView(_ uiView: SampleBufferVideoView, context: Context) {
+        pictureInPicture.attach(uiView)
         // Background frames go straight from the RTC delegate to the display
         // layer: SwiftUI does not promise view updates while backgrounded.
         guard scenePhase != .background, !pictureInPicture.isPaused else { return }
@@ -50,6 +49,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         }
     }
 
+    private let audioQueue: DispatchQueue
     private var controller: AVPictureInPictureController?
     private var videoView: SampleBufferVideoView?
     private var sessionActive = false
@@ -60,13 +60,18 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
     var playbackChanged: ((Bool) -> Void)?
     var failed: (() -> Void)?
 
+    init(audioQueue: DispatchQueue) {
+        self.audioQueue = audioQueue
+        super.init()
+    }
+
     var isRendering: Bool {
         sessionActive && !paused && (starting || controller?.isPictureInPictureActive == true)
     }
     var isPaused: Bool { paused && controller?.isPictureInPictureActive == true }
 
     func attach(_ view: SampleBufferVideoView) {
-        guard videoView !== view else { return }
+        guard sessionActive, videoView !== view else { return }
         removeController()
         videoView = view
         updateController()
@@ -75,7 +80,6 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
     func beginSession() {
         guard !sessionActive else { return }
         sessionActive = true
-        updateController()
     }
 
     private func updateController() {
@@ -85,11 +89,21 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
             return
         }
         guard controller == nil, let videoView, AVPictureInPictureController.isPictureInPictureSupported() else { return }
-        // PiP needs an active playback session even when the remote is muted.
-        // There is no generated audio: only received desktop audio is played.
-        if !CrossDeskRTCBridge.activatePlaybackAudio() {
-            NSLog("CrossDesk could not activate Picture in Picture audio session")
+        // PiP needs audio even when muted. Serialize activation with playback
+        // and disconnect so the first frame never waits on AVAudioSession.
+        audioQueue.async { [weak self, weak videoView] in
+            if !CrossDeskRTCBridge.activatePlaybackAudio() {
+                NSLog("CrossDesk could not activate Picture in Picture audio session")
+            }
+            DispatchQueue.main.async {
+                guard let self, let videoView, self.videoView === videoView,
+                      self.sessionActive, self.automaticStartEnabled, self.controller == nil else { return }
+                self.installController(for: videoView)
+            }
         }
+    }
+
+    private func installController(for videoView: SampleBufferVideoView) {
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: videoView.videoLayer, playbackDelegate: self)
         let controller = AVPictureInPictureController(contentSource: source)
@@ -115,6 +129,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         sessionActive = false
         removeController()
         _ = videoView?.display(nil, isActive: false)
+        videoView = nil
     }
 
     func didBecomeActive() {
