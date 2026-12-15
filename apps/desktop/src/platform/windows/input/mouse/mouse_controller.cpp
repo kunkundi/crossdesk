@@ -70,28 +70,31 @@ enum class WindowTarget { client, caption_button, drag_handle };
 
 WindowTarget WindowTargetAt(HWND window, POINT point) {
   if (!window) return WindowTarget::client;
-  if (GetAncestor(window, GA_ROOT) == window) {
-    // Only consider the actual non-client point. Never expand the close
-    // button into the client area, or wait indefinitely for a stalled app.
-    DWORD_PTR hit = 0;
-    if (!SendMessageTimeoutW(window, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
-                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 20, &hit))
-      return WindowTarget::client;
-    if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE)
+  // WindowFromPoint can return a child surface (a browser render widget, for
+  // example) that covers the window's custom caption. The top-level window
+  // still owns the hit test for its caption and resize border, so ask it.
+  const HWND root = GetAncestor(window, GA_ROOT);
+  const HWND top = root ? root : window;
+  // Only consider the actual non-client point. Never expand the close
+  // button into the client area, or wait indefinitely for a stalled app.
+  DWORD_PTR hit = 0;
+  if (!SendMessageTimeoutW(top, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
+                           SMTO_ABORTIFHUNG | SMTO_BLOCK, 20, &hit))
+    return WindowTarget::client;
+  if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE)
+    return WindowTarget::caption_button;
+  if (hit == HTCAPTION) {
+    // DefWindowProc can report HTCAPTION over DWM's minimize/maximize buttons.
+    RECT outer{}, buttons{};
+    if (GetWindowRect(top, &outer) &&
+        SUCCEEDED(DwmGetWindowAttribute(top, DWMWA_CAPTION_BUTTON_BOUNDS,
+                                        &buttons, sizeof(buttons))) &&
+        PtInRect(&buttons, {point.x - outer.left, point.y - outer.top}))
       return WindowTarget::caption_button;
-    if (hit == HTCAPTION) {
-      // DefWindowProc can report HTCAPTION over DWM's minimize/maximize buttons.
-      RECT outer{}, buttons{};
-      if (GetWindowRect(window, &outer) &&
-          SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CAPTION_BUTTON_BOUNDS,
-                                          &buttons, sizeof(buttons))) &&
-          PtInRect(&buttons, {point.x - outer.left, point.y - outer.top}))
-        return WindowTarget::caption_button;
-      return WindowTarget::drag_handle;
-    }
-    if ((hit >= HTLEFT && hit <= HTBOTTOMRIGHT) || hit == HTHSCROLL || hit == HTVSCROLL)
-      return WindowTarget::drag_handle;
+    return WindowTarget::drag_handle;
   }
+  if ((hit >= HTLEFT && hit <= HTBOTTOMRIGHT) || hit == HTHSCROLL || hit == HTVSCROLL)
+    return WindowTarget::drag_handle;
   wchar_t name[64]{};
   if (!GetClassNameW(window, name, 64) || IsTouchWindow(window, nullptr))
     return WindowTarget::client;
