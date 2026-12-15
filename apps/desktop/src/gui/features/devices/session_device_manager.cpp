@@ -1154,10 +1154,6 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   }
 
 #ifdef _WIN32
-  if (owner_.mouse_controller_is_started_ && !controllers.empty()) {
-    std::unique_lock lock(mouse_controller_mutex_, std::try_to_lock);
-    if (lock && mouse_controller_) touch_.RefreshStationaryContacts(*mouse_controller_, now);
-  }
   if (publish_display) {
     capture_restart_pending_ = true;
     owner_.display_publication_pending_ = false;
@@ -1322,7 +1318,14 @@ InputOutcome SessionDeviceManager::ApplyTouch(const std::string& id,
   const auto displays = display_info_list();
   if (display < 0 || size_t(display) >= displays.size() ||
       displays[display].width <= 0 || displays[display].height <= 0) return InputOutcome::ignored;
-  return touch_.Apply(*mouse_controller_, id, displays[display], action.contacts);
+#ifdef _WIN32
+  const bool idle = !touch_.NextRefresh();
+#endif
+  const auto outcome = touch_.Apply(*mouse_controller_, id, displays[display], action.contacts);
+#ifdef _WIN32
+  if (idle && touch_.NextRefresh()) touch_refresh_.Arm();
+#endif
+  return outcome;
 }
 
 bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,

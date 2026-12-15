@@ -3,6 +3,7 @@
 #include "interactive_desktop.h"
 
 #include <Windows.h>
+#include <dwmapi.h>
 #include <oleacc.h>
 #include <remote_action.h>
 #include <wrl/client.h>
@@ -13,6 +14,7 @@
 
 #include "absolute_mouse_coordinates.h"
 #include "rd_log.h"
+#include "touch_input.h"
 #include "windows_input_injector.h"
 #include "windows_input_marker.h"
 #include "windows_thread_dpi.h"
@@ -49,8 +51,13 @@ const auto inject_touch = reinterpret_cast<decltype(&InjectSyntheticPointerInput
 const auto destroy_touch = reinterpret_cast<decltype(&DestroySyntheticPointerDevice)>(
     GetProcAddress(user32, "DestroySyntheticPointerDevice"));
 
-bool InjectPointers(HSYNTHETICPOINTERDEVICE device, const POINTER_TYPE_INFO* pointers,
+bool InjectPointers(HSYNTHETICPOINTERDEVICE device, POINTER_TYPE_INFO* pointers,
                     UINT32 count) {
+  if (pointers[0].type == PT_TOUCH) {
+    const LONG radius = TouchContactRadius(GetSystemMetrics(SM_CXICON));
+    for (UINT32 i = 0; i < count; ++i)
+      SetTouchContactArea(pointers[i].touchInfo, radius);
+  }
   if (inject_touch(device, pointers, count)) return true;
   const auto error = GetLastError();
   LOG_WARN("Windows pointer injection failed: contacts={}, flags={}, error={}",
@@ -59,20 +66,83 @@ bool InjectPointers(HSYNTHETICPOINTERDEVICE device, const POINTER_TYPE_INFO* poi
   return false;
 }
 
-// A phone may display a 4K desktop in a few hundred points. Even taps on
-// the same icon can then be farther apart than Windows' double-tap radius.
-std::optional<POINT> DesktopIconTarget(POINT point, const POINT* previous) {
-  const HWND list = WindowFromPoint(point);
-  if (!list) return {};
+enum class WindowTarget { client, caption_button, drag_handle };
+
+WindowTarget WindowTargetAt(HWND window, POINT point) {
+  if (!window) return WindowTarget::client;
+  // WindowFromPoint can return a child surface (a browser render widget, for
+  // example) that covers the window's custom caption. The top-level window
+  // still owns the hit test for its caption and resize border, so ask it.
+  const HWND root = GetAncestor(window, GA_ROOT);
+  const HWND top = root ? root : window;
+  // Only consider the actual non-client point. Never expand the close
+  // button into the client area, or wait indefinitely for a stalled app.
+  DWORD_PTR hit = 0;
+  if (!SendMessageTimeoutW(top, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
+                           SMTO_ABORTIFHUNG | SMTO_BLOCK, 20, &hit))
+    return WindowTarget::client;
+  if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE)
+    return WindowTarget::caption_button;
+  if (hit == HTCAPTION) {
+    // DefWindowProc can report HTCAPTION over DWM's minimize/maximize buttons.
+    RECT outer{}, buttons{};
+    if (GetWindowRect(top, &outer) &&
+        SUCCEEDED(DwmGetWindowAttribute(top, DWMWA_CAPTION_BUTTON_BOUNDS,
+                                        &buttons, sizeof(buttons))) &&
+        PtInRect(&buttons, {point.x - outer.left, point.y - outer.top}))
+      return WindowTarget::caption_button;
+    return WindowTarget::drag_handle;
+  }
+  if ((hit >= HTLEFT && hit <= HTBOTTOMRIGHT) || hit == HTHSCROLL || hit == HTVSCROLL)
+    return WindowTarget::drag_handle;
+  wchar_t name[64]{};
+  if (!GetClassNameW(window, name, 64) || IsTouchWindow(window, nullptr))
+    return WindowTarget::client;
+  if (IsMouseDragControl(name)) return WindowTarget::drag_handle;
+  // Modern Explorer file lists use DirectUI inside the shell folder view.
+  if (wcscmp(name, L"DirectUIHWND") == 0) {
+    for (HWND parent = GetAncestor(window, GA_PARENT); parent;
+         parent = GetAncestor(parent, GA_PARENT)) {
+      if (GetClassNameW(parent, name, 64) && wcscmp(name, L"SHELLDLL_DefView") == 0)
+        return WindowTarget::drag_handle;
+    }
+  }
+  return WindowTarget::client;
+}
+
+HWND DesktopIconList(HWND list) {
+  if (!list) return nullptr;
+  wchar_t name[32]{};
+  if (!GetClassNameW(list, name, 32)) return nullptr;
+  if (wcscmp(name, L"SHELLDLL_DefView") == 0) {
+    list = FindWindowExW(list, nullptr, L"SysListView32", nullptr);
+    if (!list || !IsWindowVisible(list)) return nullptr;
+  } else if (wcscmp(name, L"SysListView32") ||
+             !GetClassNameW(GetParent(list), name, 32) || wcscmp(name, L"SHELLDLL_DefView")) {
+    return nullptr;
+  }
   const HWND shell = GetShellWindow();
   DWORD shell_pid = 0, list_pid = 0;
   GetWindowThreadProcessId(shell, &shell_pid);
   GetWindowThreadProcessId(list, &list_pid);
-  if (!shell_pid || shell_pid != list_pid) return {};
-  wchar_t name[32]{};
-  if (!GetClassNameW(list, name, 32) || wcscmp(name, L"SysListView32") ||
-      !GetClassNameW(GetParent(list), name, 32) || wcscmp(name, L"SHELLDLL_DefView"))
-    return {};
+  if (!shell_pid || shell_pid != list_pid) return nullptr;
+  const HWND root = GetAncestor(list, GA_ROOT);
+  if (root != shell && (!GetClassNameW(root, name, 32) || wcscmp(name, L"WorkerW")))
+    return nullptr;
+  return list;
+}
+
+SIZE FingerDragThreshold(bool tap_target) {
+  const int slop = tap_target ? GetSystemMetrics(SM_CXICON) / 2 : 0;
+  return {std::max(slop, GetSystemMetrics(SM_CXDRAG)),
+          std::max(slop, GetSystemMetrics(SM_CYDRAG))};
+}
+
+// A phone may display a 4K desktop in a few hundred points. Even taps on
+// the same icon can then be farther apart than Windows' double-tap radius.
+std::optional<POINT> DesktopIconTarget(HWND window, POINT point, const POINT* previous) {
+  const HWND list = DesktopIconList(window);
+  if (!list) return {};
   const auto apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return {};
   Microsoft::WRL::ComPtr<IAccessible> items;
@@ -80,18 +150,18 @@ std::optional<POINT> DesktopIconTarget(POINT point, const POINT* previous) {
   if (SUCCEEDED(AccessibleObjectFromWindow(list, OBJID_CLIENT, IID_PPV_ARGS(&items)))) {
     auto icon_at = [&](POINT pixel) {
       VARIANT child{};
-      LONG id = CHILDID_SELF;
-      if (SUCCEEDED(items->accHitTest(pixel.x, pixel.y, &child)) && child.vt == VT_I4)
+      LONG id = -1;  // A failed hit test is not confirmed empty space.
+      if (items->accHitTest(pixel.x, pixel.y, &child) == S_OK && child.vt == VT_I4)
         id = child.lVal;
       VariantClear(&child);
       return id;
     };
     const LONG icon = icon_at(point);
-    if (icon > CHILDID_SELF) {
-      target = point;
-      if (previous && WindowFromPoint(*previous) == list && icon_at(*previous) == icon)
-        target = *previous;
-    }
+    if (icon > CHILDID_SELF) target = point;
+    if (previous && DesktopIconList(WindowFromPoint(*previous)) == list &&
+        ShouldSnapDesktopTap(icon, icon_at(*previous), point, *previous,
+                             FingerDragThreshold(true)))
+      target = *previous;
   }
   items.Reset();
   if (SUCCEEDED(apartment)) CoUninitialize();
@@ -110,23 +180,99 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
   if (phase == TouchPhase::down) {
     const POINT* previous = last_tap_ && now - last_tap_->time <= tap_time
                                 ? &last_tap_->position : nullptr;
-    const auto icon = DesktopIconTarget(raw, previous);
+    const HWND window = WindowFromPoint(raw);
+    const auto icon = DesktopIconTarget(window, raw, previous);
     const POINT target = icon.value_or(raw);
-    // Scale finger jitter with Windows' icon metric. Only shell icons get
-    // this dead zone; drawing surfaces and the start of a marquee stay exact.
-    const int icon_slop = icon ? GetSystemMetrics(SM_CXICON) / 2 : 0;
-    const SIZE threshold{std::max(icon_slop, GetSystemMetrics(SM_CXDRAG)),
-                         std::max(icon_slop, GetSystemMetrics(SM_CYDRAG))};
+    // Keep drawing surfaces and the start of a selection marquee precise.
+    TapTarget tap = TapTarget::none;
+    HWND hold_window = nullptr;
+    bool custom_caption = false;
+    if (icon) {
+      tap = TapTarget::desktop_icon;
+      hold_window = DesktopIconList(window);
+    } else {
+      const auto kind = WindowTargetAt(window, raw);
+      if (kind == WindowTarget::caption_button) {
+        tap = TapTarget::caption_button;
+        // Windows feeds touch on a standard caption straight into the
+        // system button. A custom caption (Electron, Avalonia) sits under
+        // a render child, and its touch never reaches the button; click it
+        // with the mouse instead.
+        const HWND root = GetAncestor(window, GA_ROOT);
+        custom_caption = root && root != window;
+      }
+      if (kind == WindowTarget::drag_handle) hold_window = window;
+    }
+    const SIZE threshold = FingerDragThreshold(tap != TapTarget::none);
     last_tap_.reset();
-    finger_ = FingerStroke{raw, target, target, threshold, icon.has_value(), now};
+    finger_ = FingerStroke{raw, target, target, threshold, tap, hold_window, now};
+    finger_->caption_window = custom_caption ? GetAncestor(window, GA_ROOT) : nullptr;
   }
   // A remaining finger after a pinch keeps its original native stream.
   if (!finger_) return InjectPointers(device, &pointer, 1);
   auto& stroke = *finger_;
-  if (std::abs(raw.x - stroke.down.x) > stroke.drag_threshold.cx ||
-      std::abs(raw.y - stroke.down.y) > stroke.drag_threshold.cy)
+  if (stroke.caption_window) {
+    if (!WithinTouchThreshold(raw, stroke.down, stroke.drag_threshold))
+      stroke.dragging = true;
+    if (phase == TouchPhase::up) {
+      if (!stroke.dragging) {
+        const int virtual_left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        const int virtual_top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const int virtual_width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        const int virtual_height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if (virtual_width > 0 && virtual_height > 0) {
+          INPUT click[3]{};
+          for (auto& item : click) {
+            item.type = INPUT_MOUSE;
+            item.mi.dwExtraInfo = kInjectedMouseInputMarker;
+          }
+          click[0].mi.dx = NormalizeAbsoluteMouseCoordinate(
+              stroke.down.x, virtual_left, virtual_width);
+          click[0].mi.dy = NormalizeAbsoluteMouseCoordinate(
+              stroke.down.y, virtual_top, virtual_height);
+          click[0].mi.dwFlags =
+              MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+          click[1].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+          click[2].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+          for (const auto& item : click) SendInputOnUserDesktop(item);
+        }
+      }
+      finger_.reset();
+    }
+    return true;
+  }
+  if (!WithinTouchThreshold(raw, stroke.down, stroke.drag_threshold))
     stroke.dragging = true;
-  const POINT position = stroke.desktop_icon && !stroke.dragging ? stroke.target : raw;
+  if (stroke.dragging && stroke.hold_window) {
+    const auto drag = ClassifyTouchDrag(raw, stroke.down,
+                                        TouchContactRadius(GetSystemMetrics(SM_CXICON)),
+                                        now - stroke.down_time);
+    const HWND window = stroke.hold_window;
+    if (drag != TouchDragStart::pending) stroke.hold_window = nullptr;
+    // Windows can promote a stationary finger to a right-button drag. Only
+    // restart once movement confirms a drag, never on a stationary long tap.
+    // Retiring the device avoids delivering a right-button up to Explorer.
+    const auto same_window = [&] {
+      HWND current = WindowFromPoint(stroke.target);
+      if (stroke.tap_target == TapTarget::desktop_icon) current = DesktopIconList(current);
+      return current == window;
+    };
+    if (drag == TouchDragStart::after_hold && same_window()) {
+      destroy_touch(device);
+      device = create_touch(PT_TOUCH, kMaxTouchContacts, POINTER_FEEDBACK_DEFAULT);
+      touch_device_ = device;
+      if (!device) return false;
+      auto start = pointer;
+      auto& down = start.touchInfo.pointerInfo;
+      down.ptPixelLocation = {stroke.target.x - virtual_origin.x,
+                              stroke.target.y - virtual_origin.y};
+      down.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+      if (!InjectPointers(device, &start, 1)) return false;
+      stroke.last = stroke.target;
+    }
+  }
+  const POINT position = stroke.tap_target != TapTarget::none && !stroke.dragging
+                             ? stroke.target : raw;
   info.ptPixelLocation = {position.x - virtual_origin.x, position.y - virtual_origin.y};
   const bool changed = position.x != stroke.last.x || position.y != stroke.last.y;
   if (phase == TouchPhase::up && stroke.dragging) {
@@ -145,7 +291,8 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
   if (phase == TouchPhase::move && changed) stroke.last_move = Clock::now();
   stroke.last = position;
   if (phase == TouchPhase::up) {
-    if (stroke.desktop_icon && !stroke.dragging && now - stroke.down_time <= tap_time)
+    if (stroke.tap_target == TapTarget::desktop_icon && !stroke.dragging &&
+        now - stroke.down_time <= tap_time)
       last_tap_ = DesktopTap{stroke.target, now};
     finger_.reset();
   }

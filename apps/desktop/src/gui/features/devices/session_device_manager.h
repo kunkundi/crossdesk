@@ -254,6 +254,9 @@ private:
   std::atomic<bool> uses_wayland_pointer_{false};
   std::chrono::steady_clock::time_point next_touch_probe_{};
   NativeTouchSession touch_;
+#ifdef _WIN32
+  WindowsTouchRefresh touch_refresh_{mouse_controller_mutex_, touch_, mouse_controller_};
+#endif
   KeyboardCapturer *keyboard_capturer_ = nullptr;
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;

@@ -246,6 +246,15 @@ function setup_targets()
         add_files("apps/desktop/tests/windows_mouse_controller_safety_test.cpp")
 
     if is_os("windows") then
+        target("windows_native_touch_session_test")
+            set_kind("binary")
+            set_default(false)
+            set_languages("c++20")
+            add_includedirs("apps/desktop/src/gui", "apps/desktop/src/device_controller",
+                "apps/desktop/src/common", "libs/wire/include")
+            add_files("apps/desktop/tests/windows_native_touch_session_test.cpp")
+        target_end()
+
         target("windows_keyboard_capturer_test")
             set_kind("binary")
             set_default(false)
