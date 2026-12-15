@@ -107,6 +107,13 @@ bool TestNativeTouch() {
   expect(drag({84, 100}, 350) == TouchDragStart::after_hold &&
              drag({100, 136}, 2300) == TouchDragStart::after_hold,
          "a held finger moving past the contact must start a normal drag");
+  expect(crossdesk::IsMouseDragControl(L"SysListView32") &&
+             crossdesk::IsMouseDragControl(L"SysTreeView32"),
+         "Windows list and tree controls need held-drag handling");
+  expect(!crossdesk::IsMouseDragControl(L"Chrome_RenderWidgetHostHWND") &&
+             !crossdesk::IsMouseDragControl(L"DrawingCanvas") &&
+             !crossdesk::IsMouseDragControl(L"Button"),
+         "never split a held touch on a web page, drawing surface or button");
   return ok;
 }
 #endif

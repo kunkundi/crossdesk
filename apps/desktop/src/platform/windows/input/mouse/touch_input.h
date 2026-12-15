@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string_view>
 
 namespace crossdesk {
 
@@ -41,6 +42,14 @@ inline TouchDragStart ClassifyTouchDrag(POINT point, POINT origin, LONG radius,
   if (distance <= 2 * radius - 1) return TouchDragStart::pending;
   return elapsed >= std::chrono::milliseconds(350) ? TouchDragStart::after_hold
                                                    : TouchDragStart::direct;
+}
+
+// These Win32 controls promote a held finger to a right-button drag.
+// Custom clients (web pages, canvases, document views) need one continuous
+// native touch stream so their own gesture recognizers can finish the drag.
+inline bool IsMouseDragControl(std::wstring_view name) {
+  return name == L"SysListView32" || name == L"SysTreeView32" ||
+         name == L"ScrollBar" || name == L"msctls_trackbar32";
 }
 
 // Only forgive a near miss on the background. Never steal another icon

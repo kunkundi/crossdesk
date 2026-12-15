@@ -66,23 +66,45 @@ bool InjectPointers(HSYNTHETICPOINTERDEVICE device, POINTER_TYPE_INFO* pointers,
   return false;
 }
 
-// Ask the window about the actual down point. Never expand a close button
-// into the client area or wait indefinitely for a stalled application.
-bool IsCaptionButton(HWND window, POINT point) {
-  if (!window || GetAncestor(window, GA_ROOT) != window) return false;
-  DWORD_PTR hit = 0;
-  if (!SendMessageTimeoutW(window, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
-                           SMTO_ABORTIFHUNG | SMTO_BLOCK, 20, &hit))
-    return false;
-  if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE) return true;
-  // DefWindowProc can report HTCAPTION over DWM's minimize/maximize buttons.
-  if (hit != HTCAPTION) return false;
-  RECT outer{}, buttons{};
-  if (!GetWindowRect(window, &outer) ||
-      FAILED(DwmGetWindowAttribute(window, DWMWA_CAPTION_BUTTON_BOUNDS,
-                                   &buttons, sizeof(buttons))))
-    return false;
-  return PtInRect(&buttons, {point.x - outer.left, point.y - outer.top}) != FALSE;
+enum class WindowTarget { client, caption_button, drag_handle };
+
+WindowTarget WindowTargetAt(HWND window, POINT point) {
+  if (!window) return WindowTarget::client;
+  if (GetAncestor(window, GA_ROOT) == window) {
+    // Only consider the actual non-client point. Never expand the close
+    // button into the client area, or wait indefinitely for a stalled app.
+    DWORD_PTR hit = 0;
+    if (!SendMessageTimeoutW(window, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 20, &hit))
+      return WindowTarget::client;
+    if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE)
+      return WindowTarget::caption_button;
+    if (hit == HTCAPTION) {
+      // DefWindowProc can report HTCAPTION over DWM's minimize/maximize buttons.
+      RECT outer{}, buttons{};
+      if (GetWindowRect(window, &outer) &&
+          SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CAPTION_BUTTON_BOUNDS,
+                                          &buttons, sizeof(buttons))) &&
+          PtInRect(&buttons, {point.x - outer.left, point.y - outer.top}))
+        return WindowTarget::caption_button;
+      return WindowTarget::drag_handle;
+    }
+    if ((hit >= HTLEFT && hit <= HTBOTTOMRIGHT) || hit == HTHSCROLL || hit == HTVSCROLL)
+      return WindowTarget::drag_handle;
+  }
+  wchar_t name[64]{};
+  if (!GetClassNameW(window, name, 64) || IsTouchWindow(window, nullptr))
+    return WindowTarget::client;
+  if (IsMouseDragControl(name)) return WindowTarget::drag_handle;
+  // Modern Explorer file lists use DirectUI inside the shell folder view.
+  if (wcscmp(name, L"DirectUIHWND") == 0) {
+    for (HWND parent = GetAncestor(window, GA_PARENT); parent;
+         parent = GetAncestor(parent, GA_PARENT)) {
+      if (GetClassNameW(parent, name, 64) && wcscmp(name, L"SHELLDLL_DefView") == 0)
+        return WindowTarget::drag_handle;
+    }
+  }
+  return WindowTarget::client;
 }
 
 HWND DesktopIconList(HWND list) {
@@ -160,13 +182,17 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
     const POINT target = icon.value_or(raw);
     // Keep drawing surfaces and the start of a selection marquee precise.
     TapTarget tap = TapTarget::none;
-    if (icon) tap = TapTarget::desktop_icon;
-    else if (IsCaptionButton(window, raw)) tap = TapTarget::caption_button;
+    HWND hold_window = nullptr;
+    if (icon) {
+      tap = TapTarget::desktop_icon;
+      hold_window = DesktopIconList(window);
+    } else {
+      const auto kind = WindowTargetAt(window, raw);
+      if (kind == WindowTarget::caption_button) tap = TapTarget::caption_button;
+      if (kind == WindowTarget::drag_handle) hold_window = window;
+    }
     const SIZE threshold = FingerDragThreshold(tap != TapTarget::none);
     last_tap_.reset();
-    HWND hold_window = window;
-    if (icon) hold_window = DesktopIconList(window);
-    if (tap == TapTarget::caption_button) hold_window = nullptr;
     finger_ = FingerStroke{raw, target, target, threshold, tap, hold_window, now};
   }
   // A remaining finger after a pinch keeps its original native stream.
