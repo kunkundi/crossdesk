@@ -26,6 +26,7 @@
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
@@ -698,7 +699,10 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         if (previous == runtime->connection_status_.end() || previous->second != status) {
           runtime->controller_connection_epochs_[remote_id] =
               ++runtime->next_controller_connection_epoch_;
-          runtime->controller_display_windows_.erase(remote_id);
+          // Start on the current capture. Subsequent switches belong only
+          // to this connection, including when another viewer joins later.
+          runtime->controller_displays_[remote_id] = {
+              runtime->selected_display_.load(), !PrivacySessionPolicy::IsWebController(remote_id)};
           runtime->preview_subscriptions_.Remove(remote_id);
           handler->RecordIncomingConnection(remote_id, connected_at);
         }
@@ -712,7 +716,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       if (status != MiniRtcConnectionConnected &&
           runtime->controller_connection_epochs_.erase(remote_id)) {
         runtime->cursor_image_controllers_.erase(remote_id);
-        runtime->controller_display_windows_.erase(remote_id);
+        runtime->controller_displays_.erase(remote_id);
       }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;

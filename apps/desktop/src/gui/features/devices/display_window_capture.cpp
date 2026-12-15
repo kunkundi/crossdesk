@@ -1,7 +1,7 @@
 #include "features/devices/session_device_manager.h"
 
 #include <algorithm>
-#include <set>
+#include <map>
 
 #include <display_stream_id.h>
 #include "platform.h"
@@ -76,22 +76,61 @@ bool SessionDeviceManager::SupportsDisplayWindows() const {
 #endif
 }
 
-void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>& controllers) {
+std::vector<std::string> SessionDeviceManager::DisplayViewers(
+    int slot, std::optional<bool> separate_cursor) const {
+  std::vector<std::string> viewers;
+  std::shared_lock lock(owner_.connection_status_mutex_);
+  for (const auto& [id, sub] : owner_.controller_displays_) {
+    if (!sub.Wants(slot)) continue;
+    // The primary backend handles cursor presentation itself. Independent
+    // captures have distinct versions with and without an embedded cursor.
+    if (separate_cursor && *separate_cursor != sub.SeparateCursor(slot)) continue;
+    viewers.push_back(id);
+  }
+  return viewers;
+}
+
+bool SessionDeviceManager::PrepareIndependentDisplay(int slot, bool separate_cursor) {
+  const auto revision = DisplayWindowCaptureRevision(owner_.privacy_);
+  if (!SupportsDisplayWindows() || !revision) return false;
+#ifdef _WIN32
+  if (owner_.DeferDisplayPublication() || !PhysicalDisplayCaptureAvailable()) return false;
+#endif
+  const auto displays = display_info_list();
+  if (size_t(slot) >= displays.size() || !displays[slot].handle ||
+      displays[slot].width <= 0 || displays[slot].height <= 0) return false;
+  const DisplayCaptureKey key{slot, separate_cursor, *revision};
+  auto& capture = display_captures_[key];
+  if (capture.capturer && capture.target == displays[slot]) return true;
+  capture = {};
+  capture.target = displays[slot];
+  const bool prefer_dxgi = separate_cursor || !display_captures_.contains({slot, true, *revision});
+  if (StartIndependentCapture(key, capture, prefer_dxgi, capture_frame_rate_.load())) return true;
+  display_captures_.erase(key);
+  return false;
+}
+
+void SessionDeviceManager::UpdateDisplayCaptures() {
   // The input thread can be resetting the display against a draining backend.
   // Retry next frame instead of blocking the UI and LAN session pump.
   std::unique_lock captures_lock(display_captures_mutex_, std::try_to_lock);
   if (!captures_lock) return;
-  std::set<DisplayCaptureKey> requested;
+  // A main view and a detached window can share the same capture. Keep the
+  // interactive frame rate whenever a main view uses it.
+  std::map<DisplayCaptureKey, bool> requested;
+  bool primary_needed = false;
   const auto revision = DisplayWindowCaptureRevision(owner_.privacy_);
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && revision) {
+    const int primary = owner_.selected_display_.load();
     std::shared_lock lock(owner_.connection_status_mutex_);
-    for (const auto& id : controllers) {
-      const auto it = owner_.controller_display_windows_.find(id);
-      if (it == owner_.controller_display_windows_.end()) continue;
-      for (int slot : it->second.slots) {
-        if (slot != owner_.selected_display_.load())
-          requested.insert({slot, it->second.separate_cursor, *revision});
-      }
+    for (const auto& [id, sub] : owner_.controller_displays_) {
+      if (owner_.UsesHostMirror(id)) continue;
+      if (sub.Wants(primary)) primary_needed = true;
+      if (sub.main_slot != primary)
+        requested[{sub.main_slot, sub.separate_main_cursor, *revision}] = true;
+      for (int slot : sub.windows)
+        if (slot != primary && slot != sub.main_slot)
+          requested.try_emplace(DisplayCaptureKey{slot, sub.separate_window_cursor, *revision}, false);
     }
   }
 
@@ -101,19 +140,31 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
     requested.clear();
 #endif
   const auto displays = display_info_list();
-  std::erase_if(requested, [&](DisplayCaptureKey key) {
-    const int slot = key.slot;
+  std::erase_if(requested, [&](const auto& request) {
+    const int slot = request.first.slot;
     return slot < 0 || size_t(slot) >= displays.size() ||
            size_t(slot) >= registered_display_stream_count_.load() ||
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
-#ifdef _WIN32
+  // The last viewer of the primary output may have disconnected or closed
+  // its detached window. Retire the unused feed without changing any view.
+  const auto now = std::chrono::steady_clock::now();
+  if (!primary_needed && now >= next_primary_retry_) {
+    const auto main = std::find_if(requested.begin(), requested.end(),
+                                   [](const auto& entry) { return entry.second; });
+    if (main != requested.end()) {
+      const int slot = main->first.slot;
+      if (SwitchPrimaryDisplay(slot) == 0)
+        std::erase_if(requested, [slot](const auto& entry) { return entry.first.slot == slot; });
+      else
+        next_primary_retry_ = now + std::chrono::seconds(2);
+    }
+  }
   // DuplicateOutput allows one owner per process/output. Give the native
   // stream that duplication when a Web viewer also requests this display.
   const auto prefer_dxgi = [&](DisplayCaptureKey key) {
-    return key.separate_cursor || !requested.contains({key.slot, true});
+    return key.separate_cursor || !requested.contains({key.slot, true, key.privacy_revision});
   };
-#endif
   for (auto it = display_captures_.begin(); it != display_captures_.end();) {
     bool keep = requested.contains(it->first) && it->second.target == displays[it->first.slot];
 #ifdef _WIN32
@@ -127,11 +178,11 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
     it = display_captures_.erase(it);
   }
 
-  for (const auto key : requested) {
+  for (const auto& [key, main_view] : requested) {
     const int slot = key.slot;
     auto& capture = display_captures_[key];
-    const auto now = std::chrono::steady_clock::now();
 #ifdef _WIN32
+    const int fps = capture_frame_rate_.load();
     auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capture.capturer.get());
     auto* wgc = dynamic_cast<WgcPluginCapturer*>(capture.capturer.get());
     if (dxgi || wgc) {
@@ -151,22 +202,31 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
       StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), 30);
       continue;
     }
+#else
+    const int fps = main_view ? capture_frame_rate_.load() : 30;
+    if (capture.capturer) capture.capturer->SetCaptureFrameRate(fps);
 #endif
     if (capture.capturer || now < capture.retry_at) continue;
     capture.target = displays[slot];
     capture.retry_at = now + std::chrono::seconds(2);
-#ifdef _WIN32
-    capture.prefer_dxgi = prefer_dxgi(key);
-    if (capture.prefer_dxgi &&
-        StartDisplayWindowCapture(key, capture, std::make_unique<ScreenCapturerDxgi>(&capture_frame_rate_),
-                                  capture_frame_rate_.load())) continue;
-    if (StartDisplayWindowCapture(key, capture, WgcPluginCapturer::Create(&capture_frame_rate_),
-                                  capture_frame_rate_.load())) continue;
-    LOG_WARN("Independent capture falling back to GDI on {}", MakeDisplayStreamId(slot));
-#endif
-    if (!StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), 30))
+    if (!StartIndependentCapture(key, capture, prefer_dxgi(key), fps))
       LOG_WARN("Could not start independent capture for {}", MakeDisplayStreamId(slot));
   }
+}
+
+bool SessionDeviceManager::StartIndependentCapture(
+    DisplayCaptureKey key, DisplayCapture& capture, [[maybe_unused]] bool prefer_dxgi, int fps) {
+#ifdef _WIN32
+  capture.prefer_dxgi = prefer_dxgi;
+  if (prefer_dxgi && StartDisplayWindowCapture(
+          key, capture, std::make_unique<ScreenCapturerDxgi>(&capture_frame_rate_), fps)) return true;
+  if (StartDisplayWindowCapture(key, capture, WgcPluginCapturer::Create(&capture_frame_rate_), fps))
+    return true;
+  LOG_WARN("Independent capture falling back to GDI on {}", MakeDisplayStreamId(key.slot));
+  return StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), 30);
+#else
+  return StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), fps);
+#endif
 }
 
 bool SessionDeviceManager::StartDisplayWindowCapture(
@@ -198,20 +258,13 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
       SharedCapturedCursorState().UpdateIndependent(input->embedded, input->cursor_monitor);
     }
 #endif
-    std::vector<std::string> viewers;
-    {
-      std::shared_lock lock(owner_.connection_status_mutex_);
-      for (const auto& [id, sub] : owner_.controller_display_windows_)
-        if (sub.separate_cursor == key.separate_cursor &&
-            std::binary_search(sub.slots.begin(), sub.slots.end(), key.slot)) viewers.push_back(id);
-    }
     MiniRtcVideoFrame frame{};
     frame.data = reinterpret_cast<const char*>(data);
     frame.size = size;
     frame.width = width;
     frame.height = height;
     frame.native_frame = native;
-    for (const auto& id : viewers) {
+    for (const auto& id : DisplayViewers(key.slot, key.separate_cursor)) {
       if (owner_.UsesHostMirror(id)) continue;
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
           !owner_.preview_subscriptions_.ShouldSend(id, std::chrono::steady_clock::now(), wire_stream))

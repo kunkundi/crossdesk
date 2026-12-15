@@ -513,7 +513,7 @@ struct Mobile {
       this.SectionTitle(tr("屏幕方向"))
       Column() {
         this.SettingsToggle(tr("自动旋转屏幕"), this.state.autoRotate,
-          tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"),
+          tr("手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。"),
           (value: boolean) => this.controller?.setAutoRotate(value))
       }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(this.theme.surface)
         .borderRadius(26).border({ width: 0.5, color: this.theme.line })

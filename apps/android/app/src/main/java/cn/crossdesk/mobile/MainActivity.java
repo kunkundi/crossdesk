@@ -1436,8 +1436,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         dialog.setContentView(card);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->end(""));Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setDimAmount(.16f);}dialog.show();if(w!=null)w.setLayout(dp(286),-2);
     }
     private void applySessionOrientation() {
-        RemoteOrientation.apply(this, RemoteOrientation.enabled(sessionDefaults, preferences),
-                !isTablet() && !isInMultiWindowMode());
+        RemoteOrientation.apply(this, sessionDefaults, preferences, !isTablet() && !isInMultiWindowMode());
     }
 
     private void sessionScreen(){
@@ -1469,7 +1468,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void virtualMouse(){controls.setVirtualMouseVisible(virtualMousePreference.toggle());}
             public boolean autoRotate() { return RemoteOrientation.enabled(sessionDefaults, preferences); }
             public void setAutoRotate(boolean enabled) {
-                sessionDefaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, enabled).apply();
+                RemoteOrientation.setEnabled(MainActivity.this, sessionDefaults, enabled);
                 applySessionOrientation();
             }
             public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
@@ -1635,7 +1634,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             SharedPreferences.Editor edit = profile.edit().clear();
             if (enabled) {
                 edit.putBoolean("enabled", true);
-                edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
+                RemoteOrientation.copyDefaults(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         VirtualMousePreference.INVERT_WHEEL_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
@@ -1874,13 +1873,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         rotRow.setPadding(dp(14), dp(8), dp(14), dp(8));
         rotRow.setMinimumHeight(dp(42));
         TextView rotLabel = text(L10n.tr("自动旋转屏幕"), 13, false);
-        rotLabel.setTooltipText(L10n.tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"));
+        rotLabel.setTooltipText(L10n.tr("手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。"));
         rotRow.addView(rotLabel, new LinearLayout.LayoutParams(0, -2, 1));
         CompoundButton autoRotate = ui.aeroSwitch();
         autoRotate.setContentDescription(L10n.tr("自动旋转屏幕"));
         autoRotate.setChecked(RemoteOrientation.enabled(defaults, preferences));
         autoRotate.setOnCheckedChangeListener((button, checked) ->
-                defaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, checked).apply());
+                RemoteOrientation.setEnabled(this, defaults, checked));
         rotRow.addView(autoRotate);
         picture.addView(rotRow, ui.size(-1, -2));
     }

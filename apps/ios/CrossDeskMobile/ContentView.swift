@@ -1416,7 +1416,7 @@ private struct ServerSettingsView: View {
         .listRowBackground(MobileTheme.surface)
         Section(NSLocalizedString("屏幕方向", comment: "")) {
             settingsToggle(NSLocalizedString("自动旋转屏幕", comment: ""), isOn: profile.autoRotate,
-                           help: NSLocalizedString("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。", comment: ""))
+                           help: NSLocalizedString("手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。", comment: ""))
         }
         .listRowBackground(MobileTheme.surface)
     }

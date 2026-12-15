@@ -113,6 +113,7 @@ export class MobileState {
   previews: boolean = false;
   videoPreference: number = 1;
   autoRotate: boolean = true;
+  lockedLandscape: boolean = false;
   autoPictureInPicture: boolean = true;
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
@@ -610,9 +611,12 @@ export class MobileController {
   selectProfile(id: string): VideoSettings {
     const custom = id ? this.store.recent(this.scope()).find((d: RecentDevice) => d.id === id)?.sessionPreferences : undefined;
     this.state.profileDevice = id; this.state.devicePreferencesEnabled = !!custom;
-    // Profiles without this field previously used the global landscape lock.
-    const legacyAutoRotate = !this.store.flag('autoLandscape', false);
-    this.state.autoRotate = custom ? (custom.autoRotate ?? legacyAutoRotate) : this.store.flag('autoRotate', legacyAutoRotate);
+    // A disabled auto-rotate switch without a saved direction defaults to portrait.
+    const legacyLandscape = this.store.flag('autoLandscape');
+    this.state.autoRotate = custom ? (custom.autoRotate ?? !legacyLandscape) : this.store.flag('autoRotate', !legacyLandscape);
+    this.state.lockedLandscape = custom
+      ? (custom.lockedLandscape ?? (legacyLandscape && custom.autoRotate === undefined))
+      : this.store.flag('lockedLandscape', legacyLandscape && !this.store.has('autoRotate'));
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
     this.state.fixedMousePointer = custom ? (custom.fixedMousePointer ?? false) : this.store.flag('fixedMousePointer', false);
@@ -633,7 +637,7 @@ export class MobileController {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible,
       fixedMousePointer: s.fixedMousePointer, invertWheel: s.invertWheel,
-      fixedPicture: s.fixedPicture, autoRotate: s.autoRotate,
+      fixedPicture: s.fixedPicture, autoRotate: s.autoRotate, lockedLandscape: s.lockedLandscape,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }
@@ -705,8 +709,11 @@ export class MobileController {
   }
   setAutoRotate(value: boolean): void {
     this.state.autoRotate = value;
-    this.saveSetting('autoRotate', value);
-    if (this.state.ready) this.platform.setAutoRotate(value);
+    if (!value) this.state.lockedLandscape = this.platform.isLandscape();
+    if (this.state.devicePreferencesEnabled)
+      this.store.setSessionPreferences(this.scope(), this.state.profileDevice, this.sessionPreferences());
+    else this.store.setRotation(value, this.state.lockedLandscape);
+    if (this.state.ready) this.platform.setAutoRotate(value, this.state.lockedLandscape);
   }
   setPreviews(value: boolean): void {
     this.store.put('previews', value); this.state.previews = value;
@@ -1129,7 +1136,7 @@ export class MobileController {
         this.history();
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
-    this.platform.connected(this.state.autoRotate, this.state.autoPictureInPicture);
+    this.platform.connected(this.state.autoRotate, this.state.autoPictureInPicture, this.state.lockedLandscape);
     this.presentWindowsUnlock();
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);

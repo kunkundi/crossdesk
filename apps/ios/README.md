@@ -303,12 +303,13 @@ Resizing to a smaller window restores the windowed layout. When you maximize
 the window again, iPadOS may overlay the status bar on the video. Leaving the
 session restores the system bars.
 
-On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
-Turning it off locks the current landscape orientation. If the phone is in
-portrait, the session rotates to landscape and locks there. Change this setting
-from the session control menu or Settings → Session settings → Screen orientation. Both use the
-selected device’s preferences when enabled and the global defaults otherwise.
-Leaving a session restores portrait. iPad keeps its system orientation.
+On iPhone, **Auto-rotate screen** is on by default and follows the system
+rotation setting. Turn it off in the session menu to lock the current
+orientation, including portrait. You can also lock portrait before connecting
+in Settings → Session settings → Screen orientation. Reconnecting restores
+the saved orientation for the selected device or the global default if
+device-specific settings are off. Leaving a session restores portrait.
+iPad keeps its system orientation.
 
 ## External keyboard and mouse
 
