@@ -2,9 +2,11 @@
 #define CROSSDESK_GUI_KEYBOARD_CONTROLLER_H_
 
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,6 +44,9 @@ public:
 #endif
   // Native capture and window key events are drained on the UI thread.
   void SendCapturedEvent(const CapturedKeyboardQueue::Event& event);
+  void SetGameModeExitHandler(std::function<bool()> handler) {
+    exit_game_mode_ = std::move(handler);
+  }
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
   void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
                      const std::string& text = {}, bool prefer_key = false);
@@ -98,6 +103,7 @@ private:
   WaylandKeyboardState wayland_keyboard_{[this](KeyboardKey key, bool down) { SendWaylandKey(key, down); }};
 #endif
   WindowShiftState::Held HeldShift();
+  bool HandleGameModeEnter(bool down, bool extended);
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
@@ -134,6 +140,8 @@ private:
   GuiRuntime &owner_;
   PressedKeys pressed_keys_;
   WindowShiftState window_shift_;
+  std::function<bool()> exit_game_mode_;
+  std::bitset<2> consumed_game_enter_;  // Main and keypad Enter, indexed by extended.
   bool escape_pressed_ = false;
   std::mutex pressed_keys_mutex_;
   uint32_t state_sequence_ = 0;

@@ -385,7 +385,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_settings(Text(localization::settings[language]));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
   strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language)));
-  strings.set_game_mode_exit_hint(Text(localization::Literal("按 Esc 退出游戏模式", language)));
+  strings.set_game_mode_exit_hint(Text(localization::Literal("按 Ctrl+Alt+Enter 退出游戏模式", language)));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_invert_wheel(Text(localization::invert_wheel[language]));

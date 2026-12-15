@@ -37,7 +37,7 @@ export global StreamStrings {
     in-out property <string> settings: "Settings";
     in-out property <string> game-mode: "Game mode";
     in-out property <string> exit-game-mode: "Exit game mode";
-    in-out property <string> game-mode-exit-hint: "Press Esc to exit game mode";
+    in-out property <string> game-mode-exit-hint: "Press Ctrl+Alt+Enter to exit game mode";
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> invert-wheel: "Reverse scroll direction";
@@ -2153,7 +2153,7 @@ export component StreamWindow inherits Window {
                     icon-image: @image-url("icons/gamepad.svg");
                     icon-size: 21px;
                     selected: root.game-mode-enabled;
-                    tooltip: root.game-mode-enabled ? StreamStrings.exit-game-mode + " (Esc)" : StreamStrings.game-mode;
+                    tooltip: root.game-mode-enabled ? StreamStrings.exit-game-mode + " (Ctrl+Alt+Enter)" : StreamStrings.game-mode;
                     accessible-role: button;
                     accessible-label: self.tooltip;
                     accessible-checkable: true;
