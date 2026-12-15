@@ -1010,7 +1010,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 edit.putBoolean("enabled", true);
                 RemoteOrientation.copyDefaults(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
-                        VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
+                        VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }

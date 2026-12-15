@@ -34,6 +34,7 @@ final class GamePadView extends FrameLayout {
     private final NativeSession session;
     private final RemoteVideoView video;
     private final BooleanSupplier inputEnabled;
+    private final Runnable editingChanged;
     private final SharedPreferences prefs;
     private final float density;
     private final Pad pad;
@@ -58,11 +59,13 @@ final class GamePadView extends FrameLayout {
         }
     }
 
-    GamePadView(Context context, NativeSession session, RemoteVideoView video, BooleanSupplier inputEnabled) {
+    GamePadView(Context context, NativeSession session, RemoteVideoView video, BooleanSupplier inputEnabled,
+                Runnable editingChanged) {
         super(context);
         this.session = session;
         this.video = video;
         this.inputEnabled = inputEnabled;
+        this.editingChanged = editingChanged;
         density = getResources().getDisplayMetrics().density;
         prefs = context.getSharedPreferences("game_controls", Context.MODE_PRIVATE);
         pad = new Pad(context);
@@ -109,10 +112,12 @@ final class GamePadView extends FrameLayout {
         tools.setVisibility(editing ? VISIBLE : GONE);
         profiles.setText(names.isEmpty() ? "" : names.get(active) + " ▾");
     }
+    boolean isEditing() { return editing; }
     void setEditing(boolean value) {
         if (editing == value) return;
         release();
         editing = value;
+        editingChanged.run();
         selectedId = 0;
         updateTools();
         pad.invalidate();

@@ -18,6 +18,8 @@ remain available. The native archive excludes GUPnP and its HTTP/XML dependencie
 
 Open **Game mode** in the floating session menu. The first time you play, **Blank layout** leaves the screen clear of game controls. Game mode remembers your last layout.
 
+Tap **Virtual mouse** in the floating menu. In game mode, the pointer always moves with the panel when you drag its top strip. Swipe open space to turn as usual. The panel hides while you edit game controls. Game mode starts with the panel hidden and remembers its visibility separately.
+
 To use the **WASD** preset, tap **Edit game controls** in the floating menu, then tap the layout name in the toolbar and choose **WASD**. This preset includes a stick that supports diagonal movement and four buttons for LMB, RMB, Space and R.
 
 On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
@@ -631,7 +633,7 @@ Drag the desktop with one finger to bring the target under the arrow.
 To keep the buttons near the moving pointer, tap **Follow pointer** next to **Pin pointer**.
 Dragging the top strip then moves the pointer and buttons together. The modes are mutually
 exclusive. Turn both off to restore the manually positioned panel.
-Settings and the floating menu share the virtual mouse visibility preference.
+Outside game mode, Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays
 the video without resizing it and avoids the computer keyboard. Hold the left or right mouse

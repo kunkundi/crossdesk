@@ -103,6 +103,7 @@ export class MobileState {
   viewOnly: boolean = false;
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
+  gameMouseVisible: boolean = false;
   fixedMousePointer: boolean = false;
   mouseBarFollowsPointer: boolean = false;
   invertWheel: boolean = false;
@@ -612,6 +613,9 @@ export class MobileController {
   setVirtualMouseVisible(value: boolean): void {
     this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
   }
+  setGameMouseVisible(value: boolean): void {
+    this.state.gameMouseVisible = value; this.saveSetting('gameMouseVisible', value);
+  }
   setRelative(value: boolean): void { this.release(); this.state.relative = value; this.saveSetting('relative', value); }
   mute(): void { this.state.muted = !this.state.muted; this.platform.setMuted(this.state.muted); this.send({ op: 'mute', muted: this.state.muted }); }
   selectDisplay(index: number): void {
@@ -630,6 +634,7 @@ export class MobileController {
       : this.store.flag('lockedLandscape', legacyLandscape && !this.store.has('autoRotate'));
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
+    this.state.gameMouseVisible = custom ? (custom.gameMouseVisible ?? false) : this.store.flag('gameMouseVisible', false);
     this.state.fixedMousePointer = custom ? (custom.fixedMousePointer ?? false) : this.store.flag('fixedMousePointer', false);
     this.state.mouseBarFollowsPointer = !this.state.fixedMousePointer &&
       (custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false));
@@ -648,7 +653,7 @@ export class MobileController {
   }
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
-    return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible,
+    return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, gameMouseVisible: s.gameMouseVisible,
       fixedMousePointer: s.fixedMousePointer, mouseBarFollowsPointer: s.mouseBarFollowsPointer, invertWheel: s.invertWheel,
       fixedPicture: s.fixedPicture, autoRotate: s.autoRotate, lockedLandscape: s.lockedLandscape,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,

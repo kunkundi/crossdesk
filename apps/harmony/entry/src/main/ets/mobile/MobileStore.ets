@@ -11,7 +11,7 @@ import bridge from 'libcrossdesk.so';
 export interface SessionPreferences {
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
   fixedPicture: boolean;
-  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
+  gameMode: boolean; gameMouseVisible?: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {

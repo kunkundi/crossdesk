@@ -294,7 +294,7 @@ struct RemoteSessionView: View {
             .ignoresSafeArea(.container, edges: videoEdges)
             .ignoresSafeArea(.keyboard)
             .onValueChange(of: surfaceFrame.width > surfaceFrame.height && viewport.scale == 1) { landscapeAtFit in
-                if landscapeAtFit && session.preferences.fixedMousePointer {
+                if landscapeAtFit && fixedMousePointer {
                     mouseInput.virtualPointer = nil
                     viewport = RemoteViewportState()
                 }
@@ -458,13 +458,14 @@ struct RemoteSessionView: View {
         .onValueChange(of: session.nativeTouchEnabled) { _ in
             mouseInput.showsHardwareCursor = false
         }
-        .onValueChange(of: session.preferences.fixedMousePointer) { pinned in
+        .onValueChange(of: fixedMousePointer) { pinned in
             mouseInput.releaseAll()
             if pinned { mouseInput.virtualPointer = nil }
             if !pinned && viewport.freelyPanned { viewport = RemoteViewportState(scale: viewport.scale) }
         }
         .onValueChange(of: gameActive) { active in
             if !active { editingGameControls = false }
+            mouseInput.showsHardwareCursor = false
         }
         .onValueChange(of: session.preferences.mouseControlMode) { _ in
             mouseInput.releaseAll()
@@ -660,7 +661,7 @@ struct RemoteSessionView: View {
                             }
                         }
                 }
-                if !statusMenuVisible, let mouseLayout {
+                if !statusMenuVisible && !editingGameControls, let mouseLayout {
                     VirtualMouseBar(input: mouseInput,
                         shape: mouseInput.showsHardwareCursor ? 1 : session.remoteCursorShape,
                         bitmap: session.remoteCursorBitmap,
@@ -702,7 +703,10 @@ struct RemoteSessionView: View {
                             },
                             toggleMouse: {
                                 mouseInput.releaseAll()
-                                session.editSessionPreferences { $0.virtualMouseVisible.toggle() }
+                                session.editSessionPreferences {
+                                    if gameActive { $0.gameMouseVisible.toggle() }
+                                    else { $0.virtualMouseVisible.toggle() }
+                                }
                                 statusMenuVisible = false
                             },
                             releaseMouse: mouseInput.releaseAll,
@@ -839,25 +843,29 @@ struct RemoteSessionView: View {
         }
     }
 
+    private var fixedMousePointer: Bool { !gameActive && session.preferences.fixedMousePointer }
+    private var mouseBarFollowsPointer: Bool { gameActive || session.preferences.mouseBarFollowsPointer }
+
     private func dragMouseGrip(by delta: CGSize) {
-        if session.preferences.mouseBarFollowsPointer {
+        if mouseBarFollowsPointer {
             mouseInput.moveVirtualPointer(by: delta)
             return
         }
-        guard !session.preferences.fixedMousePointer, let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
+        guard !fixedMousePointer, let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
         draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
     }
 
     private func finishMouseGripDrag(completed: Bool) {
         guard draggedMouseBarCenter != nil else { return }
         defer { draggedMouseBarCenter = nil }
-        guard completed, !session.preferences.fixedMousePointer, !session.preferences.mouseBarFollowsPointer,
+        guard completed, !fixedMousePointer, !mouseBarFollowsPointer,
               let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
         session.editSessionPreferences { $0.manualMouseBarCenter = center }
     }
 
     private func virtualMouseLayout(keyboardLift: CGFloat) -> VirtualMouseLayout? {
-        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.hasVideoFrame,
+        let visible = gameActive ? session.preferences.gameMouseVisible : session.preferences.virtualMouseVisible
+        guard !session.viewOnly, visible, session.hasVideoFrame,
               !controlsFrame.isEmpty, let rect = viewportVideoRect
         else { return nil }
         // Controls respect the safe area. The video can extend under the system bars.
@@ -870,20 +878,20 @@ struct RemoteSessionView: View {
             let center = keyboardCenter(in: controlsFrame.size, panelSize: size)
             keyboard = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                               width: size.width, height: size.height)
-        } else if keyboardInputVisible && (session.preferences.fixedMousePointer || session.preferences.mouseBarFollowsPointer) {
+        } else if keyboardInputVisible && (fixedMousePointer || mouseBarFollowsPointer) {
             keyboard = keyboardGeometry.coveredFrames.reduce(CGRect.null) { $0.union($1) }
                 .offsetBy(dx: surface.minX, dy: surface.minY)
         }
-        let targetBounds = session.nativeTouchEnabled && !session.preferences.fixedMousePointer
+        let targetBounds = session.nativeTouchEnabled && !fixedMousePointer
             ? RemoteVideoGeometry.visiblePointerBounds(video: displayedVideo,
                                                        surfaceSize: surfaceFrame.size)
             : RemoteMouseInput.desktopBounds
         return VirtualMouseLayout(video: video, surface: surface, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: session.preferences.fixedMousePointer ? nil : mouseInput.virtualPointer,
+                                  target: fixedMousePointer ? nil : mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || !RemoteVideoGeometry.canPanForPointer(
                                       scale: viewport.scale, fixedPicture: session.preferences.fixedPicture),
-                                  fixedPointer: session.preferences.fixedMousePointer,
-                                  followsPointer: session.preferences.mouseBarFollowsPointer,
+                                  fixedPointer: fixedMousePointer,
+                                  followsPointer: mouseBarFollowsPointer,
                                   manualCenter: draggedMouseBarCenter ?? session.preferences.manualMouseBarCenter,
                                   targetBounds: targetBounds)
     }
@@ -1899,8 +1907,13 @@ private struct FloatingSessionMenu: View {
                     if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
                                               action: showKeyboard)
-                        FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
-                                              symbol: "computermouse", action: toggleMouse)
+                    }
+                    if !session.viewOnly {
+                        let visible = gameActive ? session.preferences.gameMouseVisible : session.preferences.virtualMouseVisible
+                        FloatingControlButton(title: visible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                                              symbol: "computermouse", selected: gameActive && visible, action: toggleMouse)
+                    }
+                    if !session.viewOnly && !gameActive {
                         // Keep both pointer modes on the same row in either grid.
                         let wheelFirst = columnCount == (session.isConnected ? 4 : 3)
                         if wheelFirst { invertWheelButton }

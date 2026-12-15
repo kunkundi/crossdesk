@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
  */
 final class VirtualMousePreference {
     static final String KEY = "virtualMouseVisible";
+    static final String GAME_KEY = "gameMouseVisible";
     static final String FIXED_POINTER_KEY = "fixedMousePointer";
     static final String FOLLOW_POINTER_KEY = "mouseBarFollowsPointer";
     static final String INVERT_WHEEL_KEY = "invertWheel";
@@ -47,11 +48,7 @@ final class VirtualMousePreference {
         return next;
     }
 
-    /**
-     * Game mode and picture-in-picture temporarily hide the bar
-     * without overwriting the user’s visibility preference.
-     */
-    static boolean shown(boolean preference, boolean gameMode, boolean pictureInPicture, boolean waiting) {
-        return preference && !gameMode && !pictureInPicture && !waiting;
+    static boolean shown(boolean preference, boolean editing, boolean pictureInPicture, boolean waiting) {
+        return preference && !editing && !pictureInPicture && !waiting;
     }
 }

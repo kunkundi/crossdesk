@@ -122,10 +122,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
         if (bar == null && virtualMouse == null) return;
+        boolean visibilityChanged = bar != virtualMouse;
         maxX = Math.max(0, maxX);
         maxY = Math.max(0, maxY);
-        if (bar != virtualMouse || maxX != barMaxX || maxY != barMaxY) twoFingerTap.cancel();
+        if (visibilityChanged || maxX != barMaxX || maxY != barMaxY) twoFingerTap.cancel();
         virtualMouse = bar;
+        if (visibilityChanged) refreshCursorVisibility();
         if (bar != null) bar.setPinned(mouseBarMode == Mode.PINNED);
         barMaxX = maxX;
         barMaxY = maxY;
@@ -145,7 +147,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void aimMouseBar() {
         if (virtualMouse != null && !Float.isNaN(virtualX)) {
             setHardwarePointerDevice(NO_MOUSE);
-            if (nativeTouchMovedPointer || x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
+            // A camera swipe may have moved the host cursor without moving the virtual tip.
+            if (gameMode || nativeTouchMovedPointer || x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
         }
     }
 
@@ -274,7 +277,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void refreshCursorVisibility() {
         if (gameMouseRequested && !canCaptureGameMouse()) releaseMouse();
-        boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
+        boolean hide = pictureInPicture || (gameMode && virtualMouse == null && session.supportsRelativeMouse());
         cursor.setVisibility(hide ? GONE : VISIBLE);
         cursor.updateHardwareIcon();
         cursor.invalidate();
@@ -305,7 +308,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // A stale off-screen tip would pan the zoomed picture again when the bar reopens.
         if (recentered && virtualMouse == null) virtualX = virtualY = Float.NaN;
         applyViewport(recentered);
-        if (recentered && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
+        if (recentered && !gameMode && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
             // Relative taps use the last sent position once the mouse bar is hidden.
             float nextX = virtualMouse != null ? virtualX : viewport.clampMouseBarX(x, getWidth() - 1);
             float nextY = virtualMouse != null ? virtualY : viewport.clampMouseBarY(y, viewport.visibleHeight() - 1);
@@ -330,6 +333,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
     void releaseMouse() {
+        // Release captured buttons on the relative route before returning to the bar.
+        mouseInput.releaseAll();
         if (gameMouseRequested) {
             gameMouseRequested = false;
             removeCallbacks(checkGameCapture);
@@ -347,7 +352,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         synthesizedWheel.reset();
         synthesizedWheelInside = false;
         cancelContacts();
-        mouseInput.releaseAll();
         if (multiFinger) { viewport.finishGesture(); applyViewport(); }
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
         scroll.reset();
@@ -571,8 +575,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private void sendMouse(float x, float y, int flag, int wheel) {
         if (flag == 7) wheel = applyWheelInversion(wheel);
-        // Button releases must use the same route even after Android revoked capture.
-        if (gameMode) {
+        // Captured motion goes through sendGameMouseMotion. A move here is from the
+        // virtual bar and still needs to position the tip while capture is active.
+        if (gameMode && (virtualMouse == null || (gameMouseRequested && flag != 0))) {
             if (flag != 0) session.pointerRelative(flag, 0, 0, wheel);
             return;
         }
@@ -709,7 +714,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         hardwarePointerPositioned = false;
         cursor.updateHardwareIcon();
         wheelX = wheelY = 0;
-        if (device == NO_MOUSE && virtualMouse != null && mouseBarMode != Mode.PINNED && viewport.width() > 0) {
+        if (device == NO_MOUSE && !gameMode && virtualMouse != null && mouseBarMode != Mode.PINNED && viewport.width() > 0) {
             // Resume at the last remote mouse position without panning the picture under it.
             virtualX = x;
             virtualY = y;
@@ -878,6 +883,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         setFocusableInTouchMode(true);
         if (!requestFocus()) return false;
         captureOnMove = false;
+        mouseInput.releaseAll();
         gameMouseRequested = true;
         requestPointerCapture();
         postDelayed(checkGameCapture, 1000);
