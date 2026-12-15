@@ -429,6 +429,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         let needsKeyboard = enabled && captureKeyboard
         if keyboardEnabled != needsKeyboard {
             keyboardEnabled = needsKeyboard
+            if enabled && !captureKeyboard { releaseKeyboard() }
             updateKeyboardFocus()
         }
     }
@@ -436,12 +437,15 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     override var canBecomeFirstResponder: Bool { keyboardEnabled }
 
     @objc private func updateKeyboardFocus() {
-        if keyboardEnabled && window?.isKeyWindow == true {
-            // The surface forwards physical keys to the host IME. Only the
-            // explicitly opened system keyboard panel needs a text responder.
-            if !isFirstResponder { becomeFirstResponder() }
-        } else if isFirstResponder {
-            _ = resignFirstResponder()
+        // Changing the first responder inside updateUIView makes SwiftUI read
+        // the layout it is still computing when the first video frame arrives.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            if self.keyboardEnabled && window.isKeyWindow {
+                if !self.isFirstResponder { self.becomeFirstResponder() }
+            } else if self.isFirstResponder {
+                _ = self.resignFirstResponder()
+            }
         }
     }
 

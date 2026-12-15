@@ -1594,8 +1594,8 @@ private struct CrossDeskStatusOrb: View {
             Circle()
                 .fill(MobileTheme.surface.opacity(0.96))
 
-            if let icon = Self.appIcon {
-                Image(uiImage: icon)
+            if let icon = Self.appIcon?.cgImage {
+                Image(decorative: icon, scale: 1)
                     .resizable()
                     .scaledToFill()
                     .clipShape(Circle())
@@ -2806,10 +2806,15 @@ private struct RemoteCursorOverlay: View {
 
 extension RemoteCursorBitmap: View {
     var body: some View {
-        Image(uiImage: image).renderingMode(.original).interpolation(.high)
-            .resizable()
-            .frame(width: image.size.width, height: image.size.height)
-            .accessibilityHidden(true)
+        // Keep the cursor's fractional display scale in the layout. Passing
+        // the UIImage to SwiftUI also registers that scale with UIImageAsset.
+        if let pixels = image.cgImage {
+            Image(decorative: pixels, scale: 1)
+                .interpolation(.high)
+                .resizable()
+                .frame(width: image.size.width, height: image.size.height)
+                .accessibilityHidden(true)
+        }
     }
 }
 
