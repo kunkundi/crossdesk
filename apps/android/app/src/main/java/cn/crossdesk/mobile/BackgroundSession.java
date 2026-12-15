@@ -58,7 +58,9 @@ final class BackgroundSession implements NativeSession.Listener {
         signalState = state; identity = id;
         if (view != null) view.signaling(state, id);
     }
-    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap) { if (view != null) view.cursorChanged(shape, bitmap); }
+    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap, boolean positionUpdate) {
+        if (view != null) view.cursorChanged(shape, bitmap, positionUpdate);
+    }
     @Override public void data(JSONObject message) {
         if (view != null) { view.data(message); return; }
         RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);

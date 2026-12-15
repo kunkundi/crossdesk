@@ -14,6 +14,7 @@
 #include "../windows_raw_keyboard_guard.h"
 #include "captured_key_press.h"
 #include "rd_log.h"
+#include "unicode_key_packet.h"
 #include "windows_fullscreen_shortcut.h"
 #include "windows_input_injector.h"
 #include "windows_input_marker.h"
@@ -101,7 +102,7 @@ struct PlatformKeyboardCapturer::Capture {
   void DropHooks();
   void ObserveWindowKeyRelease(const MSG& message);
   bool CaptureAllowed() const { return !filter_ || filter_(); }
-  bool UsesLayoutText() const { return layout_mode_ != KeyboardLayoutMode::Physical; }
+  bool UsesLayoutText() const { return TranslatesLayoutKeys(layout_mode_); }
   bool PumpStalled() const {
     const auto last = last_hook_pump_tick_.load();
     return GetTickCount64() - last >= kHookStallTimeoutMs;
@@ -141,6 +142,7 @@ struct PlatformKeyboardCapturer::Capture {
   std::array<bool, 256> local_keys_down_{};
   std::array<CapturedKeyPress<DWORD>, 256> captured_keys_{};
   std::bitset<256> text_keys_;
+  UnicodeKeyPacket packet_;
   HKL dead_key_layout_ = nullptr;
   bool caps_lock_ = false;
   CapturedKeyPress<DWORD> fullscreen_press_{};
@@ -287,6 +289,17 @@ void PlatformKeyboardCapturer::Capture::ForwardKey(int code, bool down,
   auto& key = captured_keys_[slot].key;
   const bool repeat = key.key_code != 0;
   key = down ? KeyboardKey{code, scan_code, extended} : KeyboardKey{};
+  const bool packet = code == VK_PACKET && text_enabled_ &&
+                      layout_mode_ != KeyboardLayoutMode::Physical;
+  if (!packet) packet_.Reset();
+  if (packet && down && (!repeat || text_keys_.test(slot))) {
+    CancelDeadKey();
+    text_keys_.set(slot);
+    Event event;
+    event.length = packet_.Decode(scan_code, event.text);
+    if (event.length) Enqueue(event);
+    return;
+  }
   if (code == VK_CAPITAL && down && !repeat) caps_lock_ = !caps_lock_;
   // Keep both edges with the original handler if modifiers or mode change
   // while the physical key is held. Text commits have no remote held state.
@@ -348,7 +361,14 @@ bool PlatformKeyboardCapturer::Capture::CaptureLayoutText(int code, uint32_t sca
     return true;
   }
   if (!count) return false;
+  // Only a fresh, unmodified layout match can become an IME key. AltGr,
+  // dead-key compositions and repeats of text presses must stay text.
+  const bool composing = dead_key_layout_ != nullptr;
   dead_key_layout_ = nullptr;
+  if (layout_mode_ == KeyboardLayoutMode::Ime && count == 1 && !altgr &&
+      !composing && !text_keys_.test(code) &&
+      ImeTypingKey(chars[0], state[VK_SHIFT] != 0) == code)
+    return false;
   if (std::any_of(chars, chars + count, [](wchar_t c) {
         return c < L' ' || (c >= 0x7f && c <= 0x9f);
       })) return false;
@@ -384,6 +404,7 @@ void PlatformKeyboardCapturer::Capture::ForwardLocalModifiers() {
 }
 
 void PlatformKeyboardCapturer::Capture::ReleaseCapturedKeys() {
+  packet_.Reset();
   CancelDeadKey();
   for (const bool modifiers : {false, true}) {
     for (const auto& press : captured_keys_) {

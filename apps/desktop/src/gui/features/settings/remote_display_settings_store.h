@@ -16,6 +16,12 @@
 
 namespace crossdesk {
 
+struct ToolbarPreferences {
+  bool privacy_screen = false;
+  bool audio = true;
+  bool fullscreen = false;
+};
+
 class RemoteDisplaySettingsStore {
 public:
   bool Load(const std::filesystem::path &path);
@@ -26,15 +32,22 @@ public:
   std::optional<VideoSettings> GetVideoSettings(const std::string &device) const;
   bool RememberVideoSettings(const std::string &device, const VideoSettings &settings);
 
+  ToolbarPreferences GetToolbarPreferences(const std::string &device) const;
+  bool RememberToolbarSetting(const std::string &device,
+                              bool ToolbarPreferences::*setting, bool enabled);
+
 private:
   using Resolutions = std::map<std::string, std::vector<DisplayResolutionPreference>>;
   using VideoPreferences = std::map<std::string, VideoSettings>;
-  bool Save(const Resolutions &resolutions, const VideoPreferences &video) const;
+  using Toolbars = std::map<std::string, ToolbarPreferences>;
+  bool Save(const Resolutions &resolutions, const VideoPreferences &video,
+            const Toolbars &toolbars) const;
 
   mutable std::mutex mutex_;
   std::filesystem::path path_;
   Resolutions resolutions_;
   VideoPreferences video_;
+  Toolbars toolbars_;
 };
 
 } // namespace crossdesk

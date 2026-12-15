@@ -24,7 +24,7 @@
 "SRTP 已启用" = "SRTP enabled";
 "TLS 证书校验失败" = "Die Überprüfung des TLS-Zertifikats ist fehlgeschlagen";
 "TURN 中继" = "TURN-Relais";
-"上下滑动，可滑出按键范围" = "Nach oben und unten schieben, um aus dem Tastenbereich herauszurutschen";
+"轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Tippen für einen Mittelklick, nach oben oder unten wischen zum Scrollen oder gedrückt halten und mit der mittleren Maustaste ziehen.";
 "丢包率" = "Verlustrate";
 "中" = "Mittel";
 "优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Priorisiert die Aufrechterhaltung eines flüssigen Bildes und reduziert die Auflösung stärker, wenn die Bandbreite oder der Codierungsdruck hoch ist.";

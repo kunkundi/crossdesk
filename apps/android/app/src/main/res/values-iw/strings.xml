@@ -329,7 +329,8 @@
     <string name="text_1184a97edd8e1646" formatted="false">"לחצן ימני, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"לחצן שמאלי, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"שליטה בעכבר"</string>
-    <string name="text_cba62aeeb4a63a23" formatted="false">"גלגלת, החלקה למעלה ולמטה, אפשר להחליק אל מחוץ לתחום המקש"</string>
+    <string name="text_d2f8a08c376d2e9f" formatted="false">"גלגלת"</string>
+    <string name="text_9ec9daaf1a540f60" formatted="false">"הקישו ללחיצה על הלחצן האמצעי, החליקו מעלה או מטה לגלילה או לחצו לחיצה ממושכת וגררו."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", שיעור אובדן מנות "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", שליחה "</string>
     <string name="text_ba9a792d063a8c86" formatted="false">", הסיסמה נשמרה"</string>

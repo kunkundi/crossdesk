@@ -122,14 +122,9 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
-  if (options.network_proxy.empty() && (!options.proxy_username.empty() || !options.proxy_password.empty()))
-    throw std::invalid_argument("proxy credentials require a network proxy");
-  if (options.host.empty() || options.host.size() >= 256 || options.port < 1 ||
-      options.port > 65535 || options.log_directory.empty() ||
-      options.log_directory.size() >= 256 || options.display < 0 ||
-      options.display > 63)
-    throw std::invalid_argument(
-        "invalid server, log directory or display index");
+  if (options.log_directory.empty() || options.log_directory.size() >= 256 ||
+      options.display < 0 || options.display > 63)
+    throw std::invalid_argument("invalid log directory or display index");
   options_ = std::move(options);
   device_ = std::move(device);
   password_ = std::move(password);
@@ -164,8 +159,31 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   // The server assigns a temporary controller identity on this connection.
   // Never register a desktop identity or persist local credentials.
   client_id_.clear();
-  InitializeControllerDiagnostics(options_.log_directory);
+  if (const char *reason = InitializeControllerDiagnostics(options_.log_directory))
+    return Fail(reason);
   WriteControllerDiagnostic("Session registering");
+  MiniRtcSignalServerAddress address{};
+  if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
+      options_.port < 1 || options_.port > 65535 ||
+      MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
+    return Fail("invalid_signaling_address");
+  if (options_.network_proxy.empty() &&
+      (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
+    return Fail("invalid_network_proxy");
+
+  // Capture the synchronous result before cleanup. Do not log endpoints,
+  // proxy credentials or exception text.
+  const auto fail_startup = [this](const char *step) {
+    const auto error = MiniRtcGetLastStartupError();
+    WriteControllerDiagnostic(std::string("Startup failed: step=") + step +
+                              " system_error=" + std::to_string(error.system_error));
+    switch (error.kind) {
+    case MiniRtcStartupInvalidProxy: return Fail("invalid_network_proxy");
+    case MiniRtcStartupResourceExhausted: return Fail("resource_exhausted");
+    case MiniRtcStartupSignalingFailed: return Fail("signaling_initialization_failed");
+    default: return Fail("peer_creation_failed");
+    }
+  };
   auto p = Parameters();
   if (options_.network_proxy.empty()) {
     peer_ = MiniRtcCreatePeer(&p);
@@ -174,23 +192,21 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
         options_.proxy_username.c_str(), options_.proxy_password.c_str()};
     peer_ = MiniRtcCreatePeerWithNetworkProxy(&p, nullptr, MiniRtcVideoCodecH264, &proxy);
   }
-  if (!peer_) {
-    Fail("media_initialization_failed");
-    return;
-  }
+  if (!peer_)
+    return fail_startup("create_peer");
   if (!options_.diagnostic_directory.empty())
     MiniRtcSetDiagnosticDirectory(peer_, options_.diagnostic_directory.c_str());
   if (!options_.cache_directory.empty())
     MiniRtcSetIcePathCacheDirectory(peer_, options_.cache_directory.c_str());
-  MiniRtcAddAudioStream(peer_, kAudioStream);
-  MiniRtcAddDataStream(peer_, kDataStream, false);
-  for (auto stream : {kMouseStream, kKeyboardStream, kControlStream})
-    MiniRtcAddDataStream(peer_, stream, true);
-  MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
-  MiniRtcAddDataStream(peer_, kFileStream, true);
-  MiniRtcAddDataStream(peer_, kFileFeedbackStream, true);
+  if (MiniRtcAddAudioStream(peer_, kAudioStream) != 0 ||
+      MiniRtcAddDataStream(peer_, kDataStream, false) != 0)
+    return fail_startup("register_streams");
+  for (auto stream : {kMouseStream, kKeyboardStream, kControlStream,
+                      web_clipboard::kStream, kFileStream, kFileFeedbackStream})
+    if (MiniRtcAddDataStream(peer_, stream, true) != 0)
+      return fail_startup("register_streams");
   if (MiniRtcInit(peer_) != 0)
-    Fail("media_initialization_failed");
+    fail_startup("init_signaling");
 }
 void ControllerSession::Tick() {
   std::deque<Event> pending;

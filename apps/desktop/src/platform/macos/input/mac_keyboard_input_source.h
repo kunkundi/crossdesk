@@ -10,6 +10,7 @@
 #include <Carbon/Carbon.h>
 
 #include <atomic>
+#include <chrono>
 
 namespace crossdesk {
 
@@ -24,22 +25,30 @@ class MacKeyboardInputSource {
   bool UsesInputMethod() const { return uses_input_method_; }
 
   // TIS must be queried on the UI thread. Peer callbacks read the snapshot.
-  void Refresh() {
+  void Refresh(bool connected) {
     if (!observing_) {
       CFNotificationCenterAddObserver(CFNotificationCenterGetDistributedCenter(),
           this, OnChange, kTISNotifySelectedKeyboardInputSourceChanged, nullptr,
           CFNotificationSuspensionBehaviorDeliverImmediately);
       observing_ = true;
     }
-    if (!dirty_.exchange(false)) return;
+    // A source switch can race a notification or happen while the app is
+    // suspended. Recheck on connection and periodically while controlled.
+    const bool just_connected = connected && !connected_;
+    connected_ = connected;
+    const auto now = std::chrono::steady_clock::now();
+    if (!dirty_.exchange(false) && !just_connected && (!connected || now < refresh_at_))
+      return;
+    // Keep the last good snapshot if TIS is temporarily unavailable.
+    refresh_at_ = now + std::chrono::milliseconds(100);
     auto source = TISCopyCurrentKeyboardInputSource();
     if (!source) return;
     auto type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType);
-    const bool ime = type && (CFEqual(type, kTISTypeKeyboardInputMode) ||
-        CFEqual(type, kTISTypeKeyboardInputMethodWithoutModes) ||
-        CFEqual(type, kTISTypeKeyboardInputMethodModeEnabled));
+    if (type) {
+      uses_input_method_ = !CFEqual(type, kTISTypeKeyboardLayout);
+      refresh_at_ = now + std::chrono::seconds(1);
+    }
     CFRelease(source);
-    uses_input_method_ = ime;
   }
 
  private:
@@ -49,8 +58,11 @@ class MacKeyboardInputSource {
   }
 
   bool observing_ = false;
+  bool connected_ = false;
+  std::chrono::steady_clock::time_point refresh_at_{};
   std::atomic<bool> dirty_{true};
-  std::atomic<bool> uses_input_method_{false};
+  // Until the first successful query, let the host handle composition.
+  std::atomic<bool> uses_input_method_{true};
 };
 
 }  // namespace crossdesk

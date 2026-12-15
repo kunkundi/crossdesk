@@ -36,6 +36,7 @@ interface NativeEvent {
   fileId?: number;
   surfaceEpoch?: number;
   shape?: number; hotX?: number; hotY?: number; scale?: number;
+  x?: number; y?: number;
   type: string; session: number; connection?: number; status?: number; controller?: boolean; generation?: number;
   id?: string; identity?: string; message?: Object; report?: NetworkReport; width?: number; height?: number;
   surface?: string; displayId?: number; detail?: string; frame?: number; latency?: number; latencyCount?: number; text?: string; reason?: string; name?: string; progress?: number;
@@ -54,6 +55,7 @@ interface TrustInfo { pairing: string; fingerprint: string; }
 export interface CursorBitmap {
   rgba: ArrayBuffer; width: number; height: number; scale: number; hotX: number; hotY: number;
 }
+interface HostCursor { displayId: number; x: number; y: number; }
 
 @Observed
 export class MobileState {
@@ -66,6 +68,7 @@ export class MobileState {
   microphoneSharing: boolean = false;
   cursorShape: number = 0;
   cursorBitmap?: CursorBitmap;
+  hostCursor: HostCursor | undefined = undefined;
   supportsTextInput: boolean = false;
   supportsNativeTouch: boolean = false;
   supportsNativePen: boolean = false;
@@ -497,6 +500,7 @@ export class MobileController {
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
     this.state.cursorShape = 0;
     this.state.cursorBitmap = undefined;
+    this.state.hostCursor = undefined;
     this.state.supportsTextInput = false;
     this.state.supportsNativeTouch = false;
     this.state.supportsNativePen = false;
@@ -517,6 +521,7 @@ export class MobileController {
   toggleViewOnly(): void {
     if (!this.state.ready) return;
     this.release();
+    this.state.hostCursor = undefined;
     this.state.viewOnly = !this.state.viewOnly;
     this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
     if (this.state.viewOnly) { this.state.remoteFiles = new RemoteFiles(); this.stopMicrophone(); this.cancelWindowsUnlock(); }
@@ -950,6 +955,11 @@ export class MobileController {
       if (e.text) this.toast(tr(e.text));
     }
     else if (e.type === 'cursor') this.receiveCursor(e);
+    else if (e.type === 'cursorPosition') {
+      const displayId = e.displayId ?? -1;
+      this.state.hostCursor = this.state.viewOnly && displayId >= 0 ?
+        { displayId: displayId, x: e.x ?? 0, y: e.y ?? 0 } : undefined;
+    }
     else if (e.type === 'frame') {
       if (this.videoSurface === '0' || e.surfaceEpoch !== this.surfaceEpoch) return;
       if (e.displayId !== undefined && e.displayId !== this.state.selectedDisplay) return;

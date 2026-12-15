@@ -215,8 +215,10 @@ export class MouseInput {
   x: number = 0.5;
   y: number = 0.5;
   gesture: boolean = false;
-  left: boolean = false;
-  right: boolean = false;
+  private virtualButtons: number = 0;
+  get left(): boolean { return (this.virtualButtons & 1) !== 0; }
+  get right(): boolean { return (this.virtualButtons & 2) !== 0; }
+  get middle(): boolean { return (this.virtualButtons & 4) !== 0; }
   revision: number = 0;
   virtualPointer?: TouchPoint;
   fixedHotspot?: TouchPoint;
@@ -224,7 +226,7 @@ export class MouseInput {
   constructor(sender: (x: number, y: number, flag: number, scroll: number) => void) { this.sender = sender; }
   private physical: number = 0;
   private buttons(): number {
-    return this.physical | (this.gesture || this.left ? 1 : 0) | (this.right ? 2 : 0);
+    return this.physical | this.virtualButtons | (this.gesture ? 1 : 0);
   }
   private sendChanges(previous: number): void {
     const current = this.buttons();
@@ -238,7 +240,7 @@ export class MouseInput {
     this.physical = down ? this.physical | bit : this.physical & ~bit;
     this.sendChanges(previous);
   }
-  held(): boolean { return this.left || this.right; }
+  held(): boolean { return this.virtualButtons !== 0; }
   move(x: number, y: number): void { this.x = clamp(x, 0, 1); this.y = clamp(y, 0, 1); this.send(0); }
   aimVirtualPointer(): void {
     if (this.virtualPointer) this.move(this.virtualPointer.x, this.virtualPointer.y);
@@ -264,11 +266,17 @@ export class MouseInput {
     this.gesture = down; this.sendChanges(previous);
   }
   button(left: boolean, down: boolean): void {
-    if ((left ? this.left : this.right) === down) return;
+    this.setVirtualButton(left ? 1 : 2, down);
+  }
+  middleButton(down: boolean): void {
+    this.setVirtualButton(4, down);
+  }
+  private setVirtualButton(bit: number, down: boolean): void {
+    if (((this.virtualButtons & bit) !== 0) === down) return;
     if (down) { this.gestureLeft(false); this.revision++; }
     this.aimVirtualPointer();
     const previous = this.buttons();
-    if (left) this.left = down; else this.right = down;
+    if (down) this.virtualButtons |= bit; else this.virtualButtons &= ~bit;
     this.sendChanges(previous);
   }
   click(right: boolean = false): void { if (!this.held() && (this.physical & (right ? 2 : 1)) === 0) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
@@ -279,7 +287,7 @@ export class MouseInput {
   }
   release(): void {
     const previous = this.buttons();
-    this.physical = 0; this.gesture = this.left = this.right = false;
+    this.physical = this.virtualButtons = 0; this.gesture = false;
     this.sendChanges(previous); this.revision++;
   }
   private send(flag: number): void { this.sender(this.x, this.y, flag, 0); }

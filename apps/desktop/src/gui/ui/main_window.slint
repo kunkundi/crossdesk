@@ -51,11 +51,26 @@ export struct ReleaseNoteBlock {
 }
 
 export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed, certificate-error }
+export enum UpdateDownloadState { idle, downloading, downloaded }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
 enum CopyTarget { address, password }
 enum SponsorPlatform { afdian, kofi, github }
+
+component UpdateBadge inherits WorkbenchButton {
+    in property <bool> ready: false;
+    width: self.content-width;
+    height: 18px; border-radius: 9px;
+    vertical-hit-padding: 4px;
+    text-size: 10.5px;
+    text-color: UiTheme.accent-soft-text;
+    normal-background: UiTheme.accent-soft;
+    normal-outline-color: self.normal-background;
+    hover-background: ControlStyle.selected-hover;
+    pressed-background: ControlStyle.selected-pressed;
+    tooltip-above: true;
+}
 
 component ModeSwitch inherits WorkbenchButton {
     in property <bool> checked;
@@ -223,6 +238,10 @@ export global UiStrings {
     in-out property <string> keep-awake: "Keep computer awake";
     in-out property <string> keep-awake-hint;
     in-out property <string> daemon: "Run in background";
+    in-out property <string> auto-download-updates: "Automatically download updates";
+    in-out property <string> auto-download-updates-hint;
+    in-out property <string> auto-install-updates: "Install updates when idle";
+    in-out property <string> auto-install-updates-hint;
     in-out property <string> save-remote-previews: "Save remote screen previews";
     in-out property <string> unknown-platform: "Unknown platform";
     in-out property <string> privacy-local-unlock: "Allow privacy screen unlock while controlled";
@@ -252,6 +271,7 @@ export global UiStrings {
     in-out property <string> server-upgrading: "Server upgrade in progress";
     in-out property <string> update-available: "A new version is available";
     in-out property <string> new-version: "New version";
+    in-out property <string> install-new-version: "Install new version";
     in-out property <string> check-for-updates: "Check for updates";
     in-out property <string> checking-for-updates: "Checking for updates…";
     in-out property <string> up-to-date: "You’re up to date";
@@ -972,6 +992,8 @@ export component MainWindow inherits Window {
     callback read-all-announcements;
     callback load-more-announcements;
     in property <bool> update-available: false;
+    in property <UpdateDownloadState> update-download-state: idle;
+    in property <int> update-download-progress: 0;
     in property <bool> update-install-available: false;
     in property <bool> update-install-busy: false;
     in property <bool> update-install-failed: false;
@@ -1071,6 +1093,10 @@ export component MainWindow inherits Window {
     in-out property <bool> autostart-guide-open: false;
     changed autostart-guide-open => { if root.autostart-guide-open { root.dialog-focus-pending = true; } }
     in-out property <bool> daemon-enabled: false;
+    in property <bool> auto-download-updates-supported: false;
+    in property <bool> auto-install-updates-supported: false;
+    in-out property <bool> auto-download-updates: true;
+    in-out property <bool> auto-install-updates: false;
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
     in-out property <bool> clipboard-sync-enabled: true;
@@ -1150,9 +1176,6 @@ export component MainWindow inherits Window {
     in-out property <int> server-edit-index;
     in property <int> server-active-index;
     in-out property <string> server-nickname;
-    in property <[string]> quick-servers;
-    in property <int> quick-index;
-    in property <bool> quick-enabled;
     in property <string> server-notice;
     in property <bool> server-switching;
     in property <bool> server-confirm;
@@ -1161,7 +1184,6 @@ export component MainWindow inherits Window {
     callback select-server(int);
     callback edit-server(int);
     callback remove-server();
-    callback quick-server(int);
     callback server-action(int);
     callback save-self-hosted-settings() -> bool;
     callback cancel-self-hosted-settings;
@@ -1266,9 +1288,10 @@ export component MainWindow inherits Window {
         && root.offline-warning == "" && root.untrusted-target == "" && root.lan-access-warning == "";
     out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
-    // Follow the first available update. Dismissing the dialog replaces this
-    // binding, so background checks do not reopen it during this launch.
-    in-out property <bool> update-open: root.update-available;
+    // Background downloads use the status bar. Opening or dismissing the
+    // dialog explicitly replaces this binding for the rest of this launch.
+    in-out property <bool> update-open: root.update-available
+        && root.update-download-state == UpdateDownloadState.idle;
     private property <bool> update-dialog-visible:
         root.update-open && root.update-available
         && !root.release-welcome-pending && !root.release-welcome-open;
@@ -1871,6 +1894,7 @@ export component MainWindow inherits Window {
                     tooltip-suppressed: root.controller-panel-open;
                     accessible-expandable: true;
                     accessible-expanded: root.controller-panel-open;
+                    accessible-action-expand => { if self.visible && self.enabled && !root.controller-panel-open { self.clicked(); } }
                     clicked => { root.menu-open = false; root.controller-panel-open = !root.controller-panel-open; }
                     badge-content := HorizontalLayout {
                         alignment: center; padding-left: 9px; padding-right: 8px; spacing: 4px;
@@ -2574,18 +2598,6 @@ export component MainWindow inherits Window {
                 padding-left: 38px;
                 padding-right: 24px;
                 spacing: 8px;
-                if !root.lan-mode: SettingsSelect {
-                    width: min(190px, root.width * 0.28); height: 22px;
-                    model: root.quick-servers; maximum-popup-height: 230px;
-                    private property <int> active: root.quick-index;
-                    current-index: self.active;
-                    enabled: root.quick-enabled;
-                    selected(index) => {
-                        root.quick-server(index);
-                        self.current-index = root.quick-index;
-                    }
-                    changed active => { self.current-index = root.quick-index; }
-                }
                 Text {
                     min-width: 0px;
                     horizontal-stretch: 1;
@@ -2597,21 +2609,47 @@ export component MainWindow inherits Window {
                     font-size: 11px;
                     vertical-alignment: center;
                 }
-                if status-bar.show-version && root.update-available: Rectangle {
-                    width: update-pill-btn.width;
-                    height: 22px;
-                    background: transparent;
-                    update-pill-btn := WorkbenchButton {
-                        x: 0px; y: 2px;
-                        width: self.content-width;
-                        height: 18px; border-radius: 9px;
+                if root.update-available && (status-bar.show-version || root.update-download-state != UpdateDownloadState.idle): VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    if root.update-download-state == UpdateDownloadState.downloading: UpdateBadge {
+                        width: 108px;
+                        tooltip: root.update-install-status;
+                        accessible-label: root.update-install-status;
+                        clicked => { root.update-open = true; }
+                        Image {
+                            x: 8px; y: 2px; width: 14px; height: 14px;
+                            source: @image-url("icons/download.svg"); colorize: parent.text-color;
+                            accessible-role: none;
+                        }
+                        Rectangle {
+                            x: 26px; y: 7px; width: 40px; height: 4px;
+                            border-radius: 2px; background: UiTheme.pick(#afc9f7, #536d92);
+                            Rectangle {
+                                x: 0px; width: parent.width * root.update-download-progress / 100;
+                                height: parent.height; border-radius: 2px;
+                                background: WorkbenchStyle.accent;
+                            }
+                        }
+                        Text {
+                            x: 68px; width: 34px; height: parent.height;
+                            text: root.update-download-progress + "%";
+                            font-size: 11px; font-weight: 500; color: parent.text-color;
+                            vertical-alignment: center; horizontal-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                    if root.update-download-state != UpdateDownloadState.downloading: UpdateBadge {
+                        ready: root.update-download-state == UpdateDownloadState.downloaded
+                            && root.update-install-available && !root.update-install-busy;
                         icon-image: @image-url("icons/upgrade.svg"); icon-color: self.text-color;
                         icon-gap: 3px;
-                        text: UiStrings.new-version; text-size: 10.5px; text-color: UiTheme.accent-soft-text;
-                        normal-background: UiTheme.accent-soft; normal-outline-color: UiTheme.accent-soft;
-                        hover-background: ControlStyle.selected-hover; pressed-background: ControlStyle.selected-pressed;
-                        accessible-label: UiStrings.new-version + " · " + UiStrings.about;
-                        clicked => { root.close-stage-views(); root.about-open = true; }
+                        text: self.ready ? UiStrings.install-new-version : UiStrings.new-version;
+                        accessible-label: self.text + " · " + (self.ready ? root.latest-version : UiStrings.about);
+                        clicked => {
+                            if self.ready { root.open-download(); }
+                            else { root.close-stage-views(); root.about-open = true; }
+                        }
                     }
                 }
                 if status-bar.show-version: Text {
@@ -4262,7 +4300,6 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-
                         // ===== TAB 5: STORAGE & STARTUP =====
                         if root.settings-tab == 5: VerticalLayout {
                             padding: 0px; spacing: 14px;
@@ -4283,7 +4320,9 @@ export component MainWindow inherits Window {
                             }
                             SettingsGroup {
                                 title: GalleryStrings.texts[123];
-                                rows: 2 + (root.keep-awake-options.length > 0 ? 1 : 0);
+                                rows: 2 + (root.keep-awake-options.length > 0 ? 1 : 0)
+                                    + (root.auto-download-updates-supported ? 1 : 0)
+                                    + (root.auto-install-updates-supported ? 1 : 0);
                                 if root.keep-awake-options.length > 0: SettingsHintArea {
                                     hover-changed(show, px, py) => {
                                         root.update-toggle-hint(UiStrings.keep-awake-hint, show, px, py);
@@ -4307,7 +4346,23 @@ export component MainWindow inherits Window {
                                     toggle-on-click: false;
                                     clicked => { root.autostart-guide-open = true; }
                                 }
-                                SettingsToggleRow { label: UiStrings.daemon; checked <=> root.daemon-enabled; enabled: !root.settings-session-active; divider: false; }
+                                SettingsToggleRow { label: UiStrings.daemon; checked <=> root.daemon-enabled; enabled: !root.settings-session-active; divider: root.auto-download-updates-supported; }
+                                if root.auto-download-updates-supported: SettingsHintToggleRow {
+                                    label: UiStrings.auto-download-updates;
+                                    checked <=> root.auto-download-updates;
+                                    divider: root.auto-install-updates-supported;
+                                    hover-changed(show, px, py) => {
+                                        root.update-toggle-hint(UiStrings.auto-download-updates-hint, show, px, py);
+                                    }
+                                }
+                                if root.auto-install-updates-supported: SettingsHintToggleRow {
+                                    label: UiStrings.auto-install-updates;
+                                    checked <=> root.auto-install-updates;
+                                    divider: false;
+                                    hover-changed(show, px, py) => {
+                                        root.update-toggle-hint(UiStrings.auto-install-updates-hint, show, px, py);
+                                    }
+                                }
                             }
                             if root.service-autostart-platform: Text {
                                 text: root.service-autostart-hint; wrap: word-wrap;
@@ -4724,6 +4779,11 @@ export component MainWindow inherits Window {
                                     clicked => { root.about-open = false; root.update-open = true; }
                                     release-notes-button-metrics := Text { visible: false; text: UiStrings.view-release-notes; font-size: 12px; }
                                 }
+                            }
+                            if root.update-install-status != "": Text {
+                                text: root.update-install-status;
+                                color: root.update-install-failed ? UiTheme.error-text(#b3261e) : WorkbenchStyle.muted-text;
+                                font-size: 12px; wrap: word-wrap;
                             }
                         }
                     }

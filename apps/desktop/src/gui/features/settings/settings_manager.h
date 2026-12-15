@@ -69,6 +69,8 @@ public:
   bool ClearPendingPasswordChange();
 
 private:
+  void LoadPreferences();
+
   using Aliases = std::unordered_map<std::string, std::string>;
   static int WriteAliases(const std::filesystem::path& path, const Aliases& aliases);
   static int ReadAliases(const std::filesystem::path& path, Aliases& aliases);

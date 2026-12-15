@@ -329,7 +329,8 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Botão direito do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botão esquerdo do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Controle do mouse"</string>
-    <string name="text_cba62aeeb4a63a23" formatted="false">"Roda do mouse, deslize para cima e para baixo para sair do intervalo de teclas"</string>
+    <string name="text_d2f8a08c376d2e9f" formatted="false">"Roda do mouse"</string>
+    <string name="text_9ec9daaf1a540f60" formatted="false">"Toque para clicar com o botão do meio, deslize para cima ou para baixo para rolar ou mantenha pressionado e arraste."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", taxa de perda de pacotes "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", enviar "</string>
     <string name="text_ba9a792d063a8c86" formatted="false">", senha salva"</string>

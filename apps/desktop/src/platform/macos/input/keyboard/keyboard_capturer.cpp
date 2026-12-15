@@ -5,8 +5,11 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
@@ -77,6 +80,47 @@ static int ResolveVkCodeFromMacEvent(CGEventRef event, CGKeyCode key_code) {
   UniCharCount count = 0;
   CGEventKeyboardGetUnicodeString(event, 4, &count, chars);
   return count ? VkCodeFromUnicode(chars[0]) : -1;
+}
+
+static uint32_t WindowsTypingScanCode(CGKeyCode key, CGEventRef event) {
+  // PC set 1 by Mac key position. A VK alone would be looked up again in
+  // the Windows layout, e.g. sending French A as VK_Q would type Q.
+  static constexpr uint8_t scans[] = {
+      0x1E, 0x1F, 0x20, 0x21, 0x23, 0x22, 0x2C, 0x2D,  // A S D F H G Z X
+      0x2E, 0x2F, 0x56, 0x30, 0x10, 0x11, 0x12, 0x13,  // C V ISO B Q W E R
+      0x15, 0x14, 0x02, 0x03, 0x04, 0x05, 0x07, 0x06,  // Y T 1 2 3 4 6 5
+      0x0D, 0x0A, 0x08, 0x0C, 0x09, 0x0B, 0x1B, 0x18,  // = 9 7 - 8 0 ] O
+      0x16, 0x1A, 0x17, 0x19, 0x00, 0x26, 0x24, 0x28,  // U [ I P Return L J '
+      0x25, 0x27, 0x2B, 0x33, 0x35, 0x31, 0x32, 0x34,  // K ; \ , / N M .
+      0x00, 0x00, 0x29,                                // Tab Space Grave
+  };
+  if (key >= std::size(scans) || !scans[key]) return 0;
+  auto source = TISCopyCurrentKeyboardLayoutInputSource();
+  if (!source) return 0;
+  auto id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
+  const bool us = id && (CFEqual(id, CFSTR("com.apple.keylayout.US")) ||
+                         CFEqual(id, CFSTR("com.apple.keylayout.ABC")));
+  uint32_t scan = us ? 0 : scans[key];
+  if (!us && (key == kVK_ISO_Section || key == kVK_ANSI_Grave)) {
+    // Quartz swaps these positions on ISO keyboards. Virtual keyboards
+    // may report an ANSI type even when the layout puts '<' next to Shift.
+    const auto type = CGEventGetIntegerValueField(event, kCGKeyboardEventKeyboardType);
+    bool iso = KBGetLayoutType(static_cast<SInt16>(type)) == kKeyboardISO;
+    auto data = static_cast<CFDataRef>(
+        TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData));
+    if (!iso && data) {
+      const auto* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+      UniChar chars[4]{};
+      UniCharCount count = 0;
+      UInt32 dead = 0;
+      iso = UCKeyTranslate(layout, kVK_ANSI_Grave, kUCKeyActionDown, 0, type,
+                           kUCKeyTranslateNoDeadKeysMask, &dead, 4, &count, chars) == noErr &&
+            count == 1 && chars[0] == '<';
+    }
+    if (iso) scan = key == kVK_ISO_Section ? 0x29 : 0x56;
+  }
+  CFRelease(source);
+  return scan;
 }
 
 bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
@@ -160,6 +204,19 @@ void PlatformKeyboardCapturer::ForwardKey(CGKeyCode native, KeyboardKey key,
   if (!down && forwarded_modifier_sides_) SyncModifiers(~CGEventFlags{0});
 }
 
+bool PlatformKeyboardCapturer::CaptureSystemKey(CGKeyCode key, MacSystemKey action,
+                                                CGEventRef event, bool down) {
+  // A system action is a single tap. Own its repeat and release locally,
+  // without keeping a synthetic Windows key held until the physical up.
+  if (!down) return presses_.erase(key) != 0;
+  if (CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))
+    return HasCapturedKey(key);
+  if (!on_system_key_ || !on_system_key_(action)) return false;
+  presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
+  dead_key_state_ = 0;
+  return true;
+}
+
 bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down) {
   auto held = presses_.find(key);
   const bool owns_text = held != presses_.end() && !held->second.key.key_code;
@@ -169,7 +226,11 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   if (held != presses_.end() && !owns_text) return false;
   const auto flags = CGEventGetFlags(event);
-  if (!UsesLayoutText() || !on_text_ ||
+  const auto mode = layout_mode_.load();
+  const bool translate = TranslatesLayoutKeys(mode);
+  const bool check_commit = key == kVK_ANSI_A && mode != KeyboardLayoutMode::Physical;
+  if (!translate) dead_key_state_ = 0;
+  if ((!translate && !check_commit) || !on_text_ ||
       (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
                 kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
     dead_key_state_ = 0;
@@ -187,25 +248,55 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   CFRelease(source);
   if (!text_layout_) return owns_text;
-  UniChar chars[32];
+  UniChar layout_chars[32];
   UniCharCount count = 0;
+  UInt32 dead = dead_key_state_;
   const auto status = UCKeyTranslate(
       reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(text_layout_)), key,
       kUCKeyActionDown, (flags >> 16) & 0xff,
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeyboardType),
-      0, &dead_key_state_, 32, &count, chars);
-  if (status != noErr || (!count && !dead_key_state_)) return owns_text;
+      0, &dead, 32, &count, layout_chars);
+
+  // Posted Unicode often has key code zero, which also names the physical A
+  // position. Preserve real keys, including composition after a dead key.
+  std::vector<UniChar> posted;
+  if (check_commit && !dead_key_state_) {
+    UniCharCount length = 0;
+    CGEventKeyboardGetUnicodeString(event, 0, &length, nullptr);
+    if (length && length <= kMaxTextInputBytes) {
+      posted.resize(length);
+      CGEventKeyboardGetUnicodeString(event, length, &length, posted.data());
+      posted.resize(length);
+      if (status == noErr && length == count &&
+          std::equal(posted.begin(), posted.end(), layout_chars))
+        posted.clear();
+    }
+  }
+  if (posted.empty()) {
+    if (!translate || status != noErr || (!count && !dead)) return owns_text;
+    dead_key_state_ = dead;
+  } else {
+    dead_key_state_ = 0;
+    count = posted.size();
+  }
   if (count) {
-    if (chars[0] <= 0x20 || (chars[0] >= 0x7f && chars[0] < 0xa0) ||
+    const auto* chars = posted.empty() ? layout_chars : posted.data();
+    if ((posted.empty() && chars[0] <= 0x20) ||
+        (chars[0] >= 0x7f && chars[0] < 0xa0) ||
         (chars[0] >= 0xf700 && chars[0] <= 0xf8ff)) return owns_text;
-    auto string = CFStringCreateWithCharacters(nullptr, chars, count);
+    auto string = CFStringCreateWithCharactersNoCopy(nullptr, chars, count, kCFAllocatorNull);
     if (!string) return owns_text;
-    char utf8[sizeof(chars) * 2 + 1];
-    const bool valid = CFStringGetCString(string, utf8, sizeof(utf8), kCFStringEncodingUTF8);
+    std::string utf8(count * 3, '\0');
+    CFIndex bytes = 0;
+    const auto converted = CFStringGetBytes(string, CFRangeMake(0, count),
+        kCFStringEncodingUTF8, 0, false, reinterpret_cast<UInt8*>(utf8.data()),
+        utf8.size(), &bytes);
     CFRelease(string);
-    if (!valid) return owns_text;
+    if (converted != count || !bytes || bytes > kMaxTextInputBytes) return owns_text;
+    utf8.resize(bytes);
+    if (utf8.find('\0') != std::string::npos) return owns_text;
     if (forwarded_modifier_sides_) SyncModifiers(ModifierSides(flags));
-    on_text_(utf8);
+    on_text_(std::move(utf8));
   }
   presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
   return true;
@@ -317,6 +408,12 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
 
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
     const bool is_key_down = (type == kCGEventKeyDown);
+    if (key_code == 0xA0 || key_code == 0x83) {
+      const auto action = key_code == 0xA0 ? MacSystemKey::MissionControl
+                                           : MacSystemKey::Launchpad;
+      return keyboard_capturer->CaptureSystemKey(key_code, action, event, is_key_down)
+                 ? nullptr : event;
+    }
     if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
       return nullptr;
     }
@@ -325,13 +422,19 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (!was_captured && (!is_key_down ||
         CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))) return event;
     if (keyboard_capturer->CaptureLayoutText(key_code, event, is_key_down)) return nullptr;
-    if (key_code == kVK_ANSI_KeypadEnter) {
+    if (was_captured) {
+      // ForwardKey reuses the first down's VK and scan even across a
+      // layout change or a release with no Unicode string.
+      keyboard_capturer->ForwardKey(key_code, {}, is_key_down, time, flags);
+    } else if (key_code == kVK_ANSI_KeypadEnter) {
       // Keypad Enter shares VK_RETURN; the extended scan code keeps it
       // distinguishable from the main Enter key on the remote side.
       keyboard_capturer->ForwardKey(key_code, {0x0D, 0x1C, true}, is_key_down, time, flags);
     } else {
       const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
-      keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time, flags);
+      if (vk_code <= 0) return event;
+      keyboard_capturer->ForwardKey(key_code, {vk_code, WindowsTypingScanCode(key_code, event)},
+                                    is_key_down, time, flags);
     }
   } else if (type == kCGEventFlagsChanged) {
     if (key_code == kVK_Function) return event;
@@ -602,8 +705,13 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       return -1;
     }
 
-    CGEventFlags flags =
-        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+    // Quartz classifies function, navigation and keypad keys on both edges.
+    // Keep those bits while taking shortcut modifiers from the remote session.
+    constexpr CGEventFlags key_class = kCGEventFlagMaskSecondaryFn |
+                                       kCGEventFlagMaskNumericPad |
+                                       kCGEventFlagMaskHelp;
+    CGEventFlags flags = CGEventGetFlags(event) & key_class;
+    flags |= ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
     if (caps_locked) {
       flags |= kCGEventFlagMaskAlphaShift;
     }

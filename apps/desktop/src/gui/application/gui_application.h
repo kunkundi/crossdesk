@@ -100,6 +100,10 @@ private:
   bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();
+  bool SessionWorkPending();
+#if CROSSDESK_HAS_UPDATER
+  bool IdleForUpdate();
+#endif
   std::string DiagnosticReport(bool failure) const;
   void ExportDiagnosticLogs();
   void PollDiagnosticExport();
@@ -142,6 +146,7 @@ private:
   void SyncPlatformDialogs();
   void SyncStreamWindows();
   void InitializeStreamWindow(StreamView& view);
+  void SetStreamFullscreen(StreamView& view, bool fullscreen);
   void SyncStreamWindow(StreamView& view);
   void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
@@ -219,12 +224,11 @@ private:
   void ResetServerDraft(bool gallery);
   void SelectDraftServer(bool gallery, int index);
   void SyncServerControls();
-  std::vector<SignalServer> server_drafts_[2], quick_servers_;
+  std::vector<SignalServer> server_drafts_[2];
   std::string draft_server_key_[2];
   bool server_draft_dirty_[2]{};
   void EditDraftServer(bool gallery, int index);
   void RefreshServerDraft(bool gallery, int index);
-  std::string server_menu_signature_;
   std::string ServerCommand(const std::string& command);
 #if _WIN32 && CROSSDESK_PORTABLE
   void CheckPortableWindowsService();

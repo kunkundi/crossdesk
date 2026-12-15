@@ -21,6 +21,7 @@
 #include "linux_evdev_keycode.h"
 #include "platform.h"
 #include "rd_log.h"
+#include "unicode_key_packet.h"
 #include "windows_key_metadata.h"
 
 namespace crossdesk {
@@ -214,7 +215,7 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(int x11_keycode, int* typing_ke
   const auto cp = xkb_keysym_to_utf32(symbol);
   if (cp <= 0x20 || (cp >= 0x7f && cp < 0xa0)) return false;
   if (typing_key && !(capture_xkb_state_ & consumed & ~(ShiftMask | LockMask))) {
-    *typing_key = WindowsImeTypingKey(cp, capture_xkb_state_ & ShiftMask);
+    *typing_key = ImeTypingKey(cp, capture_xkb_state_ & ShiftMask);
     if (*typing_key) return false;
   }
   char utf8[8];
@@ -279,11 +280,11 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   const uint64_t identity = CaptureIdentity(source_id, x11_keycode);
   auto found = captured_keys_.find(identity);
   const auto mode = layout_mode_.load();
-  if (mode == KeyboardLayoutMode::Physical) ResetCompose();
+  if (!TranslatesLayoutKeys(mode)) ResetCompose();
   if (found != captured_keys_.end() && !found->second.key.key_code) {
     if (is_down) {
       found->second.last_down = time;
-      if (mode != KeyboardLayoutMode::Physical) CaptureLayoutText(x11_keycode);
+      if (TranslatesLayoutKeys(mode)) CaptureLayoutText(x11_keycode);
     } else {
       captured_keys_.erase(found);
     }
@@ -291,8 +292,8 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   }
   if (found == captured_keys_.end()) {
     KeyboardKey key;
-    int* typing_key = mode == KeyboardLayoutMode::WindowsIme ? &key.key_code : nullptr;
-    if (is_down && mode != KeyboardLayoutMode::Physical && on_text_ &&
+    int* typing_key = mode == KeyboardLayoutMode::Ime ? &key.key_code : nullptr;
+    if (is_down && TranslatesLayoutKeys(mode) && on_text_ &&
         CaptureLayoutText(x11_keycode, typing_key)) {
       captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{{}, time});
       return;
@@ -523,6 +524,8 @@ bool PlatformKeyboardCapturer::UseWaylandPortal() {
 
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
+  // Unicode packets are handled per peer before physical keyboard injection.
+  if (key_code == kVkPacket) return -1;
   if (UseWaylandPortal())
     return SendWaylandKeyboardCommand(key_code, is_down, scan_code, extended);
 

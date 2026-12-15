@@ -120,10 +120,8 @@ void GuiRuntime::InitializeLan() {
       params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);
       if (!props) throw std::runtime_error("LAN session cancelled");
-      props->device_preference_key_ =
-          nlohmann::json::array({"lan", session->target.device_id}).dump();
-      props->clipboard_sync_enabled_ =
-          config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
+      InitializeViewerPreferences(*props,
+          nlohmann::json::array({"lan", session->target.device_id}).dump());
       props->peer_events_ = events;
       props->local_id_ = session->local_id;
     }

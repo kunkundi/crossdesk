@@ -150,6 +150,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   int ConnectTo(const std::string& remote_id, const char* password,
                 bool remember_password, bool bypass_presence_check = false,
                 RemoteSession::StartMode mode = {});
+  void InitializeViewerPreferences(RemoteSession& session, std::string device);
+  void SaveToolbarPreference(RemoteSession& session, bool ToolbarPreferences::*setting, bool enabled);
   // UI thread: mute this receiver without stopping audio for other controllers.
   void MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
@@ -307,7 +309,8 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::string& remote_id);
   // UI thread: send mapped mouse/keyboard input to the current control target,
   // or every connected session while that target leads DeskHub group control.
-  void SendRemoteInput(RemoteAction action, float wheel_delta = 0, bool precise_scroll = false);
+  void SendRemoteInput(RemoteAction action, float wheel_delta = 0,
+                       bool precise_scroll = false, const std::string& relay_target = {});
   InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteAction& action);
   void HandleAutomation(const std::string& remote_id, const nlohmann::json& request);
   DesktopAutomation desktop_automation_;
@@ -451,6 +454,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ForwardUserSessionData(const std::string& id, const std::string& stream,
                               const char* data, size_t size, bool trusted);
   void PublishLocalHostStatus();
+  bool UpdateMaintenanceActive() const;
   void SendLocalHostHello();
   bool SendLocalHostCommand(nlohmann::json message);
 #endif

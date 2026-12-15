@@ -63,12 +63,14 @@ class Thumbnail {
 
   // Also records metadata without an image. Empty password means do not store
   // credentials (and clears any remembered password from a previous session).
+  // Saving the device can succeed even if its password could not be verified.
   int SaveToThumbnail(const char* nv12, int width, int height,
                       const std::string& remote_id,
                       const std::string& host_name, const std::string& password,
                       HostPlatform platform = HostPlatform::Unknown,
                       const LanTarget* lan = nullptr, uint64_t generation = 0,
-                      uint64_t password_revision = 0, bool preserve_password = false);
+                      uint64_t password_revision = 0, bool preserve_password = false,
+                      bool* password_failed = nullptr);
 
   // Merge late controller information without moving its connection time or
   // changing the outgoing credentials and preview for the same device.
@@ -129,12 +131,12 @@ class Thumbnail {
   int LoadThumbnailLocked(
       std::vector<std::pair<std::string, RecentConnection>>& connections);
   enum class ReadMode { Load, List, Metadata, Edit, Import };
-  enum class WriteMode { Import, NewCredential, PreviouslySaved };
+  enum class WriteMode { Import, NewCredential, System, Pending, PreserveExisting };
   bool WriteRecord(const RecentConnection& connection,
                    std::optional<std::filesystem::file_time_type> modified = {},
-                   WriteMode mode = WriteMode::Import);
+                   WriteMode mode = WriteMode::Import, bool* password_failed = nullptr);
   bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection,
-                  ReadMode mode = ReadMode::Load);
+                  ReadMode mode = ReadMode::Load, WriteMode* next_write = nullptr);
   bool ReadLegacyFilename(const std::string& name, RecentConnection& connection);
   std::string CredentialTarget(const std::string& id) const;
   bool DeleteMetadata(const std::filesystem::path& path, bool legacy_password);

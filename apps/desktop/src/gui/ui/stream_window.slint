@@ -433,6 +433,7 @@ component VideoSettingRow inherits StreamSettingRow {
 struct NativeCursorFrame { x: length, y: length, width: length, height: length }
 
 export global WindowsTitlebarTheme {
+    in property <bool> native-buttons;
     in-out property <color> active-background: UiTheme.surface;
     in-out property <color> active-text: UiTheme.primary-text(black);
     in-out property <color> inactive-background: UiTheme.surface;
@@ -460,6 +461,7 @@ component DisplayTabs inherits Rectangle {
     in property <bool> windows-titlebar;
     in property <bool> window-active: true;
     private property <bool> multiple: root.labels.length > 1;
+    private property <bool> single-windows-tab: root.windows-titlebar && !root.multiple;
     private property <bool> high-contrast: root.windows-titlebar && WindowsTitlebarTheme.high-contrast;
     private property <color> caption-text: root.windows-titlebar
         ? WindowsTitlebarTheme.caption-text(root.window-active)
@@ -500,14 +502,18 @@ component DisplayTabs inherits Rectangle {
                 measure := Text {
                     visible: false; text: short-label; font-size: 13px; font-weight: 600;
                 }
-                width: root.multiple ? max(112px, measure.preferred-width + 52px) : label.preferred-width + 20px;
-                border-top-left-radius: root.multiple ? 7px : 8px;
-                border-top-right-radius: root.multiple ? 7px : 8px;
+                width: root.multiple ? max(112px, measure.preferred-width + 52px)
+                    : root.windows-titlebar ? clamp(label.preferred-width + 18px, 56px, 210px)
+                    : label.preferred-width + 20px;
+                border-top-left-radius: root.multiple ? 7px : root.windows-titlebar ? 6px : 8px;
+                border-top-right-radius: self.border-top-left-radius;
                 border-bottom-left-radius: root.multiple ? 7px : 0px;
                 border-bottom-right-radius: root.multiple ? 7px : 0px;
                 background: self.highlighted ? WindowsTitlebarTheme.highlight
+                    : root.single-windows-tab ? UiTheme.pick(#ebebeb, #393b40)
                     : !root.multiple ? root.caption-text.with-alpha(0.08)
                     : self.current ? UiTheme.pick(white, #363b46)
+                    : self.hovered && root.windows-titlebar ? UiTheme.pick(#e0e5ed, #2b2e36)
                     : self.hovered ? root.caption-text.with-alpha(0.08) : transparent;
                 border-width: self.current && (root.multiple || root.high-contrast) ? 1px : 0px;
                 border-color: root.high-contrast ? self.tab-text : UiTheme.pick(#0d183712, #ffffff10);
@@ -526,11 +532,14 @@ component DisplayTabs inherits Rectangle {
                     background: root.caption-text.with-alpha(0.18);
                 }
                 label := Text {
-                    x: root.multiple ? 26px : 10px; width: parent.width - 2 * self.x;
+                    x: root.multiple ? 26px : root.windows-titlebar ? 9px : 10px;
+                    width: parent.width - 2 * self.x;
                     height: parent.height; text: short-label;
+                    overflow: root.single-windows-tab ? elide : clip;
                     horizontal-alignment: center;
                     font-weight: root.multiple && parent.current ? 600 : 400;
-                    vertical-alignment: center; font-size: 13px; color: parent.tab-text;
+                    vertical-alignment: center; font-size: root.single-windows-tab ? 12px : 13px;
+                    color: parent.tab-text;
                 }
                 tab-touch := TouchArea {
                     x: 0px;
@@ -620,6 +629,34 @@ component DisplayTabs inherits Rectangle {
     }
 }
 
+component WindowsCaptionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> window-active;
+    in property <bool> close-button;
+    private property <color> foreground: WindowsTitlebarTheme.high-contrast || !root.window-active
+        ? WindowsTitlebarTheme.caption-text(root.window-active) : UiTheme.pick(black, white);
+    out property <color> glyph-color: touch.has-hover && WindowsTitlebarTheme.high-contrast
+        ? WindowsTitlebarTheme.highlight-text : root.close-button && touch.has-hover ? white : root.foreground;
+    callback clicked();
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    background: !touch.has-hover ? transparent
+        : WindowsTitlebarTheme.high-contrast ? WindowsTitlebarTheme.highlight
+        : root.close-button ? (touch.pressed ? #c84031 : #c42b1c)
+        : root.foreground.with-alpha(touch.pressed ? 0.06 : 0.1);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    // Windows 10 lacks the rounded Segoe Fluent Icons used by Windows 11.
+    Rectangle {
+        width: 10px; height: 10px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        @children
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 component StreamTitlebar inherits Rectangle {
     x: 0px; y: 0px;
     in property <bool> custom-titlebar;
@@ -643,6 +680,56 @@ component StreamTitlebar inherits Rectangle {
     callback close-stream-window();
     callback activate-display-tab(int, bool);
     callback toggle-fullscreen();
+
+    // Paint the whole caption, leaving only native caption buttons to DWM.
+    if root.windows-titlebar: Rectangle {
+        x: 0px;
+        width: max(0px, parent.width - (WindowsTitlebarTheme.native-buttons ? root.caption-controls-width : 0px));
+        height: parent.height;
+        background: title-tabs.background;
+    }
+    if root.windows-titlebar && !WindowsTitlebarTheme.native-buttons: HorizontalLayout {
+        x: parent.width - self.width;
+        width: root.caption-controls-width;
+        height: parent.height;
+        minimize := WindowsCaptionButton {
+            label: StreamStrings.window-minimize;
+            window-active: root.window-active;
+            clicked => { root.minimize-stream-window(); }
+            Rectangle {
+                width: 10px; height: 1px; border-radius: 0.5px;
+                background: minimize.glyph-color;
+            }
+        }
+        maximize := WindowsCaptionButton {
+            label: root.window-maximized ? StreamStrings.window-restore : StreamStrings.window-maximize;
+            window-active: root.window-active;
+            clicked => { root.toggle-maximize-stream-window(); }
+            if root.window-maximized: Path {
+                width: 10px; height: 10px;
+                viewbox-width: 10; viewbox-height: 10;
+                commands: "M 2.5 1.5 Q 2.8 0.5 4 0.5 H 8 Q 9.5 0.5 9.5 2 V 6 Q 9.5 7.2 8.5 7.5";
+                stroke: maximize.glyph-color; stroke-width: 1px; stroke-line-cap: round;
+            }
+            Rectangle {
+                x: 0px; y: root.window-maximized ? 2px : 0px;
+                width: root.window-maximized ? 8px : 10px; height: self.width;
+                border-radius: 2px; border-width: 1px; border-color: maximize.glyph-color;
+            }
+        }
+        close := WindowsCaptionButton {
+            label: StreamStrings.window-close;
+            window-active: root.window-active;
+            close-button: true;
+            clicked => { root.close-stream-window(); }
+            Path {
+                width: 10px; height: 10px;
+                viewbox-width: 10; viewbox-height: 10;
+                commands: "M 0.5 0.5 L 9.5 9.5 M 9.5 0.5 L 0.5 9.5";
+                stroke: close.glyph-color; stroke-width: 1px; stroke-line-cap: round;
+            }
+        }
+    }
 
     if root.custom-titlebar: LinuxTitlebar {
         width: parent.width;
@@ -823,7 +910,7 @@ export component DisplayWindow inherits Window {
     preferred-height: 540px + root.titlebar-height;
     min-width: 240px;
     min-height: 135px + root.titlebar-height;
-    no-frame: root.custom-titlebar || root.windows-titlebar;
+    no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.custom-titlebar || root.windows-titlebar ? transparent : black;
     Rectangle {
         width: root.width; height: root.height;
@@ -922,7 +1009,7 @@ export component StreamWindow inherits Window {
     preferred-height: 720px + root.titlebar-height;
     min-width: 640px;
     min-height: 360px + root.titlebar-height;
-    no-frame: root.custom-titlebar || root.windows-titlebar;
+    no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.draws-caption ? transparent : black;
     default-font-size: ImGuiFontStyle.base;
 

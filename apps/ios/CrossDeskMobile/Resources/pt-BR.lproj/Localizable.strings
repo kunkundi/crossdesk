@@ -24,7 +24,7 @@
 "SRTP 已启用" = "SRT habilitado";
 "TLS 证书校验失败" = "Falha na verificação do certificado TLS";
 "TURN 中继" = "GIRAR relé";
-"上下滑动，可滑出按键范围" = "Deslize para cima e para baixo para sair do intervalo de teclas";
+"轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Toque para clicar com o botão do meio, deslize para cima ou para baixo para rolar ou mantenha pressionado e arraste.";
 "丢包率" = "Taxa de perda";
 "中" = "Média";
 "优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Prioriza manter a imagem suave e reduzirá a resolução de forma mais agressiva quando a largura de banda ou a pressão de codificação forem altas.";

@@ -83,8 +83,11 @@ struct GuiApplication::ServerTrial {
 };
 
 bool GuiApplication::ServerBusy() {
-  if (!IdConnectionsAllowed() || HasActiveSession() || !pending_reconnects_.empty() ||
-      IdPeerCleanupFailed())
+  return !IdConnectionsAllowed() || SessionWorkPending();
+}
+
+bool GuiApplication::SessionWorkPending() {
+  if (HasActiveSession() || !pending_reconnects_.empty() || IdPeerCleanupFailed())
     return true;
   {
     std::shared_lock lock(remote_sessions_mutex_);
@@ -349,7 +352,6 @@ std::string GuiApplication::ServerCommand(const std::string& command) {
                      [&](const auto& row) { return row.Key() == server->Key(); })) {
       list.push_back(*server);
       if (!config_center_->SaveServers(list)) return "cannot save server list";
-      server_menu_signature_.clear();
     }
   }
   auto action = SwitchAction::Select;

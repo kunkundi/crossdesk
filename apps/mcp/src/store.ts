@@ -40,13 +40,16 @@ const deviceSchema = z.strictObject({
   unlock_environment_variable: z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/).optional(),
 });
 export type Device = z.infer<typeof deviceSchema>;
+// One malformed address accepted by an older release must not prevent startup
+// or access to other devices. Sessions checks it again before connecting.
+const storedHost = host.or(z.string().max(253).regex(/^[a-zA-Z0-9.:-]+$/));
 const configSchema = z.strictObject({
   version: z.literal(1),
   panel: panel.default("auto"),
   video: videoOptions.prefault({}),
-  server: host.default("api.crossdesk.cn"),
+  server: storedHost.default("api.crossdesk.cn"),
   port: z.int().min(1).max(65535).default(9099),
-  devices: z.array(deviceSchema).max(256),
+  devices: z.array(deviceSchema.extend({ server: storedHost })).max(256),
 });
 export type Config = z.infer<typeof configSchema>;
 export class DeviceStore {

@@ -2,9 +2,10 @@
 #include <minirtc.h>
 #include <spdlog/details/log_msg.h>
 #include <spdlog/sinks/rotating_file_sink.h>
+#include <cerrno>
 #include <memory>
 #include <mutex>
-#include <stdexcept>
+#include <new>
 #include <string_view>
 
 namespace crossdesk {
@@ -108,14 +109,27 @@ Diagnostics &State() {
 }
 } // namespace
 
-void InitializeControllerDiagnostics(const std::string &directory) {
+const char *InitializeControllerDiagnostics(const std::string &directory) {
   auto &state = State();
   std::lock_guard initialize(state.initialization);
-  auto writer = std::make_shared<DiagnosticWriter>(directory);
+  std::shared_ptr<DiagnosticWriter> writer;
+  try {
+    errno = 0;
+    writer = std::make_shared<DiagnosticWriter>(directory);
+  } catch (const std::bad_alloc &) {
+    return "resource_exhausted";
+  } catch (const spdlog::spdlog_ex &) {
+    // File open errors can precede peer creation. Never forward spdlog's
+    // exception message, which includes the local path.
+    if (errno == EMFILE || errno == ENFILE || errno == ENOMEM)
+      return "resource_exhausted";
+    return "diagnostics_initialization_failed";
+  }
   if (MiniRtcConfigureLogging(MiniRtcLogInfo, ReceiveLog, writer.get()) != 0)
-    throw std::runtime_error("Unable to configure MiniRTC diagnostics");
+    return "diagnostics_initialization_failed";
   std::lock_guard lock(state.mutex);
   state.writer = std::move(writer);
+  return nullptr;
 }
 void WriteControllerDiagnostic(const std::string &message) noexcept {
   try {

@@ -1,19 +1,19 @@
 package cn.crossdesk.mobile;
 
-import android.os.Build;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.function.Consumer;
 
-/** Recognizes the two 32 dp touch moves that start a Huawei/Honor mouse wheel stroke. */
+/** Recognizes Huawei/Honor wheel strokes injected as single-contact touchscreen events. */
 final class SynthesizedMouseWheel {
     static final int DEFAULT_STEP_DP = 64;
     private static final long PENDING_TIMEOUT_MS = 50L;
     private static final float TOLERANCE_PX = 1f;
 
     interface Listener {
+        boolean atHardwarePointer(float downX, float downY);
         void onConfirmed(float downX, float downY);
         void onSteps(int steps);
     }
@@ -25,7 +25,7 @@ final class SynthesizedMouseWheel {
     private final Listener listener;
     private MotionEvent pendingDown, pendingMove;
     private boolean active, replaying;
-    private float anchorX, lastY, remainderPx;
+    private float anchorX, lastY, remainderPx, strokeStepPx;
     private long lastTime;
     private final Runnable flushPending = this::replayPendingTouch;
 
@@ -37,17 +37,10 @@ final class SynthesizedMouseWheel {
         this.listener = listener;
     }
 
-    static boolean isSupportedDevice() {
-        return isSupportedBrand(Build.MANUFACTURER) || isSupportedBrand(Build.BRAND);
-    }
-
-    private static boolean isSupportedBrand(String name) {
-        return "Huawei".equalsIgnoreCase(name) || "Honor".equalsIgnoreCase(name);
-    }
-
     private static boolean isCandidate(MotionEvent event) {
         return event.getDeviceId() == 0
                 && event.getPointerCount() == 1
+                && event.getButtonState() == 0
                 && event.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN
                 && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
     }
@@ -106,9 +99,13 @@ final class SynthesizedMouseWheel {
             }
             if (!active) {
                 long time = current ? event.getEventTime() : event.getHistoricalEventTime(i);
-                if (time < lastTime || time - lastTime > PENDING_TIMEOUT_MS
-                        || Math.abs(Math.abs(dy) - stepPx / 2) > TOLERANCE_PX) return false;
+                if (time < lastTime || time - lastTime > PENDING_TIMEOUT_MS) return false;
                 if (pendingMove == null && i == 0) {
+                    boolean halfStep = isHalfStep(dy);
+                    // Other strides are ambiguous with accessibility drags. Only buffer them
+                    // at the hardware cursor and require a second matching vertical move.
+                    if (!halfStep && (Math.abs(dy) < stepPx / 4 || Math.abs(dy) > stepPx + TOLERANCE_PX
+                            || listener == null || !listener.atHardwarePointer(anchorX, lastY))) return false;
                     lastTime = time;
                     lastY = y;
                     if (current) {
@@ -119,12 +116,20 @@ final class SynthesizedMouseWheel {
                     continue;
                 }
 
-                // Both half steps may be in this MOVE's history. Only now consume the touch.
+                // Both samples can be in the history of a single MOVE.
                 float downY = pendingDown.getY();
+                float first = lastY - downY;
+                if (isHalfStep(first)) {
+                    if (!isHalfStep(dy)) return false;
+                    strokeStepPx = stepPx;
+                } else {
+                    if (Math.abs(dy - first) > TOLERANCE_PX) return false;
+                    strokeStepPx = Math.min(stepPx, 2 * Math.abs(first));
+                }
                 discardPendingTouch();
                 active = true;
                 if (listener != null) listener.onConfirmed(anchorX, downY);
-                accumulate(lastY - downY);
+                accumulate(first);
             }
             lastY = y;
             accumulate(dy);
@@ -132,13 +137,17 @@ final class SynthesizedMouseWheel {
         return true;
     }
 
+    private boolean isHalfStep(float dy) {
+        return Math.abs(Math.abs(dy) - stepPx / 2) <= TOLERANCE_PX;
+    }
+
     private void accumulate(float dy) {
         if (listener == null || dy == 0) return;
         if (Math.signum(dy) != Math.signum(remainderPx)) remainderPx = 0;
         remainderPx += dy;
-        int steps = (int) ((remainderPx + Math.copySign(TOLERANCE_PX, remainderPx)) / stepPx);
+        int steps = (int) ((remainderPx + Math.copySign(TOLERANCE_PX, remainderPx)) / strokeStepPx);
         if (steps == 0) return;
-        remainderPx -= steps * stepPx;
+        remainderPx -= steps * strokeStepPx;
         if (Math.abs(remainderPx) <= TOLERANCE_PX) remainderPx = 0;
         listener.onSteps(steps);
     }

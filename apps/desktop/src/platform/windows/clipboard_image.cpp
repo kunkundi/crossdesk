@@ -63,7 +63,9 @@ struct LocalImage {
 
 }  // namespace
 
-std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence) {
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence,
+                                                  const std::vector<std::string>& files) {
+  if (!ClipboardImage::CanPreferImage(files)) return ClipboardImage{};
   static const std::array<UINT, 2> png_formats = {
       RegisterClipboardFormatW(L"PNG"), RegisterClipboardFormatW(L"image/png")};
   if (!IsClipboardFormatAvailable(CF_BITMAP) &&
@@ -75,9 +77,23 @@ std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence) {
   }
   if (!OpenClipboard(nullptr)) return std::nullopt;
   CloseClipboardOnExit close;
-  if (sequence != ChangeCount() || IsClipboardFormatAvailable(CF_HDROP)) return std::nullopt;
-  if (IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(CF_TEXT))
-    return ClipboardImage{};
+  const bool has_drop = IsClipboardFormatAvailable(CF_HDROP) != FALSE;
+  if (sequence != ChangeCount() || has_drop != (files.size() == 1)) return std::nullopt;
+  if (has_drop) {
+    // Preserve Explorer selections even when the shell provides a thumbnail.
+    static const UINT shell_items = RegisterClipboardFormatW(L"Shell IDList Array");
+    if (IsClipboardFormatAvailable(shell_items)) return ClipboardImage{};
+  } else if (IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(CF_TEXT)) {
+    // A nonempty text selection wins over its preview. Windows also renders
+    // CF_UNICODETEXT for an ANSI source while we hold the clipboard lock.
+    const auto data = GetClipboardData(CF_UNICODETEXT);
+    if (!data || GlobalSize(data) < sizeof(wchar_t)) return ClipboardImage{};
+    const auto* text = static_cast<const wchar_t*>(GlobalLock(data));
+    if (!text) return std::nullopt;
+    const bool empty = !*text;
+    GlobalUnlock(data);
+    if (!empty) return ClipboardImage{};
+  }
   for (const UINT format : png_formats) {
     if (!format || !IsClipboardFormatAvailable(format)) continue;
     const auto data = GetClipboardData(format);

@@ -58,7 +58,8 @@ public:
   ~SessionDeviceManager();
 
   void Initialize();
-  void UpdateInteractions(bool window_shortcut_in_progress = false);
+  void UpdateInteractions(bool window_shortcut_in_progress = false,
+                          bool gallery_keyboard_active = false);
   // Called with connection_status_mutex_ held after changing the controller map.
   void OnControllerConnectionsChanged(const std::string& id,
                                       std::weak_ptr<lan::Session> direct = {});
@@ -115,6 +116,15 @@ public:
   int StopKeyboardCapturer();
   void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
   void DrainCapturedKeyboardInput();
+#ifdef __APPLE__
+  void UpdateMacRelayTarget(bool active);
+  void QueueRelayedText(const std::string& text, const std::string& target) {
+    captured_keyboard_inputs_.PushText(text, target);
+  }
+  void QueueRelayedKey(const KeyboardInput& input) {
+    captured_keyboard_inputs_.Push(input);
+  }
+#endif
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
 

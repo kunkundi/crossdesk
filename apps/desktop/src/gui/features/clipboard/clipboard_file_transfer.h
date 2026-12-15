@@ -35,6 +35,7 @@ class ClipboardFileTransfer {
     uint64_t total = 0, received = 0;
     std::string name;
     file_transfer::ReceiveStatus status = file_transfer::ReceiveStatus::Receiving;
+    bool image = false;
   };
   using OnReceiveProgress = std::function<void(const ReceiveProgress&)>;
   ClipboardFileTransfer(Send send, Begin begin, Offer offer, Progress progress = {},

@@ -1,21 +1,22 @@
-#include "https_proxy.h"
-
-#include <curl/curl.h>
-#include <memory>
+#include "https_request.h"
 
 namespace crossdesk {
-HttpProxyResult GetViaProxy(const HttpProxyRoute& proxy, const std::string& url,
-    bool redirects, long timeout_seconds, const std::function<bool(const char*, size_t)>& receive,
-    const std::function<bool()>& cancelled) {
+bool InitializeCurl() {
   static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
-  if (!proxy.valid || proxy.url.empty() || initialized != CURLE_OK) return {};
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(), curl_easy_cleanup);
+  return initialized == CURLE_OK;
+}
+
+HttpsRequest MakeHttpsRequest(const HttpProxyRoute& proxy, const std::string& url,
+                              bool redirects, long timeout_seconds) {
+  if (!proxy.valid) return {};
+  HttpsRequest handle(curl_easy_init());
   auto* c = handle.get();
   if (!c) return {};
   auto endpoint = proxy.url;
   if (endpoint.rfind("socks5://", 0) == 0) endpoint.replace(0, 9, "socks5h://");
   auto set = [c](CURLoption option, auto value) { return curl_easy_setopt(c, option, value) == CURLE_OK; };
-  // An explicitly enabled application proxy also applies on networks with no_proxy set.
+  // Honor the selected route even when the environment sets a proxy or no_proxy.
+  // An empty CURLOPT_PROXY explicitly requests a direct connection.
   if (!set(CURLOPT_URL, url.c_str()) || !set(CURLOPT_PROXY, endpoint.c_str()) ||
       !set(CURLOPT_NOPROXY, "") || !set(CURLOPT_NOSIGNAL, 1L) ||
       !set(CURLOPT_FOLLOWLOCATION, redirects ? 1L : 0L) || !set(CURLOPT_MAXREDIRS, 4L) ||
@@ -27,8 +28,19 @@ HttpProxyResult GetViaProxy(const HttpProxyRoute& proxy, const std::string& url,
   if (!set(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS)) ||
       !set(CURLOPT_REDIR_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS))) return {};
 #endif
-  if (!proxy.username.empty() && (!set(CURLOPT_PROXYUSERNAME, proxy.username.c_str()) ||
+  if (!proxy.url.empty() && !proxy.username.empty() && (!set(CURLOPT_PROXYUSERNAME, proxy.username.c_str()) ||
       !set(CURLOPT_PROXYPASSWORD, proxy.password.c_str()) || !set(CURLOPT_PROXYAUTH, static_cast<long>(CURLAUTH_BASIC)))) return {};
+  return handle;
+}
+
+HttpProxyResult GetViaProxy(const HttpProxyRoute& proxy, const std::string& url,
+    bool redirects, long timeout_seconds, const std::function<bool(const char*, size_t)>& receive,
+    const std::function<bool()>& cancelled) {
+  if (proxy.url.empty() || !InitializeCurl()) return {};
+  auto handle = MakeHttpsRequest(proxy, url, redirects, timeout_seconds);
+  auto* c = handle.get();
+  if (!c) return {};
+  auto set = [c](CURLoption option, auto value) { return curl_easy_setopt(c, option, value) == CURLE_OK; };
   using Receiver = std::function<bool(const char*, size_t)>;
   if (!set(CURLOPT_WRITEDATA, &receive) || !set(CURLOPT_WRITEFUNCTION,
       +[](char* bytes, size_t unit, size_t count, void* arg) -> size_t {

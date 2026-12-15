@@ -14,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -832,7 +833,8 @@ bool AllocateSlot(id<MTLDevice> device, FrameSlot& slot, int width,
                                                          width:width
                                                         height:height
                                                      mipmapped:NO];
-  y_descriptor.storageMode = MTLStorageModeShared;
+  // A linear texture must match its backing buffer's storage and CPU cache mode.
+  y_descriptor.resourceOptions = options;
   y_descriptor.usage = MTLTextureUsageShaderRead;
   slot.y_texture = [slot.y_buffer newTextureWithDescriptor:y_descriptor
                                                    offset:0
@@ -843,7 +845,7 @@ bool AllocateSlot(id<MTLDevice> device, FrameSlot& slot, int width,
                                                          width:width / 2
                                                         height:height / 2
                                                      mipmapped:NO];
-  uv_descriptor.storageMode = MTLStorageModeShared;
+  uv_descriptor.resourceOptions = options;
   uv_descriptor.usage = MTLTextureUsageShaderRead;
   slot.uv_texture = [slot.uv_buffer newTextureWithDescriptor:uv_descriptor
                                                      offset:0
@@ -967,6 +969,17 @@ struct MacMetalVideoRenderer::Impl {
 
   Impl() {
     @autoreleasepool {
+      const char* requested = std::getenv("CROSSDESK_MACOS_VIDEO_RENDERER");
+      const std::string_view mode = requested ? requested : "auto";
+      if (mode == "software") {
+        LOG_INFO("macOS Metal video disabled by CROSSDESK_MACOS_VIDEO_RENDERER, "
+                 "using Slint pixel buffers");
+        return;
+      }
+      if (!mode.empty() && mode != "auto" && mode != "cpu-upload") {
+        LOG_WARN("Unknown CROSSDESK_MACOS_VIDEO_RENDERER '{}', using auto", mode);
+      }
+
       device = MTLCreateSystemDefaultDevice();
       if (device == nil) {
         LOG_ERROR("Metal video renderer unavailable: no Metal device");
@@ -977,11 +990,16 @@ struct MacMetalVideoRenderer::Impl {
         LOG_ERROR("Metal video renderer unavailable: command queue creation failed");
         return;
       }
-      const CVReturn cache_status = CVMetalTextureCacheCreate(
-          kCFAllocatorDefault, nullptr, device, nullptr, &texture_cache);
-      if (cache_status != kCVReturnSuccess || !texture_cache) {
-        LOG_WARN("Metal video renderer could not create CV texture cache: {}",
-                 cache_status);
+      if (mode == "cpu-upload") {
+        LOG_INFO("macOS native CVPixelBuffer textures disabled by "
+                 "CROSSDESK_MACOS_VIDEO_RENDERER, using CPU NV12 upload to Metal");
+      } else {
+        const CVReturn cache_status = CVMetalTextureCacheCreate(
+            kCFAllocatorDefault, nullptr, device, nullptr, &texture_cache);
+        if (cache_status != kCVReturnSuccess || !texture_cache) {
+          LOG_WARN("Metal CV texture cache unavailable ({}), using CPU NV12 upload",
+                   cache_status);
+        }
       }
 
       NSError* library_error = nil;
@@ -1001,8 +1019,11 @@ struct MacMetalVideoRenderer::Impl {
           [library newFunctionWithName:@"nv12_fragment"];
       MTLRenderPipelineDescriptor* descriptor =
           [[MTLRenderPipelineDescriptor alloc] init];
+      descriptor.label = @"CrossDesk NV12";
       descriptor.vertexFunction = vertex;
       descriptor.fragmentFunction = fragment;
+      // Render directly into the single-sample CAMetalLayer drawable.
+      descriptor.rasterSampleCount = NSUInteger{1};
       descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
 
       NSError* pipeline_error = nil;
@@ -1256,19 +1277,21 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNativeFrame(
   const int width = static_cast<int>(native->width);
   const int height = static_cast<int>(native->height);
   const auto submit_cpu_fallback = [&]() {
-    if (!impl_->native_fallback_logged.exchange(true,
-                                                std::memory_order_acq_rel)) {
+    if (impl_->texture_cache && !impl_->native_fallback_logged.exchange(true)) {
       LOG_WARN("macOS native CVPixelBuffer upload unavailable; using CPU NV12 "
                "fallback");
     }
     const size_t y_size = static_cast<size_t>(width) * height;
-    std::vector<unsigned char> packed_nv12(y_size + y_size / 2);
+    thread_local std::vector<unsigned char> packed_nv12;
+    packed_nv12.resize(y_size + y_size / 2);
     if (native->copy_to_nv12(native->owner, packed_nv12.data(),
                              packed_nv12.size()) != 0) {
       return SubmitResult::failed;
     }
     return SubmitNv12(remote_id, packed_nv12.data(), packed_nv12.size(), width, height, timing);
   };
+
+  if (!impl_->texture_cache) return submit_cpu_fallback();
 
   CVPixelBufferRef pixel_buffer =
       static_cast<CVPixelBufferRef>(native->payload.cv_pixel_buffer);
@@ -1283,7 +1306,7 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNativeFrame(
   }
 
   NativeVideoFrameRef retained(native);
-  if (!retained || !impl_->texture_cache) {
+  if (!retained) {
     return submit_cpu_fallback();
   }
 
@@ -1446,18 +1469,17 @@ bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
     if (requested_view.superview == nil || window == nil) {
       return false;
     }
-    if (!main_window) {
-      // The detached window draws Slint overlays above the video. A software
-      // surface is opaque, so keep using the presenter's pixel-buffer path.
-      bool has_metal_overlay = false;
-      for (CALayer* layer in requested_view.layer.sublayers) {
-        if ([layer isKindOfClass:CAMetalLayer.class]) {
-          has_metal_overlay = true;
-          break;
-        }
+    // Both windows put Slint above the video. A software surface (including
+    // Skia's fallback after wgpu initialization fails) covers it with opaque
+    // pixels. An unconfigured Metal layer left by wgpu is not sufficient.
+    bool has_metal_overlay = false;
+    for (CALayer* layer in requested_view.layer.sublayers) {
+      if ([layer isKindOfClass:CAMetalLayer.class] && ((CAMetalLayer*)layer).device) {
+        has_metal_overlay = true;
+        break;
       }
-      if (!has_metal_overlay) return false;
     }
+    if (!has_metal_overlay) return false;
 
     impl_->DetachViews();
     impl_->drawable_ready = std::move(drawable_ready);

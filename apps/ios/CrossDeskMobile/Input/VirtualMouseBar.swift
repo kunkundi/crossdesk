@@ -151,7 +151,7 @@ private final class VirtualMouseBarView: UIView {
     init(input: RemoteMouseInput) {
         self.input = input
         keys = [VirtualMouseKey(kind: .left, input: input),
-                VirtualMouseKey(kind: .wheel, input: input),
+                VirtualMouseKey(kind: .middle, input: input),
                 VirtualMouseKey(kind: .right, input: input)]
         super.init(frame: .zero)
         isOpaque = false
@@ -238,7 +238,8 @@ private final class VirtualMouseGrip: UIView {
 }
 
 private final class VirtualMouseKey: UIView {
-    enum Kind { case left, wheel, right }
+    typealias Kind = RemoteMouseInput.Button
+    private static let wheelStep: CGFloat = 10
     private let kind: Kind
     private let input: RemoteMouseInput
     private let wheelIcon = VirtualMouseWheelView()
@@ -250,7 +251,10 @@ private final class VirtualMouseKey: UIView {
         }
     }
     private var lastPoint = CGPoint.zero
+    private var startX: CGFloat = 0
     private var remainder: CGFloat = 0
+    private var middleHold: DispatchWorkItem?
+    private var draggingMiddle = false
 
     init(kind: Kind, input: RemoteMouseInput) {
         self.kind = kind
@@ -258,10 +262,10 @@ private final class VirtualMouseKey: UIView {
         super.init(frame: .zero)
         isMultipleTouchEnabled = false
         isAccessibilityElement = true
-        accessibilityTraits = kind == .wheel ? [.adjustable] : [.button]
+        accessibilityTraits = kind == .middle ? [.button, .adjustable] : [.button]
         accessibilityLabel = kind == .left ? NSLocalizedString("鼠标左键", comment: "") : kind == .right ? NSLocalizedString("鼠标右键", comment: "") : NSLocalizedString("鼠标滚轮", comment: "")
-        accessibilityHint = kind == .wheel ? NSLocalizedString("上下滑动，可滑出按键范围", comment: "") : NSLocalizedString("按住并拖动，可滑出按键范围，松开结束拖拽", comment: "")
-        wheelIcon.isHidden = kind != .wheel
+        accessibilityHint = kind == .middle ? NSLocalizedString("轻点可单击中键，上下滑动可滚动，长按后可拖动", comment: "") : NSLocalizedString("按住并拖动，可滑出按键范围，松开结束拖拽", comment: "")
+        wheelIcon.isHidden = kind != .middle
         wheelIcon.isUserInteractionEnabled = false
         addSubview(wheelIcon)
     }
@@ -274,14 +278,14 @@ private final class VirtualMouseKey: UIView {
 
     // Only the visible face narrows. All three controls keep a 44 × 44 pt hit area.
     private func faceRect(in rect: CGRect) -> CGRect {
-        kind == .wheel
+        kind == .middle
             ? CGRect(x: rect.midX - 9, y: rect.midY - 15, width: 18, height: 30)
             : rect.insetBy(dx: 1, dy: 2)
     }
 
     func drawFace(in frame: CGRect, panelOpacity: CGFloat) {
         // At rest the wheel treads sit directly on the panel.
-        if kind == .wheel && !isPressed { return }
+        if kind == .middle && !isPressed { return }
         let path = facePath(in: faceRect(in: frame),
                             leftRadius: kind == .left ? 14 : 6, rightRadius: kind == .right ? 14 : 6)
         (isPressed ? MousePalette.pressed : MousePalette.button).setFill()
@@ -313,58 +317,83 @@ private final class VirtualMouseKey: UIView {
         guard trackedTouch == nil, let touch = touches.first else { return }
         trackedTouch = touch
         lastPoint = touch.location(in: window)
-        remainder = 0
-        if kind != .wheel { input.setVirtualButton(left: kind == .left, down: true) }
+        if kind == .middle {
+            startX = lastPoint.x
+            let hold = DispatchWorkItem { [weak self] in
+                guard let self, self.trackedTouch != nil else { return }
+                self.middleHold = nil
+                self.draggingMiddle = true
+                self.input.setVirtualButton(.middle, down: true)
+            }
+            middleHold = hold
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350), execute: hold)
+        } else {
+            input.setVirtualButton(kind, down: true)
+        }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = trackedTouch, touches.contains(touch) else { return }
-        let point = touch.location(in: window)
-        let delta = CGPoint(x: point.x - lastPoint.x, y: point.y - lastPoint.y)
+        updatePosition(touch.location(in: window))
+    }
+
+    private func updatePosition(_ point: CGPoint) {
+        guard point != lastPoint else { return }
+        let delta = CGSize(width: point.x - lastPoint.x, height: point.y - lastPoint.y)
         lastPoint = point
-        if kind != .wheel {
-            input.moveVirtualPointer(by: CGSize(width: delta.x, height: delta.y))
+        if kind != .middle || draggingMiddle {
+            input.moveVirtualPointer(by: delta)
             return
         }
-        wheelIcon.advance(by: delta.y)
-        remainder += delta.y
-        let ticks = Int(remainder / 10)
-        if ticks != 0 {
-            // UIKit keeps delivering this touch outside the 44 pt key. Finger
-            // down maps to negative wheel units (scroll down) on the desktop.
-            for _ in 0..<min(abs(ticks), 32) { input.scroll(ticks > 0 ? -1 : 1) }
-            remainder -= CGFloat(ticks) * 10
+        wheelIcon.advance(by: delta.height)
+        remainder += delta.height
+        if abs(point.x - startX) >= Self.wheelStep || abs(remainder) >= Self.wheelStep {
+            // A swipe stays a swipe even if it returns to the starting point.
+            cancelMiddleHold()
         }
+        let ticks = Int(remainder / Self.wheelStep)
+        if ticks != 0 {
+            // Finger down maps to negative wheel units on the desktop.
+            for _ in 0..<min(abs(ticks), 32) { input.scroll(ticks > 0 ? -1 : 1) }
+            remainder -= CGFloat(ticks) * Self.wheelStep
+        }
+    }
+
+    private func cancelMiddleHold() {
+        middleHold?.cancel()
+        middleHold = nil
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = trackedTouch, touches.contains(touch) else { return }
+        if kind == .middle {
+            updatePosition(touch.location(in: window))
+            if middleHold != nil { input.setVirtualButton(.middle, down: true) }
+        }
         cancelTracking()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { cancelTracking() }
 
     func cancelTracking() {
-        if trackedTouch != nil, kind != .wheel {
-            input.setVirtualButton(left: kind == .left, down: false)
-        }
+        cancelMiddleHold()
+        if trackedTouch != nil { input.setVirtualButton(kind, down: false) }
         trackedTouch = nil
+        draggingMiddle = false
         remainder = 0
     }
 
     override func accessibilityActivate() -> Bool {
-        if kind == .wheel { accessibilityIncrement() }
-        else {
-            input.setVirtualButton(left: kind == .left, down: true)
-            input.setVirtualButton(left: kind == .left, down: false)
-        }
+        guard !isPressed else { return false }
+        input.setVirtualButton(kind, down: true)
+        input.setVirtualButton(kind, down: false)
         return true
     }
     override func accessibilityIncrement() {
-        if kind == .wheel { wheelIcon.advance(by: 10); input.scroll(-1) }
+        if kind == .middle { wheelIcon.advance(by: Self.wheelStep); input.scroll(-1) }
     }
     override func accessibilityDecrement() {
-        if kind == .wheel { wheelIcon.advance(by: -10); input.scroll(1) }
+        if kind == .middle { wheelIcon.advance(by: -Self.wheelStep); input.scroll(1) }
     }
 }
 

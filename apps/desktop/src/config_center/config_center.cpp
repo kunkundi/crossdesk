@@ -408,6 +408,9 @@ int ConfigCenter::Load(LoadMode mode) {
   last_presented_release_ = ini_->GetValue(
       section_, "last_presented_release",
       ini_->GetValue(section_, "sponsorship_prompt_dismissed_version", ""));
+  auto_download_updates_ = ini_->GetBoolValue(
+      section_, "auto_download_updates", kDefaultAutoDownloadUpdates);
+  auto_install_updates_ = ini_->GetBoolValue(section_, "auto_install_updates", false);
 
   const char* file_transfer_save_path_value =
       ini_->GetValue(section_, "file_transfer_save_path", nullptr);
@@ -549,6 +552,8 @@ int ConfigCenter::Save() {
                     portable_service_prompt_suppressed_);
   ini_->SetValue(section_, "last_presented_release",
                 last_presented_release_.c_str());
+  ini_->SetBoolValue(section_, "auto_download_updates", auto_download_updates_);
+  ini_->SetBoolValue(section_, "auto_install_updates", auto_install_updates_);
 
   ini_->SetValue(section_, "file_transfer_save_path",
                 file_transfer_save_path_.c_str());
@@ -1352,6 +1357,16 @@ int ConfigCenter::SetPortableServicePromptSuppressed(bool suppressed) {
     return -1;
   }
 
+  return 0;
+}
+
+int ConfigCenter::SetUpdatePreferences(bool download, bool install) {
+  if (auto_download_updates_ == download && auto_install_updates_ == install) return 0;
+  if (StoreValues({{"auto_download_updates", download ? "true" : "false"},
+                   {"auto_install_updates", install ? "true" : "false"}}) != 0)
+    return -1;
+  auto_download_updates_ = download;
+  auto_install_updates_ = install;
   return 0;
 }
 

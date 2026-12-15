@@ -485,6 +485,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_clipboard_images", action.i.supports_clipboard_images},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      if (action.prefers_ime_keys.has_value())
+        object["host_info"]["prefers_ime_keys"] = *action.prefers_ime_keys;
       if (action.lock_on_disconnect.has_value()) {
         object["host_info"]["lock_on_disconnect"] = *action.lock_on_disconnect;
         if (action.other_controllers_connected) object["host_info"]["other_controllers_connected"] = true;
@@ -830,6 +832,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
         ResetHostInfo(output.i);
         owns_host_info = true;
         const auto& host_info_object = object.at("host_info");
+        output.prefers_ime_keys.reset();
+        if (auto it = host_info_object.find("prefers_ime_keys");
+            it != host_info_object.end() && it->is_boolean())
+          output.prefers_ime_keys = it->get<bool>();
         output.lock_on_disconnect.reset();
         if (auto it = host_info_object.find("lock_on_disconnect"); it != host_info_object.end() && it->is_boolean())
           output.lock_on_disconnect = it->get<bool>();

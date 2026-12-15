@@ -4,11 +4,41 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+
+#include <algorithm>
+#include <cmath>
 #endif
 
 namespace crossdesk {
 
 #if defined(_WIN32)
+inline bool PositionWindowsStreamWindow(const slint::Window& window, const slint::Window& anchor,
+                                        float logical_width, float logical_height) {
+  const HWND hwnd = window.win32_hwnd();
+  if (!hwnd) return false;
+  const HWND anchor_hwnd = anchor.win32_hwnd();
+  const auto target = MonitorFromWindow(anchor_hwnd ? anchor_hwnd : hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO monitor{sizeof(monitor)};
+  RECT frame{}, client{};
+  if (!GetMonitorInfoW(target, &monitor) || !GetWindowRect(hwnd, &frame) ||
+      !GetClientRect(hwnd, &client)) return false;
+
+  // The first placement moves the hidden HWND to the target monitor. Recompute
+  // from the saved client size after its DPI and custom frame have settled.
+  const auto& work = monitor.rcWork;
+  const LONG available_width = work.right - work.left;
+  const LONG available_height = work.bottom - work.top;
+  const float scale = window.scale_factor();
+  if (available_width <= 0 || available_height <= 0 || !(scale > 0)) return false;
+  const LONG border_width = (frame.right - frame.left) - client.right;
+  const LONG border_height = (frame.bottom - frame.top) - client.bottom;
+  const LONG width = std::min(available_width, std::lround(logical_width * scale) + border_width);
+  const LONG height = std::min(available_height, std::lround(logical_height * scale) + border_height);
+  return SetWindowPos(hwnd, nullptr, work.left + (available_width - width) / 2,
+                      work.top + (available_height - height) / 2, width, height,
+                      SWP_NOZORDER | SWP_NOACTIVATE) != 0;
+}
+
 // The resizable DeskHub window uses winit's standard overlapped frame.
 inline slint::LogicalSize WindowsGalleryClientSize(const slint::Window& window,
                                                   slint::LogicalSize outer) {

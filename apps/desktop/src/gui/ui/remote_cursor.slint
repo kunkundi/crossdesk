@@ -46,16 +46,17 @@ export global RemoteCursor {
 // video when pointer gain makes the two positions differ.
 export component AdjustedPointer inherits Rectangle {
     in property <int> shape;
+    in property <float> pointer-scale: 1;
     x: RemoteCursor.adjusted-x; y: RemoteCursor.adjusted-y;
-    width: 16px; height: 21px;
+    width: 16px * pointer-scale; height: 21px * pointer-scale;
     visible: RemoteCursor.adjusted && (RemoteCursor.outside-video || root.shape != 1);
     accessible-role: none;
     Path {
-        width: 16px; height: 21px; viewbox-width: 16; viewbox-height: 21;
+        width: parent.width; height: parent.height; viewbox-width: 16; viewbox-height: 21;
         commands: "M1 1 L1 17 L5.5 13 L8.8 20 L12 18.5 L8.7 11.8 L15 11.5 Z";
         fill: #202020; stroke: white; stroke-width: 1px;
     }
-    if root.shape > 1 && !RemoteCursor.outside-video: Text {
+    if root.shape > 1 && !RemoteCursor.outside-video && root.pointer-scale >= 1: Text {
         x: 9px; y: 9px; font-size: 13px; font-weight: 700;
         color: white; stroke: black; stroke-width: 1px;
         text: root.shape == 2 ? "?" : root.shape == 3 ? "☞"
@@ -76,6 +77,8 @@ export component StreamCursorSprite inherits Rectangle {
     in property <image> bitmap;
     in property <int> shape;
     in property <float> bitmap-scale: 1;
+    in property <float> pointer-scale: 1;
+    private property <float> image-scale: bitmap-scale * pointer-scale;
     in property <int> hotspot-x;
     in property <int> hotspot-y;
     in property <length> pointer-x;
@@ -83,13 +86,14 @@ export component StreamCursorSprite inherits Rectangle {
     clip: true;
     if root.bitmap.width > 0: Image {
         source: root.bitmap;
-        x: root.pointer-x - root.hotspot-x * root.bitmap-scale * 1px;
-        y: root.pointer-y - root.hotspot-y * root.bitmap-scale * 1px;
-        width: root.bitmap.width * root.bitmap-scale * 1px;
-        height: root.bitmap.height * root.bitmap-scale * 1px;
+        x: root.pointer-x - root.hotspot-x * root.image-scale * 1px;
+        y: root.pointer-y - root.hotspot-y * root.image-scale * 1px;
+        width: root.bitmap.width * root.image-scale * 1px;
+        height: root.bitmap.height * root.image-scale * 1px;
         image-fit: fill;
     }
     if root.bitmap.width == 0: AdjustedPointer {
         visible: true; x: root.pointer-x; y: root.pointer-y; shape: root.shape;
+        pointer-scale: root.pointer-scale;
     }
 }

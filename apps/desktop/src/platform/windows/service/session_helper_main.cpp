@@ -1919,9 +1919,9 @@ std::vector<uint8_t> HandleSecureInputHelperCommand(
     if (!inject_result.ok) {
       LOG_WARN(
           "Secure input helper input failed for key_code={}, is_down={}, "
-          "scan_code={}, extended={}, error='{}', stage='{}', target='{}', "
+          "extended={}, error='{}', stage='{}', target='{}', "
           "current='{}', code={}",
-          key_code, is_down, scan_code, extended, inject_result.error,
+          key_code, is_down, extended, inject_result.error,
           interactive_stage, inject_result.desktop.target_desktop,
           inject_result.desktop.current_desktop, inject_result.error_code);
       return BuildTextResponseBytes(BuildInputFailureJson(inject_result).dump());
@@ -1932,7 +1932,7 @@ std::vector<uint8_t> HandleSecureInputHelperCommand(
     json["injected"] = "keyboard";
     json["key_code"] = key_code;
     json["is_down"] = is_down;
-    json["scan_code"] = scan_code;
+    if (key_code != VK_PACKET) json["scan_code"] = scan_code;
     json["extended"] = extended;
     json["stage"] = interactive_stage;
     json["interactive_desktop"] = interactive_desktop;

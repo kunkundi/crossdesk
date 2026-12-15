@@ -9,6 +9,7 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 
+#include <functional>
 #include <unordered_map>
 
 #include "captured_key_press.h"
@@ -31,6 +32,10 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
            (!releases_.port || releases_.Enabled());
   }
   bool HandleWindowKey(CGEventRef event);
+  void SetSystemKeyCallback(std::function<bool(MacSystemKey)> callback) {
+    on_system_key_ = std::move(callback);
+  }
+  bool CaptureSystemKey(CGKeyCode key, MacSystemKey action, CGEventRef event, bool down);
   bool SupportsTextInput() const override { return true; }
   int SendTextCommand(const std::string& text) override;
   int SendKeyboardCommand(int key_code, bool is_down,
@@ -69,6 +74,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   EventTap keys_, modifiers_, releases_;
   CGEventTimestamp last_local_event_ = 0;
   std::unordered_map<CGKeyCode, KeyPress> presses_;
+  std::function<bool(MacSystemKey)> on_system_key_;
   MacFullscreenShortcut fullscreen_shortcut_;
   CFDataRef text_layout_ = nullptr;
   UInt32 dead_key_state_ = 0;

@@ -153,6 +153,7 @@ bool IdSessionRouter::Route(const MiniRtcSessionSignal& input) {
   auto& channel = *runtime_.local_host_;
   auto it = routes_.find(id);
   if (input.type == MiniRtcSessionStart) {
+    if (it == routes_.end() && runtime_.UpdateMaintenanceActive()) return false;
     if (it != routes_.end() && it->second.state == State::Gui) {
       // A rejoin replaces the GUI's previous generation in place.
       if (!SendGuiLocked(signal, it->second.epoch)) {

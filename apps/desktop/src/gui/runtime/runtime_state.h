@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <thread>
@@ -60,6 +61,7 @@ struct InfrastructureState {
 
 struct RecentConnectionsState {
   std::shared_ptr<Thumbnail> thumbnail_;
+  std::atomic<bool> password_save_warning_{false};
   std::vector<std::pair<std::string, Thumbnail::RecentConnection>>
       recent_connections_;
   std::vector<std::string> recent_connection_ids_;
@@ -231,10 +233,12 @@ struct ConnectionState {
     std::string name;
     HostPlatform platform = HostPlatform::Unknown;
 #ifdef __APPLE__
-    bool advertised_key_events = false;
+    std::optional<bool> advertised_key_events;
     std::chrono::steady_clock::time_point keyboard_retry_at{};
-    bool NeedsKeyEvents(bool ime_active) const {
-      return ime_active && (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
+    std::optional<bool> PrefersImeKeys(bool prefer_key_events) const {
+      if (platform == HostPlatform::Windows || platform == HostPlatform::Linux)
+        return prefer_key_events;
+      return std::nullopt;
     }
 #endif
   };

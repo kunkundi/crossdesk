@@ -132,6 +132,24 @@ bool GuiRuntime::HasActiveSession() {
                      });
 }
 
+void GuiRuntime::InitializeViewerPreferences(RemoteSession& session, std::string device) {
+  session.device_preference_key_ = std::move(device);
+  session.clipboard_sync_enabled_ =
+      config_center_->IsDeviceClipboardSyncEnabled(session.device_preference_key_);
+  // Apply mute before the first audio subscription. DeskHub starts muted independently.
+  if (!session.wall_managed_)
+    session.audio_capture_button_pressed_ =
+        remote_display_settings_.GetToolbarPreferences(session.device_preference_key_).audio;
+}
+
+void GuiRuntime::SaveToolbarPreference(RemoteSession& session,
+                                       bool ToolbarPreferences::*setting, bool enabled) {
+  if (!remote_display_settings_.RememberToolbarSetting(session.device_preference_key_, setting, enabled)) {
+    session.toolbar_save_failed_ = true;
+    LOG_WARN("Could not save remote toolbar preference");
+  }
+}
+
 void GuiRuntime::MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props) {
   if (!props) return;
   std::lock_guard delivery_lock(audio_delivery_mutex_);
@@ -657,7 +675,8 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
       : std::shared_future<void>{};
   session_cleanup_tasks_[props->remote_id_] = session_cleanup_queue_.PostTask(
       [props, peer_closed, frame_snapshot, video_width, video_height, platform,
-       thumbnail = props->history_store_, queued_at]() mutable {
+       thumbnail = props->history_store_, queued_at,
+       warned = props->password_save_warning_shown_, &warning = password_save_warning_]() mutable {
         if (peer_closed.valid()) peer_closed.get();
         else if (props->peer_events_) props->peer_events_->Deactivate();
         if (thumbnail && props->was_connected_) {
@@ -670,14 +689,17 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
                                             direct->channel->peer_fingerprint}
                      : Thumbnail::LanTarget{};
           const auto& record_id = props->DeviceRecordId();
+          bool password_failed = false;
           if (thumbnail->SaveToThumbnail(
                   nv12, video_width, video_height, record_id,
                   props->remote_host_name_,
                   props->remember_password_ ? props->remote_password_ : "",
                   platform, direct ? &target : nullptr, props->history_generation_,
-                  props->history_password_revision_, props->used_temporary_password_) != 0) {
+                  props->history_password_revision_, props->used_temporary_password_,
+                  &password_failed) != 0) {
             LOG_ERROR("Failed to save recent connection");
           }
+          if (password_failed && !warned) warning = true;
         }
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - queued_at).count();
@@ -1057,11 +1079,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         props->history_password_revision_ = thumbnail_->PasswordRevision(remote_id);
         props->local_id_ = "C-" + std::string(client_id_);
         props->remote_id_ = remote_id;
-        props->device_preference_key_ = nlohmann::json::array({"signal",
+        InitializeViewerPreferences(*props, nlohmann::json::array({"signal",
             config_center_->GetSignalServerHost(), config_center_->GetSignalServerPort(),
-            remote_id}).dump();
-        props->clipboard_sync_enabled_ =
-            config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
+            remote_id}).dump());
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
         props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;

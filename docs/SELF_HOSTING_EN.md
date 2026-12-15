@@ -46,7 +46,7 @@ For a self-signed deployment, complete the [certificate trust steps](#3-trust-th
 
 1. In the main window or DeskHub, open **Settings → General → Signaling server → Manage → Add**.
 2. Enter an optional label, the address and the signaling port. The address can be a hostname, IP, path or HTTPS/WSS URL. An explicit port in a URL such as `wss://rd.example.com:443/team` takes precedence. Connections always use WSS. Configure the reverse proxy to forward the specified path to the signaling service.
-3. Save the entry, select it in Settings, then click **Save**. Adding an entry alone does not connect. Canceling Settings discards list edits. You can also switch saved servers from the status bar.
+3. Save the entry, select it in Settings, then click **Save**. Adding an entry alone does not connect. Canceling Settings discards list edits.
 4. Use the same server on both devices. Finish remote sessions and password changes before switching. If authentication fails, the client attempts to reconnect to the original server.
 
 Each server has its own device identity. Removing an entry keeps its credentials and history. Switch away from the active server before removing it.

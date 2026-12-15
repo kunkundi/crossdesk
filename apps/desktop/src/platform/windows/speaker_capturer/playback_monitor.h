@@ -4,24 +4,29 @@
  * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
  */
 
-#ifndef _LOCAL_OUTPUT_MUTE_H_
-#define _LOCAL_OUTPUT_MUTE_H_
+#ifndef _PLAYBACK_MONITOR_H_
+#define _PLAYBACK_MONITOR_H_
 
 #include <windows.h>
 #include <wrl/wrappers/corewrappers.h>
 
 #include <atomic>
+#include <memory>
 #include <thread>
 
 namespace crossdesk {
-class LocalOutputMute {
+struct PlaybackChanges;
+
+class PlaybackMonitor {
  public:
-  ~LocalOutputMute() { Stop(); }
-  bool Start();
+  ~PlaybackMonitor() { Stop(); }
+  bool Start(bool mute);
   void Stop();
+  bool TakeDefaultChange();
   bool IsRunning() const { return running_.load(); }
 
  private:
+  std::shared_ptr<PlaybackChanges> changes_;
   Microsoft::WRL::Wrappers::Event stop_;
   std::thread worker_;
   std::atomic<bool> running_{false};

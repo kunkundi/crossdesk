@@ -7,6 +7,7 @@ import { PreviewPlayer } from "./preview-player.js";
 
 declare const CROSSDESK_APPS: boolean;
 declare const CROSSDESK_LOGO: string;
+declare const CROSSDESK_MCP_VERSION: string;
 type Data = Record<string, any>;
 type Invoke = (name: string, args?: Data) => Promise<Data>;
 const icons = {
@@ -180,7 +181,13 @@ const messages: Record<string, string> = {
   connection_lost: "远端连接已中断，请检查双方网络状态。",
   remote_disconnected: "远端已断开连接。",
   display_not_available: "所选显示器当前不可用，请检查显示器索引。",
-  media_initialization_failed: "本机媒体组件初始化失败，请检查原生 CLI 运行环境。",
+  invalid_signaling_address: "信令服务器地址无效，请检查地址和端口。IPv6 地址可填写为 [::1]。",
+  invalid_network_proxy: "代理配置无效，请检查 HTTP 或 SOCKS5 代理地址和认证设置。",
+  diagnostics_initialization_failed: "无法初始化本机会话日志，请检查配置目录的写入权限和磁盘空间。",
+  peer_creation_failed: "本机无法创建连接或注册数据流，请查看本次会话的 transport.log。",
+  signaling_initialization_failed: "本机无法启动信令连接，请查看本次会话的 transport.log。",
+  resource_exhausted: "本机资源不足，请检查进程和线程数上限、可用内存及文件描述符上限。",
+  media_initialization_failed: "本机连接初始化失败，请检查信令地址、代理和系统资源，或更新原生 CLI 获取更具体的提示。",
   control_event_overflow: "连接事件队列已满，请稍后重新连接。",
   SESSION_REPLACED: "连接已恢复，请使用更新后的会话。",
   SESSION_LIMIT: "活动连接已达到八个，请先断开一个连接。",
@@ -871,7 +878,7 @@ async function ready(next: Data) {
 async function start() {
   if (CROSSDESK_APPS) {
     const { App } = await import("@modelcontextprotocol/ext-apps");
-    app = new App({ name: "CrossDesk MCP", version: "0.1.0" }, {});
+    app = new App({ name: "CrossDesk MCP", version: CROSSDESK_MCP_VERSION }, {});
     const names: Record<string, string> = {
       ready: "crossdesk_ui_ready",
       devices: "crossdesk_ui_list_devices",

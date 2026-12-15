@@ -220,8 +220,9 @@ uint64_t Clipboard::ChangeCount() {
   return changes.Count();
 }
 
-std::optional<ClipboardImage> Clipboard::GetImage(uint64_t&) {
-  if (!SDL_HasClipboardData("image/png") || SDL_HasClipboardText()) return ClipboardImage{};
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t&, const std::vector<std::string>& files) {
+  if (!files.empty() || !SDL_HasClipboardData("image/png") || SDL_HasClipboardText())
+    return ClipboardImage{};
   size_t size = 0;
   std::unique_ptr<void, decltype(&SDL_free)> data(SDL_GetClipboardData("image/png", &size), SDL_free);
   if (!data) return std::nullopt;

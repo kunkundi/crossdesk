@@ -292,6 +292,7 @@ inline int WindowsOemKeyFromLinuxEvdev(int code) {
 inline int ResolveLinuxEvdevKeycodeFromWindowsKey(int key_code,
                                                   uint32_t scan_code,
                                                   bool extended) {
+  if (key_code == 0xE7) return -1;  // VK_PACKET carries UTF-16, not a scan code.
   const int scan_keycode =
       LinuxEvdevKeycodeFromWindowsScanCode(scan_code, extended);
   if (scan_keycode >= 0) {

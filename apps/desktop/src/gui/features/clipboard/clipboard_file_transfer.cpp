@@ -362,7 +362,8 @@ void ClipboardFileTransfer::StartReceive(uint32_t token) {
   if (!Current(token) || token != receive_token_ || incoming_ || !offered_ || !offered_->valid()) return;
   uint64_t total = 0;
   for (const auto& entry : offered_->entries()) total += entry.size;
-  receiving_ = ReceiveProgress{token, expected_.size(), 0, total};
+  receiving_ = ReceiveProgress{.token = token, .files = expected_.size(), .total = total,
+                               .image = offered_->IsImage()};
   if (receive_progress_) receive_progress_(*receiving_);
   files_ = std::make_shared<Files>();
   files_->directory = MakeCache();

@@ -16,6 +16,27 @@
 
 namespace crossdesk {
 
+// A viewer has no local pointer to fall back to. Only draw a separate, visible
+// host cursor on the display that owns its hotspot.
+struct RemoteCursorPosition {
+  int display_id = -1;
+  float x = 0, y = 0;
+
+  bool operator==(const RemoteCursorPosition& other) const {
+    return display_id == other.display_id && x == other.x && y == other.y;
+  }
+};
+
+inline RemoteCursorPosition HostCursorPositionFor(const CursorState& state, bool has_bitmap) {
+  if (!state.position_valid || state.display_id < 0 || !state.visible ||
+      state.shape == RemoteCursorShape::none ||
+      (state.render_mode != CursorRenderMode::separate && state.render_mode != CursorRenderMode::legacy))
+    return {};
+  // Bitmap hotspots are already relative to the exact input position.
+  return {state.display_id, state.x + (has_bitmap ? 0 : state.visual_offset_x),
+          state.y + (has_bitmap ? 0 : state.visual_offset_y)};
+}
+
 // Source pixels per logical unit for a decoded cursor. Ignore transparent
 // padding when sizing the visible shape, but bound the whole backing image.
 inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float visible_edge) {

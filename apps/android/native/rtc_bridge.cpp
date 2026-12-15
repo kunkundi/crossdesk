@@ -82,19 +82,23 @@ struct Session {
   std::mutex render_mutex, cursor_mutex;
   mobile_controller::MobileCursorPresentation cursor;
   RemoteCursorShape published_shape = RemoteCursorShape::default_cursor;
-
   std::shared_ptr<const CapturedCursorImage> published_bitmap;
 
   // Keep event submission ordered across RTC callbacks and local input.
-  void PublishCursor() {
+  void PublishCursor(bool position_update = false) {
     const auto shape = cursor.Shape();
     const auto bitmap = cursor.Bitmap(shape);
-    if (shape == published_shape && bitmap == published_bitmap) return;
+    const bool appearance_changed = shape != published_shape || bitmap != published_bitmap;
+    // A heartbeat can confirm a position ignored during a local drag. A late
+    // bitmap or shape-only packet must never replay that position as input.
+    if (!appearance_changed && !position_update) return;
+    const auto& state = cursor.State();
+    const auto position = HostCursorPositionFor(state, bool(bitmap));
     Environment scope;
     auto* env = scope.env;
     if (!env || stopping) return;
     jintArray colors = nullptr;
-    if (bitmap) {
+    if (appearance_changed && bitmap) {
       std::vector<jint> argb(size_t(bitmap->width) * bitmap->height);
       for (size_t i = 0; i < argb.size(); ++i) {
         const auto* p = &bitmap->rgba[i * 4];
@@ -108,7 +112,9 @@ struct Session {
       env->CallVoidMethod(owner, cursor_method, static_cast<jint>(shape), colors,
           bitmap ? static_cast<jint>(bitmap->width) : 0, bitmap ? static_cast<jint>(bitmap->height) : 0,
           bitmap ? bitmap->hotspot_x : 0, bitmap ? bitmap->hotspot_y : 0,
-          bitmap ? cursor.DisplayScale(*bitmap) : 1.f);
+          appearance_changed && bitmap ? cursor.DisplayScale(*bitmap) : 1.f,
+          static_cast<jboolean>(appearance_changed), static_cast<jboolean>(position_update),
+          position.display_id, state.x, state.y, position.x, position.y);
     if (colors) env->DeleteLocalRef(colors);
     if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
     published_shape = shape;
@@ -306,7 +312,8 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
         ctx->owner->PublishCursor();
       } else if (name == kMouseStream && action.type == ControlType::cursor_state) {
         std::lock_guard lock(ctx->owner->cursor_mutex);
-        if (ctx->owner->cursor.Observe(action.cs)) ctx->owner->PublishCursor();
+        if (ctx->owner->cursor.Observe(action.cs))
+          ctx->owner->PublishCursor(action.cs.position_update);
       }
       FreeRemoteAction(action);
     }
@@ -434,7 +441,7 @@ void RenderVideo(Session* s, VideoPicture picture) {
   thread_local Environment scope;
   if (size_changed) {
     s->width = w; s->height = h;
-    s->Event(5, {{"width", w}, {"height", h}});
+    s->Event(5, {{"width", w}, {"height", h}, {"display", s->display.load()}});
   }
   // Measure through display submission, using MiniRTC's calibrated capture clock.
   const auto now = MiniRtcGetSystemTimeMicros(s->controller);
@@ -533,7 +540,7 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->owner = env->NewGlobalRef(owner);
     auto cls = env->GetObjectClass(owner);
     s->event_method = env->GetMethodID(cls, "onNativeEvent", "(I[B)V");
-    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIF)V");
+    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIFZZIFFFF)V");
     s->audio_method = env->GetMethodID(cls, "onNativeAudio", "([B)V");
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");

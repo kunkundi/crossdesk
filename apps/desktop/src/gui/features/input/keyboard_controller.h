@@ -1,6 +1,7 @@
 #ifndef CROSSDESK_GUI_KEYBOARD_CONTROLLER_H_
 #define CROSSDESK_GUI_KEYBOARD_CONTROLLER_H_
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -17,6 +18,7 @@
 #include "features/clipboard/clipboard_text_channels.h"
 #include "input_outcome.h"
 #include "pending_key_releases.h"
+#include "unicode_key_packet.h"
 #include "window_shift_state.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/input/wayland_keyboard_state.h"
@@ -33,8 +35,13 @@ public:
   explicit KeyboardController(GuiRuntime &owner);
 
   int SendKeyCommand(int key_code, bool is_down, uint32_t scan_code = 0,
-                     bool extended = false);
+                     bool extended = false, bool preserve_metadata = false);
+#ifdef __APPLE__
+  void SetMacRelayTarget(const std::string& target_id);
+  bool MacRelayActive() const { return mac_relay_active_; }
+#endif
   // Native capture and window key events are drained on the UI thread.
+  void SendCapturedEvent(const CapturedKeyboardQueue::Event& event);
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
   void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
                      const std::string& text = {}, bool prefer_key = false);
@@ -50,14 +57,12 @@ public:
   void ReleaseInferredWindowShift();
   bool HasPressedKeys();
   bool IsKeyPressed(int key_code);
-#ifdef _WIN32
   bool HasWindowPress(int key_code);
-#endif
-  void SendText(const std::string& text);
+  void SendText(const std::string& text, const std::string& relay_target = {});
   void FlushPendingPaste();
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
   void ForceReleasePressedKeys();
-  void RecoverCapturedState(const PressedKeys& pressed);
+  void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
   void SendHeartbeat(bool force);
   InputOutcome ApplyRemoteEvent(const std::string &remote_id,
                         const RemoteAction &remote_action);
@@ -75,9 +80,16 @@ public:
 private:
   struct RemoteState {
     PressedKeys pressed_keys;
+#ifndef _WIN32
+    UnicodeKeyPacket packet;
+#endif
     uint32_t last_seq = 0;
     uint32_t last_seen_tick = 0;
     bool keyboard_state_seen = false;
+#ifdef __APPLE__
+    PressedKeys local_keys;
+    PressedKeys relayed_keys;
+#endif
   };
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -88,7 +100,11 @@ private:
   WindowShiftState::Held HeldShift();
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
-  void ForwardText(const std::string& text);
+#ifdef __APPLE__
+  void RelayKey(RemoteState& state, KeyboardKey key, bool down);
+  void ReleaseRelayedKeys(RemoteState& state);
+  MacModifierHolds modifier_holds_;
+#endif
   struct DeferredPointer {
     Mouse mouse;
     int display;
@@ -105,10 +121,13 @@ private:
   uint64_t paste_sequence_ = 0;
   int suppressed_paste_key_ = 0;
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
-                       bool extended);
+                       bool extended, bool preserve_metadata);
   InputOutcome InjectRemoteText(const std::string& text);
+  InputOutcome ApplyRemoteTextLocked(const std::string& remote_id, const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
+  bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
+                      const KeyboardInput& input);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.
   bool ReleaseRemotePressedKeysLocked(std::string remote_id, const char* reason);
 
@@ -120,6 +139,10 @@ private:
   uint32_t state_sequence_ = 0;
   uint32_t last_heartbeat_tick_ = 0;
   std::unordered_map<std::string, RemoteState> remote_states_;
+#ifdef __APPLE__
+  std::string mac_relay_target_;
+  std::atomic<bool> mac_relay_active_{false};
+#endif
   // Guards all remote key state and serializes injection, cleanup and retries.
   std::mutex remote_input_mutex_;
   // Successful new input supersedes cleanup of an older press of that key.

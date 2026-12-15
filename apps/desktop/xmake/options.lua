@@ -1,7 +1,7 @@
 function setup_options_and_dependencies(enable_dependencies)
     option("CROSSDESK_UPDATE_PUBLIC_KEY")
         set_showmenu(true)
-        set_description("Ed25519 public key (64 lowercase hex characters); empty disables automatic installation")
+        set_description("Ed25519 public key (64 lowercase hex characters); empty disables in-app updates")
     option_end()
 
     option("CROSSDESK_VERSION")
