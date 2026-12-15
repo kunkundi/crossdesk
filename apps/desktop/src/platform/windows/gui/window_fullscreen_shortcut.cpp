@@ -44,6 +44,10 @@ LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPAR
 }
 
 bool WindowFullscreenShortcut::Consume(const MSG& message) {
+  if (!message.hwnd && message.message == kWindowsKeyboardInputReady) {
+    if (keyboard_wakeup_) keyboard_wakeup_();
+    return true;
+  }
   const bool down = message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN;
   if (!down && message.message != WM_KEYUP && message.message != WM_SYSKEYUP) return false;
   if (static_cast<ULONG_PTR>(GetMessageExtraInfo()) == kInjectedKeyboardInputMarker) return false;

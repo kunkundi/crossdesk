@@ -6,6 +6,8 @@
 
 #include "privacy_display_off.h"
 
+#include <IOKit/IOKitLib.h>
+#include <IOKit/pwr_mgt/IOPM.h>
 #include <crt_externs.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -21,6 +23,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -30,6 +33,10 @@
 namespace crossdesk {
 namespace {
 constexpr int kGuardSocket = 3;
+using Clock = std::chrono::steady_clock;
+constexpr auto kSetupTimeout = std::chrono::seconds(10);
+constexpr auto kRestoreInterval = std::chrono::milliseconds(500);
+constexpr auto kTopologyGrace = std::chrono::seconds(6);
 
 bool OnlineDisplays(std::vector<CGDirectDisplayID>& displays) {
   // One call prevents a newly connected mirror from being truncated between
@@ -42,21 +49,47 @@ bool OnlineDisplays(std::vector<CGDirectDisplayID>& displays) {
   return true;
 }
 
-bool EnabledDisplay(CGDirectDisplayID id) {
-  return CGDisplayIsOnline(id) == 1 && (CGDisplayIsActive(id) == 1 ||
-      CGDisplayIsInMirrorSet(id) == 1 || CGDisplayIsAsleep(id) == 1);
-}
-
-bool GetEnabledDisplays(std::vector<CGDirectDisplayID>& displays,
+bool GetEnabledDisplays(std::vector<MacPrivacyOutput>& displays,
                         CGDirectDisplayID exclude = kCGNullDirectDisplay) {
-  if (!OnlineDisplays(displays)) return false;
-  displays.erase(std::remove_if(displays.begin(), displays.end(), [exclude](auto id) {
-    return id == exclude || !EnabledDisplay(id);
-  }), displays.end());
+  std::vector<CGDirectDisplayID> online;
+  if (!OnlineDisplays(online)) return false;
+  for (auto id : online) {
+    if (id == exclude || CGDisplayIsOnline(id) != 1) continue;
+    const bool asleep = CGDisplayIsAsleep(id) == 1;
+    if (asleep || CGDisplayIsActive(id) == 1 || CGDisplayIsInMirrorSet(id) == 1)
+      displays.push_back({id, CGDisplayIsBuiltin(id) == 1, asleep});
+  }
   return true;
 }
 
-CGError SetDisplaysEnabled(const std::vector<CGDirectDisplayID>& displays,
+bool LidClosed() {
+  const auto root = IOServiceGetMatchingService(kIOMainPortDefault,
+                                                IOServiceMatching("IOPMrootDomain"));
+  if (!root) return false;
+  CFTypeRef closed = IORegistryEntryCreateCFProperty(root, CFSTR(kAppleClamshellStateKey),
+                                                      kCFAllocatorDefault, 0);
+  IOObjectRelease(root);
+  const bool result = closed == kCFBooleanTrue;
+  if (closed) CFRelease(closed);
+  return result;
+}
+
+void RemoveRestoredDisplays(std::vector<MacPrivacyOutput>& displays, bool check_detached = false) {
+  std::vector<CGDirectDisplayID> online;
+  const bool known_topology = check_detached && OnlineDisplays(online);
+  displays.erase(std::remove_if(displays.begin(), displays.end(), [&](const auto& display) {
+    if (CGDisplayIsOnline(display.id) == 1 &&
+        (CGDisplayIsActive(display.id) == 1 || CGDisplayIsInMirrorSet(display.id) == 1 ||
+         (display.was_asleep && CGDisplayIsAsleep(display.id) == 1))) return true;
+    if (!known_topology) return false;
+    // Disabling a panel can temporarily remove its ID from the online list.
+    // A built-in panel cannot have been unplugged, even if its ID is absent.
+    if (display.built_in) return LidClosed();
+    return std::find(online.begin(), online.end(), display.id) == online.end();
+  }), displays.end());
+}
+
+CGError SetDisplaysEnabled(const std::vector<MacPrivacyOutput>& displays,
                            bool enabled, CGConfigureOption scope) {
   if (displays.empty()) return kCGErrorSuccess;
   using SetEnabled = CGError (*)(CGDisplayConfigRef, CGDirectDisplayID, bool);
@@ -66,8 +99,8 @@ CGError SetDisplaysEnabled(const std::vector<CGDirectDisplayID>& displays,
   CGDisplayConfigRef config = nullptr;
   auto result = CGBeginDisplayConfiguration(&config);
   if (result != kCGErrorSuccess) return result;
-  for (auto id : displays) {
-    result = set_enabled(config, id, enabled);
+  for (const auto& display : displays) {
+    result = set_enabled(config, display.id, enabled);
     if (result != kCGErrorSuccess) {
       CGCancelDisplayConfiguration(config);
       return result;
@@ -76,15 +109,29 @@ CGError SetDisplaysEnabled(const std::vector<CGDirectDisplayID>& displays,
   return CGCompleteDisplayConfiguration(config, scope);
 }
 
-void RestoreDisplays(const std::vector<CGDirectDisplayID>& displays) {
+void RestoreDisplays(const std::vector<MacPrivacyOutput>& displays) {
   const auto result = SetDisplaysEnabled(displays, true, kCGConfigureForSession);
   if (result == kCGErrorSuccess) return;
   // If a monitor was unplugged, recover the remaining outputs individually.
-  for (auto id : displays) {
-    const auto retry = SetDisplaysEnabled({id}, true, kCGConfigureForSession);
+  for (const auto& display : displays) {
+    const auto retry = SetDisplaysEnabled({display}, true, kCGConfigureForSession);
     if (retry != kCGErrorSuccess)
-      LOG_WARN("Could not restore macOS display {} after privacy: {}", id, static_cast<int>(retry));
+      LOG_WARN("Could not restore macOS display {} after privacy: {}", display.id, static_cast<int>(retry));
   }
+}
+
+// Used when this process is about to exit and has no controller to schedule
+// further recovery ticks. Give WindowServer time to apply accepted changes.
+void FinishDisplayRestore(std::vector<MacPrivacyOutput>& displays) {
+  const auto deadline = Clock::now() + std::chrono::seconds(2);
+  for (;;) {
+    RemoveRestoredDisplays(displays);
+    if (displays.empty() || Clock::now() >= deadline) break;
+    RestoreDisplays(displays);
+    std::this_thread::sleep_for(kRestoreInterval);
+  }
+  if (!displays.empty())
+    LOG_WARN("Could not confirm recovery of {} macOS privacy outputs", displays.size());
 }
 
 bool Isolated(CGDirectDisplayID target) {
@@ -100,6 +147,15 @@ bool Isolated(CGDirectDisplayID target) {
     if (id != target && (CGDisplayIsActive(id) || CGDisplayIsInMirrorSet(id))) return false;
   }
   return true;
+}
+
+bool GuardConnected(int socket) {
+  pollfd channel{socket, POLLIN, 0};
+  int result;
+  do {
+    result = poll(&channel, 1, 0);
+  } while (result < 0 && errno == EINTR);
+  return result == 0;
 }
 
 // Either a normal socket close or the original owner's death ends privacy.
@@ -130,12 +186,11 @@ bool GuardReleased(int events, const timespec* timeout) {
 
 // WindowServer publishes virtual targets and applies topology asynchronously.
 template <class Predicate>
-bool AwaitDisplay(int events, Predicate ready) {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+bool AwaitDisplay(int events, Clock::time_point deadline, Predicate ready) {
   const timespec no_wait{};
   while (!GuardReleased(events, &no_wait)) {
     if (ready()) return true;
-    if (std::chrono::steady_clock::now() >= deadline) break;
+    if (Clock::now() >= deadline) break;
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.025, false);
   }
   return false;
@@ -153,31 +208,42 @@ int RunMacPrivacyDisplayGuard() {
   if (setsockopt(kGuardSocket, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe))) return 1;
   const int events = WatchGuardOwner();
   if (events < 0) return 1;
+  const auto deadline = Clock::now() + kSetupTimeout;
   CGDirectDisplayID target = 0;
   CFTypeRef owned_display = CreateMacPrivacyVirtualDisplay(target);
   if (!owned_display) {
     close(events);
     return 1;
   }
-  std::vector<CGDirectDisplayID> displays;
-  if (AwaitDisplay(events, [&] { return CGDisplayIsOnline(target) == 1; }) &&
-      GetEnabledDisplays(displays, target) &&
-      SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly) == kCGErrorSuccess) {
-    if (AwaitDisplay(events, [&] { return Isolated(target); }) &&
+  std::vector<MacPrivacyOutput> displays;
+  if (AwaitDisplay(events, deadline, [&] { return CGDisplayIsOnline(target) == 1; }) &&
+      GetEnabledDisplays(displays, target)) {
+    if (SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly) == kCGErrorSuccess &&
+        AwaitDisplay(events, deadline, [&] { return Isolated(target); }) &&
         write(kGuardSocket, &target, sizeof(target)) == sizeof(target))
       GuardReleased(events, nullptr);
     RestoreDisplays(displays);
   }
   CFRelease(owned_display);
+  // The GUI may already have exited. Verify the physical outputs again after
+  // retiring the virtual screen, while the guard can still repair the layout.
+  FinishDisplayRestore(displays);
   close(events);
   return 0;
 }
 
-MacPrivacyDisplayOff::~MacPrivacyDisplayOff() { Stop(); }
+MacPrivacyDisplayOff::~MacPrivacyDisplayOff() {
+  Stop();
+  FinishDisplayRestore(previous_displays_);
+}
 
 bool MacPrivacyDisplayOff::Start(std::string& error) {
+  if (!recovered()) {
+    error = "Previous macOS privacy display cleanup is still pending";
+    return false;
+  }
   // The parent can repair the outputs even if the guard dies during setup.
-  std::vector<CGDirectDisplayID> displays;
+  std::vector<MacPrivacyOutput> displays;
   if (!GetEnabledDisplays(displays)) {
     error = "Cannot enumerate macOS displays before privacy";
     return false;
@@ -198,6 +264,7 @@ bool MacPrivacyDisplayOff::Start(std::string& error) {
   }
   posix_spawn_file_actions_t actions;
   posix_spawnattr_t attributes;
+  pid_t child = -1;
   int result = posix_spawn_file_actions_init(&actions);
   if (!result) {
     result = posix_spawnattr_init(&attributes);
@@ -208,27 +275,47 @@ bool MacPrivacyDisplayOff::Start(std::string& error) {
       if (!result) result = posix_spawn_file_actions_adddup2(&actions, sockets[1], kGuardSocket);
       char flag[] = "--mac-privacy-display-guard";
       char* args[] = {executable, flag, nullptr};
-      if (!result) result = posix_spawn(&child_, executable, &actions, &attributes, args, *_NSGetEnviron());
+      if (!result) result = posix_spawn(&child, executable, &actions, &attributes, args, *_NSGetEnviron());
       posix_spawnattr_destroy(&attributes);
     }
     posix_spawn_file_actions_destroy(&actions);
   }
   close(sockets[1]);
-  if (!result) previous_displays_ = std::move(displays);
-  socket_ = sockets[0];
-  pollfd channel{socket_, POLLIN, 0};
-  if (result || poll(&channel, 1, 6000) <= 0 ||
-      recv(socket_, &target_, sizeof(target_), MSG_WAITALL) != sizeof(target_) || !Healthy()) {
-    error = "macOS could not isolate the desktop on a virtual display";
-    Stop();
+  if (result) {
+    close(sockets[0]);
+    error = "Cannot start macOS display guard";
     return false;
   }
+  previous_displays_ = std::move(displays);
+  child_ = child;
+  socket_ = sockets[0];
+  start_deadline_ = Clock::now() + kSetupTimeout;
+  return true;
+}
+
+bool MacPrivacyDisplayOff::PollStart() {
+  // Return to the input tap's run loop between reads, even for a partial ID.
+  if (target_bytes_ < sizeof(guard_target_)) {
+    auto* bytes = reinterpret_cast<char*>(&guard_target_);
+    const auto count = recv(socket_, bytes + target_bytes_, sizeof(guard_target_) - target_bytes_,
+                            MSG_DONTWAIT);
+    if (count < 0) {
+      const bool pending = errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+      return pending && Clock::now() < start_deadline_;
+    }
+    if (count == 0) return false;
+    target_bytes_ += static_cast<size_t>(count);
+    if (target_bytes_ < sizeof(guard_target_)) return Clock::now() < start_deadline_;
+  }
+  // The parent's topology can still be settling when the guard sends its ID.
+  if (!guard_target_ || !GuardConnected(socket_)) return false;
+  if (!Isolated(guard_target_)) return Clock::now() < start_deadline_;
+  target_ = guard_target_;
   return true;
 }
 
 bool MacPrivacyDisplayOff::Healthy() const {
-  pollfd channel{socket_, POLLIN, 0};
-  return socket_ >= 0 && poll(&channel, 1, 0) == 0 && Isolated(target_);
+  return running() && GuardConnected(socket_) && Isolated(target_);
 }
 
 void MacPrivacyDisplayOff::Stop() {
@@ -236,6 +323,8 @@ void MacPrivacyDisplayOff::Stop() {
     shutdown(socket_, SHUT_RDWR);
     close(socket_);
     socket_ = -1;
+    target_ = 0;
+    target_bytes_ = 0;
   }
   if (child_ > 0) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
@@ -250,11 +339,14 @@ void MacPrivacyDisplayOff::Stop() {
       usleep(10000);
     }
     child_ = -1;
+    recovery_started_ = Clock::now();
+    next_restore_ = recovery_started_;
   }
-  previous_displays_.erase(std::remove_if(previous_displays_.begin(), previous_displays_.end(),
-                                          EnabledDisplay), previous_displays_.end());
+  const auto now = Clock::now();
+  if (previous_displays_.empty() || now < next_restore_) return;
+  const bool settled = now - recovery_started_ >= kTopologyGrace;
+  RemoveRestoredDisplays(previous_displays_, settled);
   RestoreDisplays(previous_displays_);
-  previous_displays_.clear();
-  target_ = 0;
+  next_restore_ = Clock::now() + (settled ? kTopologyGrace : kRestoreInterval);
 }
 }  // namespace crossdesk

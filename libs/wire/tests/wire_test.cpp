@@ -202,10 +202,12 @@ int main() {
   auto advertised = crossdesk::MakeHostInformation("Host", {}, true,
                                                    "1.5.3-20260928");
   advertised.i.supports_cursor_image = true;
+  advertised.i.supports_separate_display_cursor = true;
   advertised.i.uses_wayland_pointer = true;
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
                    std::string(parsed_host.i.app_version) == "1.5.3-20260928" &&
-                   parsed_host.i.supports_cursor_image && parsed_host.i.uses_wayland_pointer,
+                   parsed_host.i.supports_cursor_image && parsed_host.i.supports_separate_display_cursor &&
+                   parsed_host.i.uses_wayland_pointer,
                "host information should advertise both cursor images and the Wayland pointer");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
@@ -239,7 +241,8 @@ int main() {
     parsed_host.i.platform = crossdesk::HostPlatform::Windows;
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
-                     !parsed_host.i.supports_cursor_image && !parsed_host.i.uses_wayland_pointer &&
+                     !parsed_host.i.supports_cursor_image && !parsed_host.i.supports_separate_display_cursor &&
+                     !parsed_host.i.uses_wayland_pointer &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&
                      parsed_host.i.right[0] == 1920 && parsed_host.i.bottom[0] == 1080,
@@ -247,6 +250,16 @@ int main() {
     crossdesk::FreeRemoteAction(parsed_host);
   }
   advertised = crossdesk::MakeHostInformation("Legacy", {}, false);
+  crossdesk::RemoteAction subscription{}, decoded_subscription{};
+  subscription.type = crossdesk::ControlType::display_windows;
+  subscription.window_displays = {1};
+  for (bool separate : {true, false}) {
+    subscription.separate_display_cursor = separate;
+    ok &= Expect(decoded_subscription.from_json(subscription.to_json()) &&
+                     decoded_subscription.window_displays == subscription.window_displays &&
+                     decoded_subscription.separate_display_cursor == separate,
+                 "display subscription must preserve separate and legacy cursor modes");
+  }
   ok &= Expect(advertised.i.platform == crossdesk::HostPlatform::Unknown &&
                    advertised.to_json().find("\"platform\":\"unknown\"") !=
                        std::string::npos,

@@ -5,6 +5,8 @@
 
 #include <unistd.h>
 
+#include <algorithm>
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -12,7 +14,6 @@
 
 namespace crossdesk {
 namespace {
-constexpr size_t kFrameSizeBytes = 480 * sizeof(int16_t);
 constexpr auto kStartupTimeout = std::chrono::seconds(2);
 constexpr auto kPollInterval = std::chrono::milliseconds(5);
 
@@ -224,7 +225,7 @@ bool SpeakerCapturerLinux::Prepare() {
       this);
   pa_buffer_attr attr{};
   attr.maxlength = static_cast<uint32_t>(-1);
-  attr.fragsize = static_cast<uint32_t>(kFrameSizeBytes);
+  attr.fragsize = static_cast<uint32_t>(frame_.size());
   const auto flags_record = static_cast<pa_stream_flags_t>(
       PA_STREAM_ADJUST_LATENCY | (mute_local_output_ ? PA_STREAM_DONT_MOVE : 0));
   if (pa_stream_connect_record(stream_, microphone ? nullptr : monitor.c_str(), &attr,
@@ -311,17 +312,27 @@ void SpeakerCapturerLinux::ReadAudio(pa_stream* stream) {
   const void* data = nullptr;
   size_t size = 0;
   if (pa_stream_peek(stream, &data, &size) < 0 || size == 0) return;
-  if (data && !paused_ && !stop_flag_ && cb_) {
+  if (!paused_ && !stop_flag_ && cb_) {
     const auto* bytes = static_cast<const uint8_t*>(data);
-    frame_cache_.insert(frame_cache_.end(), bytes, bytes + size);
-    size_t consumed = 0;
-    while (!stop_flag_ && frame_cache_.size() - consumed >= kFrameSizeBytes) {
-      cb_(frame_cache_.data() + consumed, kFrameSizeBytes, "audio");
-      consumed += kFrameSizeBytes;
+    while (size && !stop_flag_) {
+      const size_t count = std::min(size, frame_.size() - filled_bytes_);
+      if (bytes) {
+        std::memcpy(frame_.data() + filled_bytes_, bytes, count);
+        bytes += count;
+      } else {
+        // A PulseAudio hole has a duration. Preserve it as silence, even
+        // when it starts or ends in the middle of an encoder frame.
+        std::memset(frame_.data() + filled_bytes_, 0, count);
+      }
+      filled_bytes_ += count;
+      size -= count;
+      if (filled_bytes_ == frame_.size()) {
+        cb_(frame_.data(), filled_bytes_, "audio");
+        filled_bytes_ = 0;
+      }
     }
-    frame_cache_.erase(frame_cache_.begin(), frame_cache_.begin() + consumed);
   } else {
-    frame_cache_.clear();
+    filled_bytes_ = 0;
   }
   // Drop holes and paused data too, otherwise the read queue cannot advance.
   pa_stream_drop(stream);
@@ -344,7 +355,7 @@ void SpeakerCapturerLinux::Cleanup() {
     pa_mainloop_free(mainloop_);
     mainloop_ = nullptr;
   }
-  frame_cache_.clear();
+  filled_bytes_ = 0;
 }
 
 bool SpeakerCapturerLinux::IsRunning() const { return running_; }

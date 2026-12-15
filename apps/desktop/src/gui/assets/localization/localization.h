@@ -156,6 +156,12 @@ inline const wchar_t* GetSettingsLabel(int language_index) {
                                   cache);
 }
 
+inline const wchar_t* GetTrayServiceStopError(int language_index) {
+  static std::vector<std::wstring> cache(GetSupportedLanguages().size());
+  return GetWindowsLocalizedLabel(language_index, "tray_service_stop_error",
+                                 L"Could not confirm the CrossDesk service stopped.", cache);
+}
+
 inline const wchar_t* GetExitProgramLabel(int language_index) {
   static std::vector<std::wstring> cache(GetSupportedLanguages().size());
   return GetWindowsLocalizedLabel(language_index, "exit_program", L"Exit",

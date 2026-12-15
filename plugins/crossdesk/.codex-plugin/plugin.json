@@ -1,0 +1,36 @@
+{
+  "name": "crossdesk",
+  "version": "0.1.0",
+  "description": "Teach coding agents to use and contribute to CrossDesk: desktop remote control, terminal CLI, MCP tools, builds, and self-hosting.",
+  "author": {
+    "name": "kunkundi",
+    "url": "https://github.com/kunkundi"
+  },
+  "homepage": "https://www.crossdesk.cn/",
+  "repository": "https://github.com/kunkundi/crossdesk",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "crossdesk",
+    "remote-desktop",
+    "webrtc",
+    "cli",
+    "mcp",
+    "self-hosting",
+    "agent-skills"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "CrossDesk",
+    "shortDescription": "Remote desktop, CLI, and MCP for coding agents",
+    "longDescription": "CrossDesk is a lightweight, cross-platform remote desktop for computers, browsers, mobile devices, and terminals, with DeskHub for multi-device control. These agent skills teach when to use the desktop client, the npm-distributed crossdesk-cli, the local CrossDesk MCP server for authorized remote tasks, how to build from this repository with Xmake, and how to point clients at a self-hosted signaling and TURN stack. Skills cite only documented commands and flags from the project README, docs/, apps/cli, and apps/mcp.",
+    "category": "Productivity",
+    "developerName": "kunkundi",
+    "websiteURL": "https://www.crossdesk.cn/",
+    "logo": "./logo.png",
+    "defaultPrompt": [
+      "Install the CrossDesk terminal CLI and check the local environment with doctor.",
+      "Help me set up CrossDesk MCP and authorize a remote device.",
+      "Build only the CrossDesk CLI from this repository with Xmake and run doctor --json."
+    ]
+  }
+}

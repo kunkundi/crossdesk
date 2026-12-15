@@ -11,6 +11,7 @@ struct DBusConnection;
 struct pw_context;
 struct pw_core;
 struct pw_buffer;
+struct spa_meta;
 struct spa_source;
 struct pw_stream;
 struct pw_thread_loop;
@@ -18,6 +19,7 @@ struct pw_thread_loop;
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -36,7 +38,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   enum class PipeWireConnectMode { kTargetObject, kNodeId, kAny };
 
  public:
-  ScreenCapturerWayland();
+  explicit ScreenCapturerWayland(std::function<void()> on_share_ended = {});
   ~ScreenCapturerWayland();
 
  public:
@@ -74,6 +76,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   void CleanupDbus();
   void ClosePortalSession();
   void HandlePipeWireBuffer();
+  void HandleCursorMetadata(const spa_meta& metadata);
   void DeliverPendingFrame();
   void OnDeliveryTimer();
   void ScheduleIdleRefresh();
@@ -85,6 +88,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   static constexpr int kFallbackHeight = 1080;
 
   std::thread thread_;
+  std::function<void()> on_share_ended_;
   std::atomic<bool> running_{false};
   std::atomic<bool> worker_exited_{false};
   std::atomic<bool> paused_{false};
@@ -126,13 +130,11 @@ class ScreenCapturerWayland : public ScreenCapturer {
   bool cursor_metadata_enabled_ = false;
   bool cursor_metadata_seen_ = false;
   uint32_t cursor_metadata_missing_buffers_ = 0;
-  bool portal_has_logical_size_ = false;
+  uint32_t cursor_id_ = 0;
   uint32_t spa_video_format_ = 0;
   int frame_width_ = 0;
   int frame_height_ = 0;
   int frame_stride_ = 0;
-  int portal_stream_width_ = 0;
-  int portal_stream_height_ = 0;
   int logical_width_ = 0;
   int logical_height_ = 0;
   std::unique_ptr<LinuxCursorThemeMatcher> cursor_theme_matcher_;

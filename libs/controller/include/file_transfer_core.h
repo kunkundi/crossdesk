@@ -19,11 +19,20 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace crossdesk::file_transfer {
+
+// Send callbacks may defer a chunk or an ACK until the next pump.
+// Other nonzero results remain terminal.
+inline constexpr int kRetryLater = 1;
+inline constexpr size_t kLegacyWindow = 1024 * 1024;
+inline constexpr size_t kLargeWindow = 6 * 1024 * 1024;
+inline constexpr auto kDesktopTimeout = std::chrono::seconds(90);
 
 // UI, RTC peers and platform permissions stay in the adapters. Only mobile
 // adapters transfer ownership of disposable picker copies to this engine.
@@ -31,6 +40,8 @@ struct Options {
   bool remove_source = false;
   bool receive_subdirectory = false;
   size_t max_incoming = 0;
+  // Both endpoints must opt in. Some adapters have small callback queues.
+  bool large_window = false;
 };
 
 enum class Status { Idle, Sending, Completed, Failed, Cancelled };
@@ -38,6 +49,7 @@ struct SendState {
   uint32_t id = 0;
   uint64_t total = 0, acknowledged = 0;
   Status status = Status::Idle;
+  const char* failure = "";
 };
 
 enum class ReceiveStatus { Receiving, Completed, Failed, Cancelled };
@@ -46,6 +58,7 @@ struct ReceiveState {
   std::string name;
   uint64_t total = 0, received = 0;
   ReceiveStatus status = ReceiveStatus::Receiving;
+  const char* failure = "";
 };
 
 class Session {
@@ -56,13 +69,30 @@ class Session {
   // outside its mutex, allowing immediate/reentrant ACKs and concurrent peers.
   using Progress = std::function<void(const std::string&, double, bool,
                                       const std::string&)>;
+  using ProgressWithId = std::function<void(uint32_t, const std::string&, double,
+                                            bool, const std::string&)>;
   // Exact accepted bytes and terminal state, keyed by this peer's wire ID.
   using ReceiveProgress = std::function<void(const ReceiveState&)>;
   Session(Send send, Progress progress, Options options = {},
           ReceiveProgress receive_progress = {})
-      : send_(std::move(send)), progress_(std::move(progress)),
-        receive_progress_(std::move(receive_progress)), options_(options) {}
+      : send_(std::move(send)), receive_progress_(std::move(receive_progress)), options_(options) {
+    if (progress) {
+      progress_ = [callback = std::move(progress)](uint32_t, const std::string& name,
+                                                  double value, bool sending,
+                                                  const std::string& path) {
+        callback(name, value, sending, path);
+      };
+    }
+  }
+  // Keep {} and generic callbacks bound to the original four-argument API.
+  template <typename Callback,
+            std::enable_if_t<std::is_convertible_v<Callback, ProgressWithId> &&
+                             !std::is_convertible_v<Callback, Progress>, int> = 0>
+  Session(Send send, Callback progress, Options options = {})
+      : send_(std::move(send)), progress_(std::move(progress)), options_(options) {}
   ~Session() { Clear(); }
+
+  static bool IsSafeName(const std::string& name) { return SafeName(name) == name; }
 
   static uint32_t NextFileId() {
     static std::atomic<uint32_t> next{1};
@@ -76,12 +106,43 @@ class Session {
   }
   // A browser destination belongs to one wire ID, never to the whole peer.
   // Keep reservations until consumed: other queued files may take hours.
-  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory) {
+  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (closed_ || !id || incoming_.count(id) || cancelled_incoming_.count(id) ||
         destinations_.size() >= 8192)
       return false;
-    return destinations_.emplace(id, directory).second;
+    return destinations_.emplace(id, Reservation{directory, name, {}}).second;
+  }
+  // Controller-initiated downloads use only the configured receive directory.
+  // Register the whole prepare batch before acknowledging it to the sender.
+  bool ReserveDownloads(const std::string& transfer, const std::map<uint32_t, std::string>& names) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (closed_ || directory_.empty() || transfer.empty() || names.empty() ||
+        destinations_.size() + names.size() > 8192) return false;
+    for (const auto& [id, name] : names)
+      if (!id || name.empty() || incoming_.count(id) || cancelled_incoming_.count(id) ||
+          destinations_.count(id)) return false;
+    for (const auto& [id, name] : names) {
+      destinations_.emplace(id, Reservation{directory_, name, transfer});
+      Notify(id, name, 0, false, "");
+    }
+    return true;
+  }
+  void FailDownload(const std::string& transfer, uint32_t id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (transfer.empty()) return;
+    auto pending = destinations_.find(id);
+    auto active = incoming_.find(id);
+    if (pending != destinations_.end() && pending->second.transfer == transfer) {
+      Notify(id, pending->second.name, -1, false, "");
+      destinations_.erase(pending);
+    } else if (active != incoming_.end() && active->second.transfer == transfer) {
+      NotifyReceive(id, active->second, ReceiveStatus::Failed, "remote_failed");
+      Notify(id, active->second.name, -1, false, "");
+      Remove(active->second);
+      incoming_.erase(active);
+    } else return;
+    cancelled_incoming_[id] = Clock::now();
   }
   bool Start(const std::filesystem::path& path, const std::string& name,
              Clock::time_point now = Clock::now(), uint32_t id = 0) {
@@ -96,20 +157,22 @@ class Session {
     if (!file.input) return false;
     file.id = id ? id : NextFileId();
     file.name = name; file.path = path; file.total = size; file.updated = now;
+    if (options_.large_window) file.window = 4 * kFileChunkSize;
     state_ = {file.id, size, 0, Status::Sending};
     outgoing_ = std::move(file);
-    Notify(name, 0, true, "");
+    Notify(outgoing_->id, name, 0, true, "");
     return true;
   }
 
-  // At most one chunk per pump; bound queued but unacknowledged bytes to 1 MiB.
+  // Bound each poll so mobile and UI callers can service other work.
   bool Pump(Clock::time_point now = Clock::now()) {
     std::vector<FileTransferAck> expired;
-    std::vector<char> chunk;
+    std::map<uint32_t, PendingAck> retry;
     uint32_t id = 0;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       if (closed_) return false;
+      retry.swap(pending_acks_);
       for (auto it = cancelled_incoming_.begin(); it != cancelled_incoming_.end();) {
         if (now - it->second >= timeout_) it = cancelled_incoming_.erase(it);
         else ++it;
@@ -117,39 +180,45 @@ class Session {
       for (auto it = incoming_.begin(); it != incoming_.end();) {
         if (now - it->second.updated < timeout_) { ++it; continue; }
         expired.push_back({kFileAckMagic, it->first, it->second.received, it->second.total, 2});
-        NotifyReceive(it->first, it->second, ReceiveStatus::Failed);
-        Notify(it->second.name, -1, false, "");
+        cancelled_incoming_[it->first] = now;  // Ignore late data still draining from KCP.
+        NotifyReceive(it->first, it->second, ReceiveStatus::Failed, "data_timeout");
+        Notify(it->first, it->second.name, -1, false, "");
         Remove(it->second); it = incoming_.erase(it);
       }
-      if (outgoing_) {
-        auto& file = *outgoing_;
-        if (now - file.updated >= timeout_) FinishSend(false);
-        else if (!file.last && file.sent - file.acked < 1024 * 1024) {
-          std::array<char, kFileChunkSize> payload{};
-          const auto size = static_cast<uint32_t>((std::min<uint64_t>)(payload.size(), file.total - file.sent));
-          if (size) file.input.read(payload.data(), size);
-          if (size && file.input.gcount() != size) FinishSend(false);
+      if (outgoing_ && now - outgoing_->updated >= timeout_) {
+        state_.failure = "ack_timeout";
+        FinishSend(false);
+      }
+      if (outgoing_) id = outgoing_->id;
+    }
+    for (const auto& [_, pending] : retry)
+      if (now < pending.deadline) SendAck(pending.ack, pending.deadline);
+    for (const auto& ack : expired) SendAck(ack, now + timeout_);
+    bool sent = false;
+    for (int i = 0; id && i < 8; ++i) {
+      std::vector<char> chunk;
+      {
+        std::lock_guard lock(mutex_);
+        if (!outgoing_ || outgoing_->id != id) break;
+        chunk.swap(outgoing_->deferred);
+        if (chunk.empty()) chunk = ReadChunkLocked(*outgoing_);
+      }
+      if (chunk.empty()) break;
+      const int result = send_(kFileStream, chunk.data(), chunk.size());
+      if (result != 0) {
+        std::lock_guard lock(mutex_);
+        if (outgoing_ && outgoing_->id == id) {
+          if (result == kRetryLater) outgoing_->deferred = std::move(chunk);
           else {
-            const bool first = file.sent == 0;
-            const bool last = file.sent + size == file.total;
-            chunk = EncodeFileChunk(file.id, file.sent, file.total, payload.data(), size,
-                                    first ? &file.name : nullptr, first, last);
-            if (chunk.empty()) FinishSend(false);
-            else {
-              id = file.id;
-              // Reserve before calling transport: an ACK can arrive before Send returns.
-              file.sent += size; file.last = last;
-            }
+            state_.failure = "transport";
+            FinishSend(false);
           }
         }
+        break;
       }
+      sent = true;
     }
-    for (const auto& ack : expired) SendAck(ack);
-    if (!chunk.empty() && send_(kFileStream, chunk.data(), chunk.size()) != 0) {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (outgoing_ && outgoing_->id == id) FinishSend(false);
-    }
-    return !chunk.empty();
+    return sent;
   }
 
   void Ack(const char* data, size_t size, Clock::time_point now = Clock::now()) {
@@ -158,8 +227,17 @@ class Session {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!outgoing_ || ack.file_id != outgoing_->id) return;
     auto& file = *outgoing_;
-    if (ack.total_size != file.total || ack.acked_offset > file.sent || (ack.flags & ~3u)) return;
-    if (ack.flags & 2) { FinishSend(false); return; }
+    if (ack.total_size != file.total || ack.acked_offset > file.sent) return;
+    if (ack.flags == kFileLargeWindowAck) {
+      if (options_.large_window) file.max_window = kLargeWindow;
+      return;
+    }
+    if (ack.flags & ~3u) return;
+    if (ack.flags & 2) {
+      state_.failure = "peer_rejected";
+      FinishSend(false);
+      return;
+    }
     if (ack.flags & 1) {
       if (file.last && ack.acked_offset == file.total) {
         state_.acknowledged = file.total;
@@ -168,9 +246,26 @@ class Session {
       return;
     }
     if (ack.acked_offset <= file.acked) return;
+    if (options_.large_window) {
+      // Aim for about two delivery round trips in flight. Adjust one chunk
+      // at a time, but drain the window promptly during KCP loss recovery.
+      const auto gap = std::chrono::duration_cast<std::chrono::milliseconds>(now - file.updated);
+      if (!file.acked) {
+        file.horizon = std::clamp(gap * 2, std::chrono::milliseconds(100),
+                                  std::chrono::milliseconds(1000));
+      }
+      const auto drain = gap * static_cast<int64_t>(file.window / kFileChunkSize);
+      if (gap >= file.horizon * 2) {
+        file.window = 2 * kFileChunkSize;
+      } else if (drain < file.horizon) {
+        file.window = (std::min<uint64_t>)(file.max_window, file.window + kFileChunkSize);
+      } else if (drain > file.horizon * 2) {
+        file.window = (std::max<uint64_t>)(2 * kFileChunkSize, file.window - kFileChunkSize);
+      }
+    }
     file.acked = ack.acked_offset; file.updated = now;
     state_.acknowledged = file.acked;
-    Report(file.name, file.acked, file.total, true, file.percent);
+    Report(file.id, file.name, file.acked, file.total, true, file.percent);
   }
 
   bool Receive(const char* data, size_t size, Clock::time_point now = Clock::now()) {
@@ -182,10 +277,22 @@ class Session {
       if (closed_) return false;
       ack = ReceiveLocked(chunk, size, now);
     }
-    SendAck(ack);
+    // Older senders ignore the capability ACK and still receive ordinary
+    // progress. Older receivers never advertise, retaining the 1 MiB limit.
+    if (options_.large_window && (chunk.header.flags & 1) &&
+        ack.flags == 0 && ack.total_size > kLegacyWindow) {
+      auto capacity = ack;
+      capacity.flags = kFileLargeWindowAck;
+      SendAck(capacity, now + timeout_);
+    }
+    SendAck(ack, now + timeout_);
     return (ack.flags & 2) == 0;
   }
   bool Sending() const { return Snapshot().status == Status::Sending; }
+  bool HasPendingAck() const {
+    std::lock_guard lock(mutex_);
+    return !pending_acks_.empty();
+  }
   SendState Snapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return state_;
@@ -218,9 +325,12 @@ class Session {
   void Cancel() {
     std::lock_guard<std::mutex> lock(mutex_);
     closed_ = true;
-    if (outgoing_) FinishSend(false);
+    if (outgoing_) {
+      state_.failure = "disconnected";
+      FinishSend(false);
+    }
     for (const auto& [id, file] : incoming_)
-      NotifyReceive(id, file, ReceiveStatus::Failed);
+      NotifyReceive(id, file, ReceiveStatus::Failed, "disconnected");
     Clear();
   }
 
@@ -230,24 +340,55 @@ class Session {
     std::string name;
     std::filesystem::path path;
     std::ifstream input;
+    std::vector<char> deferred;
     uint64_t total = 0, sent = 0, acked = 0;
+    std::chrono::milliseconds horizon{100};
+    uint64_t window = kLegacyWindow, max_window = kLegacyWindow;
     bool last = false;
     int percent = -1;
     Clock::time_point updated;
   };
+  std::vector<char> ReadChunkLocked(Outgoing& file) {
+    const uint64_t in_flight = file.sent - file.acked;
+    if (file.last || in_flight >= file.window) return {};
+    std::array<char, kFileChunkSize> payload;
+    const auto size = static_cast<uint32_t>((std::min<uint64_t>)(
+        {payload.size(), file.total - file.sent, file.window - in_flight}));
+    if (size && !file.input.read(payload.data(), size)) {
+      state_.failure = "read";
+      FinishSend(false);
+      return {};
+    }
+    const bool first = file.sent == 0;
+    const bool last = file.sent + size == file.total;
+    auto chunk = EncodeFileChunk(file.id, file.sent, file.total, payload.data(), size,
+                                 first ? &file.name : nullptr, first, last);
+    if (chunk.empty()) {
+      state_.failure = "encode";
+      FinishSend(false);
+      return {};
+    }
+    // Reserve before calling transport: an ACK can arrive before Send returns.
+    file.sent += size;
+    file.last = last;
+    return chunk;
+  }
   struct Incoming {
-    std::string name;
+    std::string name, expected_name, transfer;
     std::filesystem::path path, partial, folder, directory;
+    // The stream may retain this storage until it closes, including after a move.
+    std::unique_ptr<char[]> buffer;
     std::ofstream output;
+    uint64_t write_offset = 0;
     uint64_t total = 0, received = 0;
     bool first = false, last = false;
     std::map<uint64_t, uint64_t> ranges;
     int percent = -1;
     Clock::time_point updated;
   };
-  void NotifyReceive(uint32_t id, const Incoming& file, ReceiveStatus status) {
+  void NotifyReceive(uint32_t id, const Incoming& file, ReceiveStatus status, const char* failure = "") {
     if (receive_progress_)
-      receive_progress_({id, file.name, file.total, file.received, status});
+      receive_progress_({id, file.name, file.total, file.received, status, failure});
   }
   FileTransferAck ReceiveLocked(const FileChunkView& chunk, size_t size, Clock::time_point now) {
     const auto& h = chunk.header;
@@ -259,12 +400,16 @@ class Session {
           (it != incoming_.end() && h.total_size != it->second.total))
         return ack;
       cancelled_incoming_[h.file_id] = now;
-      const bool reserved = destinations_.erase(h.file_id) != 0;
-      if (reserved && it == incoming_.end() && receive_progress_)
-        receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
+      const auto pending = destinations_.find(h.file_id);
+      if (pending != destinations_.end()) {
+        if (!pending->second.transfer.empty()) Notify(h.file_id, pending->second.name, -1, false, "");
+        if (it == incoming_.end() && receive_progress_)
+          receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
+        destinations_.erase(pending);
+      }
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Cancelled);
-        Notify(it->second.name, -1, false, "");
+        Notify(it->first, it->second.name, -1, false, "");
         Remove(it->second);
         incoming_.erase(it);
       }
@@ -274,16 +419,16 @@ class Session {
     // staging file or a second notification when an in-flight chunk arrives.
     if (cancelled_incoming_.count(h.file_id))
       return {kFileAckMagic, h.file_id, 0, h.total_size, 2};
-    auto reject = [&]() {
+    auto reject = [&](const char* failure = "invalid_chunk") {
       destinations_.erase(h.file_id);
       if (it != incoming_.end()) {
-        NotifyReceive(h.file_id, it->second, ReceiveStatus::Failed);
-        Notify(it->second.name, -1, false, ""); Remove(it->second); incoming_.erase(it);
+        NotifyReceive(h.file_id, it->second, ReceiveStatus::Failed, failure);
+        Notify(it->first, it->second.name, -1, false, ""); Remove(it->second); incoming_.erase(it);
       } else {
         if (receive_progress_)
           receive_progress_({h.file_id, SafeName(chunk.file_name), h.total_size,
-                             0, ReceiveStatus::Failed});
-        Notify(SafeName(chunk.file_name), -1, false, "");
+                             0, ReceiveStatus::Failed, failure});
+        Notify(h.file_id, SafeName(chunk.file_name), -1, false, "");
       }
       return FileTransferAck{kFileAckMagic, h.file_id, h.offset, h.total_size, 2};
     };
@@ -299,12 +444,15 @@ class Session {
       file.name = SafeName(chunk.file_name); file.total = h.total_size;
       file.directory = directory_.empty() ? std::filesystem::path(".") : directory_;
       if (const auto destination = destinations_.find(h.file_id); destination != destinations_.end()) {
-        file.directory = destination->second;
+        file.expected_name = std::move(destination->second.name);
+        file.transfer = std::move(destination->second.transfer);
+        if (!first && !file.transfer.empty()) file.name = SafeName(file.expected_name);
+        file.directory = std::move(destination->second.directory);
         destinations_.erase(destination);
       }
       std::error_code ec;
       std::filesystem::create_directories(file.directory, ec);
-      if (ec || (directory_.empty() && options_.receive_subdirectory)) return reject();
+      if (ec || (directory_.empty() && options_.receive_subdirectory)) return reject("destination");
       // Reserve a unique staging directory even when two peers use the same ID.
       static std::atomic<uint64_t> serial{0};
       for (int attempt = 0; attempt < 100; ++attempt) {
@@ -312,18 +460,24 @@ class Session {
             std::to_string(Clock::now().time_since_epoch().count()) + "-" + std::to_string(++serial);
         file.folder = file.directory / (options_.receive_subdirectory ? token : ".crossdesk-" + token);
         if (std::filesystem::create_directory(file.folder, ec)) break;
-        if (ec || attempt == 99) return reject();
+        if (ec || attempt == 99) return reject("staging_directory");
       }
       file.path = file.folder / NamePath(file.name);
       file.partial = file.folder / ".partial";
+      constexpr size_t kWriteBuffer = 512 * 1024;
+      if (incoming_.empty() && file.total >= kWriteBuffer) {
+        file.buffer = std::make_unique<char[]>(kWriteBuffer);
+        file.output.rdbuf()->pubsetbuf(file.buffer.get(), kWriteBuffer);
+      }
       file.output.open(file.partial, std::ios::binary | std::ios::trunc);
-      if (!file.output) { Remove(file); return reject(); }
+      if (!file.output) { Remove(file); return reject("open"); }
       it = incoming_.emplace(h.file_id, std::move(file)).first;
     }
     auto& file = it->second;
     if (h.total_size != file.total || (first && file.first) ||
         !AddRange(file, h.offset, h.offset + chunk.payload_size)) return reject();
     if (first) {
+      if (!file.expected_name.empty() && file.expected_name != chunk.file_name) return reject();
       file.first = true; file.name = SafeName(chunk.file_name);
       file.path = file.folder / NamePath(file.name);
     }
@@ -331,18 +485,20 @@ class Session {
     // KCP's RTP and timer callbacks can race: ACK only contiguous coverage.
     file.received = !file.ranges.empty() && file.ranges.begin()->first == 0 ? file.ranges.begin()->second : 0;
     const bool complete = file.first && file.last && file.received == file.total;
-    file.output.seekp(static_cast<std::streamoff>(h.offset));
+    if (h.offset != file.write_offset) file.output.seekp(static_cast<std::streamoff>(h.offset));
     file.output.write(chunk.payload, chunk.payload_size);
+    file.write_offset = h.offset + chunk.payload_size;
     if (complete) { file.output.flush(); file.output.close(); }
-    if (file.output.fail() || (complete && !Publish(file))) return reject();
+    if (file.output.fail()) return reject("write");
+    if (complete && !Publish(file)) return reject("publish");
     file.updated = now;
     const FileTransferAck ack{kFileAckMagic, h.file_id, file.received, file.total, complete ? 1u : 0u};
     NotifyReceive(h.file_id, file, complete ? ReceiveStatus::Completed : ReceiveStatus::Receiving);
     if (complete) {
       const auto path = file.path.u8string();
-      Notify(file.name, 1, false, std::string(path.begin(), path.end()));
+      Notify(h.file_id, file.name, 1, false, std::string(path.begin(), path.end()));
       incoming_.erase(it);
-    } else Report(file.name, file.received, file.total, false, file.percent);
+    } else Report(h.file_id, file.name, file.received, file.total, false, file.percent);
     return ack;
   }
   bool Publish(Incoming& file) {
@@ -415,14 +571,74 @@ class Session {
     return std::filesystem::u8path(name);
 #endif
   }
+  static bool ValidUtf8(const std::string& text) {
+    for (std::size_t i = 0; i < text.size();) {
+      const auto first = static_cast<unsigned char>(text[i]);
+      if (first < 0x80) {
+        ++i;
+        continue;
+      }
+      std::size_t extra = 0;
+      uint32_t code = 0;
+      if (first >= 0xc2 && first <= 0xdf) {
+        extra = 1;
+        code = first & 0x1f;
+      } else if (first >= 0xe0 && first <= 0xef) {
+        extra = 2;
+        code = first & 0x0f;
+      } else if (first >= 0xf0 && first <= 0xf4) {
+        extra = 3;
+        code = first & 0x07;
+      } else {
+        return false;
+      }
+      if (i + extra >= text.size()) return false;
+      for (std::size_t j = 1; j <= extra; ++j) {
+        const auto next = static_cast<unsigned char>(text[i + j]);
+        if ((next & 0xc0) != 0x80) return false;
+        code = (code << 6) | (next & 0x3f);
+      }
+      const uint32_t minimum =
+          extra == 1 ? 0x80u : extra == 2 ? 0x800u : 0x10000u;
+      if (code < minimum || code > 0x10ffff ||
+          (code >= 0xd800 && code <= 0xdfff))
+        return false;
+      i += extra + 1;
+    }
+    return true;
+  }
   static std::string SafeName(std::string name) {
     const auto slash = name.find_last_of("/\\");
     if (slash != std::string::npos) name.erase(0, slash + 1);
+    // Windows turns these names into DOS devices even when they are opened
+    // through a directory path. Never hand one to std::filesystem.
+    if (IsDosDeviceName(name)) return "received_file";
     for (auto& ch : name)
       if (static_cast<unsigned char>(ch) < 32 || std::string(":*?\"<>|").find(ch) != std::string::npos) ch = '_';
     while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
-    if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
+    // Peer names are arbitrary bytes, but std::filesystem path conversion
+    // rejects invalid UTF-8 on Windows. Use the existing safe placeholder
+    // instead of letting the exception escape the data callback.
+    if (name.empty() || name == ".partial" || name.size() > 240 ||
+        !ValidUtf8(name))
+      return "received_file";
     return name;
+  }
+  static bool IsDosDeviceName(const std::string& name) {
+    auto base = name.substr(0, name.find('.'));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    for (char& ch : base) {
+      if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" ||
+        base == "CONIN$" || base == "CONOUT$")
+      return true;
+    if (base.compare(0, 3, "COM") != 0 && base.compare(0, 3, "LPT") != 0)
+      return false;
+    const auto digit = base.substr(3);
+    // Windows also recognizes superscript 1, 2 and 3, encoded here in UTF-8.
+    return (digit.size() == 1 && digit[0] >= '1' && digit[0] <= '9') ||
+           digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
   }
   static void Remove(Incoming& file) {
     if (file.output.is_open()) file.output.close();
@@ -430,18 +646,37 @@ class Session {
     std::filesystem::remove(file.partial, ec);
     std::filesystem::remove(file.folder, ec);
   }
-  void SendAck(const FileTransferAck& ack) {
+  struct PendingAck {
+    FileTransferAck ack;
+    Clock::time_point deadline;
+  };
+  void SendAck(const FileTransferAck& ack, Clock::time_point deadline) {
     if (!send_) return;
     const auto packet = EncodeFileTransferAck(ack);
-    send_(kFileFeedbackStream, packet.data(), packet.size());
+    const int result = send_(kFileFeedbackStream, packet.data(), packet.size());
+    if (ack.flags == kFileLargeWindowAck) return;
+    // ACKs are cumulative. A terminal ACK must survive removal of the file
+    // and a concurrent retry of an older progress ACK.
+    std::lock_guard lock(mutex_);
+    if (closed_) return;
+    auto it = pending_acks_.find(ack.file_id);
+    if (it != pending_acks_.end() &&
+        (it->second.ack.flags > ack.flags ||
+         (it->second.ack.flags == ack.flags && it->second.ack.acked_offset > ack.acked_offset))) return;
+    if (result == kRetryLater) {
+      if (it != pending_acks_.end() || pending_acks_.size() < 8192)
+        pending_acks_.insert_or_assign(ack.file_id, PendingAck{ack, deadline});
+    } else if (it != pending_acks_.end()) pending_acks_.erase(it);
   }
-  void Notify(const std::string& name, double value, bool sending, const std::string& path) {
-    if (progress_) progress_(name, value, sending, path);
+  void Notify(uint32_t id, const std::string& name, double value, bool sending,
+              const std::string& path) {
+    if (progress_) progress_(id, name, value, sending, path);
   }
-  void Report(const std::string& name, uint64_t offset, uint64_t total, bool sending, int& previous) {
+  void Report(uint32_t id, const std::string& name, uint64_t offset, uint64_t total,
+              bool sending, int& previous) {
     const double progress = total ? static_cast<double>(offset) / total : 0;
     const int percent = static_cast<int>(progress * 100);
-    if (percent != previous) { previous = percent; Notify(name, (std::min)(progress, .99), sending, ""); }
+    if (percent != previous) { previous = percent; Notify(id, name, (std::min)(progress, .99), sending, ""); }
   }
   void RemoveSource() {
     outgoing_->input.close();
@@ -454,7 +689,7 @@ class Session {
   void FinishSend(bool success, bool cancelled = false) {
     state_.status = success ? Status::Completed
         : cancelled ? Status::Cancelled : Status::Failed;
-    Notify(outgoing_->name, success ? 1 : -1, true, "");
+    Notify(outgoing_->id, outgoing_->name, success ? 1 : -1, true, "");
     RemoveSource();
   }
   void Clear() {
@@ -463,19 +698,22 @@ class Session {
     incoming_.clear();
     cancelled_incoming_.clear();
     destinations_.clear();
+    pending_acks_.clear();
   }
-  const std::chrono::seconds timeout_{30};
   mutable std::mutex mutex_;
   Send send_;
-  Progress progress_;
+  ProgressWithId progress_;
   ReceiveProgress receive_progress_;
   Options options_;
+  const std::chrono::seconds timeout_ = options_.large_window ? kDesktopTimeout : std::chrono::seconds(30);
   bool closed_ = false;
   SendState state_;
   std::filesystem::path directory_;
   std::optional<Outgoing> outgoing_;
   std::map<uint32_t, Incoming> incoming_;
-  std::map<uint32_t, std::filesystem::path> destinations_;
+  struct Reservation { std::filesystem::path directory; std::string name, transfer; };
+  std::map<uint32_t, Reservation> destinations_;
+  std::map<uint32_t, PendingAck> pending_acks_;
   std::map<uint32_t, Clock::time_point> cancelled_incoming_;
 };
 

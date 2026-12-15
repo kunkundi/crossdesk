@@ -11,13 +11,19 @@
 
 两者仍为开发版。已完成的模拟器验证及未完成的真机验收见各端说明。
 
-手机全屏会话默认开启“自动旋转屏幕”，随手机方向旋转；关闭后保持横屏。可在会话控制栏即时切换，也可在“设置 → 会话设置 → 屏幕方向”修改。开启设备专属设置后，选择随被控设备保存，否则使用全局默认值。平板和多窗口沿用系统方向。
+手机全屏会话默认开启“自动旋转屏幕”，画面随手机方向旋转。关闭时，横屏会锁定当前朝向，竖屏会先转为横屏再锁定。可在会话控制栏即时切换，也可在“设置 → 会话设置 → 屏幕方向”修改。开启设备专属设置后，选择随被控设备保存，否则使用全局默认值。平板和多窗口遵循系统旋转设置。
+
+## 手机和平板的鼠标与键盘
+
+在相对和绝对鼠标模式下，单指轻点左击，连点两次双击，直接滑动移动光标。拖动文件时，先在目标上长按，等左键按住后再移动，抬手放下。双指轻点一次可右击，也可点虚拟右键。双指滑动滚动远端，三指拖动平移放大的画面。菜单中的「键盘」优先打开系统输入法。工具栏可切换到底部电脑键盘，选择字母数字或符号功能页。
 
 ## 移动端游戏模式
 
 连接主机后，在会话悬浮菜单中打开「游戏模式」。左侧摇杆默认对应 WASD，支持斜向移动。动作键可绑定键盘或鼠标键，默认是鼠标左键、右键、空格和 R。接入支持相对鼠标输入的 Windows、macOS 或 Linux 主机时，滑动空白区域可以持续转向，按住 LMB 或 RMB 拖动可以边开火或瞄准边转向。连接较旧的主机或鸿蒙电脑时也可使用摇杆和动作键，鼠标按钮在客户端当前指针位置点击。
 
-点齿轮进入编辑，轻点按键或摇杆即可选中。黄色描边和百分比标出当前控件。单指拖动可移动位置，双指捏合或张开可在 50% 至 300% 之间缩放，抬起一指即保存。再点一次选中的控件，可以改键、指定大小或删除动作键。点「+」添加动作键。在「布局方案」菜单中可以复制、命名和切换方案，每套最多 12 个动作键，本机可保存 12 套布局。
+被控端支持触摸输入时，游戏模式下轻点控件外的画面即可选中地图传送点，也可以按住摇杆同时点选。滑动空白区域仍可转向。需要拖动地图或双指缩放时，可同时开启「原生触控」，让游戏直接处理控件外的手势。此时可按住 LMB 或 RMB 拖动转向。
+
+在悬浮菜单中点「退出游戏模式」旁的「编辑游戏按键」，即可在当前画面调整布局。轻点按键或摇杆即可选中。黄色描边和百分比标出当前控件。单指拖动可移动位置，双指捏合或张开可在 50% 至 300% 之间缩放，抬起一指即保存。再点一次选中的控件，可以改键、指定大小或删除动作键。点「+」添加动作键，每套布局的动作键数量没有固定上限。按键和摇杆都可以拖到画面顶部。编辑栏挡住控件时，点「⇅」把编辑栏移到另一侧。点「✓」完成编辑并返回游戏。在「布局方案」菜单中可以复制、命名和切换方案，本机最多可保存 12 套布局。
 
 ## 移动端快捷键
 
@@ -72,14 +78,37 @@ python3 apps/harmony/scripts/build.py --mobile --hap-only
 
 脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、httplib 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
 
+## GitHub Actions 构建
+
+`Build HarmonyOS` 工作流在 GitHub 的 Ubuntu 24.04 x64 runner 上交叉编译 ARM64 PC 和手机/平板，
+也由主 `Build and Release` 工作流调用。可在 Actions 中单独手动运行；涉及鸿蒙及共享代码的 PR 也会触发。
+两项构建均调用现有 `build.py --release`，检查实际 HAP 内的 ArkTS、ARM64 动态库、依赖、权限和设备类型，
+再运行对应的主机侧回归测试。未使用签名证书，不需要本机安装 DevEco 或持有 Mac。
+
+CI 使用 **Command Line Tools 26.0.0.821 / API 26**，从 `ErBWs/ohos-sdk` 的固定 GitHub Release 镜像下载。
+该镜像将 Linux 工具包转为 tar.gz 后分卷；工作流固定合并后 tar.gz 的 SHA-256 并在解压前校验。
+这是社区镜像，不是华为官方托管的 CI 服务。工具链升级时须一并核对版本、API 和固定校验和，不能只改版本号。
+CLI 中的 SDK、Node、ohpm、hvigor 通过临时目录链接映射为原脚本使用的 DevEco 布局；Java 使用 Temurin 21。
+Slint 主机编译器使用官方 1.19.1 Linux x64 预编译包并校验 SHA-256；鸿蒙 runtime 仍按原脚本从源码交叉编译。
+主机侧回归测试通过 `CXX=clang++` 使用 Linux Clang 解析 SDK 头文件；原测试默认的 `c++` 选择保留。
+这只适配 CI 构建环境，原本面向 macOS 的本机默认路径和客户端行为不变。
+鸿蒙任务独立运行，不作为原有平台发布的前置条件；构建失败会明确显示，不以跳过任务冒充成功。
+
+成功后下载 `crossdesk-harmony-desktop-arm64-unsigned` 和
+`crossdesk-harmony-mobile-arm64-unsigned` 两份 Actions artifact。它们是**未签名 HAP**，
+不是可直接安装的正式发行包；设备安装仍需要按下文使用自己的 DevEco 签名配置。
+GitHub 编译和打包通过也不代表真机录屏、输入或中继会话已经验收。
+
 ## 工程与产物
 
-| 客户端 | 生成的 DevEco 工程 |
-| --- | --- |
-| PC | `apps/harmony/.native/slint-poc/desktop-project` |
-| 手机 / 平板 | `apps/harmony/.native/mobile-project` |
+| 客户端 | 华为开发者中心应用包名 | 生成的 DevEco 工程 |
+| --- | --- | --- |
+| PC | `com.chunkdash.crossdesk` | `apps/harmony/.native/slint-poc/desktop-project` |
+| 手机 / 平板 | `com.chunkdash.crossdesk.mobile` | `apps/harmony/.native/mobile-project` |
 
-HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC 的 `slint-poc` 缓存名保留以复用现有 Rust 构建缓存，源码中已没有验证程序。PC 与手机 / 平板共用 `AppScope/app.json5` 和应用名称资源，包名统一为 `com.chunkdash.crossdesk`，名称统一为 **CrossDesk**。旧 PC 验证包 `cn.crossdesk.slintdesktop` 与新包属于不同应用，已有数据不会自动迁移。
+HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC 的 `slint-poc` 缓存名保留以复用现有 Rust 构建缓存，源码中已没有验证程序。
+
+`AppScope/app.json5` 使用移动端包名。PC 构建脚本生成桌面工程时写入独立的 PC 包名，两端共用版本号、图标和 **CrossDesk** 名称资源。签名时分别选择对应应用的 Profile。使用旧包名的移动端和旧 PC 验证包 `cn.crossdesk.slintdesktop` 的本地数据不会自动迁移到新包名。
 
 使用 DevEco 打开生成工程进行调试和签名。请修改本目录源码后重新执行脚本；生成工程不是源码入口。移动端构建会重新生成源码与库目录；PC 首次从旧构建迁移时会清除旧桥接目标的产物。两端打包后均检查实际 HAP 的设备类型、权限、ArkTS、ARM64 库、SONAME 和依赖，拒绝混入已移除入口的库。
 
@@ -89,13 +118,15 @@ HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-
 
 - `desktop-port/`：PC 平台服务、窗口、输入法、Slint 适配及 runtime 补丁；业务逻辑和 UI 直接编译 `apps/desktop`。
 - `entry/src/main/`：移动 ArkUI 页面与移动 N-API 桥接。
-- `native/mobile_session.*`、`media.*`：移动控制会话与 NV12 视频显示。
+- `native/mobile_session.*`、`media.*`：移动控制会话、OHCodec Surface 直出及 NV12 GLES 显示回退。
 - `native/audio.*`：两端共用的 OHAudio 播放服务。
 - `native/capture*`、`input.*`：PC 录屏与被控输入；`key_mapping.h` 也由移动端使用。
 - `libs/wire`：仓库公共协议。
 - `libs/controller/include/file_transfer_core.h`：鸿蒙 PC、其他桌面平台和移动端共用的文件传输核心；`mobile_file_transfer_session.h` 仅保留移动端文件生命周期适配。
 
-文件传输使用同一份分块、确认窗口、乱序重组、超时和取消逻辑，保持现有 wire 格式。PC 继续使用公共桌面的多文件队列、进度列表、目录设置及同名文件追加时间戳规则，不删除发送原文件；移动端继续使用文件选择器生成的临时副本，并在完成或失败后清理副本，接收文件仍保存在独立子目录。桌面接收状态按连接和对端隔离，反馈只接受对应对端的 ACK，断开时清理未完成的接收文件。
+文件传输使用同一份分块、确认窗口、乱序重组、超时和取消逻辑，保持现有 wire 格式。PC 继续使用公共桌面的多文件队列、进度列表、目录设置及同名文件追加时间戳规则，不删除发送原文件。桌面接收状态按连接和对端隔离，反馈只接受对应对端的 ACK，断开时清理未完成的接收文件。
+
+手机和平板在远控菜单打开「文件传输」，选择「远端文件」浏览电脑主目录和磁盘，勾选同一目录中的文件后点「下载」。每次最多选择 256 个文件。选择「发送文件」可多选本机文件，发送中也可继续添加。传输列表显示逐项进度和失败数量，发送失败项可单独重试。队列逐个读取文件，每次发送完成或失败后清理临时副本。收件保存在独立子目录，可逐项保存到系统文件夹。导出同名文件时会建议不同的文件名。
 
 ```bash
 python3 apps/harmony/tests/run.py --desktop --mobile

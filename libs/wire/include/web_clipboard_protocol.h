@@ -25,6 +25,12 @@ inline constexpr size_t kChunkBytes = 16 * 1024;
 inline constexpr uint32_t kText = 1, kApplied = 2, kRejected = 3;
 inline constexpr uint32_t kHello = 4, kReady = 5;
 inline constexpr uint32_t kRead = 6, kEmpty = 7, kClear = 8;
+// Native desktop stream only. A host copy without a transferable payload
+// supersedes the viewer's queued text. The viewer replies with kApplied.
+inline constexpr uint32_t kCopyChanged = 9;
+// Native desktop only. Ask for a missing write acknowledgment without
+// sending the text again. Older ACK-capable peers ignore this empty frame.
+inline constexpr uint32_t kWriteStatus = 10;
 
 inline uint32_t Read32(const char* data) {
   const auto* p = reinterpret_cast<const unsigned char*>(data);
@@ -60,8 +66,8 @@ inline bool ValidText(std::string_view text, size_t limit = kMaxTextBytes) {
 }
 
 // Four little-endian uint32 fields: kind, request ID, total bytes, offset.
-// ID zero is a host clipboard update. Browser writes use nonzero IDs; only
-// the application may acknowledge them after writing the OS clipboard.
+// ID zero is an unacknowledged update. Browser writes and negotiated native
+// writes use nonzero IDs. APPLIED follows a successful OS clipboard write.
 // HELLO/READY carry kVersion in the total field, with zero ID/offset and no payload.
 inline std::string Frame(uint32_t kind, uint32_t id, uint32_t total = 0,
                          uint32_t offset = 0, std::string_view bytes = {}) {

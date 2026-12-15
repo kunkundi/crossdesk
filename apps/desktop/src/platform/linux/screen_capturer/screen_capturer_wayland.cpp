@@ -8,7 +8,10 @@
 #endif
 
 #include <chrono>
+#include <iterator>
+#include <optional>
 #include <thread>
+#include <utility>
 
 #include "linux_cursor_shape.h"
 #include "platform.h"
@@ -31,12 +34,14 @@ struct PipeWireRecoveryConfig {
   bool relaxed_connect = false;
 };
 
+constexpr auto kPortalPollInterval = std::chrono::milliseconds(50);
 constexpr auto kPipeWireCloseSettleDelay = std::chrono::milliseconds(200);
 
 }  // namespace
 
-ScreenCapturerWayland::ScreenCapturerWayland()
-    : cursor_theme_matcher_(std::make_unique<LinuxCursorThemeMatcher>()) {}
+ScreenCapturerWayland::ScreenCapturerWayland(std::function<void()> on_share_ended)
+    : on_share_ended_(std::move(on_share_ended)),
+      cursor_theme_matcher_(std::make_unique<LinuxCursorThemeMatcher>()) {}
 
 ScreenCapturerWayland::~ScreenCapturerWayland() { Destroy(); }
 
@@ -79,9 +84,6 @@ int ScreenCapturerWayland::Init(const int fps, cb_desktop_data cb) {
   frame_width_ = kFallbackWidth;
   frame_height_ = kFallbackHeight;
   frame_stride_ = kFallbackWidth * 4;
-  portal_has_logical_size_ = false;
-  portal_stream_width_ = 0;
-  portal_stream_height_ = 0;
   logical_width_ = kFallbackWidth;
   logical_height_ = kFallbackHeight;
   return 0;
@@ -117,7 +119,6 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
   running_ = true;
   thread_ = std::thread([this]() {
     Run();
-    running_ = false;
     worker_exited_ = true;  // Portal and PipeWire teardown are complete.
   });
   return 0;
@@ -171,12 +172,16 @@ std::vector<DisplayInfo> ScreenCapturerWayland::GetDisplayInfoList() {
 
 void ScreenCapturerWayland::Run() {
   // Portal setup can prompt the user. Only request it once per start.
+  std::optional<WaylandPortalClosedWatch> closed;
   if (ConnectSessionBus() && CreatePortalSession()) {
-    WaylandPortalClosedWatch closed(dbus_connection_, session_handle_);
+    closed.emplace(dbus_connection_, session_handle_);
     if (SelectPortalDevices() && SelectPortalSource() && StartPortalSession()) {
-      RunPipeWire(closed);
+      RunPipeWire(*closed);
     }
   }
+  // A controller arriving during teardown belongs to the next portal session.
+  if (running_.exchange(false) && on_share_ended_) on_share_ended_();
+  closed.reset();
   CleanupPipeWire();
   if (!session_handle_.empty()) {
     std::this_thread::sleep_for(kPipeWireCloseSettleDelay);
@@ -193,11 +198,12 @@ void ScreenCapturerWayland::RunPipeWire(WaylandPortalClosedWatch& closed) {
       {PipeWireConnectMode::kNodeId, true},
   };
 
-  for (const auto& config : kRecoveryConfigs) {
+  for (size_t i = 0; i < std::size(kRecoveryConfigs); ++i) {
+    const auto& config = kRecoveryConfigs[i];
     if (!running_ || closed.Poll() || !OpenPipeWireRemote()) break;
     pipewire_failed_ = false;
     if (SetupPipeWireStream(config.relaxed_connect, config.mode)) {
-      while (running_ && !pipewire_failed_ && !closed.Poll(50)) {
+      while (running_ && !pipewire_failed_ && !closed.Poll()) {
         // Damage-driven compositors can stay silent after their first image.
         if (!paused_ && !pipewire_has_frame_) {
           const auto elapsed = NowMs() - pipewire_stream_start_ms_.load();
@@ -208,12 +214,16 @@ void ScreenCapturerWayland::RunPipeWire(WaylandPortalClosedWatch& closed) {
             break;
           }
         }
+        // Wait outside libdbus so mouse input can use the shared connection.
+        std::this_thread::sleep_for(kPortalPollInterval);
       }
     }
-    CleanupPipeWire();
     if (!running_ || closed.Poll()) break;
     LOG_WARN("Wayland PipeWire connection attempt failed (mode={}, relaxed={})",
              static_cast<int>(config.mode), config.relaxed_connect);
+    // Only intermediate attempts clean up here. Run reports a terminal
+    // failure before waiting for the PipeWire loop to drain.
+    if (i + 1 < std::size(kRecoveryConfigs)) CleanupPipeWire();
   }
 }
 

@@ -6,8 +6,10 @@
 #include "headless_display.h"
 #include "display_info.h"
 #include "display_resolution_mac.h"
+#include "display_topology_mac.h"
 #include "rd_log.h"
 
+#include <algorithm>
 #include <vector>
 
 // Look up the classes at runtime so a macOS change cannot prevent app launch.
@@ -38,9 +40,16 @@ namespace {
 
 constexpr uint32_t kVendor = 0x4352;
 constexpr uint32_t kProduct = 1;
+constexpr uint32_t kHeadlessSerial = 1;
+constexpr uint32_t kPrivacySerial = 2;
 constexpr uint32_t kMaxDisplayWidth = 3840;
 
-CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
+bool MatchesDisplay(CGDirectDisplayID id, uint32_t serial) {
+  return CGDisplayVendorNumber(id) == kVendor && CGDisplayModelNumber(id) == kProduct &&
+         CGDisplaySerialNumber(id) == serial;
+}
+
+CDVirtualDisplay* CreateDisplay(unsigned serial) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class mode_class = NSClassFromString(@"CGVirtualDisplayMode");
   Class settings_class = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -97,7 +106,7 @@ bool IsSystemPlaceholder(CGDirectDisplayID id) {
 }  // namespace
 
 CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id) {
-  auto* screen = CreateDisplay(2);
+  auto* screen = CreateDisplay(kPrivacySerial);
   if (!screen) return nullptr;
   id = screen.displayID;
   return CFBridgingRetain(screen);
@@ -106,8 +115,11 @@ CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id) {
 MacHeadlessDisplay::~MacHeadlessDisplay() { Release(); }
 
 const char* MacHeadlessDisplay::NameFor(CGDirectDisplayID id) {
-  return CGDisplayVendorNumber(id) == kVendor && CGDisplayModelNumber(id) == kProduct &&
-         CGDisplaySerialNumber(id) == 1 ? kCrossDeskVirtualDisplayName : nullptr;
+  return MatchesDisplay(id, kHeadlessSerial) ? kCrossDeskVirtualDisplayName : nullptr;
+}
+
+bool MacHeadlessDisplay::IsPrivacyDisplay(CGDirectDisplayID id) {
+  return MatchesDisplay(id, kPrivacySerial);
 }
 
 void MacHeadlessDisplay::Release() {
@@ -116,6 +128,8 @@ void MacHeadlessDisplay::Release() {
     // rapid settings toggle must not tear it down mid-registration in WindowServer.
     CFTypeRef retiring = display_;
     display_ = nullptr;
+    LOG_INFO("Retiring macOS headless virtual display: id={}", display_id_);
+    display_id_ = kCGNullDirectDisplay;
     const auto delay = std::chrono::duration_cast<std::chrono::nanoseconds>(
         release_after_ - std::chrono::steady_clock::now());
     if (delay.count() > 0) {
@@ -124,57 +138,65 @@ void MacHeadlessDisplay::Release() {
     } else {
       CFRelease(retiring);
     }
-    LOG_INFO("Retiring macOS headless virtual display");
   }
   next_check_ = {};
 }
 
 void MacHeadlessDisplay::Update(bool enabled, bool capturing, int frame_rate) {
-  if (!enabled) {
-    if (!capturing) Release();
+  if (!enabled && !capturing) {
+    Release();
     return;
   }
+  if (!enabled && !display_) return;
   const auto now = std::chrono::steady_clock::now();
   if (now < next_check_) return;
   next_check_ = now + std::chrono::seconds(2);
 
-  uint32_t count = 0;
-  if (CGGetOnlineDisplayList(0, nullptr, &count) != kCGErrorSuccess) return;
-  std::vector<CGDirectDisplayID> ids(count);
-  if (count && CGGetOnlineDisplayList(count, ids.data(), &count) != kCGErrorSuccess) return;
-  ids.resize(count);
-  CDVirtualDisplay* owned = (__bridge CDVirtualDisplay*)display_;
-  const CGDirectDisplayID owned_id = owned ? owned.displayID : kCGNullDirectDisplay;
-  bool owned_online = false;
-  for (auto id : ids) {
-    if (id == owned_id) {
-      owned_online = true;
-    } else if (!IsSystemPlaceholder(id)) {
-      // Retain the negotiated stream until the final controller disconnects.
-      if (owned && !capturing) Release();
-      return;
-    }
+  std::vector<CGDirectDisplayID> ids;
+  if (!GetMacOnlineDisplays(ids)) return;
+  // The privacy guard temporarily disables the original outputs and restores
+  // them before releasing its own screen. Leave that transition alone.
+  if (std::any_of(ids.begin(), ids.end(), IsPrivacyDisplay)) return;
+  // An exclusive display can evict our screen during a live session. AppKit
+  // may have announced the switch before the new output became available.
+  if (display_ && (std::find(ids.begin(), ids.end(), display_id_) == ids.end() ||
+                   !NameFor(display_id_))) {
+    const auto retired = display_id_;
+    Release();
+    next_check_ = now + std::chrono::seconds(2);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"CrossDeskHeadlessDisplayLost"
+                                                      object:nil
+                                                    userInfo:@{@"retiredDisplayID": @(retired)}];
+    return;  // Let the new layout settle before considering another screen.
   }
-  if (owned_online) {
+  if (!enabled) return;
+  for (const auto id : ids) {
+    if (id == display_id_ || IsSystemPlaceholder(id)) continue;
+    // Keep a still-online negotiated display until the last viewer leaves.
+    if (display_ && !capturing) Release();
+    return;
+  }
+  if (display_) {
+    if (CGDisplayIsActive(display_id_) != 1) return;
     const int refresh = std::max(60, frame_rate);
-    CGDisplayModeRef current = CGDisplayCopyDisplayMode(owned_id);
+    CGDisplayModeRef current = CGDisplayCopyDisplayMode(display_id_);
     if (current) {
       const bool needs_change = std::abs(CGDisplayModeGetRefreshRate(current) - refresh) >= 0.5;
       CGDisplayModeRelease(current);
       if (!needs_change) return;
-      MacResolutionModes modes(owned_id);
+      MacResolutionModes modes(display_id_);
       if (const auto mode = modes.AtRefreshRate(refresh))
-        CGDisplaySetDisplayMode(owned_id, mode, nullptr);
+        CGDisplaySetDisplayMode(display_id_, mode, nullptr);
     }
     return;
   }
-  if (owned) Release();
   @autoreleasepool {
-    CDVirtualDisplay* screen = CreateDisplay();
+    CDVirtualDisplay* screen = CreateDisplay(kHeadlessSerial);
     if (screen) {
       display_ = CFBridgingRetain(screen);
+      display_id_ = screen.displayID;
       release_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500);
-      LOG_INFO("Created macOS headless virtual display: id={}", screen.displayID);
+      LOG_INFO("Created macOS headless virtual display: id={}", display_id_);
     } else {
       LOG_WARN("Could not create macOS headless virtual display; keeping system output");
     }

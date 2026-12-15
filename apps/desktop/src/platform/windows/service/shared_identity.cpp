@@ -9,6 +9,7 @@
 #include <system_error>
 
 #include "common/credential_cache.h"
+#include "common/server_identities.h"
 #include "private_file.h"
 #include "unattended_config.h"
 
@@ -114,7 +115,7 @@ std::string Unhex(const std::string& text) {
     bytes += static_cast<char>((nibble(text[i]) << 4) | nibble(text[i + 1]));
   return bytes;
 }
-credential_cache::CacheV3 ValidateCache(const std::string& bytes) {
+credential_cache::CacheV3 ValidateCache(const std::string& bytes, bool allow_unregistered) {
   Require(bytes.size() == sizeof(credential_cache::CacheV3), "Missing valid v3 identity cache");
   credential_cache::CacheV3 cache{};
   std::memcpy(&cache, bytes.data(), sizeof(cache));
@@ -128,7 +129,7 @@ credential_cache::CacheV3 ValidateCache(const std::string& bytes) {
   };
   Require(valid(cache.base.client_id_with_password) && valid(cache.base.self_hosted_id) &&
           valid(cache.pending_identity), "Invalid device identity in the local cache");
-  Require(cache.base.client_id_with_password[0] || cache.base.self_hosted_id[0],
+  Require(allow_unregistered || cache.base.client_id_with_password[0] || cache.base.self_hosted_id[0],
           "Connect once to obtain a device ID before enabling unattended startup");
   return cache;
 }
@@ -195,7 +196,13 @@ Json Snapshot() {
   auto data = Document(UnattendedDataPath() / kSnapshot);
   Require(data.at("version") == 1 && data.at("host_config").is_string(),
           "Unsupported shared identity version");
-  ValidateCache(Unhex(data.at("cache_v3").get<std::string>()));
+  const auto servers = data.contains("server_identities")
+      ? ServerIdentities::Decode(data.at("server_identities")) : ServerIdentities{};
+  const auto cache = ValidateCache(Unhex(data.at("cache_v3").get<std::string>()),
+                data.value("lan_bootstrap", false) || !servers.entries.empty() ||
+                !servers.unassigned.empty());
+  Require(data.contains("server_identities") || !ServerIdentities::Migrated(cache.base.self_hosted_id),
+          "Missing shared server identities");
   Require(Unhex(data.at("trust_private_key").get<std::string>()).size() == 32,
           "Invalid shared device identity key");
   ValidateTrustedDevices(data.at("trusted_devices"));
@@ -210,6 +217,27 @@ void RemoveGuiOwner() {
     if (SameOwner(Document(UnattendedDataPath() / kGuiOwner)))
       DeleteFileW((UnattendedDataPath() / kGuiOwner).c_str());
   } catch (...) {}
+}
+// Initial publication runs under the service command lease before the host starts.
+// Only migrate scoped UUIDs. Local credentials and arbitrary profile files stay in place.
+void SeedDiagnosticIds(const std::filesystem::path& source) {
+  try {
+    const auto destination = UnattendedDataPath() / L"diagnostics";
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(source)) ||
+        !unattended_detail::PreparePrivateDirectory(destination, true)) return;
+    for (const auto& entry : std::filesystem::directory_iterator(source)) {
+      const auto name = entry.path().filename().wstring();
+      if (name.size() != 67 || name.substr(64) != L".id" ||
+          name.substr(0, 64).find_first_not_of(L"0123456789abcdef") != std::wstring::npos ||
+          std::filesystem::exists(destination / name)) continue;
+      const auto value = Read(entry.path(), 36);
+      if (value.size() != 36 || value[14] != '4' || value[8] != '-' || value[13] != '-' ||
+          value[18] != '-' || value[23] != '-' || std::count(value.begin(), value.end(), '-') != 4 ||
+          value.find_first_not_of("0123456789abcdef-") != std::string::npos ||
+          std::string("89ab").find(value[19]) == std::string::npos) continue;
+      unattended_detail::WritePrivateMachineFile(destination, destination / name, value);
+    }
+  } catch (const std::exception&) {}  // Optional diagnostic storage.
 }
 }  // namespace
 
@@ -228,7 +256,57 @@ bool SharedHostIdentity::Configured() {
   return attributes != INVALID_FILE_ATTRIBUTES;
 }
 
-bool SharedHostIdentity::GuiPresent() {
+std::filesystem::path SharedHostIdentity::LanDirectory() {
+  static const auto directory = [] {
+    const auto root = UnattendedDataPath();
+    return root.empty() ? root : root / L"lan";
+  }();
+  return directory;
+}
+
+std::shared_ptr<void> SharedHostIdentity::ClaimLanListeners() {
+  HANDLE handle = Lock(L"lan-listeners.lock");
+  if (handle == INVALID_HANDLE_VALUE) return {};
+  return {handle, [](HANDLE owned) { CloseHandle(owned); }};
+}
+
+std::string SharedHostIdentity::ReadLanFile(const std::filesystem::path& path) {
+  const auto directory = LanDirectory();
+  Require(!directory.empty() && path.parent_path() == directory &&
+          PrepareUnattendedDirectory(false), "Invalid machine LAN directory");
+  Handle file{unattended_detail::OpenPrivateMachineFile(directory, path, GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_DELETE, OPEN_EXISTING)};
+  if (file.value == INVALID_HANDLE_VALUE) ThrowIoError(GetLastError(), "Cannot open machine LAN profile");
+  LARGE_INTEGER size{};
+  Require(GetFileSizeEx(file.value, &size) && size.QuadPart >= 0 && size.QuadPart <= 65536,
+          "Invalid machine LAN profile size");
+  std::string bytes(static_cast<size_t>(size.QuadPart), '\0');
+  DWORD count = 0;
+  Require(ReadFile(file.value, bytes.data(), static_cast<DWORD>(bytes.size()), &count, nullptr) &&
+          count == bytes.size(), "Cannot read machine LAN profile");
+  return bytes;
+}
+
+void SharedHostIdentity::WriteLanFile(const std::filesystem::path& path, const std::string& data) {
+  const auto directory = LanDirectory();
+  Require(!directory.empty() && path.parent_path() == directory && PrepareUnattendedDirectory(false) &&
+          unattended_detail::WritePrivateMachineFile(directory, path, data), "Cannot save machine LAN profile");
+}
+
+void SharedHostIdentity::PrepareLanProfile(const std::filesystem::path& source) {
+  RequireMachineDirectory(true);
+  const auto directory = LanDirectory();
+  Require(unattended_detail::PreparePrivateDirectory(directory, true), "Cannot protect machine LAN directory");
+  Handle claim{Lock(L"lan-setup.lock")};
+  Require(claim.value != INVALID_HANDLE_VALUE, "Machine LAN profile is busy");
+  // identity.json is the commit marker. A retry can finish a partial first copy.
+  if (Configured() && std::filesystem::exists(directory / L"identity.json")) return;
+  for (const char* name : {"certificate.pem", "private-key.pem", "password-key", "identity.json"})
+    WriteLanFile(directory / name, private_file::Read(source / name));
+}
+
+bool SharedHostIdentity::GuiPresent(bool* owns_registration) {
+  if (owns_registration) *owns_registration = false;
   try {
     if (!PrepareUnattendedDirectory(false)) return false;
     const auto owner = Document(UnattendedDataPath() / kGuiOwner);
@@ -237,9 +315,11 @@ bool SharedHostIdentity::GuiPresent() {
     if (!process.value || WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT ||
         !Created(process.value) || Created(process.value) != owner.at("created")) return false;
     DWORD session = 0;
-    return ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
+    const bool present = ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
         session == owner.at("session").get<DWORD>() &&
         std::filesystem::path(ProcessPath(process.value)).u8string() == owner.at("executable");
+    if (present && owns_registration) *owns_registration = owner.value("standalone", false);
+    return present;
   } catch (...) { return false; }
 }
 
@@ -260,13 +340,18 @@ std::unique_ptr<SharedHostIdentity> SharedHostIdentity::AttachGui(
     DWORD session = 0;
     Require(ProcessIdToSessionId(GetCurrentProcessId(), &session) && session != 0,
             "A GUI identity requires an interactive session");
-    WriteMachine(kGuiOwner, Json{{"pid", GetCurrentProcessId()}, {"created", Created(GetCurrentProcess())},
+    // On a disarmed machine the manually opened GUI may hold the network lease.
+    std::optional<bool> preference;
+    Handle network;
+    if (import_existing && QueryUnattendedPreference(preference) && preference != true)
+      network.value = Lock(L"identity-owner.lock");
+    const bool standalone = network.value != INVALID_HANDLE_VALUE;
+    WriteMachine(kGuiOwner, Json{{"standalone", standalone}, {"pid", GetCurrentProcessId()}, {"created", Created(GetCurrentProcess())},
         {"session", session}, {"executable", std::filesystem::path(ProcessPath(GetCurrentProcess())).u8string()}}.dump());
     reserved = true;
-    // The GUI imports a profile, but never acquires the host's network lease.
-    // Keeping the lease in SYSTEM is what preserves RTC across console login.
     auto result = std::unique_ptr<SharedHostIdentity>(
-        new SharedHostIdentity(cache, trusted, INVALID_HANDLE_VALUE, true));
+        new SharedHostIdentity(cache, trusted, network.value, true));
+    network.value = INVALID_HANDLE_VALUE;
     // First-time setup reserves the GUI owner before publishing the snapshot.
     if (import_existing) result->Import();
     return result;
@@ -301,6 +386,7 @@ std::unique_ptr<SharedHostIdentity> SharedHostIdentity::AcquireHost(std::string&
 
 void SharedHostIdentity::Import() {
   const auto data = Snapshot();
+  lan_bootstrap_ = data.value("lan_bootstrap", false);
   private_file::EnsureDirectory(cache_, gui_);
   private_file::EnsureDirectory(trusted_);
   Json identity{{"version", 1}};
@@ -322,6 +408,11 @@ void SharedHostIdentity::Import() {
   // stay private to this process's user; their DACLs are never relaxed.
   private_file::Write(trusted_ / "identity.json", identity.dump());
   private_file::Write(trusted_ / "devices.json", data.at("trusted_devices").dump());
+  // A legacy machine snapshot must not inherit bindings from a different user.
+  ServerIdentities servers;
+  if (data.contains("server_identities")) servers = ServerIdentities::Decode(data.at("server_identities"));
+  else servers.unassigned = cache.base.self_hosted_id;
+  private_file::Write(cache_ / ServerIdentities::kFile, servers.Encode().dump());
   private_file::Write(cache_ / "secure_cache_v3.enc",
                       std::string(reinterpret_cast<const char*>(&cache), sizeof(cache)));
   private_file::Write(cache_ / "secure_cache_v2.enc",
@@ -330,7 +421,13 @@ void SharedHostIdentity::Import() {
 }
 
 std::string SharedHostIdentity::SerializeSnapshot(const std::string& configuration) const {
-  auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"));
+  const auto path = cache_ / ServerIdentities::kFile;
+  const bool migrated = std::filesystem::exists(path);
+  const auto servers = migrated ? ServerIdentities::Decode(PrivateDocument(path)) : ServerIdentities{};
+  auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"),
+      lan_bootstrap_ || !servers.entries.empty() || !servers.unassigned.empty());
+  Require(migrated || !ServerIdentities::Migrated(cache.base.self_hosted_id),
+          "Missing private server identities");
   std::memset(cache.base.key, 0, sizeof(cache.base.key));
   std::memset(cache.base.iv, 0, sizeof(cache.base.iv));
   cache.checksum = credential_cache::Checksum(&cache, offsetof(credential_cache::CacheV3, checksum));
@@ -346,6 +443,8 @@ std::string SharedHostIdentity::SerializeSnapshot(const std::string& configurati
   Require(!configuration.empty(), "Shared host configuration is missing");
   Json snapshot{{"version", 1}, {"cache_v3", Hex(identity_cache)}, {"trust_private_key", key},
                 {"trusted_devices", devices}, {"host_config", configuration}};
+  if (migrated) snapshot["server_identities"] = servers.Encode();
+  if (lan_bootstrap_) snapshot["lan_bootstrap"] = true;
   const auto contents = snapshot.dump();
   Require(contents.size() <= 256 * 1024, "Shared identity is too large");
   return contents;
@@ -355,7 +454,7 @@ bool SharedHostIdentity::Publish(const std::string& host_config, std::string& er
   std::lock_guard<std::mutex> lock(mutex_);
   error.clear();
   try {
-    Require(!gui_ && lease_ != INVALID_HANDLE_VALUE, "Machine identity lease is unavailable");
+    Require(lease_ != INVALID_HANDLE_VALUE, "Machine identity lease is unavailable");
     const auto& configuration = host_config.empty() ? host_config_ : host_config;
     WriteMachine(kSnapshot, SerializeSnapshot(configuration));
     host_config_ = configuration;
@@ -364,7 +463,7 @@ bool SharedHostIdentity::Publish(const std::string& host_config, std::string& er
 }
 
 bool SharedHostIdentity::PrepareInitialSnapshot(const std::filesystem::path& cache,
-    const std::filesystem::path& trusted, const std::string& host_config,
+    const std::filesystem::path& trusted, const std::string& host_config, bool ip_only,
     std::string& contents, std::string& error) {
   contents.clear();
   error.clear();
@@ -377,7 +476,9 @@ bool SharedHostIdentity::PrepareInitialSnapshot(const std::filesystem::path& cac
     HANDLE lease = Lock(L"identity-owner.lock");
     Require(lease != INVALID_HANDLE_VALUE, "Machine identity is already in use");
     SharedHostIdentity snapshot(cache, trusted, lease, false);
+    snapshot.lan_bootstrap_ = ip_only;
     contents = snapshot.SerializeSnapshot(host_config);
+    SeedDiagnosticIds(trusted.parent_path() / "diagnostics");
     return true;
   } catch (const std::exception& failure) { error = failure.what(); return false; }
 }

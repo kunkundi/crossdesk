@@ -12,7 +12,7 @@ struct PrivacyConsentView: View {
                     .padding(.vertical, 20)
                     .readableContentWidth()
             }
-            .background(Color(.systemBackground))
+            .background(Color(uiColor: MobileTheme.document))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 consentActions
             }
@@ -42,7 +42,7 @@ struct PrivacyConsentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .tint(.blue)
+                .tint(Color(uiColor: MobileTheme.primaryFill))
                 .disabled(!hasReadPolicy || !PrivacyPolicyDocument.isAvailable)
 
                 Button {
@@ -53,14 +53,14 @@ struct PrivacyConsentView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MobileTheme.secondary)
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .readableContentWidth()
         }
-        .background(Color(.systemBackground))
+        .background(Color(uiColor: MobileTheme.document))
     }
 }
 
@@ -72,9 +72,9 @@ private struct ConsentCheckboxStyle: ToggleStyle {
             HStack(alignment: .center, spacing: 9) {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
                     .font(.title3)
-                    .foregroundStyle(configuration.isOn ? Color.accentColor : .secondary)
+                    .foregroundStyle(configuration.isOn ? MobileTheme.accent : MobileTheme.secondary)
                 configuration.label
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(MobileTheme.ink)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -100,7 +100,7 @@ struct PrivacySettingsSection: View {
                     Text(NSLocalizedString("隐私与授权", comment: ""))
                     Spacer()
                     Text(session.hasNetworkConsent ? NSLocalizedString("已授权", comment: "") : NSLocalizedString("未授权", comment: ""))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                 }
             }
             Toggle(NSLocalizedString("保存远程画面预览", comment: ""), isOn: Binding(
@@ -116,11 +116,12 @@ struct PrivacySettingsSection: View {
             }
             .disabled(session.thumbnailCleanupInProgress)
             if let error = session.thumbnailCleanupError {
-                Text(error).font(.footnote).foregroundStyle(.secondary)
+                Text(error).font(.footnote).foregroundStyle(MobileTheme.secondary)
             }
         } header: {
             Text(NSLocalizedString("隐私", comment: ""))
         }
+        .listRowBackground(MobileTheme.surface)
         .alert(NSLocalizedString("保存远程画面预览？", comment: ""), isPresented: $confirmThumbnails) {
             Button(NSLocalizedString("开启保存", comment: "")) { session.setSavesConnectionThumbnails(true) }
             Button(NSLocalizedString("取消", comment: ""), role: .cancel) { }
@@ -152,6 +153,7 @@ private struct PrivacyAuthorizationView: View {
                     Text(NSLocalizedString("授权后可使用远程连接。", comment: ""))
                 }
             }
+            .listRowBackground(MobileTheme.surface)
 
             Section {
                 if session.hasNetworkConsent {
@@ -162,9 +164,10 @@ private struct PrivacyAuthorizationView: View {
                     Button(NSLocalizedString("阅读并授权", comment: "")) { session.showPrivacyNotice() }
                 }
             }
+            .listRowBackground(MobileTheme.surface)
         }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .mobileListBackground()
         .navigationTitle(NSLocalizedString("隐私与授权", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .alert(NSLocalizedString("是否撤回隐私授权？", comment: ""), isPresented: $confirmWithdrawal) {
@@ -208,7 +211,7 @@ private struct PrivacyPolicyDocument: View {
                 } else if paragraph.hasPrefix("更新日期：") || paragraph.hasPrefix("Last updated:") {
                     Text(paragraph)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                 } else {
                     Text((try? AttributedString(markdown: paragraph,
                         options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -228,6 +231,7 @@ struct PrivacyPolicyView: View {
         ScrollView {
             PrivacyPolicyDocument().padding().readableContentWidth()
         }
+        .background(Color(uiColor: MobileTheme.document))
         .navigationTitle(NSLocalizedString("隐私政策", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -115,8 +115,10 @@ class CrossDeskServiceHost {
   std::thread client_process_monitor_thread_;
   // Owned exclusively by the monitor, then drained after it joins.
   HANDLE unattended_process_ = nullptr;
+  std::atomic<DWORD> unattended_process_id_{0};  // Read by the build query on the IPC thread.
   HANDLE unattended_stop_event_ = nullptr;
   HANDLE unattended_heartbeat_ = nullptr;
+  HANDLE unattended_suspended_ = nullptr;
   UnattendedHeartbeat unattended_health_;
   DWORD unattended_session_ = 0xFFFFFFFF;
   std::atomic<uint64_t> unattended_logoff_generation_{0};
@@ -197,7 +199,6 @@ class CrossDeskServiceHost {
   static CrossDeskServiceHost* instance_;
 };
 
-bool IsCrossDeskServiceInstalled();
 enum class ServiceRegistrationState {
   not_installed,
   current,
@@ -205,10 +206,14 @@ enum class ServiceRegistrationState {
   query_failed,
 };
 // start_type receives the registered start type, or SERVICE_DEMAND_START when
-// the service is not installed.
+// the service is not installed. matches_binary also identifies an installation
+// with a disabled service or missing helper.
 ServiceRegistrationState QueryCrossDeskServiceRegistration(
     const std::wstring& binary_path, DWORD* error_code = nullptr,
-    DWORD* start_type = nullptr);
+    DWORD* start_type = nullptr, bool* matches_binary = nullptr);
+// Shared by the installer and CrossDesk.exe --service-install. Returns a
+// Win32 exit code, including failures before the SCM is reached.
+int RunServiceInstallCommand(const std::wstring& binary_path);
 bool InstallCrossDeskService(const std::wstring& binary_path);
 bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type);
 // Switch between boot and on-demand start; a missing service counts as

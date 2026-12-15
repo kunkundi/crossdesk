@@ -220,19 +220,13 @@ void ConfigureMainCapturePage(
 
 #if _WIN32
   window->set_custom_titlebar(false);
-  window->set_wayland_titlebar(false);
 #if CROSSDESK_PORTABLE
   window->set_portable_service_settings_visible(true);
 #endif
 #elif defined(__linux__)
-  const bool has_x11 = HasNonEmptyEnvironmentVariable("DISPLAY");
-  const bool use_xwayland =
-      has_x11 && HasNonEmptyEnvironmentVariable("WAYLAND_DISPLAY");
-  window->set_custom_titlebar(has_x11);
-  window->set_wayland_titlebar(use_xwayland);
+  window->set_custom_titlebar(HasNonEmptyEnvironmentVariable("DISPLAY"));
 #else
   window->set_custom_titlebar(false);
-  window->set_wayland_titlebar(false);
 #endif
 
   if (options.page == "settings" || options.page == "settings-scroll-hover" ||
@@ -381,13 +375,6 @@ void ConfigureStreamCapturePage(
     int language) {
   language = crossdesk::ui_localization::ApplyStreamWindowStrings(
       stream, language);
-#if defined(__linux__)
-  stream->set_custom_titlebar(
-      HasNonEmptyEnvironmentVariable("DISPLAY") &&
-      HasNonEmptyEnvironmentVariable("WAYLAND_DISPLAY"));
-#else
-  stream->set_custom_titlebar(false);
-#endif
   stream->set_native_video_enabled(false);
   stream->set_window_maximized(false);
   stream->set_fullscreen_enabled(false);
@@ -502,6 +489,7 @@ int RunCaptureMode(
       options.page == "stream" || options.page == "stream-video-settings" ||
       options.page == "stream-update" || options.page == "stream-update-legacy";
   if (capture_stream) {
+    stream->set_custom_titlebar(window->get_custom_titlebar());
     ConfigureStreamCapturePage(stream, options.language);
     if (!options.demo_assets_path.empty()) {
       // Reuse a public page capture as an explicitly illustrative remote frame.
@@ -900,14 +888,12 @@ int main() {
   window->set_connection_dialog_open(true);
   window->set_connection_password_required(true);
   window->set_custom_titlebar(true);
-  window->set_wayland_titlebar(true);
   window->set_settings_session_active(true);
   window->set_portable_service_settings_visible(true);
   assert(std::string(window->get_local_id()) == "123 456 789");
   assert(window->get_connection_dialog_open());
   assert(window->get_connection_password_required());
   assert(window->get_custom_titlebar());
-  assert(window->get_wayland_titlebar());
   assert(window->get_settings_session_active());
   assert(window->get_portable_service_settings_visible());
   if (const char *snapshot_path =
@@ -1126,9 +1112,9 @@ int main() {
     std::cerr << "Showing the upgrade dialog must finish an active remote gesture\n";
     return 9;
   }
-  const float notice_y =
-      std::max(64.0f, stream->get_video_area_height() * 0.18f) + 24.0f;
-  if (!stream->invoke_is_local_control_area(640.0f, notice_y) ||
+  const auto notice_button = stream->get_remote_update_dismiss_center();
+  const float notice_video_y = notice_button.y - stream->get_video_area_top();
+  if (!stream->invoke_is_local_control_area(notice_button.x, notice_video_y) ||
       !stream->invoke_is_local_control_area(640.0f, 500.0f)) {
     std::cerr << "Remote upgrade dialog and backdrop must consume local input\n";
     return 9;
@@ -1151,7 +1137,7 @@ int main() {
     std::cerr << "Escape must dismiss the dialog without forwarding the key\n";
     return 9;
   }
-  if (stream->invoke_is_local_control_area(640.0f, notice_y)) {
+  if (stream->invoke_is_local_control_area(notice_button.x, notice_video_y)) {
     std::cerr << "Dismissed upgrade notice must release its input area\n";
     return 9;
   }
@@ -1168,14 +1154,15 @@ int main() {
   }
 
   stream->set_remote_update_visible(true);
-  const auto notice_button = slint::LogicalPosition(slint::Point<float>{
-      764.0f, stream->get_video_area_top() + notice_y - 24.0f + 124.0f});
   stream->window().dispatch_pointer_press_event(
       notice_button, slint::PointerEventButton::Left);
   stream->window().dispatch_pointer_release_event(
       notice_button, slint::PointerEventButton::Left);
-  if (stream->get_remote_update_visible() || notice_dismissals != 2 ||
-      remote_pointer_presses != 2 || remote_pointer_releases != 2) {
+  if (stream->get_remote_update_visible() || notice_dismissals != 2) {
+    std::cerr << "Clicking the upgrade confirmation button must dismiss the dialog\n";
+    return 9;
+  }
+  if (remote_pointer_presses != 2 || remote_pointer_releases != 2) {
     std::cerr << "Upgrade confirmation click must not reach the peer\n";
     return 9;
   }

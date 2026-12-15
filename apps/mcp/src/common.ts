@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { isIPv6 } from "node:net";
 import { z } from "zod";
 
 export type Data = Record<string, any>;
@@ -32,7 +33,13 @@ export function parse<T extends z.ZodType>(
   value: unknown,
 ): z.output<T> {
   const result = schema.safeParse(value);
-  if (!result.success) throw new Failure("INVALID_ARGUMENT");
+  if (!result.success) {
+    const addressError = result.error.issues.some(
+      ({ path }) => path[0] === "server" || path[0] === "port",
+    );
+    throw new Failure("INVALID_ARGUMENT", false, false,
+      addressError ? "invalid_signaling_address" : undefined);
+  }
   return result.data;
 }
 export const id = z
@@ -44,7 +51,8 @@ export const alias = z
   .string()
   .min(1)
   .max(80)
-  .regex(/^[\p{L}\p{N} _.-]+$/u);
+  // Some providers reject Unicode property escapes in tool schemas.
+  .refine((value) => /^[\p{L}\p{N} _.-]+$/u.test(value));
 export const mode = z.enum(["observe", "control"]);
 export const unlockPassword = z.string().min(1).max(256)
   .refine((value) => Buffer.byteLength(value) <= 256 && !/[\0\r\n\t]/.test(value));
@@ -57,11 +65,23 @@ export const videoOptions = z.strictObject({
   decoder: z.enum(["auto", "software"]).default("auto"),
 });
 export type VideoOptions = z.infer<typeof videoOptions>;
+// The stored spelling participates in the keyring account. Add IPv6 brackets
+// only for the connection lock and MiniRTC, which builds a WSS URL from it.
+export function signalingAddress(server: string): string | undefined {
+  if (server.length > 253 || server.includes("%")) return undefined;
+  if (isIPv6(server)) return "[" + server + "]";
+  const match = /^(\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9.-]+)(?::(\d+))?$/.exec(server);
+  if (!match?.[1]) return undefined;
+  const [, name, port] = match;
+  if (name.startsWith("[") && !isIPv6(name.slice(1, -1))) return undefined;
+  if (port && (Number(port) < 1 || Number(port) > 65535)) return undefined;
+  return server;
+}
 export const host = z
   .string()
   .min(1)
   .max(253)
-  .regex(/^[a-zA-Z0-9.:-]+$/);
+  .refine((value) => signalingAddress(value) !== undefined);
 export const point = z.strictObject({
   x: z.number().finite().min(0).max(8192),
   y: z.number().finite().min(0).max(8192),

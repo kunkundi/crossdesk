@@ -49,6 +49,13 @@ inline INPUT BuildWindowsKeyboardInput(int key_code, bool is_down,
     return input;
   }
 
+  if (key_code == VK_PAUSE) {
+    // Pause uses E1 1D 45. SendInput's extended flag can only encode E0,
+    // and scan-only 45 means Num Lock. Keep the VK and the message scan code.
+    input.ki.wScan = 0x45;
+    return input;
+  }
+
   if (key_code == VK_NUMLOCK) {
     // The hook reports physical Num Lock as E0 45, but SendInput does not
     // interpret that scan-only event as VK_NUMLOCK. Send the logical lock key
@@ -59,6 +66,11 @@ inline INPUT BuildWindowsKeyboardInput(int key_code, bool is_down,
   }
 
   if (scan_code == 0) {
+    // A controller without Num Lock sends logical keypad digits. Resolving
+    // them to scans would turn them into navigation when Num Lock is off.
+    if ((key_code >= VK_NUMPAD0 && key_code <= VK_NUMPAD9) ||
+        key_code == VK_DECIMAL) return input;
+
     // Some layouts omit E0 for navigation in MapVirtualKey. Keep explicit
     // scan metadata, including non-extended keypad navigation.
     LookupWindowsKeyMetadataFromVk(key_code, &scan_code, &extended);

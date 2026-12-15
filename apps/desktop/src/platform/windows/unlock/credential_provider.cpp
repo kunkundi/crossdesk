@@ -50,14 +50,17 @@ HRESULT Serialize(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario,
   // Protect in LogonUI's security context before passing the packed credential to Winlogon.
   const auto characters = DWORD(wcslen(password.text.data()) + 1);
   Password protected_password;
-  DWORD length = 0;
-  CredProtectW(FALSE, password.text.data(), characters,
-               nullptr, &length, nullptr);
-  if (!length) return HRESULT_FROM_WIN32(GetLastError());
-  protected_password.bytes.resize(length);
-  if (!CredProtectW(FALSE, password.text.data(), characters,
-                    protected_password.bytes.data(), &length, nullptr))
-    return HRESULT_FROM_WIN32(GetLastError());
+  std::wstring_view secret;
+  if (characters > 1) {
+    DWORD length = 0;
+    CredProtectW(FALSE, password.text.data(), characters, nullptr, &length, nullptr);
+    if (!length) return HRESULT_FROM_WIN32(GetLastError());
+    protected_password.bytes.resize(length);
+    if (!CredProtectW(FALSE, password.text.data(), characters,
+                      protected_password.bytes.data(), &length, nullptr))
+      return HRESULT_FROM_WIN32(GetLastError());
+    secret = protected_password.bytes.data();
+  }
 
   ULONG package;
   HRESULT hr = NegotiatePackage(&package);
@@ -66,7 +69,6 @@ HRESULT Serialize(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario,
   if (separator == std::wstring::npos) return E_INVALIDARG;
   const std::wstring_view domain(account.data(), separator);
   const std::wstring_view name(account.data() + separator + 1, account.size() - separator - 1);
-  const std::wstring_view secret(protected_password.bytes.data());
   if (domain.size() > USHRT_MAX / sizeof(wchar_t) || name.size() > USHRT_MAX / sizeof(wchar_t) ||
       secret.size() > USHRT_MAX / sizeof(wchar_t)) return E_INVALIDARG;
   const DWORD bytes = DWORD(sizeof(KERB_INTERACTIVE_UNLOCK_LOGON) +
@@ -87,7 +89,8 @@ HRESULT Serialize(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario,
   };
   append(domain, logon->Logon.LogonDomainName);
   append(name, logon->Logon.UserName);
-  append(secret, logon->Logon.Password);
+  // Windows validates the account even when the password field is empty.
+  if (!secret.empty()) append(secret, logon->Logon.Password);
   result->ulAuthenticationPackage = package;
   result->clsidCredentialProvider = kProvider;
   result->cbSerialization = bytes;

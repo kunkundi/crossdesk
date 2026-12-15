@@ -144,12 +144,6 @@ bool ProviderInstalled() {
   return true;
 }
 
-LockedConsole CurrentLock() {
-  ConsoleUser user;
-  if (!user || !ConsoleLocked() || !ProviderInstalled()) return {};
-  return {AccountSid(), LogonProcess(WTSGetActiveConsoleSessionId())};
-}
-
 struct HostRequest {
   Mapping mapping;
   ULONGLONG issued = 0;
@@ -170,6 +164,13 @@ std::wstring SessionString(DWORD session, WTS_INFO_CLASS field) {
   std::wstring result(text ? text : L"");
   WTSFreeMemory(text);
   return result;
+}
+
+bool LocalAccount(DWORD session) {
+  wchar_t computer[MAX_COMPUTERNAME_LENGTH + 1];
+  DWORD length = MAX_COMPUTERNAME_LENGTH + 1;
+  return GetComputerNameW(computer, &length) && length &&
+         _wcsicmp(SessionString(session, WTSDomainName).c_str(), computer) == 0;
 }
 
 RequestInfo Identify(Mapping& mapping) {
@@ -205,15 +206,24 @@ RequestInfo Identify(Mapping& mapping) {
 }
 }  // namespace
 
+LockedConsole CurrentLock() {
+  ConsoleUser user;
+  if (!user || !ConsoleLocked() || !ProviderInstalled()) return {};
+  const DWORD session = WTSGetActiveConsoleSessionId();
+  return {AccountSid(), LogonProcess(session), LocalAccount(session)};
+}
+
 std::shared_ptr<HostRequest> Request(const LockedConsole& expected, const std::string& nonce,
-                                     std::string_view utf8_password) {
+                                     std::string_view utf8_password, bool blank) {
   ConsoleUser user;
   if (!user || !ValidKey(nonce) || !expected.pid || !ConsoleLocked() ||
       AccountSid() != expected.sid || LogonProcess(WTSGetActiveConsoleSessionId()) != expected.pid ||
-      utf8_password.empty() || utf8_password.size() > 1024 ||
+      (blank && (!expected.local_account || !LocalAccount(WTSGetActiveConsoleSessionId()))) ||
+      blank != utf8_password.empty() || utf8_password.size() > 1024 ||
       utf8_password.find('\0') != std::string_view::npos) return {};
   PasswordBuffer password;
-  const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_password.data(),
+  // An explicit blank is one encrypted UTF-16 NUL. A missing grant still has size zero.
+  const int length = blank ? 1 : MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_password.data(),
       static_cast<int>(utf8_password.size()), password.text.data(), CREDUI_MAX_PASSWORD_LENGTH);
   if (!length) return {};
   const DWORD bytes = length * sizeof(wchar_t);
@@ -285,7 +295,10 @@ bool Consume(const RequestInfo& request, PasswordBuffer& password) {
       InterlockedCompareExchange(&grant.phase, consumed, consumed) == consumed;
   if (ok) memcpy(password.text.data(), local, size);
   SecureZeroMemory(local, sizeof(local));
-  return ok;
+  if (!ok) return false;
+  if (password.text[0] == L'\0')
+    return size == sizeof(wchar_t) && LocalAccount(WTSGetActiveConsoleSessionId());
+  return wcslen(password.text.data()) == size / sizeof(wchar_t);
 }
 
 void Report(const RequestInfo& request, bool accepted) {

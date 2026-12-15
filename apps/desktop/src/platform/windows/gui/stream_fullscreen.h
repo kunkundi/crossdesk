@@ -13,6 +13,16 @@ namespace crossdesk {
 
 class WindowsStreamFullscreen {
  public:
+  template <typename Component>
+  void Set(Component& component, bool fullscreen) {
+    auto& window = component.window();
+    if (!fullscreen)
+      component.set_fullscreen_top_padding(Update(window.win32_hwnd(), false));
+    window.set_fullscreen(fullscreen);
+    if (fullscreen)
+      component.set_fullscreen_top_padding(Update(window.win32_hwnd(), true));
+  }
+
   // Returns true when the first physical row of the client area is clipped.
   bool Update(HWND window, bool fullscreen);
 

@@ -9,6 +9,10 @@ package("slint")
              "https://github.com/slint-ui/slint.git")
     add_versions("1.19.1", "9c921f375de12fcf8647ddf076cf13af579b5cff61db5800e378cbedea9bff19")
 
+    add_configs("timer_destruction", {description = "Cancel pending callbacks when their timer is destroyed", default = true, type = "boolean", readonly = true})
+    add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-timer-destruction.patch"),
+        "97811111d46b5f917ecbb4b797c6152336cd13338036648e101782dacc193ff9")
+
     add_configs("mouse_button_grab", {description = "Keep pointer capture until the last button is released", default = true, type = "boolean", readonly = true})
     add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-mouse-button-grab.patch"),
         "5cd0173d180378ca17a4e16010784bdb623b6e2550c7ed8a4a0ffae6d684fd3b")
@@ -68,9 +72,9 @@ package("slint")
         add_configs("wayland_keyboard_observer", {description = "Observe focused Wayland keyboard events in dispatch order", default = true, type = "boolean", readonly = true})
     end
     if is_plat("windows") then
-        add_configs("redraw_on_show", {description = "Present the dirty window after a Win32 tray restore", default = true, type = "boolean", readonly = true})
+        add_configs("redraw_after_map", {description = "Redraw Win32 windows after first show and tray restore", default = true, type = "boolean", readonly = true})
         add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-windows-show-redraw.patch"),
-            "103f92c793a3acf3618b25e9bc749331ddba45e764f85f611293a0455e06263c")
+            "8893fc673cdd0bfab3eb9a2c748cd6528ce7198cb3988271fb70eb8359996f49")
         add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})
         add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-windows-font-fallback.patch"),
             "c3eba5baeab0314e4432718b16d3078a71f3ab3238231834940ba0fde3bbdff1")

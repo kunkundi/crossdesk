@@ -9,15 +9,16 @@ export class RemoteViewport {
   private static readonly POINTER_INSET: number = 18;
   private containerWidth: number = 0;
   private containerHeight: number = 0;
-  private followingPointer: boolean = false;
   fixedPicture: boolean = false;
   private keyboard?: KeyboardBounds;
   private lastInput?: TouchPoint;
   private keyboardAnchor?: TouchPoint;
   private gestureLift?: number;
   private gestureZoomed: boolean = false;
+  private freelyPanned: boolean = false;
   private keepManualPan: boolean = false;
-  private keyboardMouseOffset: number = 0;
+  private keyboardMouseOffsetX: number = 0;
+  private keyboardMouseOffsetY: number = 0;
   baseWidth: number = 1;
   baseHeight: number = 1;
   baseLeft: number = 0;
@@ -35,18 +36,20 @@ export class RemoteViewport {
   }
   width(): number { return this.baseWidth * this.scale; }
   height(): number { return this.baseHeight * this.scale; }
-  left(): number { return this.baseLeft + this.baseWidth * (1 - this.scale) / 2 + this.offsetX; }
-  topBeforeKeyboardLift(): number {
-    return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY + this.keyboardMouseOffset;
+  canPanForPointer(): boolean { return this.scale > 1.001 && !this.fixedPicture; }
+  left(): number { return this.baseLeft + this.baseWidth * (1 - this.scale) / 2 + this.offsetX + this.keyboardMouseOffsetX; }
+  private basePictureTop(): number {
+    return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY;
   }
-  top(): number { return this.topBeforeKeyboardLift() - this.keyboardLift(); }
+  top(): number { return this.basePictureTop() + this.keyboardMouseOffsetY - this.keyboardLift(); }
   recordPrimaryInput(x: number, y: number): void { this.lastInput = { x, y }; }
   keyboardLift(): number {
     const kb = this.keyboard, anchor = this.keyboardAnchor;
     if (!kb || this.fixedPicture) return 0;
     if (this.gestureLift !== undefined) return this.gestureLift;
     if (!anchor) return 0;
-    const x = this.left() + anchor.x * this.width(), y = this.topBeforeKeyboardLift() + anchor.y * this.height();
+    const x = this.left() - this.keyboardMouseOffsetX + anchor.x * this.width();
+    const y = this.basePictureTop() + anchor.y * this.height();
     const spansWidth = kb.bottomAligned && kb.width >= this.containerWidth - 16;
     const offscreenRow = kb.bottomAligned && y >= this.containerHeight;
     if ((x < kb.x || x > kb.x + kb.width) && !(spansWidth && (x < 0 || x > this.containerWidth))) return 0;
@@ -61,16 +64,26 @@ export class RemoteViewport {
     const py = clamp(this.top() + point.y * this.height(), 0, this.containerHeight - 1);
     return { x: this.x(px), y: this.y(py) };
   }
-  fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
-    if (this.fixedPicture) return;
-    const px = this.left() + x * this.width(), py = this.topBeforeKeyboardLift() + y * this.height();
-    this.offsetX += clamp(px, 0, maxX) - px;
-    this.adjustForMouseBar(clamp(py, 0, maxY) - py);
+  fitMouseBar(x: number, y: number): void {
+    if (!this.canPanForPointer()) return;
+    const px = this.left() + x * this.width(), py = this.top() + y * this.height();
+    const dx = this.boundedPan(clamp(px, 0, this.containerWidth - 1) - px, this.left(), this.width(), this.containerWidth);
+    const dy = this.boundedPan(clamp(py, 0, this.containerHeight - 1) - py, this.top(), this.height(), this.containerHeight);
+    if (this.keyboard) {
+      this.keyboardMouseOffsetX += dx;
+      this.keyboardMouseOffsetY += dy;
+    } else {
+      this.offsetX += dx;
+      this.offsetY += dy;
+    }
   }
-  clearMouseBarAdjustment(): void { this.keyboardMouseOffset = 0; }
-  adjustForMouseBar(dy: number): void {
-    if (this.keyboard) this.keyboardMouseOffset += dy;
-    else this.offsetY += dy;
+  clearMouseBarAdjustment(): void { this.keyboardMouseOffsetX = this.keyboardMouseOffsetY = 0; }
+  panDesktop(dx: number, dy: number, tip: TouchPoint): void {
+    const moveX = clamp(dx, Math.min(0, tip.x - this.left() - this.width()), Math.max(0, tip.x - this.left()));
+    const moveY = clamp(dy, Math.min(0, tip.y - this.top() - this.height()), Math.max(0, tip.y - this.top()));
+    if (moveX === 0 && moveY === 0) return;
+    this.freelyPanned = true;
+    this.pan(moveX, moveY);
   }
   zoom(factor: number, x: number, y: number, dx: number = 0, dy: number = 0): void {
     if (!Number.isFinite(factor) || factor <= 0) return;
@@ -81,13 +94,16 @@ export class RemoteViewport {
     const next = clamp(this.scale * factor, 1, 10), ratio = next / this.scale;
     if (next === 1) { this.resetTransform(); return; }
     const fx = x - this.baseLeft - this.baseWidth / 2;
-    const fy = y - this.baseTop - this.baseHeight / 2 - this.keyboardMouseOffset + this.keyboardLift();
-    this.offsetX = fx - (fx - this.offsetX) * ratio + dx; this.offsetY = fy - (fy - this.offsetY) * ratio + dy;
+    const fy = y - this.baseTop - this.baseHeight / 2 - this.keyboardMouseOffsetY + this.keyboardLift();
+    this.offsetX = fx - (fx - this.offsetX - this.keyboardMouseOffsetX) * ratio + dx;
+    this.keyboardMouseOffsetX = 0;
+    this.offsetY = fy - (fy - this.offsetY) * ratio + dy;
     this.scale = next; this.constrain();
   }
   private takeOverKeyboardPan(): void {
     if (!this.keyboard) return;
-    const adjustment = this.keyboardMouseOffset - this.keyboardLift();
+    const adjustment = this.keyboardMouseOffsetY - this.keyboardLift();
+    this.offsetX += this.keyboardMouseOffsetX;
     if (adjustment !== 0) this.keepManualPan = true;
     this.offsetY += adjustment;
     this.keyboardAnchor = undefined;
@@ -97,6 +113,14 @@ export class RemoteViewport {
   }
   pan(x: number, y: number, gesture: boolean = false): void {
     if (x === 0 && y === 0) return;
+    if (gesture && this.scale <= 1.001 && !this.freelyPanned) {
+      if (this.keyboard) {
+        this.takeOverKeyboardPan();
+        const lowestRow = this.baseTop + this.baseHeight;
+        this.offsetY = clamp(this.offsetY + y, Math.min(0, this.keyboard.y - lowestRow), 0);
+      }
+      return;
+    }
     if (gesture && this.keyboard) {
       if (this.gestureLift === undefined) this.gestureLift = this.keyboardLift();
     } else this.takeOverKeyboardPan();
@@ -110,6 +134,7 @@ export class RemoteViewport {
       this.clearMouseBarAdjustment();
     }
     this.keyboard = bounds;
+    if (!bounds && this.scale <= 1.001 && !this.freelyPanned) this.resetTransform();
     this.constrain();
   }
   private visibleHeight(x: number, y: number): number {
@@ -118,31 +143,20 @@ export class RemoteViewport {
     return this.containerHeight;
   }
   followPointer(x: number, y: number, previousY: number): void {
-    if (this.fixedPicture) return;
-    const zoomed = this.scale > 1.001;
-    if ((!zoomed && !this.keyboard) || !this.containerWidth || !this.containerHeight) return;
+    if (!this.canPanForPointer() || !this.containerWidth || !this.containerHeight) return;
     const cursorX = this.left() + x * this.width(), cursorY = this.top() + y * this.height();
-    const dx = zoomed ? this.pointerPan(cursorX, this.containerWidth) : 0;
+    const dx = this.boundedPan(this.pointerPan(cursorX, this.containerWidth), this.left(), this.width(), this.containerWidth);
     const visibleHeight = this.visibleHeight(cursorX + dx, Math.min(cursorY, this.top() + previousY * this.height()));
-    let dy = this.pointerPan(cursorY, visibleHeight);
-    if (!zoomed && visibleHeight === this.containerHeight) {
-      // Beside or below the floating keyboard, only bring hidden content back into view.
-      dy = clamp(dy, 0, Math.max(0, -this.top()));
-    }
-    if (dx === 0 && dy === 0) return;
-    this.followingPointer = zoomed;
+    const dy = this.boundedPan(this.pointerPan(cursorY, visibleHeight), this.top(), this.height(), this.containerHeight);
     this.pan(dx, dy);
   }
   panForAbsolutePointer(x: number, y: number): boolean {
-    const zoomed = this.scale > 1.001;
-    if (this.fixedPicture || (!zoomed && !this.keyboard) || !this.contains(x, y)) return false;
+    if (!this.canPanForPointer() || !this.contains(x, y)) return false;
     const height = this.visibleHeight(x, y);
-    if (x < 0 || x >= this.containerWidth || y < 0 || y >= height || (!zoomed && height === this.containerHeight)) return false;
-    const dx = zoomed ? clamp(this.pointerPan(x, this.containerWidth),
-      Math.min(0, this.containerWidth - this.left() - this.width()), Math.max(0, -this.left())) : 0;
-    const dy = clamp(this.pointerPan(y, height), Math.min(0, height - this.top() - this.height()), Math.max(0, -this.top()));
+    if (x < 0 || x >= this.containerWidth || y < 0 || y >= height) return false;
+    const dx = this.boundedPan(this.pointerPan(x, this.containerWidth), this.left(), this.width(), this.containerWidth);
+    const dy = this.boundedPan(this.pointerPan(y, height), this.top(), this.height(), this.containerHeight);
     if (dx === 0 && dy === 0) return false;
-    this.followingPointer = zoomed;
     this.pan(dx, dy);
     return true;
   }
@@ -150,14 +164,18 @@ export class RemoteViewport {
     const margin = Math.min(RemoteViewport.POINTER_INSET, length / 2);
     return clamp(position, margin, length - margin) - position;
   }
-  private resetTransform(): void {
-    this.scale = 1; this.offsetX = this.offsetY = 0; this.followingPointer = false; this.keepManualPan = false;
+  private boundedPan(delta: number, start: number, size: number, surfaceSize: number): number {
+    return clamp(delta, Math.min(0, surfaceSize - (start + size)), Math.max(0, -start));
+  }
+  resetTransform(): void {
+    this.freelyPanned = false;
+    this.scale = 1; this.offsetX = this.offsetY = 0; this.keepManualPan = false;
+    this.clearMouseBarAdjustment();
   }
   reset(): void {
     this.lastInput = this.keyboardAnchor = undefined;
     this.gestureLift = undefined;
     this.gestureZoomed = false;
-    this.clearMouseBarAdjustment();
     this.resetTransform();
   }
   finish(): void {
@@ -168,12 +186,18 @@ export class RemoteViewport {
         this.gestureZoomed = false;
       } else this.takeOverKeyboardPan();
     }
-    if (this.scale <= 1.001 && (this.scale > 1 || (!this.keyboard && !this.keepManualPan))) this.resetTransform();
+    if (this.scale <= 1.001 && (this.scale > 1 || (!this.keyboard && !this.keepManualPan && !this.freelyPanned))) this.resetTransform();
   }
   constrain(): void {
-    const inset = this.followingPointer ? RemoteViewport.POINTER_INSET : 0;
-    const maximumX = this.baseWidth * (this.scale - 1) / 2 + inset;
-    const maximumY = this.baseHeight * (this.scale - 1) / 2 + inset;
+    if (this.freelyPanned) {
+      const limitX = (this.containerWidth + this.width()) / 2 - 1;
+      const limitY = (this.containerHeight + this.height()) / 2 - 1;
+      this.offsetX = clamp(this.offsetX, -limitX, limitX);
+      this.offsetY = clamp(this.offsetY, -limitY, limitY);
+      return;
+    }
+    const maximumX = this.baseWidth * (this.scale - 1) / 2;
+    const maximumY = this.baseHeight * (this.scale - 1) / 2;
     let minimumY = -maximumY;
     if (this.keepManualPan) {
       const visible = Math.min(this.height(), this.containerHeight * 0.2);
@@ -195,6 +219,7 @@ export class MouseInput {
   right: boolean = false;
   revision: number = 0;
   virtualPointer?: TouchPoint;
+  fixedHotspot?: TouchPoint;
   private sender: (x: number, y: number, flag: number, scroll: number) => void;
   constructor(sender: (x: number, y: number, flag: number, scroll: number) => void) { this.sender = sender; }
   private physical: number = 0;
@@ -220,9 +245,14 @@ export class MouseInput {
   }
   moveVirtualPointer(dx: number, dy: number, viewport: RemoteViewport, visibleOnly: boolean = false): void {
     if (!this.virtualPointer) return;
-    const target: TouchPoint = { x: clamp(this.virtualPointer.x + dx / viewport.width(), 0, 1),
-      y: clamp(this.virtualPointer.y + dy / viewport.height(), 0, 1) };
-    this.virtualPointer = visibleOnly ? viewport.visiblePointer(target) : target;
+    if (this.fixedHotspot) {
+      viewport.panDesktop(-dx, -dy, this.fixedHotspot);
+      this.virtualPointer = { x: viewport.x(this.fixedHotspot.x), y: viewport.y(this.fixedHotspot.y) };
+    } else {
+      const target: TouchPoint = { x: clamp(this.virtualPointer.x + dx / viewport.width(), 0, 1),
+        y: clamp(this.virtualPointer.y + dy / viewport.height(), 0, 1) };
+      this.virtualPointer = visibleOnly ? viewport.visiblePointer(target) : target;
+    }
     this.aimVirtualPointer();
   }
   drag(dx: number, dy: number, width: number, height: number): void {
@@ -243,6 +273,10 @@ export class MouseInput {
   }
   click(right: boolean = false): void { if (!this.held() && (this.physical & (right ? 2 : 1)) === 0) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
   scroll(delta: number, horizontal: boolean = false): void { if (delta !== 0) this.sender(this.x, this.y, horizontal ? 8 : 7, delta > 0 ? 1 : -1); }
+  wheelAt(target: TouchPoint, steps: number, horizontal: boolean): void {
+    this.x = target.x; this.y = target.y;
+    this.sender(this.x, this.y, horizontal ? 8 : 7, steps);
+  }
   release(): void {
     const previous = this.buttons();
     this.physical = 0; this.gesture = this.left = this.right = false;
@@ -324,10 +358,12 @@ export class VideoSettings {
   feedback(): string { return !this.supported ? tr("连接建立后可调整，需被控端支持。") : this.failed ? tr("调整失败，请重试。") : this.pending ? tr("等待电脑端确认…") : ''; }
 }
 export interface Traffic { inbound: number; outbound: number; loss: number; }
-export interface NetworkReport { rtt: number; mode: number; srtp: boolean; localEndpoint?: string; remoteEndpoint?: string; decoder?: string; video: Traffic; audio: Traffic; data: Traffic; total: Traffic; }
+export interface NetworkReport {
+  relayProtocol?: string; rtt: number; mode: number; srtp: boolean; localEndpoint?: string; remoteEndpoint?: string; decoder?: string; video: Traffic; audio: Traffic; data: Traffic; total: Traffic; }
 export interface FrameSample { time: number; count: number; latency: number; latencyCount: number; }
 export class NetworkStatistics {
   report?: NetworkReport;
+  captureMethod: string = '';
   remoteEncoder: string = '';
   reportTime: number = -Infinity;
   rttTime: number = -Infinity;
@@ -358,7 +394,7 @@ export class NetworkStatistics {
     return count ? valid.reduce((n: number, f: FrameSample) => n + f.latency * f.latencyCount, 0) / count : -1;
   }
   current(now: number): NetworkReport | undefined { return now - this.reportTime < 3000 ? this.report : undefined; }
-  mode(now: number): string { const report = this.current(now); return !report ? '—' : report.mode === 0 ? tr("P2P 直连") : report.mode === 1 ? tr("TURN 中继") : '—'; }
+  mode(now: number): string { const report = this.current(now); return !report ? '—' : report.mode === 0 ? tr("P2P 直连") : report.mode === 1 ? tr("TURN 中继") + (report.relayProtocol ? ` (${report.relayProtocol})` : '') : '—'; }
   static rate(n: number): string { return !Number.isFinite(n) || n < 0 ? '—' : n >= 1000000 ? `${(n / 1000000).toFixed(1)} Mbps` : n >= 1000 ? `${(n / 1000).toFixed(0)} Kbps` : `${n} bps`; }
   static loss(n: number): string { return Number.isFinite(n) && n >= 0 ? `${(n * 100).toFixed(1)}%` : '—'; }
   static delay(n: number): string { return !Number.isFinite(n) || n < 0 ? '—' : n < 1 ? '<1 ms' : `${n.toFixed(0)} ms`; }
@@ -486,11 +522,15 @@ class TwoFingerTap {
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;
   relative: boolean = true;
+  fixedMousePointer: boolean = false;
   private active: boolean = false;
   private multi: boolean = false;
   private moved: boolean = false;
   private long: boolean = false;
-  private pinching: boolean = false;
+  private multiMode: string = '';
+  private suppressed: boolean = false;
+  private firstStart: TouchPoint = { x: 0, y: 0 };
+  private secondStart: TouchPoint = { x: 0, y: 0 };
   private revision: number = 0;
   private tapTarget?: TouchPoint;
   private lastTap?: FingerTap;
@@ -502,12 +542,19 @@ export class TouchInput {
   private focusX: number = 0;
   private focusY: number = 0;
   private span: number = 0;
+  private scrollX: number = 0;
   private scrollY: number = 0;
   readonly viewport: RemoteViewport;
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
   forgetTap(): void { this.lastTap = undefined; this.twoFingerTap = undefined; }
-  cancel(): void { this.forgetTap(); this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
+  cancel(): void {
+    this.forgetTap();
+    this.active = this.long = false;
+    this.multi = this.suppressed = true;
+    this.mouse.gestureLeft(false);
+    this.viewport.finish();
+  }
   private nearLastTap(point: TouchPoint, timeMs?: number): boolean {
     const last = this.lastTap;
     return last !== undefined && timeMs !== undefined && last.revision === this.mouse.revision &&
@@ -521,7 +568,13 @@ export class TouchInput {
       this.tapTarget = undefined;
     } else this.mouse.aimVirtualPointer();
   }
-  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.forgetTap(); this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
+  hold(): void {
+    if (!this.active || this.multi || this.long || this.moved || this.revision !== this.mouse.revision || this.mouse.held()) return;
+    this.forgetTap();
+    this.aimGestureTarget();
+    this.mouse.gestureLeft(true);
+    this.long = true;
+  }
   touchEvent(event: TouchEvent, kind: string, viewOnly: boolean, time?: number): void {
     if (kind === 'cancel') { this.cancel(); return; }
     const changed = event.changedTouches;
@@ -529,6 +582,7 @@ export class TouchInput {
       event.touches.every((p: TouchObject) => changed.some((q: TouchObject) => q.id === p.id));
     if (fresh) {
       this.begin();
+      this.startX = changed[0].x; this.startY = changed[0].y;
       this.twoFingerTap = time !== undefined ? new TwoFingerTap(time, this.mouse.revision) : undefined;
     }
     const tap = this.twoFingerTap;
@@ -550,38 +604,73 @@ export class TouchInput {
     // Up samples still carry the lifted coordinates, but the pan/zoom logic needs the remaining contacts.
     const active = kind === 'up' ? event.touches.filter((p: TouchObject) =>
       !changed.some((q: TouchObject) => p.id === q.id)) : event.touches;
-    this.touch(active, kind, viewOnly, time);
+    if (kind === 'move' && !this.multi && active.length === 1) {
+      for (const sample of event.getHistoricalPoints()) {
+        if (sample.touchObject.id === active[0].id) this.touch([sample.touchObject], 'move', viewOnly, time);
+      }
+    }
+    if (kind === 'up' && !this.multi && !active.length && changed.length === 1) {
+      this.touch(changed, 'move', viewOnly, time);
+    }
+    // Gesture classification compares each finger with its own starting position.
+    const ordered = active.length === 2 && active[0].id > active[1].id ? [active[1], active[0]] : active;
+    this.touch(ordered, kind, viewOnly, time);
   }
   touch(points: TouchPoint[], kind: string, viewOnly: boolean = false, fingerTimeMs?: number): void {
     if (this.relative || viewOnly || fingerTimeMs === undefined) this.lastTap = undefined;
     if (kind === 'cancel') { this.cancel(); return; }
+    if (this.suppressed) return;
     if (points.length >= 2) {
-      if (!this.multi && this.tapTarget && !this.mouse.virtualPointer && !viewOnly) this.aimGestureTarget();
+      if (this.long) { this.cancel(); return; }
       this.lastTap = undefined;
-      const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
+      const x = points.reduce((sum: number, p: TouchPoint) => sum + p.x, 0) / points.length;
+      const y = points.reduce((sum: number, p: TouchPoint) => sum + p.y, 0) / points.length;
       const span = Math.max(TouchInput.PINCH_SLOP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
-      if (!this.multi || kind === 'down' || kind === 'up' || points.length !== 2 || this.mouse.held()) {
-        this.mouse.gestureLeft(false); this.multi = true; this.span = span;
-        this.focusX = x; this.scrollY = this.focusY = y; this.pinching = false;
-      } else if (kind === 'move') {
-        const pointer = this.mouse.virtualPointer;
-        const px = this.viewport.left() + (pointer?.x ?? 0) * this.viewport.width();
-        const py = this.viewport.top() + (pointer?.y ?? 0) * this.viewport.height();
-        if (Math.abs(span - this.span) >= TouchInput.PINCH_SLOP) this.pinching = true;
-        if (this.pinching) {
-          this.twoFingerTap = undefined;
-          this.viewport.zoom(span / this.span, this.focusX, this.focusY, x - this.focusX, y - this.focusY);
-          this.span = span;
-        } else if (this.viewport.scale > 1.001) {
-          // Keep the original focus until the movement is large enough to rule out a tap.
-          if (this.twoFingerTap) return;
-          this.viewport.pan(x - this.focusX, y - this.focusY, true);
-        }
-        else if (!viewOnly && this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.twoFingerTap = undefined; this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
-        if (pointer && (this.pinching || this.viewport.scale > 1.001))
-          this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
-        this.focusX = x; this.focusY = y;
+      if (!this.multi || kind === 'down' || kind === 'up') {
+        this.multi = true;
+        this.multiMode = points.length >= 3 ? 'pan' : '';
+        this.firstStart = { x: points[0].x, y: points[0].y };
+        this.secondStart = { x: points[1].x, y: points[1].y };
+        this.focusX = x; this.focusY = y; this.span = span;
+        this.scrollX = this.scrollY = 0;
+        return;
       }
+      if (kind !== 'move' || this.mouse.held()) return;
+      const dx = x - this.focusX, dy = y - this.focusY;
+      if (!this.multiMode) {
+        const ax = points[0].x - this.firstStart.x, ay = points[0].y - this.firstStart.y;
+        const bx = points[1].x - this.secondStart.x, by = points[1].y - this.secondStart.y;
+        const a = Math.hypot(ax, ay), b = Math.hypot(bx, by);
+        const together = Math.min(a, b) >= 2.4 && ax * bx + ay * by >= 0.8 * a * b;
+        const drift = Math.hypot(dx, dy), spacing = Math.abs(span - this.span);
+        if (!together && spacing >= (Math.min(a,b) >= 2.4 ? 14 : 28) && spacing >= drift * 1.25) this.multiMode = 'zoom';
+        else if (drift >= 12 && (together || drift >= spacing)) this.multiMode = viewOnly ? 'pan' : 'wheel';
+        else return;
+      }
+      this.twoFingerTap = undefined;
+      const pointer = this.mouse.virtualPointer;
+      const px = this.viewport.left() + (pointer?.x ?? 0) * this.viewport.width();
+      const py = this.viewport.top() + (pointer?.y ?? 0) * this.viewport.height();
+      if (this.multiMode === 'zoom') {
+        this.viewport.zoom(span / this.span, this.focusX, this.focusY, dx, dy);
+      } else if (this.multiMode === 'pan') {
+        this.viewport.pan(dx, dy, true);
+      } else if (!viewOnly && this.viewport.contains(x, y)) {
+        this.scrollX -= dx; this.scrollY += dy;
+        const horizontal = Math.abs(this.scrollX) > Math.abs(this.scrollY);
+        const distance = horizontal ? this.scrollX : this.scrollY;
+        const steps = Math.trunc(distance / 16);
+        if (steps !== 0) {
+          const target = pointer ?? (this.relative ? { x: this.mouse.x, y: this.mouse.y } :
+            { x: this.viewport.x(this.startX), y: this.viewport.y(this.startY) });
+          this.mouse.wheelAt(target, steps, horizontal);
+          this.scrollX = horizontal ? distance % 16 : 0;
+          this.scrollY = horizontal ? 0 : distance % 16;
+        }
+      }
+      if (pointer && !this.fixedMousePointer && this.multiMode !== 'wheel')
+        this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
+      this.span = span; this.focusX = x; this.focusY = y;
       return;
     }
     if (this.multi) {
@@ -590,43 +679,40 @@ export class TouchInput {
     }
     if (viewOnly) return;
     if (kind === 'down' && points.length === 1) {
-      const p = points[0]; this.active = true; this.moved = this.long = false; this.pinching = false;
+      const p = points[0]; this.active = true; this.moved = this.long = false;
       this.revision = this.mouse.revision; this.startX = this.lastX = p.x; this.startY = this.lastY = p.y;
       this.tapTarget = undefined;
       if (!this.relative && !this.mouse.held()) {
         this.active = this.viewport.contains(p.x, p.y);
         if (this.active) {
           const target: TouchPoint = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
-          // Keep the raw target for a drag or hold. A repeat tap can keep the cursor still.
-          if (this.mouse.virtualPointer || this.nearLastTap(target, fingerTimeMs)) this.tapTarget = target;
-          else this.mouse.move(target.x, target.y);
+          this.tapTarget = target;
         } else this.forgetTap();
-      } else this.mouse.aimVirtualPointer();
+      }
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
-      if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
-      if (this.moved) this.forgetTap();
-      if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
-        if (this.tapTarget) this.aimGestureTarget();
-        this.mouse.gestureLeft(true);
-      }
+      const distance = Math.hypot(p.x - this.startX, p.y - this.startY);
+      if (!this.moved && !this.long && !this.mouse.held() && distance <= 10) return;
+      if (p.x === this.lastX && p.y === this.lastY) return;
+      this.moved = true;
+      this.forgetTap();
+      this.tapTarget = undefined;
       if (this.mouse.virtualPointer) {
-        if (this.moved) {
-          if (!this.relative && !this.mouse.held()) {
-            this.mouse.virtualPointer = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
-            this.mouse.aimVirtualPointer();
-          } else this.mouse.moveVirtualPointer(p.x - this.lastX, p.y - this.lastY, this.viewport);
-        }
+        if (!this.relative && !this.mouse.held()) {
+          this.mouse.virtualPointer = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
+          this.mouse.aimVirtualPointer();
+        } else if (this.fixedMousePointer) {
+          this.mouse.moveVirtualPointer(this.lastX - p.x, this.lastY - p.y, this.viewport);
+        } else this.mouse.moveVirtualPointer(p.x - this.lastX, p.y - this.lastY, this.viewport);
       } else if (this.relative) {
         const dx = p.x - this.lastX, dy = p.y - this.lastY;
         const previousY = this.mouse.y;
         this.mouse.move(this.mouse.x + dx / this.viewport.width(), this.mouse.y + dy / this.viewport.height());
-        if (dx !== 0 || dy !== 0) this.viewport.followPointer(this.mouse.x, this.mouse.y, previousY);
+        this.viewport.followPointer(this.mouse.x, this.mouse.y, previousY);
       } else {
-        if (this.moved && (p.x !== this.lastX || p.y !== this.lastY)) this.viewport.panForAbsolutePointer(p.x, p.y);
+        this.viewport.panForAbsolutePointer(p.x, p.y);
         const x = this.viewport.x(p.x), y = this.viewport.y(p.y);
-        if (this.tapTarget) this.tapTarget = { x, y };
-        else this.mouse.move(x, y);
+        this.mouse.move(x, y);
       }
       this.lastX = p.x; this.lastY = p.y;
     } else if (kind === 'up') {
@@ -639,8 +725,8 @@ export class TouchInput {
         }
         this.aimGestureTarget(); this.mouse.click();
       }
-      this.mouse.gestureLeft(false); this.active = false;
+      this.mouse.gestureLeft(false); this.long = false; this.active = false;
     }
   }
-  begin(): void { if (!this.active) this.multi = false; }
+  begin(): void { if (!this.active) { this.multi = false; this.suppressed = false; } }
 }

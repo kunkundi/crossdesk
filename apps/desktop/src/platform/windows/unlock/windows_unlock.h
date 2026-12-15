@@ -24,13 +24,14 @@ inline constexpr ULONGLONG kRequestLifetimeMs = 10000;
 struct LockedConsole {
   std::wstring sid;
   DWORD pid = 0;
+  bool local_account = false;
 };
 bool ConsoleLocked();
 LockedConsole CurrentLock();
 enum class Outcome { pending, accepted, rejected, expired };
 struct HostRequest;
 std::shared_ptr<HostRequest> Request(const LockedConsole& expected, const std::string& nonce,
-                                     std::string_view utf8_password);
+                                     std::string_view utf8_password, bool blank);
 Outcome Poll(const std::shared_ptr<HostRequest>& request);
 
 struct RequestInfo {

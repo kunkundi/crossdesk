@@ -29,6 +29,11 @@ inline constexpr char kCrossDeskRelativeMouseCommandPrefix[] = "relative-mouse:"
 // instead of interpreting a high-resolution delta as a number of notches.
 inline constexpr int kServicePreciseWheelVertical = 9;
 inline constexpr int kServicePreciseWheelHorizontal = 10;
+// IPC 9/10 predate side buttons. Keep them distinct from the wire enum.
+inline constexpr int kServiceBackDown = 11;
+inline constexpr int kServiceBackUp = 12;
+inline constexpr int kServiceForwardDown = 13;
+inline constexpr int kServiceForwardUp = 14;
 inline constexpr char kCrossDeskSecureInputCaptureCommandPrefix[] = "capture:";
 inline constexpr char kCrossDeskSecureInputCaptureStartCommandPrefix[] =
     "capture-start:";

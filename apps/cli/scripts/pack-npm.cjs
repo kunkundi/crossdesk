@@ -147,9 +147,11 @@ try {
   // Include the controller and MiniRTC sources used by this checkout.
   // External Xmake dependency source/licenses still belong to the release's
   // dependency bundle; see source/apps/cli/docs/source-provenance.md.
-  // Keep desktop build definitions for Xmake's initial option discovery;
-  // desktop application sources and resources are intentionally not bundled.
+  // Include the shared path resolver so CLI-only builds use the same cache.
   for (const entry of ['apps/cli', 'apps/desktop/xmake',
+                       'apps/desktop/src/path_manager', 'apps/desktop/src/common/filesystem_utf8.h',
+                       'apps/desktop/src/platform/path_backend.h',
+                       ...['windows', 'macos', 'linux'].map(os => `apps/desktop/src/platform/${os}/path_backend.cpp`),
                        'libs/controller/include',
                        'libs/controller/src', 'libs/terminal', 'libs/wire/include',
                        'libs/wire/src', 'deps/submodules/minirtc',
@@ -184,12 +186,15 @@ try {
   // Finish both archives before publishing either one to the output directory.
   const archives = path.join(staging, 'archives');
   fs.mkdirSync(archives);
-  const packages = [pack(native, archives), pack(launcher, archives)];
+  const nativePackage = pack(native, archives);
+  const packages = [nativePackage, pack(launcher, archives)];
   for (const { filename } of packages) {
     const destination = path.join(output, filename);
     fs.copyFileSync(path.join(archives, filename), destination, fs.constants.COPYFILE_EXCL);
     created.push(destination);
   }
+  if (process.env.GITHUB_OUTPUT)
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `native_archive=${nativePackage.filename}\n`);
   for (const { filename, size } of packages)
     console.log(`${path.join(output, filename)} (${(size / 1024 / 1024).toFixed(2)} MiB)`);
   console.log(`Native requirements: ${JSON.stringify(info)}`);

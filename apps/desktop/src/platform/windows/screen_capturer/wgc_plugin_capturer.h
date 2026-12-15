@@ -82,7 +82,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
       }
       // The plugin has its own globals. Bridge only this callback's metadata
       // into the executable before the wrapper accepts/publishes the frame.
-      CapturedFrameScope frame_scope({embedded, frame_repeat_fn_ && frame_repeat_fn_()});
+      CapturedFrameScope frame_scope({embedded, frame_repeat_fn_ && frame_repeat_fn_(), "WGC"});
       cb(data, size, width, height, stream_id, native_frame);
     });
   }
@@ -93,6 +93,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
     }
     return impl_->Start(show_cursor);
   }
+  bool ReportsIdleFrames() const { return frame_repeat_fn_ != nullptr; }
   bool SetPointerRefresh(bool enabled) {
     if (!pointer_refresh_fn_) return false;
     pointer_refresh_fn_(impl_, enabled);

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 
 #include "../../../config_center/modifier_mapping.h"
 
@@ -34,6 +35,11 @@ class MacosModifierSwap {
 #else
     return kSupported && remote == HostPlatform::MacOS;
 #endif
+  }
+
+  // The mapping locked in by the modifiers now held, if any.
+  std::optional<ModifierMapping> ChordMapping() const {
+    return held_ ? std::optional(mapping_) : std::nullopt;
   }
 
   // A chord keeps the same mapping until all modifier keys handled here are

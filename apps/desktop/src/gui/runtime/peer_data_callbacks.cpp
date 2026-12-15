@@ -26,6 +26,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
 #ifdef __OHOS__
@@ -34,10 +35,10 @@
 
 #if _WIN32
 #include "desktop_transition_policy.h"
+#include "platform/windows/input/windows_input_injector.h"
 #include "interactive_desktop.h"
+#include "platform/windows/input/absolute_mouse_coordinates.h"
 #include "service_host.h"
-#include "session_helper_shared.h"
-#include "unattended_config.h"
 #endif
 
 namespace crossdesk {
@@ -46,24 +47,21 @@ namespace {
 #if _WIN32
 constexpr uint32_t kSecureDesktopInputLogIntervalMs = 2000;
 
-bool BuildAbsoluteMousePosition(const std::vector<DisplayInfo> &displays,
+bool BuildAbsoluteMousePosition(const std::vector<DisplayInfo>& displays,
                                 int display_index, float normalized_x,
-                                float normalized_y, int *absolute_x_out,
-                                int *absolute_y_out) {
-  if (absolute_x_out == nullptr || absolute_y_out == nullptr ||
-      display_index < 0 || display_index >= static_cast<int>(displays.size())) {
+                                float normalized_y, POINT& point) {
+  if (display_index < 0 || display_index >= static_cast<int>(displays.size())) {
     return false;
   }
 
   const DisplayInfo &display = displays[display_index];
-  if (display.width <= 0 || display.height <= 0) {
+  if (display.width <= 0 || display.height <= 0 ||
+      !std::isfinite(normalized_x) || !std::isfinite(normalized_y)) {
     return false;
   }
 
-  const float clamped_x = std::clamp(normalized_x, 0.0f, 1.0f);
-  const float clamped_y = std::clamp(normalized_y, 0.0f, 1.0f);
-  *absolute_x_out = static_cast<int>(clamped_x * display.width) + display.left;
-  *absolute_y_out = static_cast<int>(clamped_y * display.height) + display.top;
+  point.x = MouseDisplayCoordinate(normalized_x, display.left, display.width);
+  point.y = MouseDisplayCoordinate(normalized_y, display.top, display.height);
   return true;
 }
 
@@ -92,15 +90,17 @@ bool PeerEventHandler::QueueEarlyData(const char* data, size_t size,
                                       const char* label, size_t label_size) {
   if (!direct_bound_) return false;
   auto session = direct_.lock();
-  if (!session || session->closing) return true;
+  if (!session || session->closing || session->failed) return true;
   std::lock_guard lock(early_data_mutex_);
   if (session->authorized) return false;
   // Keep bounded reliable metadata until the manager commits Connected. Mouse,
   // keyboard, clipboard and files never enter this pre-authorization queue.
   if (std::string_view(label, label_size) != owner_.control_data_label_)
     return true;
-  if (size > 8192 || early_data_.size() >= 16 ||
-      early_data_bytes_ + size > 65536) {
+  // A display mode list can exceed the per-frame limit. Keep the total queue
+  // bounded and only allow that exception for HostInfo.
+  if (early_data_.size() >= 16 || size > 65536 - early_data_bytes_ ||
+      (size > 8192 && GuiRuntime::ParseLargeHostInfo(data, size).is_null())) {
     session->failed = true;
     return true;
   }
@@ -116,7 +116,7 @@ void PeerEventHandler::FlushEarlyData() {
     early_data_bytes_ = 0;
   }
   const auto session = direct_.lock();
-  if (!session || !session->authorized || session->closing) return;
+  if (!session || !session->DataAllowed()) return;
   const auto& label = owner_.control_data_label_;
   for (const auto& data : queued)
     OnReceiveDataBuffer(data.data(), data.size(), session->remote_id.data(),
@@ -141,6 +141,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
   const auto viewer = runtime->FindRemoteSession(remote_id);
   if (viewer && viewer->peer_events_.get() != handler) return;
+#ifdef _WIN32
+  if (!viewer && IsFilePayload(source_id, data, size))
+    runtime->CountEndpointPayload(remote_id, handler->endpoint_epoch_, false, false, size);
+#endif
   if (!viewer) {
     const bool trusted = runtime->TrustedControllerAllowed(remote_id);
 #ifdef _WIN32
@@ -183,8 +187,23 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   const std::string wire_id = handler->WireId(remote_id);
   MiniRtcPeerPtr* bound_peer =
-      handler->IsDirect() ? handler->DirectPeer() : runtime->peer_;
+      handler->BoundPeer(runtime->peer_);
   std::string json_str(data, size);
+  if (viewer && source_id == viewer->control_data_label_ &&
+      json_str.find("\"automation_result\"") != std::string::npos) {
+    const auto reply = nlohmann::json::parse(json_str, nullptr, false);
+    if (reply.is_object() && reply.value("type", nlohmann::json{}) == "automation_result") {
+      const auto id = reply.find("id");
+      if (reply.value("version", nlohmann::json{}) == 1 && id != reply.end() &&
+          id->is_number_unsigned() && id->get<uint64_t>() <= INT64_MAX) {
+        const auto result = reply.find("result");
+        const bool applied = reply.value("ok", nlohmann::json{}) == true && result != reply.end() &&
+            result->is_object() && result->value("state", nlohmann::json{}) == "applied";
+        viewer->legacy_display_input_.Acknowledge(id->get<int64_t>(), applied);
+      }
+      return;
+    }
+  }
   if (json_str.find("\"automation\"") != std::string::npos) {
     const auto request = nlohmann::json::parse(json_str, nullptr, false);
     if (request.is_object() && request.value("type", nlohmann::json{}) == "automation") {
@@ -204,7 +223,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       return;
     const auto subscription = PreviewSubscription::Parse(preview_json);
     if (!subscription) return;
-    if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
+    if (runtime->UsesHostMirror(remote_id)) {
       runtime->preview_subscriptions_.Set(remote_id, *subscription);
       if (subscription->audio) runtime->devices_.StartSpeakerCapturer();
       return;  // The persistent host has already applied/acknowledged this.
@@ -218,7 +237,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         accepted = MiniRtcUpdateVideoSettings(
                        bound_peer, wire_id.data(), wire_id.size(),
                        static_cast<MiniRtcVideoQuality>(subscription->quality),
-                       subscription->frame_rate,
+                       subscription->fps == 15 ? 15 : subscription->frame_rate,
                        static_cast<MiniRtcVideoDegradationPreference>(
                            subscription->EncoderPreference())) == 0;
       if (accepted && (!previous || previous->max_bitrate_bps.value_or(0) !=
@@ -288,16 +307,36 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  if (remote_action.type == ControlType::disconnect_lock_request) {
+    if (!viewer && source_id == runtime->control_data_label_)
+      runtime->QueueDisconnectLock(remote_id, handler, remote_action.lock_request_id);
+    return;
+  }
+  if (remote_action.type == ControlType::disconnect_lock_result) {
+    if (viewer && source_id == viewer->control_data_label_) {
+      std::lock_guard lock(viewer->remote_version_mutex_);
+      viewer->disconnect_lock_request_.Complete(remote_action.lock_request_id, remote_action.lock_accepted);
+    }
+    return;
+  }
+
   if (remote_action.type == ControlType::display_windows) {
     if (viewer || source_id != runtime->control_data_label_ ||
         !runtime->IsAuthorizedController(remote_id) ||
         !runtime->devices_.SupportsDisplayWindows()) return;
     std::unique_lock lock(runtime->connection_status_mutex_);
     if (!runtime->controller_connection_epochs_.contains(remote_id)) return;
-    if (remote_action.window_displays.empty())
+    if (remote_action.window_displays.empty()) {
       runtime->controller_display_windows_.erase(remote_id);
-    else
-      runtime->controller_display_windows_[remote_id] = std::move(remote_action.window_displays);
+    } else {
+#ifdef _WIN32
+      const bool separate_cursor = !PrivacySessionPolicy::IsWebController(remote_id);
+#else
+      const bool separate_cursor = remote_action.separate_display_cursor;
+#endif
+      runtime->controller_display_windows_[remote_id] = {
+          std::move(remote_action.window_displays), separate_cursor};
+    }
     return;
   }
   if (remote_action.type == ControlType::microphone_request) {
@@ -317,11 +356,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ && !props->closing_ &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        props->connection_status_ == MiniRtcConnectionConnected) {
       std::lock_guard lock(props->display_resolution_mutex_);
       const auto confirmed = props->display_resolution_.Complete(
           remote_action.resolution_change, std::move(remote_action.display_resolutions));
-      if (confirmed && !runtime->remote_resolutions_.Remember(props->device_preference_key_, *confirmed))
+      if (confirmed && !runtime->remote_display_settings_.RememberResolution(
+                           props->device_preference_key_, *confirmed))
         LOG_WARN("Could not save remote display resolution");
     }
     return;
@@ -335,9 +375,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ &&
         !props->closing_ &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-      props->net_traffic_stats_.StoreRemoteVideoEncoder(remote_action.vcs.encoder,
-                                                      remote_action.vcs.hevc_timeout_stream);
+        props->connection_status_ == MiniRtcConnectionConnected) {
+      props->net_traffic_stats_.StoreRemoteVideoStatus(remote_action.vcs);
     }
     return;
   }
@@ -348,12 +387,22 @@ void PeerEventHandler::OnReceiveDataBuffer(
       std::lock_guard lock(props->video_settings_mutex_);
       if (!props->video_settings_supported_ ||
           (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) return;
+      const auto id = remote_action.vs.request_id;
+      if (static_cast<int32_t>(id - props->initial_video_settings_request_) < 0 ||
+          static_cast<int32_t>(id - props->video_settings_.request_id) > 0) return;
       if (remote_action.vs.accepted &&
           (!props->applied_video_settings_.accepted ||
            static_cast<int32_t>(remote_action.vs.request_id -
                                 props->applied_video_settings_.request_id) > 0)) {
         props->applied_video_settings_ = remote_action.vs;
         props->confirmed_frame_rate_.SetEncoderRate(remote_action.vs.frame_rate);
+        if (id != props->initial_video_settings_request_) {
+          props->video_settings_save_failed_ =
+              !runtime->remote_display_settings_.RememberVideoSettings(
+                  props->device_preference_key_, remote_action.vs);
+          if (props->video_settings_save_failed_)
+            LOG_WARN("Could not save remote video settings");
+        }
       }
       if (remote_action.vs.request_id != props->video_settings_.request_id) return;
       props->video_settings_pending_ = false;
@@ -377,11 +426,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
         !runtime->IsAuthorizedController(remote_id))
       return;
     const auto& settings = remote_action.vs;
+    const auto preview = runtime->preview_subscriptions_.Get(remote_id);
     remote_action.vs.accepted =
         (settings.frame_rate <= 60 || ScreenCapturer::kSupportsHighFrameRate) &&
         MiniRtcUpdateVideoSettings(
             bound_peer, wire_id.data(), wire_id.size(),
-            static_cast<MiniRtcVideoQuality>(settings.quality), settings.frame_rate,
+            static_cast<MiniRtcVideoQuality>(settings.quality),
+            preview && preview->fps == 15 ? 15 : settings.frame_rate,
             static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;
     if (remote_action.vs.accepted)
       runtime->preview_subscriptions_.SetVideoFrameRate(remote_id, settings.frame_rate);
@@ -398,8 +449,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
   if (remote_action.type == ControlType::privacy_status) {
-    if (auto props = runtime->FindRemoteSession(remote_id)) {
-      if (source_id != props->control_data_label_) return;
+    const auto& props = viewer;
+    if (!props || source_id != props->control_data_label_) return;
+    std::optional<bool> confirmed;
+    {
       std::lock_guard lock(props->privacy_status_mutex_);
       if (!props->privacy_status_received_ ||
           static_cast<int32_t>(remote_action.ps.revision - props->privacy_status_.revision) >= 0) {
@@ -412,12 +465,14 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->privacy_status_ = remote_action.ps;
         props->privacy_status_received_ = true;
         props->privacy_status_tick_ = SDL_GetTicks();
-        if (static_cast<int32_t>(remote_action.ps.revision - props->privacy_request_revision_) > 0 &&
-            remote_action.ps.state != PrivacyState::starting &&
-            remote_action.ps.state != PrivacyState::stopping)
-          props->privacy_command_pending_ = false;
+        if (props->privacy_unlock_notice_ || remote_action.ps.state == PrivacyState::on ||
+            remote_action.ps.state == PrivacyState::starting)
+          props->privacy_restore_pending_ = false;
+        confirmed = props->privacy_request_.Confirm(remote_action.ps, props->privacy_status_tick_);
       }
     }
+    if (confirmed && !props->closing_ && props->connection_status_ == MiniRtcConnectionConnected)
+      runtime->SaveToolbarPreference(*props, &ToolbarPreferences::privacy_screen, *confirmed);
     return;
   }
   if (remote_action.type == ControlType::privacy_command) {
@@ -518,11 +573,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
-      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text);
+      // Mobile panels send explicit requests, never a queued desktop copy.
+      // HarmonyOS desktop advertises chunked text, unlike the mobile app.
+      const auto& info = remote_action.i;
+      const bool manual = info.platform == HostPlatform::IOS || info.platform == HostPlatform::Android ||
+          (info.platform == HostPlatform::HarmonyOS && !info.supports_chunked_clipboard_text);
+      handler->ClipboardText().SetSupport(remote_id, info.supports_chunked_clipboard_text,
+                                          info.supports_clipboard_write_ack, manual);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
-          remote_action.i.supports_file_browser, remote_action.i.platform);
+          remote_action.i.supports_file_browser, remote_action.i.platform, remote_action.i.supports_file_drag_out);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
-          remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2);
+          remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2,
+          info.supports_clipboard_folders,
+          info.supports_clipboard_images && info.supports_clipboard_write_ack);
     }
     bool is_client_mode = false;
     std::shared_ptr<GuiRuntime::RemoteSession> props;
@@ -543,11 +606,38 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);
         props->remote_host_info_received_ = true;
+        props->lock_on_disconnect_ = remote_action.lock_on_disconnect;
+        props->other_controllers_connected_ = remote_action.other_controllers_connected;
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
+        props->display_input_supported_ = remote_action.i.supports_display_input;
+        props->separate_display_cursor_supported_ = remote_action.i.supports_separate_display_cursor;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
+        props->side_buttons_supported_ = remote_action.i.supports_side_buttons;
+        const auto platform = remote_action.i.platform;
+        auto layout_mode = KeyboardLayoutMode::Physical;
+        if (remote_action.i.supports_text_input) {
+          layout_mode = KeyboardLayoutMode::PhysicalWithText;
+          if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
+#if defined(__linux__) && !defined(__OHOS__)
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;
+#endif
+        }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+        if (platform == HostPlatform::MacOS) {
+          // Older Macs can advertise text while an IME is already active.
+          // Keep ordinary typing keys available to that IME until the host
+          // explicitly identifies a plain keyboard layout.
+          if (remote_action.prefers_ime_keys.value_or(remote_action.i.supports_text_input))
+            layout_mode = KeyboardLayoutMode::Ime;
+          else if (remote_action.i.supports_text_input)
+            layout_mode = KeyboardLayoutMode::Text;
+        }
+#endif
+        props->supports_text_input_ = remote_action.i.supports_text_input;
+        props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;
@@ -558,12 +648,23 @@ void PeerEventHandler::OnReceiveDataBuffer(
       // hosts omit this capability and retain their existing video behavior.
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->video_settings_mutex_);
-        const bool first_advertisement = !props->video_settings_supported_;
+        const bool restore_settings =
+            remote_action.i.supports_video_settings && !props->video_settings_supported_;
         props->preview_subscription_supported_ =
             remote_action.i.supports_deskhub_preview;
         props->preview_resolution_supported_ =
             remote_action.i.supports_deskhub_resolution;
         props->high_frame_rate_supported_ = remote_action.i.supports_high_frame_rate;
+        if (restore_settings) {
+          const auto next_id = props->video_settings_.request_id + 1;
+          const auto saved = runtime->remote_display_settings_.GetVideoSettings(
+              props->device_preference_key_);
+          props->video_settings_ = saved.value_or(GuiRuntime::RemoteSession::kDefaultVideoSettings);
+          props->video_settings_.request_id = next_id;
+          props->initial_video_settings_request_ = next_id;
+          props->applied_video_settings_ = GuiRuntime::RemoteSession::kDefaultVideoSettings;
+          props->video_settings_save_failed_ = false;
+        }
         if (!props->high_frame_rate_supported_) {
           props->video_settings_.frame_rate = std::min(60, props->video_settings_.frame_rate);
           props->applied_video_settings_.frame_rate = std::min(60, props->applied_video_settings_.frame_rate);
@@ -572,16 +673,15 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
         props->video_settings_supported_ =
             remote_action.i.supports_video_settings;
-        if (first_advertisement && props->video_settings_supported_) {
+        if (restore_settings) {
           RemoteAction settings{};
           settings.type = ControlType::video_settings;
-          ++props->video_settings_.request_id;
           props->video_settings_pending_ = true;
           props->video_settings_request_tick_ = SDL_GetTicks();
           settings.vs = props->video_settings_;
           const auto message = settings.to_json();
           MiniRtcSendReliableDataFrame(
-              handler->IsDirect() ? handler->DirectPeer() : props->peer_,
+              handler->BoundPeer(props->peer_),
               message.data(), message.size(),
               props->control_data_label_.c_str());
         }
@@ -606,6 +706,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
                             remote_action.i.left[i], remote_action.i.top[i],
                             remote_action.i.right[i], remote_action.i.bottom[i]));
           }
+          props->display_windows_.SetDisplayCount(props->display_info_list_.size());
         }
         props->recent_connection_dirty_ = true;
       }
@@ -616,7 +717,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
                             remote_action.i.host_name_size);
       {
         std::unique_lock lock(runtime->connection_status_mutex_);
-        runtime->connection_host_names_[remote_id] = host_name;
+        auto& host = runtime->controller_hosts_[remote_id];
+        host.name = host_name;
+        if (source_id == runtime->control_data_label_)
+          host.platform = remote_action.i.platform;
         if (handler->incoming_history_) {
           auto& history = runtime->controller_history_[remote_id];
           auto& record = history.record;
@@ -651,7 +755,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
   } else {
     if (remote_action.type == ControlType::audio_capture) {
       runtime->preview_subscriptions_.SetLegacyAudio(remote_id, remote_action.a);
-      if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
+      if (runtime->UsesHostMirror(remote_id)) {
         if (remote_action.a) runtime->devices_.StartSpeakerCapturer();
         return;
       }
@@ -731,7 +835,8 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   if (remote_action.type == ControlType::mouse) {
     return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
         [this, &remote_id, &remote_action, display] {
-          return InjectRemoteMouse(remote_id, remote_action.m, display);
+          return InjectRemoteMouse(remote_id, remote_action,
+              remote_action.mouse_display >= 0 ? remote_action.mouse_display : display);
         });
   } else if (remote_action.type == ControlType::keyboard) {
     return keyboard_.ApplyRemoteEvent(remote_id, remote_action);
@@ -739,23 +844,15 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     return keyboard_.ApplyRemoteState(remote_id, remote_action);
   } else if (remote_action.type == ControlType::display_id) {
     const int ret = devices_.SwitchDisplay(remote_action.d);
-    if (ret == 0) {
-      selected_display_ = remote_action.d;
-      return InputOutcome::applied;
-    } else {
-      LOG_WARN("Display switch skipped, invalid display_id={}",
-               remote_action.d);
-      return InputOutcome::failed;
-    }
+    if (ret == 0) return InputOutcome::applied;
+    LOG_WARN("Display switch skipped, invalid display_id={}", remote_action.d);
+    return InputOutcome::failed;
   }
   return InputOutcome::ignored;
 }
 
 InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
-                                          const Mouse& incoming, int display) {
-  RemoteAction remote_action{};
-  remote_action.type = ControlType::mouse;
-  remote_action.m = incoming;
+                                          RemoteAction remote_action, int display) {
 #if _WIN32
   auto& mouse = remote_action.m;
   POINT anchor{};
@@ -768,20 +865,29 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     if (anchor.x >= target.left && anchor.x < target.right &&
         anchor.y >= target.top && anchor.y < target.bottom) {
       if (!std::isfinite(mouse.x) || !std::isfinite(mouse.y)) return InputOutcome::failed;
-      mouse = locked_mouse_motion_[remote_id].Translate(incoming, locked, target);
+      mouse = locked_mouse_motion_[remote_id].Translate(mouse, locked, target);
       translated = true;
     }
   }
   if (!translated) locked_mouse_motion_.erase(remote_id);
   if (is_server_mode_) {
-    static const bool process_elevated = IsAdministratorProcess();
+    POINT target{};
+    const auto map_position = [&] {
+      return BuildAbsoluteMousePosition(devices_.display_info_list(), display,
+                                        mouse.x, mouse.y, target);
+    };
+    // A first click may activate a background VM. Avoid hit testing and
+    // copying the display list on the ordinary mouse-move path.
+    const bool has_target = mouse.flag != MouseFlag::move &&
+                            (mouse.relative ? GetPhysicalCursorPos(&target) != FALSE
+                                            : map_position());
     std::string response;
     bool attempted_user_input = false;
     const bool delivered = DispatchDesktopInput(
         [&] {
-          return PreferUserDesktopInput(
-              IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              local_service_available_.load(), process_elevated);
+          return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
+                                           local_service_available_.load(),
+                                           has_target ? &target : nullptr);
         },
         [&] {
           attempted_user_input = true;
@@ -789,7 +895,8 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
           const bool sent = devices_.SendMouseCommand(remote_action, display);
           const DWORD error = GetLastError();
           const bool blocked =
-              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE;
+              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE ||
+              error == ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
           return DesktopInputResult{
               sent, IsDesktopTransitionInputError(error) || blocked, blocked};
         },
@@ -803,23 +910,19 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
               y = std::lround(std::clamp(mouse.dy, -kMaxRelativeMouseDelta,
                                          kMaxRelativeMouseDelta));
             }
-          } else if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,
-                                                 mouse.x, mouse.y, &x, &y)) {
-            LOG_WARN(
-                "Secure desktop mouse injection skipped, invalid display "
-                "mapping: display_index={}, x={}, y={}",
-                display, remote_action.m.x, remote_action.m.y);
-            return {};
+          } else {
+            if (!has_target && !map_position()) {
+              LOG_WARN(
+                  "Secure desktop mouse injection skipped, invalid display "
+                  "mapping: display_index={}, x={}, y={}",
+                  display, remote_action.m.x, remote_action.m.y);
+              return {};
+            }
+            x = target.x;
+            y = target.y;
           }
 
-          int flag = static_cast<int>(mouse.flag);
-          int wheel = mouse.s;
-          if (mouse.wheel_delta != 0) {
-            flag = mouse.flag == MouseFlag::wheel_vertical
-                       ? kServicePreciseWheelVertical : kServicePreciseWheelHorizontal;
-            wheel = mouse.wheel_delta;
-          }
-          response = devices_.SendServiceMouseCommand(x, y, wheel, flag, mouse.relative);
+          response = devices_.SendServiceMouseCommand(x, y, mouse);
           auto json = nlohmann::json::parse(response, nullptr, false);
           const bool sent = json.is_object() && json.value("ok", false);
           static thread_local bool logged_service_input = false;
@@ -831,7 +934,9 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
           const std::string error =
               json.is_object() ? json.value("error", "") : "";
           // An older service explicitly rejected the new command before injection.
-          if (mouse.relative && !attempted_user_input && error == "unknown_command" &&
+          if (!attempted_user_input &&
+              ((mouse.relative && error == "unknown_command") ||
+               (IsSideButton(mouse.flag) && error == "invalid_mouse_flag")) &&
               PreferUserDesktopInput(IsCurrentSessionUserDesktopActive(),
                                      windows_consent_ui_.load()))
             return {devices_.SendMouseCommand(remote_action, display)};

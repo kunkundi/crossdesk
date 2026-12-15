@@ -1,0 +1,39 @@
+--- a/internal/core/timers.rs
++++ b/internal/core/timers.rs
+@@ -434,20 +434,17 @@
+ 
+             let mut timers = timers.borrow_mut();
+ 
+-            let callback_register = &mut timers.timers[active_timer.id].callback;
+-
+-            // only emplace back the callback if its permanent store is still Empty:
+-            // if not, it means the invoked callback has restarted its own timer with a new callback
+-            if matches!(callback_register, CallbackVariant::Empty) {
+-                *callback_register = callback;
+-            }
+-
+             let t = &mut timers.timers[active_timer.id];
+             if t.removed {
+                 timers.timers.remove(active_timer.id);
+             } else {
+                 t.being_activated = false;
++                // A callback can restart its own timer with a new handler.
++                if matches!(t.callback, CallbackVariant::Empty) {
++                    t.callback = callback;
++                }
+             }
++            // A removed or superseded callback drops after the list borrow.
+         }
+         any_activated
+     }
+@@ -514,7 +511,9 @@
+         let t = &mut self.timers[id];
+         if t.being_activated {
+             t.removed = true;
+-            CallbackVariant::Empty
++            // Keep the slot until dispatch has passed it, but take any pending
++            // callback now. Its owner can disappear earlier in the same batch.
++            core::mem::replace(&mut t.callback, CallbackVariant::Empty)
+         } else {
+             self.timers.remove(id).callback
+         }

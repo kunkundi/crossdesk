@@ -56,7 +56,7 @@ struct PreviewSubscription {
   int EncoderPreference() const {
     // Sparse preview input is intentional. Preserve spatial detail instead of
     // applying the interactive frame-rate/keyframe latency budget to it.
-    return fps == 1 || fps == 8 || fps == 15 ? 1 : preference;
+    return fps == 1 || fps == 8 ? 1 : preference;
   }
 
   nlohmann::json ToJson() const {

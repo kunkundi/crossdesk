@@ -7,6 +7,7 @@
 namespace crossdesk {
 namespace {
 constexpr char kCaptureChanged[] = "Capture changed; privacy screen is being turned off";
+constexpr char kVerificationPending[] = "Privacy screen verification is pending; keeping the cover active";
 }
 uint64_t PrivacyController::Now() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -66,6 +67,7 @@ void PrivacyController::SetText(const PrivacyScreenText& text) {
 }
 void PrivacyController::SetState(PrivacyState state, const std::string& reason) {
   status_.state = state;
+  status_.physical_displays_off = state == PrivacyState::on && preparing_display_off_;
   status_.remote_paused = false; // Wire compatibility; privacy never pauses a session.
   ++status_.revision;
   std::strncpy(status_.reason, reason.c_str(), sizeof(status_.reason) - 1);
@@ -346,6 +348,11 @@ void PrivacyController::Run(Factory factory) {
           SetState(PrivacyState::stopping, "Local shortcut: restoring desktop and input");
         } else if (!health.failure.empty()) {
           FailLocked(health.failure);
+        } else if (status_.state == PrivacyState::on) {
+          const bool pending = std::strcmp(status_.reason, kVerificationPending) == 0;
+          if (health.verification_pending != pending)
+            SetState(PrivacyState::on,
+                     health.verification_pending ? kVerificationPending : "Privacy screen is on");
         } else if (!enable_pending_ && status_.state == PrivacyState::starting) {
           if (display_off && health.ready && !isolated_since) isolated_since = Now();
           if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick)) {

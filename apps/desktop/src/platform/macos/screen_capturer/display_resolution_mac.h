@@ -11,6 +11,7 @@
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/graphics/IOGraphicsTypes.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -18,6 +19,8 @@
 #include <tuple>
 
 #include "display_info.h"
+#include "display_topology_mac.h"
+#include "../virtual_display/headless_display.h"
 #include <display_resolution.h>
 
 namespace crossdesk {
@@ -46,7 +49,9 @@ inline bool ResolveMacResolutionDisplay(const DisplayInfo &display,
                                         std::string &key) {
   id = static_cast<CGDirectDisplayID>(
       reinterpret_cast<uintptr_t>(display.handle));
-  if (!id || !CGDisplayIsOnline(id) || !CGDisplayIsActive(id))
+  // A retired ID can return UINT32_MAX for both queries. Requesting its
+  // UUID then produces an "Invalid display" error in SkyLight on every poll.
+  if (!id || CGDisplayIsOnline(id) != 1 || CGDisplayIsActive(id) != 1)
     return false;
   CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(id);
   if (!uuid)
@@ -249,12 +254,19 @@ CaptureMacDisplayResolution(const std::vector<DisplayInfo> &displays,
                                           });
   if (!original)
     return {};
-  return [display, key, original] {
+  const bool headless = MacHeadlessDisplay::NameFor(id) != nullptr;
+  return [display, key, original, headless] {
     CGDirectDisplayID id = 0;
     std::string current_key;
-    if (!ResolveMacResolutionDisplay(display, id, current_key) ||
-        current_key != key)
-      return false;
+    if (!ResolveMacResolutionDisplay(display, id, current_key)) {
+      // A retired virtual screen has no mode left to restore. Keep retrying
+      // for physical panels, sleep, privacy isolation and uncertain topology.
+      std::vector<CGDirectDisplayID> online;
+      return headless && GetMacOnlineDisplays(online) &&
+             std::find(online.begin(), online.end(), id) == online.end() &&
+             std::none_of(online.begin(), online.end(), MacHeadlessDisplay::IsPrivacyDisplay);
+    }
+    if (current_key != key) return headless;
     CGDisplayModeRef current = CGDisplayCopyDisplayMode(id);
     const bool unchanged = SameMacResolutionMode(current, original.get());
     if (current)

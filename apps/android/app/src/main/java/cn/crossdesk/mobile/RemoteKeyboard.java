@@ -70,7 +70,7 @@ final class RemoteKeyboard extends LinearLayout {
         keys=ui.column();keys.setPadding(ui.dp(3),ui.dp(4),ui.dp(3),ui.dp(4));addView(keys,new LayoutParams(-1,0,1));
         render();
     }
-    private boolean dark(){return (getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;}
+    private boolean dark(){return ui.dark;}
     private int foreground(){return dark()?Color.WHITE:0xFF202124;}
     private TextView button(String label,Runnable action){
         TextView view=ui.action(label,foreground(),action);view.setTypeface(android.graphics.Typeface.DEFAULT);
@@ -80,7 +80,13 @@ final class RemoteKeyboard extends LinearLayout {
     private void feedback(View view){view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);}
     boolean isOpen(){return opened;}
     boolean isComputer(){return computer;}
-    void setPlatform(String value){hostPlatform=RemoteShortcuts.platform(value);shortcutPanel.platform(hostPlatform);if(opened)render();}
+    void setPlatform(String value) {
+        String platform = RemoteShortcuts.platform(value);
+        if (hostPlatform.equals(platform)) return;
+        hostPlatform = platform;
+        shortcutPanel.platform(platform);
+        if (opened) render();
+    }
     int bottomInset(){return opened&&!computer?imeHeight:0;}
     private int sizeKey(){Configuration c=getResources().getConfiguration();return c.screenWidthDp*10000+c.screenHeightDp;}
     private int keyAreaHeight(){
@@ -268,7 +274,15 @@ final class RemoteKeyboard extends LinearLayout {
         if(value.equals("Start")){clearKeyModifiers();actions.key(91);return;}
         int modifier=modifier(value);if(modifier!=0){if(!modifiers.add(modifier))modifiers.remove(modifier);keyViews.forEach(this::updateKeyFace);return;}
         int code=keyCode(value);
-        actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());
+        boolean shift = modifiers.contains(16);
+        // Let Windows feed the PC keyboard's strokes to its active input method.
+        if (!hostPlatform.equals("windows") && value.length() == 1 && KeyMap.ascii(value.charAt(0)) != 0
+                && (modifiers.isEmpty() || shift && modifiers.size() == 1)
+                && actions.layoutTextEnabled()) {
+            actions.text(shift ? shifted(value) : value);
+        } else {
+            actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());
+        }
         clearKeyModifiers();
     }
     private static int keyCode(String value){
@@ -276,6 +290,7 @@ final class RemoteKeyboard extends LinearLayout {
     }
     @android.annotation.SuppressLint("ClickableViewAccessibility") // The click listener handles accessibility and keyboard activation.
     private void repeatable(TextView key,int code){
+        int slop = ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
         key.setOnTouchListener((v,event)->{
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
@@ -294,8 +309,8 @@ final class RemoteKeyboard extends LinearLayout {
                 case MotionEvent.ACTION_MOVE:
                     if(repeatView!=key)break;
                     int index=event.findPointerIndex(repeatPointer);
-                    if(index<0||event.getX(index)<0||event.getX(index)>=key.getWidth()
-                            ||event.getY(index)<0||event.getY(index)>=key.getHeight())stopRepeat();
+                    if (index < 0 || event.getX(index) < -slop || event.getX(index) >= key.getWidth() + slop
+                            || event.getY(index) < -slop || event.getY(index) >= key.getHeight() + slop) stopRepeat();
                     break;
                 case MotionEvent.ACTION_POINTER_UP:
                     if(event.getPointerId(event.getActionIndex())!=repeatPointer)break;

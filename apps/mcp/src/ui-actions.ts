@@ -13,6 +13,7 @@ export const uiSchemas = {
     after_frame_id: z.int().nonnegative().optional(),
   }),
   input: viewerInput,
+  wheel: z.strictObject({ session_id: id, inverted: z.boolean() }),
   audio: z.strictObject({ enabled: z.boolean() }),
   recovery: z.strictObject({ enabled: z.boolean(), max_attempts: z.int().min(1).max(5).default(3) }),
   unlock: z.strictObject({
@@ -58,6 +59,8 @@ export async function uiAction(
       return sessions.audio({ session_id: view.session, ...p }, false, signal);
     case "input":
       return sessions.viewerInput(view, p, signal);
+    case "wheel":
+      return sessions.setViewerWheel(view, p.session_id, p.inverted);
     case "control":
       return sessions.viewerControl(view, p.operation);
     case "unlock":

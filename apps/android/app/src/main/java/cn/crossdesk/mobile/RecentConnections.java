@@ -19,6 +19,10 @@ final class RecentConnections {
     RecentConnections(Context context){this.context=context.getApplicationContext();preferences=context.getSharedPreferences("settings",Context.MODE_PRIVATE);secrets=new SecretStore(context);}
     private String key(String server){return "recentList:"+server;}
     private String credential(String server,String id){return "remote-password:"+server+":"+id;}
+    static final String PENDING_UNLOCK = "pending:";
+    static String unlockKey(String server, String id) {
+        return "windows-unlock-v1:" + storageKey(server, id);
+    }
     static String storageKey(String server, String id) {
         byte[] scope = new JSONArray().put(server).put(id).toString().getBytes(StandardCharsets.UTF_8);
         try {
@@ -69,7 +73,61 @@ final class RecentConnections {
         String ref=item.optString("credentialRef");
         if(!ref.isEmpty())secrets.remove(boundCredential(server,item.optString("id"),ref));
     }
-    boolean contains(String server,String id){return find(list(server), id) != null;}
+    static boolean supportsWindowsUnlock(JSONObject item) {
+        String platform = item.optString("platform");
+        return platform.isEmpty() || platform.equals("unknown") || platform.equals("windows");
+    }
+
+    String editPassword(String server, String id, boolean lock, String password, boolean blank) {
+        JSONArray records = list(server);
+        JSONObject item = find(records, id);
+        if (item == null) return L10n.tr("保存失败，请重试");
+        try {
+            if (lock) {
+                if (!supportsWindowsUnlock(item) || (blank && !"windows".equals(item.optString("platform"))) ||
+                        !validUnlockPassword(password, blank)) return L10n.tr("无法提交 Windows 密码。");
+                String key = unlockKey(server, id);
+                String previous = secrets.get(key);
+                int separator = previous.indexOf(':');
+                String target = separator < 0 ? "" : previous.substring(0, separator);
+                // Only reuse an existing account binding. A blank choice always needs confirmation.
+                String prefix = !blank && target.matches("CrossDesk/WindowsUnlock/viewer/[0-9a-f]{64}")
+                        ? target + ":" : PENDING_UNLOCK;
+                secrets.put(key, prefix + (blank ? "B" : "P" + password));
+            } else {
+                boolean direct = id.contains(":");
+                if (direct && !password.matches("[A-Za-z0-9]{6}"))
+                    return L10n.tr("访问密码必须为 6 位英文字母或数字，区分大小写。");
+                if (blank || !password.matches("[A-Za-z0-9]{1,6}"))
+                    return L10n.tr("请输入 1–6 位英文字母或数字密码");
+                if (direct && NativeSession.isDomainEndpoint(id)) {
+                    String pin = item.optString("spki"), ref = item.optString("credentialRef");
+                    if (ref.isEmpty() || !pin.matches("[0-9a-f]{64}"))
+                        return L10n.tr("请先通过此域名连接并勾选「保存密码」，以确认设备身份。");
+                    secrets.put(boundCredential(server, id, ref), pin + ":" + password);
+                } else {
+                    secrets.put(credential(server, id), password);
+                }
+                if (!item.optBoolean("remember")) {
+                    item.put("remember", true);
+                    if (!preferences.edit().putString(key(server), records.toString()).commit())
+                        return L10n.tr("保存失败，请重试");
+                }
+            }
+            return "";
+        } catch (Exception error) {
+            return L10n.tr("无法保存密码，请检查系统凭据库后重试。");
+        }
+    }
+
+    static boolean validUnlockPassword(String password, boolean blank) {
+        if (blank != password.isEmpty() || password.indexOf('\0') >= 0) return false;
+        byte[] bytes = password.getBytes(StandardCharsets.UTF_8);
+        java.util.Arrays.fill(bytes, (byte) 0);
+        return bytes.length <= 1024;
+    }
+    JSONObject find(String server,String id){return find(list(server),id);}
+    boolean contains(String server,String id){return find(server,id) != null;}
     static String displayName(JSONObject item) {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;
@@ -162,11 +220,13 @@ final class RecentConnections {
             if (!newRef.isEmpty()) secrets.remove(boundCredential(server, id, newRef));
             throw new IllegalStateException("Cannot save recent connection");
         }
+        if (!remember) secrets.remove(unlockKey(server, id));
         if (!oldRef.isEmpty()) secrets.remove(boundCredential(server, id, oldRef));
         for (int i = 0; i < old.length(); i++) {
             JSONObject dropped = old.optJSONObject(i);
             if (dropped != null && find(result, dropped.optString("id")) == null) {
                 removeBound(server, dropped);
+                secrets.remove(unlockKey(server, dropped.optString("id")));
                 RemotePreviewStore.get(context).remove(server, dropped.optString("id"));
             }
         }
@@ -186,6 +246,7 @@ final class RecentConnections {
         if(!preferences.edit().putString(key(server),result.toString()).commit())return;
         JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
         secrets.remove(credential(server,id));
+        secrets.remove(unlockKey(server, id));
         deviceProfile(server, id).edit().clear().apply();
         RemotePreviewStore.get(context).remove(server,id);
     }

@@ -1,106 +1,143 @@
 import SwiftUI
 import UIKit
 
+private enum MousePalette {
+    static let fillOpacity: CGFloat = 0.55
+    static let activeOpacity: CGFloat = 0.85
+    static let border = MobileTheme.adaptive(
+        UIColor(red: 212 / 255, green: 218 / 255, blue: 226 / 255, alpha: 1), 0x393B40)
+    static let pressed = MobileTheme.adaptive(
+        UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1), 0x3567DB)
+    static let button = MobileTheme.adaptive(UIColor(white: 194 / 255, alpha: 1), 0x727272)
+    static let ink = MobileTheme.adaptive(
+        UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 1), 0xFFFFFF)
+}
+
 /// The arrow tip and the video pixel underneath it share one normalized target.
 struct VirtualMouseLayout {
+    let fixedPointer: Bool
+    let size: CGSize
     let target: CGPoint
     let targetBounds: CGRect
     let center: CGPoint
+    let fixedHotspotOnSurface: CGPoint?
     let arrowOffset: CGSize
     let pan: CGSize
 
-    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
-         fixedPicture: Bool = false, followsPointer: Bool = false, manualCenter: CGPoint? = nil,
+    init(video: CGRect, surface: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
+         fixedPicture: Bool = false, fixedPointer: Bool = false, manualCenter: CGPoint? = nil,
          targetBounds: CGRect = RemoteMouseInput.desktopBounds) {
         self.targetBounds = targetBounds
-        let size = VirtualMouseBar.size
-        let height = VirtualMouseBar.pointerLift + size.height
+        self.fixedPointer = fixedPointer
+        let size = CGSize(width: 140, height: fixedPointer ? 48 : 68)
+        self.size = size
         let maxX = max(0, controls.width - size.width - 8)
-        let maxY = max(0, controls.height - height - 8)
-        let initial = CGPoint(x: (maxX - 8 - video.minX) / video.width, y: (maxY - 16 - video.minY) / video.height)
-        target = (preferred ?? initial).clamped(to: targetBounds)
-        let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
-        let preferredX = followsPointer ? projected.x : manualCenter.map { $0.x - size.width / 2 } ?? maxX
-        let x = min(max(preferredX, 0), maxX)
-        let lift = VirtualMouseBar.pointerLift
-        let topPadding: CGFloat = followsPointer && !fixedPicture ? lift : 0
-        let maxBarY = max(topPadding, controls.height - size.height - 8)
-        let above = projected.y - height
-        let preferredY = fixedPicture && projected.y + lift > maxBarY && above >= 0 ? above : projected.y + lift
-        let desiredY = followsPointer ? preferredY : manualCenter.map { $0.y - size.height / 2 } ?? maxBarY
-        var barY = min(max(desiredY, topPadding), maxBarY)
-        if let keyboard, keyboard.intersects(CGRect(x: x, y: barY - topPadding, width: size.width, height: size.height + topPadding)) {
-            barY = keyboard.minY >= size.height + topPadding + 6 ? keyboard.minY - size.height - 6
-                : min(maxBarY, keyboard.maxY + 6 + topPadding)
+        let maxY = max(0, controls.height - size.height - 8)
+        let x: CGFloat
+        var y: CGFloat
+        if fixedPointer {
+            // Place the controls against the centered, fitted desktop even after a drag or zoom.
+            let fitted = RemoteVideoGeometry.aspectFitRect(containerSize: surface.size, videoSize: video.size)?
+                .offsetBy(dx: surface.minX, dy: surface.minY) ?? video
+            let inset = VirtualMouseBar.pinnedCursorExtent
+            x = min(maxX, max(0, fitted.maxX - min(inset, fitted.width / 2) - inset))
+            let tipY = fitted.maxY - min(VirtualMouseBar.pointerLift, fitted.height / 2)
+            y = max(0, min(maxY, controls.height * 0.8 - size.height, tipY + VirtualMouseBar.pointerLift))
+        } else {
+            x = min(max(manualCenter.map { $0.x - size.width / 2 } ?? maxX, 0), maxX)
+            y = min(max(manualCenter.map { $0.y - size.height / 2 } ?? maxY, 0), maxY)
         }
-        center = CGPoint(x: x + size.width / 2, y: barY + size.height / 2)
-        let displacement = CGSize(width: x - projected.x, height: barY - lift - projected.y)
+        let headroom = fixedPointer ? VirtualMouseBar.pointerLift + VirtualMouseBar.pinnedCursorExtent : 0
+        if let keyboard, keyboard.intersects(CGRect(x: x, y: y - headroom, width: size.width, height: size.height + headroom)) {
+            let above = keyboard.minY - size.height - 6
+            y = above >= headroom || keyboard.maxY + headroom + 6 > maxY
+                ? min(max(above, min(headroom, maxY)), maxY) : keyboard.maxY + headroom + 6
+        }
+        center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
+        let tip = CGPoint(x: x + VirtualMouseBar.pinnedCursorExtent, y: max(0, y - VirtualMouseBar.pointerLift))
+        if fixedPointer {
+            fixedHotspotOnSurface = CGPoint(x: tip.x - surface.minX, y: tip.y - surface.minY)
+            arrowOffset = CGSize(width: tip.x - x, height: tip.y - y)
+            target = CGPoint(x: (tip.x - video.minX) / video.width,
+                             y: (tip.y - video.minY) / video.height).clamped(to: targetBounds)
+            pan = .zero
+            return
+        }
+        fixedHotspotOnSurface = nil
+        let initial = CGPoint(x: maxX - 8, y: max(0, maxY - VirtualMouseBar.pointerLift) - 16)
+        target = (preferred ?? CGPoint(x: (initial.x - video.minX) / video.width,
+                                       y: (initial.y - video.minY) / video.height)).clamped(to: targetBounds)
+        let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
         if fixedPicture {
             pan = .zero
-        } else if followsPointer {
-            pan = displacement
         } else {
-            // Moving the panel independently must not pan the video.
             let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
             let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
-            pan = CGSize(width: tipX - projected.x, height: tipY - projected.y)
+            pan = RemoteVideoGeometry.boundedPointerPan(CGSize(width: tipX - projected.x, height: tipY - projected.y),
+                                                        video: video, surface: surface)
         }
-        arrowOffset = CGSize(width: pan.width - displacement.width, height: pan.height - displacement.height)
+        arrowOffset = CGSize(width: projected.x + pan.width - x, height: projected.y + pan.height - y)
     }
 }
 
 struct VirtualMouseBar: View {
-    static let size = CGSize(width: 140, height: 68)
     static let pointerLift: CGFloat = 24
+    // Leave room on either side of the fixed hotspot, including for custom cursors.
+    static let pinnedCursorExtent: CGFloat = 16
     let input: RemoteMouseInput
     let shape: Int
-    let bitmap: RemoteCursorBitmapView?
-    let center: CGPoint
-    let arrowOffset: CGSize
+    let bitmap: RemoteCursorBitmap?
+    let layout: VirtualMouseLayout
     let dragGrip: (CGSize) -> Void
+    let finishGripDrag: (Bool) -> Void
 
     var body: some View {
-        VirtualMouseControls(input: input, dragGrip: dragGrip)
-            .frame(width: Self.size.width, height: Self.size.height)
+        VirtualMouseControls(input: input, fixedPointer: layout.fixedPointer, dragGrip: dragGrip, finishGripDrag: finishGripDrag)
+            .frame(width: layout.size.width, height: layout.size.height)
             .reportPrivacyControlFrame()
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
-                .allowsHitTesting(false))
             .overlay(alignment: .topLeading) {
                 if shape != 1, let bitmap {
+                    let scale = layout.fixedPointer ? min(1, Self.pinnedCursorExtent / max(1, bitmap.image.size.width, bitmap.image.size.height)) : 1
                     bitmap
-                        .offset(x: arrowOffset.width - bitmap.hotspot.x,
-                                y: arrowOffset.height - Self.pointerLift - bitmap.hotspot.y)
+                        .scaleEffect(scale, anchor: .topLeading)
+                        .offset(x: layout.arrowOffset.width - bitmap.hotspot.x * scale,
+                                y: layout.arrowOffset.height - bitmap.hotspot.y * scale)
                         .allowsHitTesting(false)
                 } else if shape != 1 {
-                    let scale: CGFloat = 4 / 3
+                    let halfSide = RemoteCursorGlyph.side / 2
                     let offset = RemoteCursorGlyph.hotspotOffset(for: shape)
                     RemoteCursorGlyph(shape: shape)
-                        .scaleEffect(scale, anchor: .topLeading)
-                        .offset(x: arrowOffset.width + (offset.x - 7.5) * scale,
-                                y: arrowOffset.height - Self.pointerLift + (offset.y - 7.5) * scale)
+                        .offset(x: layout.arrowOffset.width + offset.x - halfSide,
+                                y: layout.arrowOffset.height + offset.y - halfSide)
                         .allowsHitTesting(false)
                 }
             }
-            .position(center)
+            .position(layout.center)
             .environment(\.layoutDirection, .leftToRight)
     }
 }
 
 private struct VirtualMouseControls: UIViewRepresentable {
     let input: RemoteMouseInput
+    let fixedPointer: Bool
     let dragGrip: (CGSize) -> Void
+    let finishGripDrag: (Bool) -> Void
 
     func makeUIView(context: Context) -> VirtualMouseBarView {
         VirtualMouseBarView(input: input)
     }
 
     func updateUIView(_ view: VirtualMouseBarView, context: Context) {
+        if view.grip.isHidden != fixedPointer {
+            view.grip.isHidden = fixedPointer
+            view.setNeedsLayout()
+        }
         view.grip.onDrag = dragGrip
+        view.grip.onDragEnded = finishGripDrag
     }
 
     static func dismantleUIView(_ view: VirtualMouseBarView, coordinator: ()) {
+        view.grip.onDragEnded = nil
         view.input.releaseAll()
     }
 }
@@ -117,8 +154,10 @@ private final class VirtualMouseBarView: UIView {
                 VirtualMouseKey(kind: .wheel, input: input),
                 VirtualMouseKey(kind: .right, input: input)]
         super.init(frame: .zero)
+        isOpaque = false
+        contentMode = .redraw
         isMultipleTouchEnabled = true
-        gripLine.backgroundColor = .systemGray
+        gripLine.backgroundColor = MousePalette.ink
         gripLine.layer.cornerRadius = 1.5
         gripLine.isUserInteractionEnabled = false
         grip.addSubview(gripLine)
@@ -136,22 +175,38 @@ private final class VirtualMouseBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        grip.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 20)
+        grip.frame = CGRect(x: 0, y: 0, width: bounds.width, height: grip.isHidden ? 0 : 20)
         gripLine.frame = CGRect(x: grip.bounds.midX - 14, y: grip.bounds.midY - 1.5, width: 28, height: 3)
         let width = max(0, bounds.width - 8) / 3
         for (index, key) in keys.enumerated() {
             key.frame = CGRect(x: 4 + CGFloat(index) * width, y: grip.frame.maxY + 2,
                                width: width, height: max(0, bounds.height - grip.frame.height - 4))
         }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        let opacity = grip.isTracking ? MousePalette.activeOpacity : MousePalette.fillOpacity
+        // Draw into one transparent backing store so each key replaces the panel fill.
+        let panel = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25), cornerRadius: 17.75)
+        MobileTheme.document.setFill()
+        panel.fill(with: .copy, alpha: opacity)
+        MousePalette.border.setStroke()
+        panel.lineWidth = 0.5
+        panel.stroke(with: .copy, alpha: opacity)
+        for key in keys { key.drawFace(in: key.frame, panelOpacity: opacity) }
     }
 }
 
 private final class VirtualMouseGrip: UIView {
     var onDrag: ((CGSize) -> Void)?
+    var onDragEnded: ((Bool) -> Void)?
     private var lastPoint: CGPoint?
+    var isTracking: Bool { lastPoint != nil && !isHidden }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         lastPoint = touches.first?.location(in: window)
+        superview?.setNeedsDisplay()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -160,12 +215,19 @@ private final class VirtualMouseGrip: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         updatePosition(touches)
-        cancelTracking()
+        finishTracking(completed: true)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { cancelTracking() }
 
-    func cancelTracking() { lastPoint = nil }
+    func cancelTracking() { finishTracking(completed: false) }
+
+    private func finishTracking(completed: Bool) {
+        guard lastPoint != nil else { return }
+        lastPoint = nil
+        superview?.setNeedsDisplay()
+        onDragEnded?(completed)
+    }
 
     private func updatePosition(_ touches: Set<UITouch>) {
         // The window stays still while the grip moves underneath the finger.
@@ -179,10 +241,14 @@ private final class VirtualMouseKey: UIView {
     enum Kind { case left, wheel, right }
     private let kind: Kind
     private let input: RemoteMouseInput
-    private let face = UIView()
-    private let faceMask = CAShapeLayer()
     private let wheelIcon = VirtualMouseWheelView()
-    private var trackedTouch: UITouch?
+    private var isPressed: Bool { trackedTouch != nil }
+    private var trackedTouch: UITouch? {
+        didSet {
+            wheelIcon.strokeColor = isPressed ? .white : MousePalette.ink
+            superview?.setNeedsDisplay()
+        }
+    }
     private var lastPoint = CGPoint.zero
     private var remainder: CGFloat = 0
 
@@ -195,28 +261,31 @@ private final class VirtualMouseKey: UIView {
         accessibilityTraits = kind == .wheel ? [.adjustable] : [.button]
         accessibilityLabel = kind == .left ? NSLocalizedString("鼠标左键", comment: "") : kind == .right ? NSLocalizedString("鼠标右键", comment: "") : NSLocalizedString("鼠标滚轮", comment: "")
         accessibilityHint = kind == .wheel ? NSLocalizedString("上下滑动，可滑出按键范围", comment: "") : NSLocalizedString("按住并拖动，可滑出按键范围，松开结束拖拽", comment: "")
-        face.isUserInteractionEnabled = false
-        face.layer.mask = faceMask
-        addSubview(face)
         wheelIcon.isHidden = kind != .wheel
         wheelIcon.isUserInteractionEnabled = false
         addSubview(wheelIcon)
-        highlight(false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func layoutSubviews() {
         super.layoutSubviews()
-        // All three controls keep a 44 × 44 pt hit area; only the wheel's face
-        // narrows to 18 pt. Empty gutters separate it from the two paddles.
-        face.frame = kind == .wheel
-            ? CGRect(x: (bounds.width - 18) / 2, y: (bounds.height - 30) / 2, width: 18, height: 30)
-            : bounds.insetBy(dx: 1, dy: 2)
-        let leftRadius: CGFloat = kind == .left ? 14 : 6
-        let rightRadius: CGFloat = kind == .right ? 14 : 6
-        faceMask.frame = face.bounds
-        faceMask.path = facePath(in: face.bounds, leftRadius: leftRadius, rightRadius: rightRadius).cgPath
-        wheelIcon.frame = face.frame.insetBy(dx: 3, dy: 3)
+        wheelIcon.frame = faceRect(in: bounds).insetBy(dx: 3, dy: 3)
+    }
+
+    // Only the visible face narrows. All three controls keep a 44 × 44 pt hit area.
+    private func faceRect(in rect: CGRect) -> CGRect {
+        kind == .wheel
+            ? CGRect(x: rect.midX - 9, y: rect.midY - 15, width: 18, height: 30)
+            : rect.insetBy(dx: 1, dy: 2)
+    }
+
+    func drawFace(in frame: CGRect, panelOpacity: CGFloat) {
+        // At rest the wheel treads sit directly on the panel.
+        if kind == .wheel && !isPressed { return }
+        let path = facePath(in: faceRect(in: frame),
+                            leftRadius: kind == .left ? 14 : 6, rightRadius: kind == .right ? 14 : 6)
+        (isPressed ? MousePalette.pressed : MousePalette.button).setFill()
+        path.fill(with: .copy, alpha: isPressed ? MousePalette.activeOpacity : panelOpacity)
     }
 
     private func facePath(in rect: CGRect, leftRadius: CGFloat, rightRadius: CGFloat) -> UIBezierPath {
@@ -245,7 +314,6 @@ private final class VirtualMouseKey: UIView {
         trackedTouch = touch
         lastPoint = touch.location(in: window)
         remainder = 0
-        highlight(true)
         if kind != .wheel { input.setVirtualButton(left: kind == .left, down: true) }
     }
 
@@ -282,7 +350,6 @@ private final class VirtualMouseKey: UIView {
         }
         trackedTouch = nil
         remainder = 0
-        highlight(false)
     }
 
     override func accessibilityActivate() -> Bool {
@@ -299,18 +366,11 @@ private final class VirtualMouseKey: UIView {
     override func accessibilityDecrement() {
         if kind == .wheel { wheelIcon.advance(by: -10); input.scroll(1) }
     }
-
-    private func highlight(_ pressed: Bool) {
-        face.backgroundColor = pressed ? UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1)
-            : UIColor(red: 237 / 255, green: 240 / 255, blue: 244 / 255, alpha: 1)
-        wheelIcon.strokeColor = pressed ? .white
-            : UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 0.72)
-    }
 }
 
 /// A clipped conveyor of wheel treads: follows touch movement and stops on lift.
 private final class VirtualMouseWheelView: UIView {
-    var strokeColor = UIColor.black { didSet { setNeedsDisplay() } }
+    var strokeColor = MousePalette.ink { didSet { setNeedsDisplay() } }
     private var phase: CGFloat = 2
     private let pitch: CGFloat = 5
 

@@ -44,17 +44,18 @@ sudo docker compose ps
 
 For a self-signed deployment, complete the [certificate trust steps](#3-trust-the-tls-certificate) on both clients before checking their connection status.
 
-1. Disconnect existing sessions and open **☰ → Settings**.
-2. Scroll down and click **Edit** in the **Self-Hosted Config** row.
-3. Enter **Server Address** and **Signal Service Port**, then confirm. The address accepts a hostname or IP (such as `my-server.example.com`), a signaling path (such as `my-server.example.com/signal-path`), or an `https://` / `wss://` URL. An explicit URL port takes precedence; otherwise the separate signaling port is used. Connections always use WSS. Paths must be routed to the signaling WebSocket service by your reverse proxy; an ordinary web page is not a signaling endpoint.
-4. Enable the switch beside **Self-Hosted Config**, then click **Save** in the parent settings window.
-5. Configure both the controller and host this way. Once both report a server connection, connect using the host's currently displayed ID.
+1. In the main window or DeskHub, open **Settings → General → Signaling server → Manage → Add**.
+2. Enter an optional label, the address and the signaling port. The address can be a hostname, IP, path or HTTPS/WSS URL. An explicit port in a URL such as `wss://rd.example.com:443/team` takes precedence. Connections always use WSS. Configure the reverse proxy to forward the specified path to the signaling service.
+3. Save the entry, select it in Settings, then click **Save**. Adding an entry alone does not connect. Canceling Settings discards list edits.
+4. Use the same server on both devices. Finish remote sessions and password changes before switching. If authentication fails, the client attempts to reconnect to the original server.
 
-<p align="center">
-  <img src="images/desktop-self-hosted-en.png" width="720" alt="Current Slint self-hosting dialog for server address and signaling port" />
-</p>
+Each server has its own device identity. Removing an entry keeps its credentials and history. Switch away from the active server before removing it.
 
-Recheck the device ID after changing servers. Device identities belong to their server; do not assume an old ID carries over.
+### Upgrading a self-hosted device
+
+Older versions did not record which server issued an ID. Choose **Use previous ID** only if the displayed address issued that ID. You can also register a new ID or cancel. If the server database was rebuilt, you can retry after rejection or register again. Update the controller with the new ID and password after registration succeeds.
+
+Before upgrading an unattended host, back up the full identity and arrange alternate access. To authorize reuse without an interactive console, create a private file named `server-approval` in the registration owner's cache. Enter only the old ID, a space and the exact normalized endpoint on one line, for example `123456789 rd.example.com:443/team`. Use a lowercase host and preserve path case. Omit the password. The client consumes the file only for a matching ID and endpoint. The Windows background host uses `%ProgramData%\CrossDeskUnattended\host`. Linux defaults to `~/.cache/CrossDesk`. Without confirmation, the host waits for a decision.
 
 ## 3. Trust the TLS certificate
 
@@ -99,3 +100,13 @@ Reopen the client afterwards. Self-signed certificates still support encryption;
 - **Environment changes ignored:** run `sudo docker compose up -d` from the configuration directory. Restarting existing containers alone does not apply changed environment variables.
 
 See the [server maintenance documentation](https://github.com/kunkundi/crossdesk-server) for logs, backups, and migration.
+
+### Force relay and server-issued transports
+
+With **Force Relay** off, direct ICE candidates remain available and TURN is a fallback. With it on, local candidates are relay-only, using the transports issued by the signaling server: UDP-only stays UDP, TCP-only stays TCP, and both allow UDP-preferred ICE with TCP fallback. This switch does not impose a second protocol list. An automatic peer can connect to a relay-only peer using a viable host/relay or relay/relay pair; a host/host path requires both peers to allow direct candidates.
+
+Existing desktop profiles retain their fixed transports, `turn_mode=2` for UDP and `turn_mode=3` for TCP. To follow the server, toggle Force relay off and on or select `settings set turn relay` in the headless console. The console also supports `settings set turn udp` and `settings set turn tcp` for fixed transports. A full-session HTTP proxy requires TURN/TCP.
+
+The TURN/UDP system-route fix does not configure a proxy's DNS. A TUIC proxy that requires a real destination IP still needs a valid DNS/local-host answer and matching server-side UDP routing. Fake-IP mapping alone is not such an answer.
+
+See [cross-platform relay policy ownership](RELAY_POLICY.md) for shared desktop/macOS/Harmony PC settings, the mobile switch and CLI `--force-relay` option, and the separate browser WebRTC boundary.

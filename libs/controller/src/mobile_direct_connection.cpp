@@ -122,6 +122,12 @@ std::string DirectConnection::RemotePeerId() const {
   return session->remote_id;
 }
 
+std::string DirectConnection::UnlockChannelBinding() const {
+  auto session = std::atomic_load(&impl_->session);
+  if (!session || !session->DataAllowed()) return {};
+  return session->channel->unlock_channel_binding;
+}
+
 void DirectConnection::Stop() {
   impl_->stopping = true;
   if (impl_->worker.joinable()) impl_->worker.join();

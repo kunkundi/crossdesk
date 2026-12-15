@@ -8,6 +8,7 @@
 #include <UIAutomation.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -67,7 +68,9 @@ std::optional<ShellHit> FileViewHit(POINT point) {
   return {};
 }
 
-Path ViewDirectory(IDispatch* dispatch, const ShellHit& hit, bool desktop) {
+using Paths = std::vector<Path>;
+
+Paths ViewPaths(IDispatch* dispatch, const ShellHit& hit, bool desktop, bool source, bool exact_window = false) {
   ComPtr<IServiceProvider> provider;
   ComPtr<IShellBrowser> browser;
   ComPtr<IShellView> shell_view;
@@ -76,7 +79,7 @@ Path ViewDirectory(IDispatch* dispatch, const ShellHit& hit, bool desktop) {
   if (!dispatch || FAILED(dispatch->QueryInterface(IID_PPV_ARGS(&provider))) ||
       FAILED(provider->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&browser))) ||
       FAILED(browser->QueryActiveShellView(&shell_view)) ||
-      FAILED(shell_view->GetWindow(&window)) || (window != hit.window && !IsChild(window, hit.window)) ||
+      FAILED(shell_view->GetWindow(&window)) || (window != hit.window && (exact_window || !IsChild(window, hit.window))) ||
       FAILED(shell_view.As(&view))) return {};
 
   ComPtr<IShellFolder> folder;
@@ -104,21 +107,41 @@ Path ViewDirectory(IDispatch* dispatch, const ShellHit& hit, bool desktop) {
         if (path.empty()) return {};
         if (!std::filesystem::is_directory(path, ec)) {
           if (!std::filesystem::is_regular_file(path, ec)) return {};
-          path = path.parent_path();
+          if (!source) path = path.parent_path();
         }
         // Hidden extensions can give a file and a folder the same display name.
         if (!destination.empty() && destination != path) return {};
         destination = std::move(path);
       }
     }
-    return destination;
+    if (destination.empty()) return {};
+    if (source) {
+      ComPtr<IFolderView2> view2;
+      ComPtr<IShellItemArray> selection;
+      DWORD count = 0;
+      if (SUCCEEDED(view.As(&view2)) && SUCCEEDED(view2->GetSelection(FALSE, &selection)) &&
+          selection && SUCCEEDED(selection->GetCount(&count)) && count > 1) {
+        if (count > 256) return {};
+        Paths paths;
+        for (DWORD index = 0; index < count; ++index) {
+          ComPtr<IShellItem> item;
+          if (FAILED(selection->GetItemAt(index, &item))) return {};
+          auto path = ShellPath(item.Get());
+          if (path.empty()) return {};
+          paths.push_back(std::move(path));
+        }
+        if (std::find(paths.begin(), paths.end(), destination) != paths.end()) return paths;
+      }
+    }
+    return {destination};
   }
+  if (source) return {};
   if (desktop) {
     PWSTR directory = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &directory))) return {};
     Path path(directory);
     CoTaskMemFree(directory);
-    return path;
+    return {path};
   }
   ComPtr<IPersistFolder2> location;
   PIDLIST_ABSOLUTE pidl = nullptr;
@@ -126,18 +149,18 @@ Path ViewDirectory(IDispatch* dispatch, const ShellHit& hit, bool desktop) {
   ComPtr<IShellItem> item;
   SHCreateItemFromIDList(pidl, IID_PPV_ARGS(&item));
   CoTaskMemFree(pidl);
-  return ShellPath(item.Get());
+  auto path = ShellPath(item.Get());
+  return path.empty() ? Paths{} : Paths{path};
 }
-}  // namespace
 
-std::filesystem::path DropDirectoryAtPoint(int x, int y) {
+Paths PathsAtPoint(int x, int y, bool source) {
   ScopedWindowsPhysicalCoordinates dpi;
   const POINT point{ x, y };
   const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (FAILED(init) && init != RPC_E_CHANGED_MODE) return {};
   struct Apartment { HRESULT init; ~Apartment() { if (SUCCEEDED(init)) CoUninitialize(); } } apartment{init};
   const auto hit = FileViewHit(point);
-  if (!hit) return {};
+  if (source && (!hit || hit->item_name.empty())) return {};
   ComPtr<IShellWindows> windows;
   if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_ALL,
                               IID_PPV_ARGS(&windows)))) return {};
@@ -145,11 +168,11 @@ std::filesystem::path DropDirectoryAtPoint(int x, int y) {
   windows->get_Count(&count);
   VARIANT index{};
   index.vt = VT_I4;
-  for (long i = 0; i < count; ++i) {
+  for (long i = 0; hit && i < count; ++i) {
     index.lVal = i;
     ComPtr<IDispatch> dispatch;
     if (windows->Item(index, &dispatch) == S_OK) {
-      auto path = ViewDirectory(dispatch.Get(), *hit, false);
+      auto path = ViewPaths(dispatch.Get(), *hit, false, source);
       if (!path.empty()) return path;
     }
   }
@@ -158,6 +181,23 @@ std::filesystem::path DropDirectoryAtPoint(int x, int y) {
   ComPtr<IDispatch> desktop;
   if (windows->FindWindowSW(&empty, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH,
                             &desktop) != S_OK) return {};
-  return ViewDirectory(desktop.Get(), *hit, true);
+  if (hit) return ViewPaths(desktop.Get(), *hit, true, source);
+  // With desktop icons hidden UIA sees only Progman. Require the actual
+  // desktop shell view at the point, including when another window overlaps.
+  const HWND native = WindowFromPoint(point);
+  if (!native) return {};
+  return ViewPaths(desktop.Get(), {native, {}}, true, false, true);
 }
+}  // namespace
+
+std::filesystem::path DropDirectoryAtPoint(int x, int y) {
+  auto paths = PathsAtPoint(x, y, false);
+  return paths.empty() ? Path{} : paths.front();
+}
+
+std::vector<std::filesystem::path> DragFilesAtPoint(int x, int y) {
+  return PathsAtPoint(x, y, true);
+}
+
+bool SupportsFolderHitTesting() { return true; }
 }  // namespace crossdesk

@@ -10,7 +10,8 @@
 #include <string>
 
 namespace crossdesk {
-void InitializeControllerDiagnostics(const std::string &directory);
+// Returns a stable failure reason, or nullptr when the log is ready.
+const char *InitializeControllerDiagnostics(const std::string &directory);
 void WriteControllerDiagnostic(const std::string &message) noexcept;
 }
 
