@@ -187,6 +187,7 @@ void GuiRuntime::PublishLocalHostStatus() {
       {"legacy_id", settings_.UnassignedIdentity().substr(0, 9)},
       {"server_switching", server_switching_.load()},
       {"tls_error", signal_status_ == MiniRtcSignalTlsCertError},
+      {"network_time", static_cast<int>(network_time_)},
       {"identity", server_switching_ ? std::string{} : settings_.ActiveIdentity()}, {"self_hosted", config_center_->IsSelfHosted()},
       {"controllers", std::move(controllers)},
       {"capture", screen_capturer_is_started_ && host_capture_tick_ != 0 &&

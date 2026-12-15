@@ -427,6 +427,15 @@ void GuiRuntime::HideDeviceIdentity() {
 #endif
 }
 
+bool GuiRuntime::UpdateNetworkTime() {
+  // A local host pipe must remain available even without internet access.
+  // Never send independent UDP queries in IP-only mode or through a proxy policy.
+  const bool enabled = config_center_->IsRoughtimeEnabled() && IdConnectionsAllowed() &&
+                       config_center_->GetProxySettings().mode == ProxyMode::Off;
+  network_time_ = roughtime_.Poll(enabled);
+  return !enabled || network_time_ == NetworkTimeStatus::Ready;
+}
+
 int GuiRuntime::CreateConnectionPeer() {
   if (!managed_host_frontend_ && server_switching_) return 0;
   // A managed GUI uses the service registration for its cloud endpoint.
@@ -435,6 +444,7 @@ int GuiRuntime::CreateConnectionPeer() {
     signal_status_ = MiniRtcSignalFailed;
     return -1;
   }
+  if (!UpdateNetworkTime() && !managed_host_frontend_) return 0;
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
   const auto server = config_center_->ActiveServer();

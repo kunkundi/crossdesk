@@ -97,13 +97,15 @@ class ConfigCenter {
   int SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT video_encode_format);
   int SetTurnMode(TURN_MODE turn_mode);
   int SetForceRelay(bool force_relay);
+  int SetRoughtimeEnabled(bool enabled);
+  bool IsRoughtimeEnabled() const { return roughtime_enabled_.load(); }
   int SetServerHost(const std::string& signal_server_host);
   int SetServerPort(int signal_server_port);
   static std::optional<std::string> NormalizeSignalingProxy(const std::string& proxy);
   static std::optional<std::string> NormalizeNetworkProxy(const std::string& proxy);
   ProxySettings GetProxySettings() const;
 #ifdef _WIN32
-  bool RestoreProxyFromHostConfig(const std::string& snapshot);
+  bool RestoreNetworkFromHostConfig(const std::string& snapshot);
 #endif
   HttpProxyRoute GetUpdateProxy() const;
   int SetProxySettings(ProxySettings draft, const std::optional<std::string>& new_password = {});
@@ -294,6 +296,7 @@ class ConfigCenter {
 #endif
   std::atomic<bool> lock_on_disconnect_{false};
   std::atomic<KeepAwakeMode> keep_awake_{KeepAwakeMode::off};
+  std::atomic<bool> roughtime_enabled_{false};
   std::atomic<bool> trusted_devices_only_{false};
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};

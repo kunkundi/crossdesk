@@ -548,6 +548,8 @@ bool GuiRuntime::CanRegisterDevice() {
 }
 
 void GuiRuntime::TickSignalReconnect() {
+  if (network_time_ != NetworkTimeStatus::System || config_center_->IsRoughtimeEnabled())
+    UpdateNetworkTime();
   const auto status = signal_status_.load();
   // MiniRTC owns transport backoff (including server retry_after and TLS
   // failures). A stalled setup or login can remain offline with no retry queued.

@@ -24,6 +24,8 @@ CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提�
 
 **必要的网络信息。** 建立连接、网络地址转换穿透及中继转发需要处理 IP 地址、端口等网络信息。这些信息用于通信和网络诊断，不等同于读取设备的定位权限。连接服务、中继服务及网络请求可能产生相应日志。
 
+**可选网络授时。** 桌面端的「使用第三方网络时间」默认关闭。启用后，在允许 ID 连接且未使用代理时，客户端向第三方授时服务 `time.txryan.com`、`rough.time.nl` 和 `roughtime.gnpk.zip` 发送 Roughtime 请求。服务方可看到来源 IP 地址。请求不包含设备 ID、密码或会话内容。授时结果仅在内存中保存。
+
 **远程会话内容。** 您发起或接受远程连接后，软件根据使用的功能在参与会话的设备之间传输画面、音频、键盘和鼠标操作、剪贴板文本及文件。会话内容可能包含个人或工作信息，请仅连接您拥有或已获授权使用的设备，并按需管理共享内容。
 
 只有您主动为某个会话开启麦克风透传时，CrossDesk 才会采集本机麦克风并向该远端设备发送声音，关闭透传或断开会话即停止采集。Android、iOS 和鸿蒙移动端仅在前台控制会话中经您授权使用麦克风，切到后台或仅观看即停止共享。
@@ -115,6 +117,8 @@ If you deploy your own server or choose a server provided by another operator, t
 **Diagnostics.** Desktop, mobile, and command-line clients store a separate random diagnostic ID for each signaling service and send it during login. The server uses the ID to correlate login, remote connection and disconnect logs. Login and remote connection requests also receive event references. The client keeps details of its latest signaling or network failure, including the server, time, error code and available event reference, for you to copy when reporting a problem. Diagnostic IDs have no authentication privileges.
 
 **Necessary network information.** Connections, network address translation traversal and relay forwarding require IP addresses, ports and other network information. This supports communication and network diagnostics and does not involve reading the device's location permission. Connection services, relay services and network requests may generate related logs.
+
+**Optional network time.** The desktop setting **Use third-party network time** is off by default. When enabled with ID connections allowed and no proxy configured, the client sends Roughtime requests to `time.txryan.com`, `rough.time.nl`, and `roughtime.gnpk.zip`. These providers can see the source IP address. Requests contain no device IDs, passwords, or session content. The client keeps time results in memory only.
 
 **Remote-session content.** After you initiate or accept a remote connection, the software transfers content between participating devices according to the features used. This includes screens, audio, keyboard and mouse input, clipboard text and files. Such content may contain personal or work information. Connect only to devices you own or are authorized to access, and manage shared content accordingly.
 

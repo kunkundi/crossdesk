@@ -2472,6 +2472,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
     main->set_settings_save_error(
         main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
   }
+  main->set_roughtime_enabled(config_center_->IsRoughtimeEnabled());
   main->set_force_relay_enabled(config_center_->IsForceRelay());
   ResetServerDraft(gallery_window);
 #ifdef _WIN32
@@ -5207,12 +5208,18 @@ void GuiApplication::SyncMainWindow() {
   }
   SyncIpOnlyPolicyUi();
   const bool signal_online = IdConnectionsAllowed() && signal_connected_.load();
+  auto time_status = network_time_;
   bool server_restarting = signal_status_ == MiniRtcSignalServerRestarting;
 #ifdef _WIN32
   auto host_presence = ui::HostPresence::Unused;
   if (managed_host_frontend_) {
     const bool host_attached = local_host_ && local_host_->Connected() && local_host_status_.values.contains("online");
     const auto online = host_attached ? std::optional<bool>(signal_online) : service_host_online_;
+    if (host_attached && !signal_online) {
+      const auto host_time = static_cast<NetworkTimeStatus>(local_host_status_.values.value("network_time", 0));
+      if (host_time == NetworkTimeStatus::Pending || host_time == NetworkTimeStatus::Retry)
+        time_status = host_time;
+    }
     if (!host_attached) server_restarting = online && !*online && service_host_restarting_;
     host_presence = !online ? ui::HostPresence::Checking
                             : *online ? ui::HostPresence::Online : ui::HostPresence::Offline;
@@ -5220,6 +5227,11 @@ void GuiApplication::SyncMainWindow() {
 #endif
   const bool identity_rejected = CanRegisterDevice();
   const bool signal_reconnecting = signal_connection_indicator_.Update(signal_online);
+  slint::SharedString time_message;
+  if (time_status == NetworkTimeStatus::Pending)
+    time_message = UiText(localization::roughtime_pending[localization_language_index_]);
+  else if (time_status == NetworkTimeStatus::Retry)
+    time_message = UiText(localization::roughtime_retry[localization_language_index_]);
   for (const auto& main : {ui_->main, ui_->wall}) {
 #if defined(__OHOS__)
     // Only the operating system owns this setting. Never bind it to the local
@@ -5235,6 +5247,7 @@ void GuiApplication::SyncMainWindow() {
 #ifdef _WIN32
     main->set_host_presence(host_presence);
 #endif
+    main->set_network_time_status(time_message);
     main->set_signal_connected(signal_online);
     main->set_identity_rejected(identity_rejected);
     main->set_signal_reconnecting(signal_reconnecting);
@@ -7756,11 +7769,14 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   const auto previous_host_config = config_center_->ExportSharedHostConfig();
 #endif
   const auto previous_route = GetSignalingRoute(*config_center_);
+  const bool previous_roughtime = config_center_->IsRoughtimeEnabled();
   const bool saved = PersistSettingsFromUi(gallery_window);
 #ifdef _WIN32
-  if (!saved && previous_route.second != config_center_->GetProxySettings())
-    config_center_->RestoreProxyFromHostConfig(previous_host_config);
-  if (saved && managed_host_frontend_ && previous_route.second != config_center_->GetProxySettings() &&
+  const bool network_changed = previous_route.second != config_center_->GetProxySettings() ||
+                               previous_roughtime != config_center_->IsRoughtimeEnabled();
+  if (!saved && network_changed)
+    config_center_->RestoreNetworkFromHostConfig(previous_host_config);
+  if (saved && managed_host_frontend_ && network_changed &&
       !pending_local_config_.is_null()) {
     previous_host_proxy_ = previous_host_config;
     host_proxy_save_request_ = pending_local_config_.at("request").get<uint64_t>();
@@ -7773,6 +7789,8 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
 #endif
   const bool route_changed = previous_route != GetSignalingRoute(*config_center_);
   auto& other = ui_->Window(!gallery_window);
+  if (other->get_roughtime_enabled() == previous_roughtime)
+    other->set_roughtime_enabled(config_center_->IsRoughtimeEnabled());
   const auto current_proxy = config_center_->GetProxySettings();
   const auto& old = previous_route.second;
   if (old != current_proxy && other->get_proxy_mode_index() == static_cast<int>(old.mode) &&
@@ -7817,8 +7835,8 @@ void GuiApplication::FinishHostProxySave(uint64_t request, bool accepted) {
     }
     ui_->gallery_synced = {};
   } else {
-    if (!config_center_->RestoreProxyFromHostConfig(previous_host_proxy_))
-      LOG_ERROR("Could not restore the previous host proxy configuration");
+    if (!config_center_->RestoreNetworkFromHostConfig(previous_host_proxy_))
+      LOG_ERROR("Could not restore the previous host network configuration");
     window->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
   }
   previous_host_proxy_.clear();
@@ -8009,7 +8027,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     if (!entered.empty() || (!proxy.username.empty() && proxy.credential.empty())) new_password = entered;
   }
   const bool proxy_changed = new_password.has_value() || proxy != previous_proxy;
-  if (proxy_changed) {
+  if (proxy_changed || main->get_roughtime_enabled() != config_center_->IsRoughtimeEnabled()) {
 #ifdef _WIN32
     if (managed_host_frontend_ && (!local_host_ || !local_host_->Connected() || !pending_local_config_.is_null())) {
       main->set_settings_save_error(UiText(localization::proxy_host_pending[localization_language_index_]));
@@ -8175,7 +8193,8 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  if (config_center_->SetForceRelay(main->get_force_relay_enabled()) != 0) {
+  if (config_center_->SetForceRelay(main->get_force_relay_enabled()) != 0 ||
+      config_center_->SetRoughtimeEnabled(main->get_roughtime_enabled()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
     main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;

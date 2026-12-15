@@ -199,6 +199,9 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"开启隐私屏", {"开启隐私屏", "Enable privacy screen", "Включить приватный экран", "開啟隱私屏", "プライバシー画面を有効にする", "개인 정보 보호 화면 활성화", "Privatsphärenschutz aktivieren", "Activer l'écran de confidentialité", "Habilitar pantalla de privacidad", "Habilitar tela de privacidade", "Gizlilik ekranını aç", "הפעלת מסך פרטיות"}},
   {"开机自启", {"开机自启", "Auto Start", "Автозапуск", "開機自啟", "オートスタート", "자동 시작", "Autostart", "Démarrage automatique", "Inicio automático", "Início automático", "Açılışta başlat", "הפעלה אוטומטית"}},
   {"开源组件", {"开源组件", "Open-source components", "Компоненты с открытым кодом", "開源元件", "オープンソースコンポーネント", "오픈 소스 구성 요소", "Open-Source-Komponenten", "Composants open source", "Componentes de código abierto", "Componentes de código aberto", "Açık kaynak bileşenleri", "רכיבי קוד פתוח"}},
+  {"使用第三方网络时间", {"使用第三方网络时间", "Use third-party network time", "Использовать сетевое время сторонних служб", "使用第三方網路時間", "外部のネットワーク時刻を使用", "외부 네트워크 시간 사용", "Netzwerkzeit von Drittanbietern verwenden", "Utiliser l’heure réseau d’un tiers", "Usar la hora de red de terceros", "Usar a hora de rede de terceiros", "Üçüncü taraf ağ saatini kullan", "שימוש בזמן רשת של צד שלישי"}},
+  {"正在获取网络时间…", {"正在获取网络时间…", "Getting network time…", "Получение сетевого времени…", "正在取得網路時間…", "ネットワーク時刻を取得中…", "네트워크 시간 확인 중…", "Netzwerkzeit wird abgerufen…", "Récupération de l’heure réseau…", "Obteniendo hora de red…", "Obtendo hora da rede…", "Ağ saati alınıyor…", "מתבצעת קבלת זמן רשת…"}},
+  {"网络授时失败，将自动重试", {"网络授时失败，将自动重试", "Time sync failed. Retrying soon", "Ошибка времени. Повторим позже", "網路授時失敗，將自動重試", "時刻の取得に失敗。自動で再試行します", "시간 동기화 실패. 자동 재시도 예정", "Zeitabgleich fehlgeschlagen. Neuer Versuch folgt", "Échec de la synchro. Nouvel essai prévu", "Error de hora. Se reintentará", "Falha ao obter hora. Tentaremos de novo", "Saat alınamadı. Yeniden denenecek", "סנכרון הזמן נכשל. ננסה שוב בקרוב"}},
   {"强制中继连接", {"强制中继连接", "Force relay connection", "Только через ретранслятор", "強制中繼連線", "強制リレー接続", "강제 릴레이 연결", "Relaisverbindung erzwingen", "Forcer la connexion du relais", "Conexión del relé de fuerza", "Forçar conexão do relé", "Aktarıcı üzerinden bağlanmaya zorla", "חיבור דרך ממסר בלבד"}},
   {"当前仍需要安全桌面专用采集/输入", {"当前仍需要安全桌面专用采集/输入", "Secure desktop capture/input is still required", "По-прежнему нужен отдельный захват/ввод для защищенного рабочего стола", "當前仍需要安全桌面專用採集/輸入", "安全なデスクトップ キャプチャ/入力が引き続き必要です", "안전한 데스크톱 캡처/입력이 여전히 필요합니다.", "Eine sichere Desktop-Erfassung/-Eingabe ist weiterhin erforderlich", "La capture/saisie sécurisée du bureau est toujours requise", "Aún se requiere captura/entrada de escritorio segura", "A captura/entrada segura da área de trabalho ainda é necessária", "Güvenli masaüstüne özel ekran yakalama ve giriş desteği hâlâ gerekli", "עדיין נדרשים לכידה וקלט ייעודיים לשולחן העבודה המאובטח"}},
   {"当前网络路径不支持 IP 连接，请检查双方的局域网连接。", {"当前网络路径不支持 IP 连接，请检查双方的局域网连接。", "This network path does not support IP connections. Check both devices' LAN connections.", "Этот сетевой маршрут не поддерживает IP-подключения. Проверьте подключения обоих устройств к LAN.", "當前網路路徑不支援 IP 連線，請檢查雙方的區域網連線。", "このネットワーク パスは IP 接続をサポートしていません。両方のデバイスの LAN 接続を確認します。", "이 네트워크 경로는 IP 연결을 지원하지 않습니다. 두 장치의 LAN 연결을 확인하십시오.", "Dieser Netzwerkpfad unterstützt keine IP-Verbindungen. Überprüfen Sie die LAN-Verbindungen beider Geräte.", "Ce chemin réseau ne prend pas en charge les connexions IP. Vérifiez les connexions LAN des deux appareils.", "Esta ruta de red no admite conexiones IP. Verifique las conexiones LAN de ambos dispositivos.", "Este caminho de rede não suporta conexões IP. Verifique as conexões LAN de ambos os dispositivos.", "Bu ağ yolu IP ile bağlantıyı desteklemiyor. İki cihazın da yerel ağ bağlantısını kontrol edin.", "נתיב הרשת הנוכחי לא תומך בחיבור IP. צריך לבדוק את חיבור הרשת המקומית בשני המכשירים."}},
@@ -985,6 +988,9 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"video_quality_medium", "中"},
   {"video_quality_low", "低"},
   {"video_encode_format", "视频编码格式"},
+  {"roughtime", "使用第三方网络时间"},
+  {"roughtime_pending", "正在获取网络时间…"},
+  {"roughtime_retry", "网络授时失败，将自动重试"},
   {"force_relay", "强制中继连接"},
   {"self_hosted_server_config", "自托管配置"},
   {"self_hosted_server_settings", "自托管设置"},
@@ -1694,6 +1700,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(video_quality_medium) \
   X(video_quality_low) \
   X(video_encode_format) \
+  X(roughtime) \
+  X(roughtime_pending) \
+  X(roughtime_retry) \
   X(force_relay) \
   X(self_hosted_server_config) \
   X(self_hosted_server_settings) \

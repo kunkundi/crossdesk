@@ -182,6 +182,7 @@ inline int ApplyMainWindowStrings(
       Text(localization::pause_video_when_minimized[language]));
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
+  strings.set_roughtime(Text(localization::roughtime[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
   strings.set_proxy_credential_hint(Text(localization::proxy_credential_hint[language]));
   strings.set_proxy_host_pending(Text(localization::proxy_host_pending[language]));

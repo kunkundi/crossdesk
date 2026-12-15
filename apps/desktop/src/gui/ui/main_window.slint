@@ -208,6 +208,7 @@ export global UiStrings {
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> proxy-credential-hint: "Use proxy credentials only on a trusted network.";
     in-out property <string> proxy-host-pending: "Waiting for the background host to confirm settings";
+    in-out property <string> roughtime: "Use third-party network time";
     in-out property <string> force-relay: "Force relay";
     in-out property <string> network-proxy: "Network proxy";
     in-out property <string> proxy-off: "No proxy";
@@ -895,6 +896,7 @@ export component MainWindow inherits Window {
     changed identity-rejected => { if !root.identity-rejected { root.confirm-registration = false; } }
     in property <bool> signal-reconnecting: false;
     in property <bool> server-restarting: false;
+    in property <string> network-time-status;
     in property <bool> signal-tls-error: false;
     in property <[RecentConnection]> recent-connections;
     in-out property <bool> recent-incoming: false;
@@ -1046,6 +1048,7 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
     in property <bool> host-proxy-save-pending;
+    in-out property <bool> roughtime-enabled: false;
     in-out property <bool> force-relay-enabled: false;
     in-out property <bool> self-hosted-enabled: false;
     in-out property <bool> autostart-enabled: false;
@@ -2502,6 +2505,7 @@ export component MainWindow inherits Window {
                     : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error)
                     : root.lan-listening ? (root.ip-only-status == "" ? GalleryStrings.texts[97] : "")
                     : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
+                : !self.online && root.network-time-status != "" ? root.network-time-status
                 : root.signal-tls-error ? UiStrings.tls-error
                 : root.identity-rejected ? UiStrings.identity-rejected
                 : root.server-restarting ? UiStrings.server-upgrading
@@ -3830,7 +3834,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[116];
-                            rows: 5 + (root.proxy-mode-index > 0 ? (proxy-row.stacked ? 3 : 2) : 0) + (root.proxy-check-result != "" ? 2 : 0) + (root.proxy-mode-index == 2 ? (root.proxy-username != "" ? 4 : 2) : 0) + (root.can-change-ip-only ? 0 : 2);
+                            rows: 6 + (root.proxy-mode-index > 0 ? (proxy-row.stacked ? 3 : 2) : 0) + (root.proxy-check-result != "" ? 2 : 0) + (root.proxy-mode-index == 2 ? (root.proxy-username != "" ? 4 : 2) : 0) + (root.can-change-ip-only ? 0 : 2);
                             SettingsRow {
                                 label: GalleryStrings.texts[257]; label-reserve: mode-select.width + 28px;
                                 mode-select := SettingsSelect {
@@ -3855,6 +3859,11 @@ export component MainWindow inherits Window {
                                 label: GalleryStrings.texts[206];
                                 checked <=> root.lan-listen-all-draft;
                                 enabled: root.ip-direct-enabled-draft;
+                            }
+                            SettingsToggleRow {
+                                label: UiStrings.roughtime;
+                                checked <=> root.roughtime-enabled;
+                                enabled: !root.settings-session-active && !root.ip-only-draft && root.proxy-mode-index == 0 && !root.host-proxy-save-pending;
                             }
                             if root.proxy-mode-index == 0 || root.proxy-mode-index == 3: SettingsToggleRow {
                                 label: UiStrings.force-relay;
