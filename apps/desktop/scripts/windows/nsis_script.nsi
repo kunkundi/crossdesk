@@ -170,12 +170,15 @@ installApp:
     ; The signed release determines file versions, not filesystem timestamps.
     SetOverwrite on
 
-    ; Main application executable path
+    ; Never let Ignore combine a previous executable with a new Slint ABI.
+    AllowSkipFiles off
     File /oname=CrossDesk.exe "${APP_BUILD_DIR}\crossdesk.exe"
+    File "${APP_BUILD_DIR}\slint_cpp.dll"
     File "${APP_BUILD_DIR}\crossdesk_updater.exe"
     ; Bundle service-side binaries required by the Windows service flow
     File "${APP_BUILD_DIR}\crossdesk_service.exe"
     File "${APP_BUILD_DIR}\crossdesk_session_helper.exe"
+    AllowSkipFiles on
     ; Publish the repair entry before service registration or verification can fail.
     File "/oname=${REPAIR_FILENAME}" "${REPAIR_SCRIPT}"
     SetShellVarContext all
@@ -184,8 +187,6 @@ installApp:
     SetShellVarContext current
     File "${APP_BUILD_DIR}\crossdesk_privacy_cursor_helper.exe"
     File "${APP_BUILD_DIR}\crossdesk_privacy_window.dll"
-    ; Require the Slint runtime so an incomplete build cannot be packaged.
-    File "${APP_BUILD_DIR}\slint_cpp.dll"
     ; Bundle the remaining runtime DLLs from the release output directory
     File /x crossdesk_unlock.dll /x crossdesk_privacy_window.dll /x slint_cpp.dll "${APP_BUILD_DIR}\*.dll"
     ; Amyuni usbmmidd_v2 virtual display driver for headless hosts. xmake
@@ -278,11 +279,11 @@ cancelUninstall:
     Abort
 
 uninstallApp:
-    ClearErrors
-    ExecWait '"$INSTDIR\CrossDesk.exe" --autostart-uninstall' $0
-    ${If} ${Errors}
-    ${OrIf} $0 != 0
-        MessageBox MB_ICONEXCLAMATION|MB_OK "$(RemoveAutostartFailed)"
+    ; A damaged installation may not be able to load the GUI's Slint DLL.
+    nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --autostart-uninstall'
+    Pop $0
+    ${If} $0 S!= "0"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(RemoveAutostartFailed)" /SD IDOK
     ${EndIf}
 
     ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
@@ -305,10 +306,9 @@ uninstallApp:
 
     Call un.UnregisterInstalledService
     ${If} $PurgeLocalData == ${BST_CHECKED}
-        ClearErrors
-        ExecWait '"$INSTDIR\CrossDesk.exe" --purge-local-data' $0
-        ${If} ${Errors}
-        ${OrIf} $0 != 0
+        nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --purge-local-data'
+        Pop $0
+        ${If} $0 S!= "0"
             MessageBox MB_ICONSTOP|MB_OK "$(PurgeFailed)" /SD IDOK
             SetErrorLevel 1
             Quit
@@ -418,14 +418,12 @@ Function .onInstFailed
 FunctionEnd
 
 Function StopInstalledService
-    IfFileExists "$INSTDIR\CrossDesk.exe" 0 stop_with_sc
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 stop_with_sc
 
     DetailPrint "$(StopService)"
-    ClearErrors
-    ExecWait '"$INSTDIR\CrossDesk.exe" --service-stop' $0
-    ${IfNot} ${Errors}
-    ${AndIf} $0 = 0
+    nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --stop'
+    Pop $0
+    ${If} $0 S== "0"
         Return
     ${EndIf}
 
@@ -495,10 +493,9 @@ Function VerifyUnattendedUpgrade
     SetRegView 32
     ${If} $1 = 1
     ${OrIf} $UnattendedBeforeInstall = 1
-        ClearErrors
-        ExecWait '"$INSTDIR\CrossDesk.exe" --service-start' $0
-        ${IfNot} ${Errors}
-        ${AndIf} $0 = 0
+        nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --start'
+        Pop $0
+        ${If} $0 S== "0"
             nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --verify-upgrade "${SERVICE_BUILD_ID}"'
             Pop $0
             StrCmp $0 "0" verified_upgrade
@@ -516,16 +513,14 @@ Function un.UnregisterInstalledService
     ${EndIf}
     DeleteRegKey HKLM "Software\CrossDesk\Unattended"
     SetRegView 32
-    IfFileExists "$INSTDIR\CrossDesk.exe" 0 unregister_with_sc
+    IfFileExists "$INSTDIR\crossdesk_service.exe" 0 unregister_with_sc
 
-    DetailPrint "$(StopService)"
-    ExecWait '"$INSTDIR\CrossDesk.exe" --service-stop' $0
-    ${If} $0 = 0
-        DetailPrint "$(RemoveService)"
-        ExecWait '"$INSTDIR\CrossDesk.exe" --service-uninstall' $0
-        ${If} $0 = 0
-            Return
-        ${EndIf}
+    ; --uninstall waits for the service to stop before deleting it.
+    DetailPrint "$(RemoveService)"
+    nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --uninstall'
+    Pop $0
+    ${If} $0 S== "0"
+        Return
     ${EndIf}
 
 unregister_with_sc:

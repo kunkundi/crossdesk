@@ -452,13 +452,13 @@ bool MigrateInstalledAutostart(const std::string& app_name, bool relocate_login_
 namespace {
 
 bool CollectInstalledAutostart(const std::string& app_name,
+                              const std::wstring& executable,
                               TaskScheduler& scheduler,
                               std::vector<std::wstring>& matching_tasks,
                               bool& matching_run_entry) {
   matching_tasks.clear();
   matching_run_entry = false;
   const auto name = FromUtf8(app_name);
-  const auto executable = FromUtf8(GetAutostartExecutablePath());
   if (name.empty() || executable.empty()) return false;
   if (!scheduler.Open()) return false;
   ComPtr<IRegisteredTaskCollection> tasks;
@@ -502,15 +502,22 @@ bool IsInstalledAutostartAbsent(const std::string& app_name) {
   TaskScheduler scheduler;
   std::vector<std::wstring> tasks;
   bool run_entry = false;
-  return CollectInstalledAutostart(app_name, scheduler, tasks, run_entry) &&
+  return CollectInstalledAutostart(app_name, CurrentExecutablePath(), scheduler,
+                                   tasks, run_entry) &&
          tasks.empty() && !run_entry;
 }
 
 bool RemoveInstalledAutostart(const std::string& app_name) {
+  return RemoveInstalledAutostart(app_name, CurrentExecutablePath());
+}
+
+bool RemoveInstalledAutostart(const std::string& app_name,
+                              const std::wstring& executable) {
   TaskScheduler scheduler;
   std::vector<std::wstring> tasks;
   bool run_entry = false;
-  if (!CollectInstalledAutostart(app_name, scheduler, tasks, run_entry)) return false;
+  if (!CollectInstalledAutostart(app_name, executable, scheduler, tasks, run_entry))
+    return false;
   // Collect names first; deleting during enumeration can change its indices.
   for (const auto& task : tasks) {
     auto task_name = MakeBstr(task);

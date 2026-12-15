@@ -193,24 +193,6 @@ int HandleServiceCliCommand(const std::string& command) {
     return success ? 0 : 1;
   }
 
-  if (command == "--purge-unattended-profile" || command == "--purge-local-data") {
-    crossdesk::platform::SingleInstanceGuard gui;
-    std::string error;
-    if (gui.TryAcquire(crossdesk::platform::InstanceRole::kClient, error) !=
-            crossdesk::platform::InstanceResult::kAcquired ||
-        crossdesk::SharedHostIdentity::GuiPresent() ||
-        crossdesk::QueryCrossDeskServiceRegistration(GetSiblingServiceExecutablePath().wstring()) !=
-            crossdesk::ServiceRegistrationState::not_installed) {
-      std::cerr << "Close CrossDesk and remove its service before deleting the machine profile.\n";
-      return 1;
-    }
-    const auto result = command == "--purge-local-data"
-        ? crossdesk::RemoveUninstallData()
-        : crossdesk::unattended_detail::RemovePrivateDirectory(crossdesk::UnattendedDataPath());
-    if (result) std::cerr << "Could not delete CrossDesk data (Win32 " << result << ").\n";
-    return static_cast<int>(result);
-  }
-
   if (command == "--service-uninstall") {
     bool success = crossdesk::UninstallCrossDeskService();
     std::cout << (success ? "uninstall ok" : "uninstall failed") << std::endl;
@@ -501,6 +483,10 @@ int main(int argc, char* argv[]) {
     if (std::strcmp(argv[1], "--service-install") == 0) {
       return crossdesk::RunServiceInstallCommand(GetSiblingServiceExecutablePath().wstring());
     }
+    const bool purge_local_data = std::strcmp(argv[1], "--purge-local-data") == 0;
+    if (purge_local_data || std::strcmp(argv[1], "--purge-unattended-profile") == 0) {
+      return crossdesk::RunServicePurgeCommand(purge_local_data);
+    }
     crossdesk::platform::SingleInstanceGuard cli_instance;
     // Unattended changes acquire this lease in the shared GUI/CLI entry point.
     const bool unattended_change = std::strcmp(argv[1], "--unattended-enable") == 0 ||
@@ -508,11 +494,8 @@ int main(int argc, char* argv[]) {
     if (!unattended_change &&
         AcquireInstance(cli_instance, crossdesk::platform::InstanceRole::kServiceCli) !=
             crossdesk::platform::InstanceResult::kAcquired) return 1;
-    // The uninstaller removes the log directory, so never open a sink in it.
-    if (std::strcmp(argv[1], "--purge-local-data") != 0) {
-      crossdesk::PathManager paths("CrossDesk");
-      crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-service-cli");
-    }
+    crossdesk::PathManager paths("CrossDesk");
+    crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-service-cli");
     return HandleServiceCliCommand(argv[1]);
   }
 #endif

@@ -84,9 +84,11 @@ inline std::wstring BuildAutostartTaskXml(const std::wstring& user_sid,
 bool EnableAutostart(const std::string& app_name, const std::string& executable_path,
                      const std::function<bool()>& finish_setup);
 
-// Installer cleanup: remove tasks for this executable across users, preserving
-// registrations belonging to other installation/portable directories.
+// Only remove registrations for the exact GUI path, including across users.
+// The service CLI targets the sibling GUI even if it can no longer start.
 bool RemoveInstalledAutostart(const std::string& app_name);
+bool RemoveInstalledAutostart(const std::string& app_name,
+                              const std::wstring& executable);
 
 // Read-only counterpart of RemoveInstalledAutostart. Includes disabled tasks
 // across users and this user's legacy Run entry for the current executable.
