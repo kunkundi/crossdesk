@@ -18,6 +18,8 @@ interface WarningObstacle { x: number; y: number; width: number; height: number;
 const mouseBarWidth: number = 140;
 const mousePointerLift: number = 24;
 const pinnedCursorExtent: number = 16;
+const wheelThreshold: number = 8;
+const middleHoldMs: number = 350;
 // The arrow paints 21.5 of the SVG viewBox's 48 units.
 const cursorGlyphSize: number = 15 * 48 / 21.5;
 const orbSize: number = 54;
@@ -116,6 +118,8 @@ export struct MobileRemoteView {
   private orbViewVisible: boolean = false;
   private orbTimer: number = -1;
   private barTouches: Map<number, TouchObject> = new Map();
+  private middleTimer: number = -1;
+  private wheelStartX: number = 0;
   private wheelY: number = 0;
   private surfaceFocused: boolean = false;
   private layoutKeyboard = new MobileKeyboardInput((text: string) => this.controller?.text(text),
@@ -247,6 +251,7 @@ export struct MobileRemoteView {
     if (this.nativeInput.reset() || (this.penId >= 0 && this.nativePenStroke)) this.controller?.touchFrame([]);
     this.penId = -1;
     if (this.gameActive) this.gameReset++;
+    this.cancelMiddleHold();
     this.touches.cancel(); this.mouse.release(); this.barTouches.clear();
     this.leftHeld = this.rightHeld = this.wheelHeld = this.gripHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
@@ -470,32 +475,64 @@ export struct MobileRemoteView {
       this.finishOrbTouch();
     }
   }
+  private cancelMiddleHold(): void {
+    if (this.middleTimer >= 0) clearTimeout(this.middleTimer);
+    this.middleTimer = -1;
+  }
+  private startWheel(p: TouchObject): void {
+    this.wheelStartX = p.windowX;
+    this.wheelY = p.windowY;
+    this.mouse.aimVirtualPointer();
+    this.middleTimer = setTimeout(() => {
+      this.middleTimer = -1;
+      this.mouse.middleButton(true);
+    }, middleHoldMs);
+  }
+  private moveWheel(p: TouchObject, previous: TouchObject): void {
+    if (this.mouse.middle) {
+      this.moveMouseBar(p.windowX - previous.windowX, p.windowY - previous.windowY);
+      return;
+    }
+    const delta = p.windowY - this.wheelY;
+    this.wheelPhase = (this.wheelPhase + (p.windowY - previous.windowY) * 0.65) % 5;
+    if (Math.abs(p.windowX - this.wheelStartX) > wheelThreshold || Math.abs(delta) > wheelThreshold) {
+      this.cancelMiddleHold();
+    }
+    if (Math.abs(delta) > wheelThreshold) {
+      this.mouse.scroll(delta);
+      this.wheelY = p.windowY;
+    }
+  }
+  private endBarPress(button: number, cancelled: boolean): void {
+    this.barTouches.delete(button);
+    if (button === 1) {
+      const tap = !cancelled && this.middleTimer >= 0;
+      this.cancelMiddleHold();
+      if (tap) this.mouse.middleButton(true);
+      this.mouse.middleButton(false);
+    } else this.mouse.button(button === 0, false);
+  }
   private barTouch(event: TouchEvent, button: number): void {
     this.touches.forgetTap();
     const previous = this.barTouches.get(button);
     const p = previous ? event.changedTouches.find((t: TouchObject) => t.id === previous.id) : event.changedTouches[0];
     if (event.type === TouchType.Cancel) {
-      this.barTouches.delete(button);
-      if (button !== 1) this.mouse.button(button === 0, false);
+      this.endBarPress(button, true);
     } else if (!p) return;
     else if (event.type === TouchType.Down && !previous) {
       this.barTouches.set(button, p);
-      if (button === 1) this.wheelY = p.screenY;
       this.physicalCursor = false; this.hideSystemPointer(false);
-      if (button === 1) this.mouse.aimVirtualPointer();
-      if (button !== 1) this.mouse.button(button === 0, true);
-    } else if (event.type === TouchType.Move && previous) {
-      if (button === 1) {
-        const delta = p.screenY - this.wheelY;
-        this.wheelPhase = (this.wheelPhase + (p.screenY - previous.screenY) * 0.65) % 5;
-        if (Math.abs(delta) > 8) { this.mouse.scroll(delta); this.wheelY = p.screenY; }
-      } else if (this.mouse.held() && (p.screenX !== previous.screenX || p.screenY !== previous.screenY)) {
-        this.moveMouseBar(p.screenX - previous.screenX, p.screenY - previous.screenY);
+      if (button === 1) this.startWheel(p);
+      else this.mouse.button(button === 0, true);
+    } else if ((event.type === TouchType.Move || event.type === TouchType.Up) && previous) {
+      if (p.windowX !== previous.windowX || p.windowY !== previous.windowY) {
+        if (button === 1) this.moveWheel(p, previous);
+        else if (event.type === TouchType.Move && this.mouse.held()) {
+          this.moveMouseBar(p.windowX - previous.windowX, p.windowY - previous.windowY);
+        }
       }
-      this.barTouches.set(button, p);
-    } else if (event.type === TouchType.Up && previous) {
-      this.barTouches.delete(button);
-      if (button !== 1) this.mouse.button(button === 0, false);
+      if (event.type === TouchType.Up) this.endBarPress(button, false);
+      else this.barTouches.set(button, p);
     }
     this.leftHeld = this.mouse.left; this.rightHeld = this.mouse.right;
     this.wheelHeld = this.barTouches.has(1);
@@ -996,13 +1033,20 @@ export struct MobileRemoteView {
                 .blendMode(BlendMode.SRC)
             }
           }.width(44).height(44)
-            .accessibilityText(button === 0 ? tr("鼠标左键，按住拖动") : button === 1 ? tr("滚轮，上下滑动") : tr("鼠标右键，按住拖动"))
+            .accessibilityText(button === 0 ? tr("鼠标左键，按住拖动") : button === 1 ?
+              tr("鼠标滚轮") + ' ' + tr("轻点可单击中键，上下滑动可滚动，长按后可拖动") : tr("鼠标右键，按住拖动"))
             .accessibilityLevel('yes').accessibilityRole(AccessibilityRoleType.BUTTON)
             .onAccessibilityActionIntercept((action: AccessibilityAction) => {
               if (action !== AccessibilityAction.ACCESSIBILITY_CLICK) return AccessibilityActionInterceptResult.ACTION_CONTINUE;
-              this.mouse.aimVirtualPointer();
-              if (button === 1) this.mouse.scroll(1);
-              else this.mouse.click(button === 2);
+              if (button === 1) {
+                if (!this.wheelHeld) {
+                  this.mouse.middleButton(true);
+                  this.mouse.middleButton(false);
+                }
+              } else {
+                this.mouse.aimVirtualPointer();
+                this.mouse.click(button === 2);
+              }
               return AccessibilityActionInterceptResult.ACTION_INTERCEPT;
             })
             .onTouch((event: TouchEvent) => this.barTouch(event, button))

@@ -29,11 +29,11 @@ extension CGPoint {
     private(set) var y: Float = 0.5
     private(set) var revision: UInt64 = 0
     private var gestureLeft = false
-    private var virtualLeft = false
-    private var virtualRight = false
+    enum Button: Int { case left = 1, right = 2, middle = 4 }
+    private var virtualButtons = 0
     private(set) var hardwareButtons: Int = 0
     private var buttons: Int {
-        hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight ? 2 : 0)
+        hardwareButtons | virtualButtons | (gestureLeft ? 1 : 0)
     }
 
     private func sendChanges(from previous: Int) {
@@ -53,7 +53,7 @@ extension CGPoint {
         sendChanges(from: previous)
     }
 
-    var hasVirtualButton: Bool { virtualLeft || virtualRight }
+    var hasVirtualButton: Bool { virtualButtons != 0 }
 
     func position(x: Float, y: Float) {
         self.x = min(max(x, 0), 1)
@@ -94,15 +94,16 @@ extension CGPoint {
         sendChanges(from: previous)
     }
 
-    func setVirtualButton(left: Bool, down: Bool) {
-        guard (left ? virtualLeft : virtualRight) != down else { return }
+    func setVirtualButton(_ button: Button, down: Bool) {
+        let bit = button.rawValue
+        guard (virtualButtons & bit != 0) != down else { return }
         if down {
             setGestureLeft(false)
             revision &+= 1
         }
         aimVirtualPointer()
         let previous = buttons
-        if left { virtualLeft = down } else { virtualRight = down }
+        if down { virtualButtons |= bit } else { virtualButtons &= ~bit }
         sendChanges(from: previous)
     }
 
@@ -122,8 +123,9 @@ extension CGPoint {
     @MainActor func releaseAll() {
         setHardwareButtons(0)
         setGestureLeft(false)
-        setVirtualButton(left: true, down: false)
-        setVirtualButton(left: false, down: false)
+        setVirtualButton(.left, down: false)
+        setVirtualButton(.right, down: false)
+        setVirtualButton(.middle, down: false)
         revision &+= 1
         touchSurface?.cancelInput()
         didCancel?()

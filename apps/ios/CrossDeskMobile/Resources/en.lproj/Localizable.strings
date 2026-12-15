@@ -24,7 +24,7 @@
 "SRTP 已启用" = "SRTP enabled";
 "TLS 证书校验失败" = "TLS certificate verification failed";
 "TURN 中继" = "TURN relay";
-"上下滑动，可滑出按键范围" = "Slide up and down to slide out of the key range";
+"轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Tap to middle-click, swipe up or down to scroll, or hold and drag with the middle button.";
 "丢包率" = "Loss Rate";
 "中" = "Medium";
 "优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Prioritizes keeping the picture smooth, and will reduce resolution more aggressively when bandwidth or encoding pressure is high.";

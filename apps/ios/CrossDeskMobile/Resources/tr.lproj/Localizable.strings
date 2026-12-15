@@ -24,7 +24,7 @@
 "SRTP 已启用" = "SRTP etkin";
 "TLS 证书校验失败" = "TLS sertifikası doğrulanamadı";
 "TURN 中继" = "TURN aktarıcısı";
-"上下滑动，可滑出按键范围" = "Parmağınızı yukarı veya aşağı kaydırabilirsiniz. Tuşun dışına da çıkabilirsiniz.";
+"轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Orta tıklama için dokunun, kaydırmak için yukarı veya aşağı sürükleyin. Orta tuşla sürüklemek için önce basılı tutun.";
 "丢包率" = "Paket kaybı oranı";
 "中" = "Orta";
 "优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Akıcılığa öncelik verir. Bant genişliği veya kodlama kapasitesi yetersiz kaldığında çözünürlüğü daha hızlı düşürür.";

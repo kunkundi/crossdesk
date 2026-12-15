@@ -620,7 +620,7 @@ Drag the desktop with one finger to bring the target under the arrow.
 Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays
-the video without resizing it and avoids the computer keyboard. Hold either mouse
+the video without resizing it and avoids the computer keyboard. Hold the left or right mouse
 button and drag the same finger, including beyond the key bounds, to drag at the
 remote cursor; lifting the finger releases that button. Moving another finger on
 the video while holding a button also works. The flat split design has unlabelled
@@ -628,6 +628,8 @@ left/right paddles and an 18 × 30 pt wheel face, separated by clear gutters;
 all three touch targets remain 44 × 44 pt. There are no shadows, bevels or press
 displacement: pressing changes only the face color. Uniform horizontal wheel
 treads cycle vertically with the finger and stop when it lifts.
+Tap the wheel to middle-click. To drag with the middle button, hold the wheel still
+for about 350 ms, then slide your finger. Lift to release.
 Swipe the wheel up/down, including beyond its bounds, to scroll at any zoom
 level. Check both pointer modes, button cancellation, display changes, rotation,
 and backgrounding on a device; each must leave remote buttons released.

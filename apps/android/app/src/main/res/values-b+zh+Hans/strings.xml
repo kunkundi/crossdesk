@@ -329,7 +329,8 @@
     <string name="text_1184a97edd8e1646" formatted="false">"鼠标右键，按住并拖动，松开结束拖拽"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"鼠标左键，按住并拖动，松开结束拖拽"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"鼠标控制"</string>
-    <string name="text_cba62aeeb4a63a23" formatted="false">"鼠标滚轮，上下滑动，可滑出按键范围"</string>
+    <string name="text_d2f8a08c376d2e9f" formatted="false">"鼠标滚轮"</string>
+    <string name="text_9ec9daaf1a540f60" formatted="false">"轻点可单击中键，上下滑动可滚动，长按后可拖动"</string>
     <string name="text_9aa238fc6121dede" formatted="false">"，丢包率 "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">"，发送 "</string>
     <string name="text_ba9a792d063a8c86" formatted="false">"，已保存密码"</string>

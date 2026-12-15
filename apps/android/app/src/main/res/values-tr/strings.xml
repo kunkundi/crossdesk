@@ -329,7 +329,8 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Sağ fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Sol fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Fare denetimi"</string>
-    <string name="text_cba62aeeb4a63a23" formatted="false">"Fare tekerleği: yukarı veya aşağı kaydırın. Parmağınızı düğmenin dışına kaydırabilirsiniz"</string>
+    <string name="text_d2f8a08c376d2e9f" formatted="false">"Fare tekerleği"</string>
+    <string name="text_9ec9daaf1a540f60" formatted="false">"Orta tıklama için dokunun, kaydırmak için yukarı veya aşağı sürükleyin. Orta tuşla sürüklemek için önce basılı tutun."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", paket kaybı "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", gönderilen "</string>
     <string name="text_ba9a792d063a8c86" formatted="false">", parola kayıtlı"</string>

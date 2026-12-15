@@ -329,7 +329,8 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Rechte Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Linke Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Maussteuerung"</string>
-    <string name="text_cba62aeeb4a63a23" formatted="false">"Mausrad, nach oben und unten schieben, um aus dem Tastenbereich zu gleiten"</string>
+    <string name="text_d2f8a08c376d2e9f" formatted="false">"Mausrad"</string>
+    <string name="text_9ec9daaf1a540f60" formatted="false">"Tippen für einen Mittelklick, nach oben oder unten wischen zum Scrollen oder gedrückt halten und mit der mittleren Maustaste ziehen."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", Paketverlustrate "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", senden "</string>
     <string name="text_ba9a792d063a8c86" formatted="false">", Passwort gespeichert"</string>

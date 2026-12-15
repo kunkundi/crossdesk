@@ -812,19 +812,19 @@
       "tr": "Küçük resimleri ve ana önizlemeyi yeniden boyutlandırmak için yukarı veya aşağı sürükleyin",
       "he": "גררו למעלה או למטה כדי לשנות את גודל התמונות הממוזערות והתצוגה הראשית"
     },
-    "上下滑动，可滑出按键范围": {
-      "zh-Hans": "上下滑动，可滑出按键范围",
-      "en": "Slide up and down to slide out of the key range",
-      "zh-Hant": "上下滑動，可滑出按鍵範圍",
-      "ja": "上下にスライドしてキー範囲外にスライドします",
-      "ko": "키 범위에서 벗어나려면 위아래로 슬라이드하세요.",
-      "de": "Nach oben und unten schieben, um aus dem Tastenbereich herauszurutschen",
-      "fr": "Faites glisser vers le haut et vers le bas pour sortir de la plage de touches",
-      "es": "Deslice hacia arriba y hacia abajo para salir del rango de teclas",
-      "pt-BR": "Deslize para cima e para baixo para sair do intervalo de teclas",
-      "ru": "Сдвиньте вверх и вниз, чтобы выйти за пределы диапазона клавиш.",
-      "tr": "Parmağınızı yukarı veya aşağı kaydırabilirsiniz. Tuşun dışına da çıkabilirsiniz.",
-      "he": "אפשר להחליק למעלה ולמטה אל מחוץ לאזור המקשים"
+    "轻点可单击中键，上下滑动可滚动，长按后可拖动": {
+      "zh-Hans": "轻点可单击中键，上下滑动可滚动，长按后可拖动",
+      "en": "Tap to middle-click, swipe up or down to scroll, or hold and drag with the middle button.",
+      "ru": "Коснитесь для щелчка средней кнопкой, проведите вверх или вниз для прокрутки или удерживайте и перетаскивайте средней кнопкой.",
+      "zh-Hant": "輕點可按一下中鍵，上下滑動可捲動，長按後可拖曳",
+      "ja": "タップで中クリック、上下にスワイプでスクロール、長押ししてから動かすと中ボタンでドラッグします。",
+      "ko": "가볍게 탭하면 가운데 버튼을 클릭합니다. 위아래로 밀어 스크롤하거나 길게 누른 후 드래그하세요.",
+      "de": "Tippen für einen Mittelklick, nach oben oder unten wischen zum Scrollen oder gedrückt halten und mit der mittleren Maustaste ziehen.",
+      "fr": "Touchez pour faire un clic du milieu, balayez vers le haut ou le bas pour faire défiler ou maintenez le doigt appuyé puis faites glisser.",
+      "es": "Toca para hacer clic con el botón central, desliza hacia arriba o abajo para desplazarte o mantén pulsado y arrastra.",
+      "pt-BR": "Toque para clicar com o botão do meio, deslize para cima ou para baixo para rolar ou mantenha pressionado e arraste.",
+      "tr": "Orta tıklama için dokunun, kaydırmak için yukarı veya aşağı sürükleyin. Orta tuşla sürüklemek için önce basılı tutun.",
+      "he": "הקישו ללחיצה על הלחצן האמצעי, החליקו מעלה או מטה לגלילה או לחצו לחיצה ממושכת וגררו."
     },
     "下拉刷新": {
       "zh-Hans": "下拉刷新",
@@ -8022,20 +8022,6 @@
       "tr": "Kaynak kodu sürümü: ",
       "he": "גרסת קוד המקור: "
     },
-    "滚轮，上下滑动": {
-      "zh-Hans": "滚轮，上下滑动",
-      "en": "Scroll wheel; swipe up or down",
-      "ru": "Колесо: проведите вверх или вниз",
-      "zh-Hant": "滾輪，上下滑動",
-      "ja": "ホイール：上下にスワイプ",
-      "ko": "휠: 위아래로 스와이프",
-      "de": "Mausrad; nach oben oder unten wischen",
-      "fr": "Molette : balayez vers le haut ou le bas",
-      "es": "Rueda: desliza arriba o abajo",
-      "pt-BR": "Roda: deslize para cima ou para baixo",
-      "tr": "Kaydırma tekerleği: yukarı veya aşağı kaydırın",
-      "he": "גלגלת; החלקה למעלה או למטה"
-    },
     "点击修改端口": {
       "zh-Hans": "点击修改端口",
       "en": "Click to edit the port",
@@ -12557,20 +12543,6 @@
       "ru": "Колесо мыши",
       "tr": "Fare tekerleği",
       "he": "גלגלת"
-    },
-    "鼠标滚轮，上下滑动，可滑出按键范围": {
-      "zh-Hans": "鼠标滚轮，上下滑动，可滑出按键范围",
-      "en": "Mouse wheel, slide up and down to slide out of the key range",
-      "zh-Hant": "滑鼠滾輪，上下滑動，可滑出按鍵範圍",
-      "ja": "マウスホイール、上下にスライドしてキー範囲外にスライドします",
-      "ko": "마우스 휠, 위아래로 밀어 키 범위 밖으로 슬라이드",
-      "de": "Mausrad, nach oben und unten schieben, um aus dem Tastenbereich zu gleiten",
-      "fr": "Molette de la souris, faites-la glisser de haut en bas pour sortir de la plage de touches",
-      "es": "Rueda del mouse, deslícela hacia arriba y hacia abajo para salir del rango de teclas",
-      "pt-BR": "Roda do mouse, deslize para cima e para baixo para sair do intervalo de teclas",
-      "ru": "Колесо мыши: проведите вверх и вниз, чтобы выйти за пределы диапазона клавиш.",
-      "tr": "Fare tekerleği: yukarı veya aşağı kaydırın. Parmağınızı düğmenin dışına kaydırabilirsiniz",
-      "he": "גלגלת, החלקה למעלה ולמטה, אפשר להחליק אל מחוץ לתחום המקש"
     },
     "（仅在交互终端显示）": {
       "zh-Hans": "（仅在交互终端显示）",
@@ -20569,7 +20541,8 @@
       "鼠标右键，按住并拖动，松开结束拖拽",
       "鼠标左键，按住并拖动，松开结束拖拽",
       "鼠标控制",
-      "鼠标滚轮，上下滑动，可滑出按键范围",
+      "鼠标滚轮",
+      "轻点可单击中键，上下滑动可滚动，长按后可拖动",
       "，丢包率 ",
       "，发送 ",
       "，已保存密码",
@@ -20796,7 +20769,7 @@
       "SRTP 已启用",
       "TLS 证书校验失败",
       "TURN 中继",
-      "上下滑动，可滑出按键范围",
+      "轻点可单击中键，上下滑动可滚动，长按后可拖动",
       "丢包率",
       "中",
       "优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。",
@@ -21431,7 +21404,8 @@
       "清除预览图？",
       "源码与构建说明",
       "源码版本",
-      "滚轮，上下滑动",
+      "鼠标滚轮",
+      "轻点可单击中键，上下滑动可滚动，长按后可拖动",
       "版本",
       "电脑",
       "画中画已关闭",

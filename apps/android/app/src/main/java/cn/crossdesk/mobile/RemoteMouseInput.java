@@ -13,7 +13,8 @@ final class RemoteMouseInput {
     RelativeMotion relativeMotion;
     private final Sender sender;
     private float x = .5f, y = .5f;
-    private boolean gestureLeft, virtualLeft, virtualRight;
+    private boolean gestureLeft;
+    private int virtualButtons;
     private int hardwareButtons;
     private final Set<Integer> backButtonDevices = new HashSet<>();
     // Remember where each hover press began, including presses that started in a black margin.
@@ -23,12 +24,12 @@ final class RemoteMouseInput {
     float viewportWidth, viewportHeight;
 
     RemoteMouseInput(Sender sender) { this.sender = sender; }
-    boolean hasVirtualButton() { return virtualLeft || virtualRight; }
+    boolean hasVirtualButton() { return virtualButtons != 0; }
     boolean hasPressedButton() { return buttons() != 0; }
     long revision() { return revision; }
     private int buttons() {
-        return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0)
-                | (virtualRight || !backButtonDevices.isEmpty() ? 2 : 0)
+        return hardwareButtons | virtualButtons | (gestureLeft ? 1 : 0)
+                | (!backButtonDevices.isEmpty() ? 2 : 0)
                 | (hoverMiddleDevices.containsValue(true) ? 4 : 0);
     }
     static boolean isRightButtonBack(KeyEvent event) {
@@ -96,15 +97,18 @@ final class RemoteMouseInput {
         if (hasVirtualButton() || (buttons() & (1 << ((down - 1) / 2))) != 0) return;
         send(down, 0); send(up, 0);
     }
-    void virtualButton(boolean left, boolean down) {
-        if ((left ? virtualLeft : virtualRight) == down) return;
-        if (down) {
+    void virtualButton(int bit, boolean down) {
+        setVirtualButtons(down ? virtualButtons | bit : virtualButtons & ~bit);
+    }
+    private void setVirtualButtons(int mask) {
+        if (mask == virtualButtons) return;
+        if ((mask & ~virtualButtons) != 0) {
             gestureLeft(false);
             revision++;
         }
         if (aimVirtualPointer != null) aimVirtualPointer.run();
         int previous = buttons();
-        if (left) virtualLeft = down; else virtualRight = down;
+        virtualButtons = mask;
         sendChanges(previous);
     }
     void scroll(int direction) {
@@ -145,8 +149,7 @@ final class RemoteMouseInput {
         sendChanges(previous);
         hardwareButtons(0);
         gestureLeft(false);
-        virtualButton(true, false);
-        virtualButton(false, false);
+        setVirtualButtons(0);
         revision++;
         if (didCancel != null) didCancel.run();
     }
