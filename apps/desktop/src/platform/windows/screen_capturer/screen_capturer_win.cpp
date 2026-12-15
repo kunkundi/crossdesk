@@ -2164,8 +2164,6 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
         }
         const bool secure_capture_started =
             !previous.capture_active && status.capture_active;
-        const bool secure_capture_ended =
-            previous.capture_active && !status.capture_active;
         capture_stage_started_tick = now;
         LOG_INFO(
             "Windows capturer secure desktop state: active={}, stage='{}', "
@@ -2173,32 +2171,29 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
             status.capture_active, status.interactive_stage,
             status.active_session_id);
         if (secure_capture_started) {
+          desktop_was_unavailable = true;
           post_secure_restart_pending = false;
           post_secure_desktop_waiting_for_frame_.store(
               false, std::memory_order_relaxed);
           post_secure_desktop_started_tick_.store(0, std::memory_order_relaxed);
-        } else if (secure_capture_ended) {
-          post_secure_restart_pending = true;
-          post_secure_restart_deadline_tick =
-              now + kPostSecureDesktopRestartTimeoutMs;
-          last_post_secure_restart_tick = 0;
-          post_secure_desktop_waiting_for_frame_.store(
-              true, std::memory_order_relaxed);
-          post_secure_desktop_started_tick_.store(now,
-                                                  std::memory_order_relaxed);
         }
       }
     }
 
-    // A locked session can still report Default, and helper status can be
-    // unavailable. Observe local unlocks independently so recovery publishes
-    // a fresh capture-running notification in either case.
-    if (desktop_available && desktop_was_unavailable) {
+    // Unlock can precede the first service sample. Wait for both the user
+    // desktop and the end of secure capture (including any consent UI).
+    if (desktop_available && !status.capture_active && desktop_was_unavailable) {
       desktop_was_unavailable = false;
       post_secure_restart_pending = true;
       post_secure_restart_deadline_tick =
           now + kPostSecureDesktopRestartTimeoutMs;
       last_post_secure_restart_tick = 0;
+      // Allow normal frames now, but keep the secure cursor until the first
+      // fresh frame has published its embedded-cursor state.
+      secure_desktop_capture_active_.store(false, std::memory_order_relaxed);
+      post_secure_desktop_started_tick_.store(now, std::memory_order_relaxed);
+      post_secure_desktop_waiting_for_frame_.store(
+          true, std::memory_order_relaxed);
     }
 
     if ((!desktop_available || status.capture_active) &&
