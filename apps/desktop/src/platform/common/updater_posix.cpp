@@ -85,23 +85,59 @@ fs::path HelperPath(const fs::path& application) {
   return application.parent_path() / "crossdesk_updater";
 }
 std::shared_ptr<void> PinHelper(const fs::path&) { return {}; }
-void RestoreServices() {}
 
-int Run(const fs::path& executable, const std::vector<std::string>& arguments, bool elevate) {
-  // Platform-specific elevation builds a fixed argv and calls this with false.
-  if (elevate) throw std::runtime_error("Use platform elevation entry point");
+bool InstalledExecutable(const fs::path& path) {
+  // The helper runs as root, but the installed program must run as a desktop user.
+  constexpr auto required = fs::perms::others_read | fs::perms::others_exec;
+  const auto status = fs::symlink_status(path);
+  return fs::is_regular_file(status) && (status.permissions() & required) == required &&
+         fs::file_size(path) > 0 && access(path.c_str(), X_OK) == 0;
+}
+
+int Run(const fs::path& executable, const std::vector<std::string>& arguments, std::string* output) {
   std::vector<std::string> args{executable.string()};
   args.insert(args.end(), arguments.begin(), arguments.end());
   auto argv = Argv(args);
+  int descriptors[2] = {-1, -1};
+  if (output && pipe(descriptors)) throw std::runtime_error("Cannot read installer output");
+  ScopedFd reader(descriptors[0]), writer(descriptors[1]);
   const pid_t pid = fork();
   if (pid < 0) throw std::runtime_error("Cannot start installer");
   if (pid == 0) {
+    if (output) {
+      close(reader.value);
+      if (dup2(writer.value, STDOUT_FILENO) < 0) _exit(127);
+      if (writer.value != STDOUT_FILENO) close(writer.value);
+    }
     execv(executable.c_str(), argv.data());
     _exit(127);
+  }
+  // Only short status records are expected. Drain extra output before waitpid
+  // so a verbose child cannot block, but never accept a truncated record.
+  char record[4096], discard[1024];
+  std::size_t used = 0;
+  bool valid = true;
+  if (output) {
+    close(writer.release());
+    for (;;) {
+      const auto n = used < sizeof(record)
+          ? read(reader.value, record + used, sizeof(record) - used)
+          : read(reader.value, discard, sizeof(discard));
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) {
+        if (n < 0) valid = false;
+        break;
+      }
+      if (used == sizeof(record)) valid = false;
+      else used += static_cast<std::size_t>(n);
+    }
+    close(reader.release());
   }
   int status = 0;
   pid_t result;
   do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+  if (!valid) throw std::runtime_error("Invalid installer output");
+  if (output) output->assign(record, used);
   return result == pid && WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 

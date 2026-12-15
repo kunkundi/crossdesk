@@ -46,8 +46,12 @@ void WaitForCommit(const fs::path& job, const char* marker = "commit") {
 int Install(const fs::path& job) {
   if (!IsPrivileged()) return 2;
   fs::path stage;
+#ifdef _WIN32
   int result = 1;
   bool restore_services = true;
+#else
+  auto result = InstallResult::kNotStarted;
+#endif
   try {
     const auto request = ReadRequest(job);
     stage = PrivateDirectory();
@@ -77,9 +81,17 @@ int Install(const fs::path& job) {
 #endif
           WaitForApplicationExit(request.application);
         },
-        [&] { InstallPackage(package, request.application); }});
-    result = 0;
+        [&] {
 #ifdef _WIN32
+          InstallPackage(package, request.application);
+#else
+          // No exception after this point can imply that the old files are intact.
+          result = InstallResult::kRepairRequired;
+          result = InstallPackage(package, request.application, request.artifact);
+#endif
+        }});
+#ifdef _WIN32
+    result = 0;
   } catch (const FileInstallFailure& error) {
     std::cerr << error.what() << '\n';
     result = error.exit_code;
@@ -91,12 +103,14 @@ int Install(const fs::path& job) {
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
   }
+#ifdef _WIN32
   if (restore_services) RestoreServices();
+#endif
   if (!stage.empty()) {
     std::error_code ignored;
     fs::remove_all(stage, ignored);
   }
-  return result;
+  return static_cast<int>(result);
 }
 
 int Coordinate(const fs::path& job) {
@@ -112,6 +126,7 @@ int Coordinate(const fs::path& job) {
   std::unique_ptr<MaintenanceLock> maintenance;
 #else
   std::future<int> elevated;
+  bool installation_requested = false;
 #endif
   try {
     const auto request = ReadRequest(job);
@@ -153,21 +168,36 @@ int Coordinate(const fs::path& job) {
           throw std::runtime_error("CrossDesk did not exit; no files were installed");
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
-      can_restart = true;
 #ifdef _WIN32
+      can_restart = true;
       // This relocated copy is held read-only across UAC and installation.
       const int code = RunElevated(ExecutablePath(), job);
       if (code == FileInstallFailure::install_failed || code == FileInstallFailure::restore_failed)
         throw FileInstallFailure(code);
       if (code == ServiceUpgradeIncomplete::exit_code) throw ServiceUpgradeIncomplete(application);
+      if (code != 0) throw std::runtime_error("Installation failed or authorization was cancelled (code " +
+                                              std::to_string(code) + ")");
 #else
       // Hold the initiating user's launch guards through the result receipt, even
       // after the privileged installer exits and releases the machine-wide lock.
       WriteText(job / "coordinator-ready", "ready\n");
-      const int code = elevated.get();
+      installation_requested = true;
+      switch (static_cast<InstallResult>(elevated.get())) {
+        case InstallResult::kInstalled:
+          can_restart = true;
+          break;
+        case InstallResult::kNotStarted:
+          can_restart = true;
+          throw std::runtime_error("Installation did not start. Close other CrossDesk sessions, "
+                                   "check disk space and retry.");
+        case InstallResult::kVerifiedAfterFailure:
+          can_restart = true;
+          throw std::runtime_error("The update failed. The installed CrossDesk application passed "
+                                   "verification. Retry the update or run the full installer.");
+        default:
+          throw std::runtime_error("Could not verify the CrossDesk installation.");
+      }
 #endif
-      if (code != 0) throw std::runtime_error("Installation failed or authorization was cancelled (code " +
-                                              std::to_string(code) + ")");
       success = true;
     }
 #ifdef _WIN32
@@ -182,6 +212,8 @@ int Coordinate(const fs::path& job) {
     try { WriteText(job / "cancel", "cancel\n"); } catch (const std::exception&) {}
     elevated.wait();
   }
+  if (installation_requested && !can_restart)
+    error += " Automatic restart was stopped. Reinstall CrossDesk using the full package for this system.";
 #endif
   try {
     WriteText(job / "result.json", nlohmann::json{{"success", success}, {"error", error}}.dump(2));
@@ -190,6 +222,10 @@ int Coordinate(const fs::path& job) {
   launcher.Release();
 #ifdef _WIN32
   maintenance.reset();
+#else
+  if (installation_requested && !can_restart) {
+    try { NotifyRepairRequired(error); } catch (const std::exception&) {}
+  }
 #endif
   if (committed && can_restart) {
     try {

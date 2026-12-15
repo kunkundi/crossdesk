@@ -43,14 +43,31 @@ bool SupportedInstallation(const fs::path& application);
 bool IsPrivileged();
 bool OwnedJobDirectory(const fs::path& job);
 void Launch(const fs::path& executable, const std::vector<std::string>& arguments);
+#ifdef _WIN32
 int Run(const fs::path& executable, const std::vector<std::string>& arguments,
         bool elevate = false);
+void InstallPackage(const fs::path& package, const fs::path& application);
+void RestoreServices();
+#else
+// Only explicit helper outcomes permit a restart. Other exit codes (including
+// signals and errors from the authorization tool) leave installation state unknown.
+enum class InstallResult {
+  kInstalled = 0,
+  kNotStarted = 45,
+  kVerifiedAfterFailure = 46,
+  kRepairRequired = 47
+};
+int Run(const fs::path& executable, const std::vector<std::string>& arguments,
+        std::string* output = nullptr);
+bool InstalledExecutable(const fs::path& path);
+InstallResult InstallPackage(const fs::path& package, const fs::path& application,
+                             const Artifact& artifact);
+void NotifyRepairRequired(const std::string& message);
+#endif
 int RunElevated(const fs::path& executable, const fs::path& job);
 void WaitForApplicationExit(const fs::path& application);
-void InstallPackage(const fs::path& package, const fs::path& application);
 std::vector<std::string> RestartArguments();
 void Restart(const fs::path& application, const std::vector<std::string>& arguments);
-void RestoreServices();
 // Pin relocated helper files against changes during elevation (Windows).
 std::shared_ptr<void> PinHelper(const fs::path& helper);
 
