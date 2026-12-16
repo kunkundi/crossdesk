@@ -88,6 +88,7 @@ class Thumbnail {
   enum class ConnectionOrigin { Foreground, Background };
   std::string LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
                                      const std::string& expected_fingerprint = {});
+  void RejectSavedPassword(const std::string& id, uint64_t generation, uint64_t revision);
 
   // Read the pre-server history without changing its credentials. Keys are
   // source filenames so the caller can remove each only after importing it.

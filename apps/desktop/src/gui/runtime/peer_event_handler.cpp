@@ -240,8 +240,20 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
       j["status"] == "failed" && j.contains("transmission_id") &&
       j["transmission_id"].is_string()) {
     const auto props = runtime->FindRemoteSession(j["transmission_id"].get<std::string>());
-    if (props && props->peer_events_.get() == handler && !props->closing_)
-      props->connection_auth_.Rejected(j);
+    if (props && props->peer_events_.get() == handler && !props->closing_) {
+      const auto failure = props->connection_auth_.Rejected(j);
+      if (failure == MiniRtcJoinFailureKindAuthenticationFailed &&
+          props->used_saved_password_ && props->history_store_) {
+        // Serialize with peer cleanup so the next Join sees the rejection
+        // without doing filesystem work on the signaling thread.
+        runtime->session_cleanup_queue_.PostTask(
+            [store = props->history_store_, id = props->remote_id_,
+             generation = props->history_generation_,
+             revision = props->history_password_revision_] {
+              store->RejectSavedPassword(id, generation, revision);
+            });
+      }
+    }
   } else if (type == "announcements_changed") {
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {

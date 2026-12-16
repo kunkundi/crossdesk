@@ -980,12 +980,21 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     mode.view_only = mode.view_only || (stale && stale->view_only_) ||
         (pending_presence_probe_ && pending_presence_remote_id_ == remote_id && pending_presence_mode_.view_only);
   }
-  // Do not recreate a failed peer or send another probe during a server cooldown.
-  if (stale && stale->connection_auth_.Get().retry_after > 0) {
-    if (!background) connection_dialog_target_ = remote_id;
-    if (!background) show_connection_status_window_ = true;
-    stale->rejoin_ = false;
-    return 0;
+  if (stale) {
+    const auto auth = stale->connection_auth_.Get();
+    // Reopening a rejected Join should show the prompt even if a saved
+    // password exists. An explicit edit after the attempt is a new credential.
+    const bool reopen_prompt = mode.load_saved_password && stale->peer_ &&
+        !stale->closing_ && stale->join_attempt_ && auth.password_required &&
+        stale->history_password_revision_ == thumbnail_->PasswordRevision(remote_id);
+    if (auth.retry_after > 0 || reopen_prompt) {
+      if (!background) {
+        connection_dialog_target_ = remote_id;
+        show_connection_status_window_ = true;
+      }
+      stale->rejoin_ = false;
+      return 0;
+    }
   }
   // A failed peer teardown is retained even after its session cleanup future is consumed.
   auto* close = FindIdPeerClose(remote_id);
@@ -998,33 +1007,15 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     pending_reconnects_.try_emplace(remote_id, PendingReconnect{
         password ? password : "", remember_password, mode});
     if (!background) {
-      pending_reconnects_.at(remote_id).mode = mode;
+      auto& queued = pending_reconnects_.at(remote_id);
+      queued.mode.background = false;
+      queued.mode.view_only = mode.view_only;
       connection_dialog_target_ = remote_id;
       show_connection_status_window_ = true;
     }
     LOG_INFO("Reconnect queued until previous peer is destroyed");
     return 0;
   }
-  // Wall requests, including deferred reconnects, must not replace the single
-  // interactive presence probe. Join reports availability for each session.
-  if (!background && !bypass_presence_check && !DetachedHostFrontend() && (!password || !*password) &&
-      !device_presence_cache_.IsOnline(remote_id)) {
-    int ret = RequestSingleDevicePresence(remote_id, password,
-                                          remember_password, mode);
-    if (ret != 0 && DetachedHostFrontend()) {
-      return ConnectTo(remote_id, password, remember_password, true, mode);
-    }
-    if (ret != 0) {
-      offline_warning_text_ =
-          localization::device_offline[localization_language_index_];
-      show_offline_warning_window_ = true;
-      LOG_WARN("Presence probe failed, ret={}", ret);
-    } else {
-      LOG_INFO("Presence probe requested before connect");
-    }
-    return -1;
-  }
-
   // A DeskHub request may bypass presence checks while a server switch is
   // draining the old peer. Its connection template still points at that server.
   if (!HasRegistration()) return -1;
@@ -1055,19 +1046,45 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
           status == MiniRtcConnectionProxyRelayUnavailable ||
           status == MiniRtcConnectionFailed ||
           status == MiniRtcConnectionClosed) {
-        // The recreated session starts with an empty password; callers that
-        // pass none expect the one stored by the previous attempt to be reused.
-        const bool keep_stored_password = !password || !*password;
-        pending_reconnects_[remote_id] = {
-            keep_stored_password ? std::string(stale->remote_password_)
-                                 : std::string(password),
-            remember_password, mode};
+        pending_reconnects_[remote_id] = {password ? password : "", remember_password, mode};
         CloseRemoteSession(stale);
         LOG_INFO("Reconnecting after terminal peer status {}",
                  static_cast<int>(status));
         return 0;
       }
     }
+  }
+
+  // Resolve autofill only after the previous peer and its history writes
+  // have drained. An empty result must never inherit the previous password.
+  std::string saved_password;
+  if (mode.load_saved_password && (!exists || !stale->join_attempt_)) {
+    saved_password = thumbnail_->LoadConnectionPassword(
+        remote_id, background ? Thumbnail::ConnectionOrigin::Background
+                              : Thumbnail::ConnectionOrigin::Foreground);
+    password = saved_password.c_str();
+    remember_password = !saved_password.empty();
+    mode.load_saved_password = remember_password;
+  }
+  // Wall requests, including deferred reconnects, must not replace the single
+  // interactive presence probe. Join reports availability for each session.
+  if (!exists && !background && !bypass_presence_check && !DetachedHostFrontend() &&
+      (!password || !*password) &&
+      !device_presence_cache_.IsOnline(remote_id)) {
+    int ret = RequestSingleDevicePresence(remote_id, password,
+                                          remember_password, mode);
+    if (ret != 0 && DetachedHostFrontend()) {
+      return ConnectTo(remote_id, password, remember_password, true, mode);
+    }
+    if (ret != 0) {
+      offline_warning_text_ =
+          localization::device_offline[localization_language_index_];
+      show_offline_warning_window_ = true;
+      LOG_WARN("Presence probe failed, ret={}", ret);
+    } else {
+      LOG_INFO("Presence probe requested before connect");
+    }
+    return -1;
   }
 
   if (!exists) {
@@ -1153,9 +1170,8 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
 
     if (props->join_attempt_) return 0;  // A duplicate click shares the original deadline.
     props->remember_password_ = remember_password;
-    if (password && *password &&
-        strcmp(password, props->remote_password_) != 0) {
-      strncpy(props->remote_password_, password,
+    if (password != props->remote_password_) {
+      strncpy(props->remote_password_, password ? password : "",
               sizeof(props->remote_password_) - 1);
       props->remote_password_[sizeof(props->remote_password_) - 1] = '\0';
     }
@@ -1168,6 +1184,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     props->connection_status_.store(MiniRtcConnectionConnecting);
     const auto code = TemporaryPassword::Normalize(props->remote_password_);
     props->used_temporary_password_ = !code.empty();
+    props->used_saved_password_ = !saved_password.empty();
     if (props->used_temporary_password_) props->remember_password_ = false;
     std::string remote_id_with_pwd = remote_id + "@" +
         (code.empty() ? std::string(props->remote_password_) : "invite:" + code);
