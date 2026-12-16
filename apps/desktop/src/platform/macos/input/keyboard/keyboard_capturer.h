@@ -9,6 +9,7 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 
+#include <chrono>
 #include <functional>
 #include <unordered_map>
 
@@ -56,6 +57,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                             CGEventType type, int changing_key = -1);
 
  private:
+  bool InjectedCapsLockActive() const;
   static CGEventRef CreateExtendedKeyEvent(int vk, bool down, CGEventFlags modifiers);
   struct KeyPress : CapturedKeyPress<CGEventTimestamp> {
     KeyPress(KeyboardKey key, CGEventTimestamp time, CGEventFlags modifiers = 0)
@@ -83,6 +85,8 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   CGEventFlags captured_modifier_sides_ = 0;
   CGEventFlags forwarded_modifier_sides_ = 0;
   MacKeyboardModifierState standalone_modifiers_;
+  bool injected_caps_lock_ = false;
+  std::chrono::steady_clock::time_point caps_lock_settle_until_{};
 
  public:
   bool caps_lock_flag_ = false;

@@ -58,19 +58,21 @@ inline TypingKey UsTypingKey(uint32_t character) {
   return {};
 }
 
-// Let the remote IME compose punctuation and select candidates. A character
-// requiring a different Shift state belongs to the controller's layout.
+// Caps Lock changes the case reported by the controller, but the host
+// already received the lock key. Keep matching letters on the IME key path.
 inline int ImeTypingKey(uint32_t character, bool shift,
-                        KeyboardLayoutMode mode = KeyboardLayoutMode::Ime) {
+                        KeyboardLayoutMode mode = KeyboardLayoutMode::Ime,
+                        bool caps_lock = false) {
   if (mode != KeyboardLayoutMode::Ime && mode != KeyboardLayoutMode::ImeFallback)
     return 0;
   const auto key = UsTypingKey(character);
+  const bool letter = key.vk >= 'A' && key.vk <= 'Z';
+  if (letter && caps_lock) shift = !shift;
   if (key.shift != shift) return 0;
-  if (mode == KeyboardLayoutMode::Ime) return key.vk;
+  if (letter || mode == KeyboardLayoutMode::Ime) return key.vk;
 
   // Without a confirmed IME, preserve layout text except for letters,
   // candidate digits, syllable separators and paging keys.
-  if (key.vk >= 'A' && key.vk <= 'Z') return key.vk;
   if (shift || character == '/' || character == '\\' || character == '`') return 0;
   return key.vk;
 }

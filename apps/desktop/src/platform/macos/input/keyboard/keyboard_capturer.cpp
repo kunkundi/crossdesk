@@ -737,11 +737,18 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
   return result;
 }
 
+bool PlatformKeyboardCapturer::InjectedCapsLockActive() const {
+  // CGEventPost is asynchronous. An immediate release or a key in the same
+  // batch must not post the old lock state back to the session.
+  if (std::chrono::steady_clock::now() < caps_lock_settle_until_)
+    return injected_caps_lock_;
+  return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
+          kCGEventFlagMaskAlphaShift) != 0;
+}
+
 int PlatformKeyboardCapturer::SendKeyWithModifiers(const KeyboardKey& key, bool is_down,
                                                    CGEventFlags modifiers) {
-  bool caps_locked =
-      (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
-       kCGEventFlagMaskAlphaShift) != 0;
+  bool caps_locked = InjectedCapsLockActive();
   const auto key_it = vkCodeToCGKeyCode.find(key.key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
     const bool keypad_enter =
@@ -763,11 +770,14 @@ int PlatformKeyboardCapturer::SendKeyWithModifiers(const KeyboardKey& key, bool 
       return -1;
     }
 
-    if (cg_key_code == kVK_CapsLock && is_down &&
-        !ToggleMacCapsLockState(caps_locked)) {
-      CFRelease(event);
-      LOG_ERROR("ToggleMacCapsLockState failed");
-      return -1;
+    if (cg_key_code == kVK_CapsLock && is_down) {
+      if (!ToggleMacCapsLockState(caps_locked)) {
+        CFRelease(event);
+        LOG_ERROR("ToggleMacCapsLockState failed");
+        return -1;
+      }
+      injected_caps_lock_ = caps_locked;
+      caps_lock_settle_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
     }
 
     if (caps_locked) {
@@ -809,6 +819,9 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   std::vector<UniChar> characters(length);
   CFStringGetCharacters(string, CFRangeMake(0, length), characters.data());
   CFRelease(string);
+  // Zero flags would unlock the session on a Mac without a HID keyboard.
+  // Text commits must still exclude shortcut modifiers and key-class flags.
+  const CGEventFlags flags = InjectedCapsLockActive() ? kCGEventFlagMaskAlphaShift : 0;
   for (CFIndex index = 0; index < length;) {
     const UniChar character = characters[index];
     // Tab and Return need native key codes, but belong to the text commit
@@ -828,7 +841,7 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
       return -1;
     }
     for (CGEventRef event : {down, up}) {
-      CGEventSetFlags(event, 0);
+      CGEventSetFlags(event, flags);
       if (!key) CGEventKeyboardSetUnicodeString(event, count, characters.data() + index);
       PostKeyboardEvent(event);
     }
