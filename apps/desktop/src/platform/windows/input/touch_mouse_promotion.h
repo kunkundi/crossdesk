@@ -15,9 +15,9 @@
 
 namespace crossdesk {
 
-// Windows can promote a primary touch to mouse input after the target
+// Windows can promote a primary touch or pen to mouse input after the target
 // processes WM_POINTER. The system supplies its own dwExtraInfo in that case.
-// The input worker and the privacy hook share one synthetic touchscreen.
+// Only one remote pen or finger can own the promoted left button at a time.
 // Never hold this lock across injection, hook chaining or other Windows calls.
 class TouchMousePromotion {
  public:
@@ -40,8 +40,9 @@ class TouchMousePromotion {
         previous_ = stroke_;
       else
         Retire(stroke_);
-      stroke_ = Stroke{point, point, point, static_cast<DWORD>(now), now};
-    } else if (stroke_ && !stroke_->lifted) {
+      stroke_ = Stroke{info.pointerType, point, point, point,
+                       static_cast<DWORD>(now), now};
+    } else if (stroke_ && !stroke_->lifted && stroke_->type == info.pointerType) {
       stroke_->previous = stroke_->last;
       stroke_->last = point;
       stroke_->time = now;
@@ -55,7 +56,7 @@ class TouchMousePromotion {
   }
 
   // The hook thread reconciles a cancelled press or a missing promoted up
-  // outside the callback. Touch-aware targets never need a mouse release.
+  // outside the callback. Pointer-aware targets never need a mouse release.
   bool TakePendingRelease(ULONGLONG now) {
     std::lock_guard lock(mutex_);
     Expire(previous_, now);
@@ -64,26 +65,29 @@ class TouchMousePromotion {
   }
 
   bool Accept(WPARAM message, const MSLLHOOKSTRUCT& mouse, ULONGLONG now) {
-    // MI_WP_SIGNATURE plus the touch bit. The low seven bits identify the
-    // cursor. A physical touchscreen can produce this signature too.
+    // MI_WP_SIGNATURE is shared by touch and pen. Bit 7 distinguishes
+    // the device, and the low seven bits identify the cursor.
     if (!(mouse.flags & LLMHF_INJECTED) ||
-        (mouse.dwExtraInfo & 0xffffff80u) != 0xff515780u ||
+        (mouse.dwExtraInfo & 0xffffff00u) != 0xff515700u ||
         (message != WM_MOUSEMOVE && message != WM_LBUTTONDOWN &&
          message != WM_LBUTTONUP))
       return false;
 
+    const POINTER_INPUT_TYPE type = (mouse.dwExtraInfo & 0x80u) ? PT_TOUCH : PT_PEN;
     std::lock_guard lock(mutex_);
     if (!stroke_ || release_pending_) return false;
     // MSLLHOOKSTRUCT timestamps use the low 32 bits of system uptime.
-    // Preserve the owner of a down even if the next tap already started.
+    // Keep the owner of a down. Use the device type to break timestamp ties
+    // when a finger and a pen tap in the same tick.
     const bool prior = previous_ &&
-        (previous_->cursor || static_cast<LONG>(mouse.time - stroke_->start) < 0);
+        (previous_->cursor || static_cast<LONG>(mouse.time - stroke_->start) < 0 ||
+         (mouse.time == stroke_->start && type != stroke_->type));
     auto& slot = prior ? previous_ : stroke_;
     auto& stroke = *slot;
+    if (stroke.type != type) return false;
     const auto cursor = mouse.dwExtraInfo & 0x7fu;
     if (stroke.cursor && *stroke.cursor != cursor) return false;
-    // The input worker refreshes stationary contacts every 50 ms. Allow
-    // delayed promotion at lift and one frame of motion still in flight.
+    // Allow delayed promotion at lift and one frame of motion still in flight.
     if (now - stroke.time > kPromotionDelayMs ||
         static_cast<LONG>(mouse.time - stroke.start) < 0 ||
         (!Near(mouse.pt, stroke.last) && !Near(mouse.pt, stroke.previous) &&
@@ -111,6 +115,7 @@ class TouchMousePromotion {
   }
 
   struct Stroke {
+    POINTER_INPUT_TYPE type;
     POINT down;
     POINT previous;
     POINT last;

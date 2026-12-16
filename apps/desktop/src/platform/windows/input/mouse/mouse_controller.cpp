@@ -57,7 +57,7 @@ bool InjectPointers(HSYNTHETICPOINTERDEVICE device, const POINTER_TYPE_INFO* poi
                            : pointers[0].penInfo.pointerInfo;
   // Publish the final, icon-adjusted coordinates before injection: Windows
   // may call the privacy hook before InjectSyntheticPointerInput returns.
-  if (touch && count == 1 && !(info.pointerFlags & POINTER_FLAG_CANCELED))
+  if (count == 1 && !(info.pointerFlags & POINTER_FLAG_CANCELED))
     touch_mouse_promotion.Record(info, virtual_origin, GetTickCount64());
   else
     touch_mouse_promotion.Cancel();
