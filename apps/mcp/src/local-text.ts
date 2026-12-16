@@ -1,0 +1,111 @@
+import { systemLocale } from "./environment.js";
+
+const en = {
+  opening: "Opening CrossDesk…",
+  openViewer: "Open viewer",
+  pairingOpened: "Opened the browser pairing page.",
+  pairingLink: "Open this one-time link in a local browser within 60 seconds. Do not share it in chat.",
+  setup: "Local device setup",
+  storage: "Passwords are saved only in the system credential store, never in the device configuration.",
+  alias: "Device alias",
+  deviceId: "9-digit device ID",
+  autoConnect: "Allow future automatic connections? [n / observe / control]",
+  passwordVariable: "Password environment variable (leave blank to use the system credential store)",
+  setupUnlock: "Set a lock screen password so the agent can unlock automatically? [y/N]",
+  unlockVariable: "Lock screen password environment variable (leave blank to use the system credential store)",
+  lockPassword: "System lock screen password (hidden)",
+  saved: "Saved. The agent can call crossdesk_list_devices. Automatic connections still require valid authorization and credentials.",
+
+  viewer: "Terminal viewer",
+  device: "Device alias or 9-digit ID",
+  server: "Server",
+  port: "Port",
+  control: "Allow agent control? [y/N]",
+  display: "Display index",
+  useSaved: "Use saved credentials? [Y/n]",
+  accessPassword: "Access password (hidden, may be blank)",
+  connecting: "Connecting…",
+  unlockRequest: "The agent wants to unlock the remote system. Make sure the remote password field has focus.",
+  unlockPassword: "Lock screen password (hidden, leave blank to cancel)",
+  saveUnlock: "Save to the system credential store and allow automatic unlocking in the future? [y/N]",
+  paused: "PAUSED",
+  controlling: "AGENT CONTROL",
+  observing: "OBSERVE",
+  shortcuts: "p pause / r resume / d disconnect / q close view",
+};
+
+const tr: typeof en = {
+  opening: "CrossDesk açılıyor…",
+  openViewer: "Görüntüleyiciyi aç",
+  pairingOpened: "Tarayıcı eşleştirme sayfası açıldı.",
+  pairingLink: "Bu tek kullanımlık bağlantıyı 60 saniye içinde bu bilgisayardaki tarayıcıda açın. Sohbette paylaşmayın.",
+  setup: "Yerel cihaz yapılandırması",
+  storage: "Parolalar yalnızca sistemin kimlik bilgileri deposuna kaydedilir. Cihaz ayarlarına yazılmaz.",
+  alias: "Cihaz takma adı",
+  deviceId: "9 haneli cihaz kimliği",
+  autoConnect: "Sonraki otomatik bağlantılara izin verilsin mi? [n / observe / control]",
+  passwordVariable: "Parola için ortam değişkeni (sistemin kimlik bilgileri deposunu kullanmak için boş bırakın)",
+  setupUnlock: "Ajanın kilidi otomatik açabilmesi için kilit ekranı parolası ayarlansın mı? [y/N]",
+  unlockVariable: "Kilit ekranı parolası için ortam değişkeni (sistemin kimlik bilgileri deposunu kullanmak için boş bırakın)",
+  lockPassword: "Sistem kilit ekranı parolası (gizli)",
+  saved: "Kaydedildi. Ajan crossdesk_list_devices aracını çağırabilir. Otomatik bağlantı için geçerli izin ve kimlik bilgileri gerekir.",
+
+  viewer: "Terminal görüntüleyicisi",
+  device: "Cihaz takma adı veya 9 haneli kimlik",
+  server: "Sunucu",
+  port: "Bağlantı noktası",
+  control: "Ajanın denetimine izin verilsin mi? [y/N]",
+  display: "Ekran indeksi",
+  useSaved: "Kayıtlı kimlik bilgileri kullanılsın mı? [Y/n]",
+  accessPassword: "Erişim parolası (gizli, boş bırakılabilir)",
+  connecting: "Bağlanılıyor…",
+  unlockRequest: "Ajan uzak sistemin kilidini açmak istiyor. Uzak sistemdeki parola alanının seçili olduğundan emin olun.",
+  unlockPassword: "Kilit ekranı parolası (gizli, iptal etmek için boş bırakın)",
+  saveUnlock: "Parola sistemin kimlik bilgileri deposuna kaydedilsin ve otomatik kilit açmaya izin verilsin mi? [y/N]",
+  paused: "DURAKLATILDI",
+  controlling: "AJAN DENETİMİ",
+  observing: "İZLEME",
+  shortcuts: "p duraklat / r sürdür / d bağlantıyı kes / q görünümü kapat",
+};
+
+const zhCN: typeof en = {
+  opening: "正在打开 CrossDesk…",
+  openViewer: "打开画面",
+  pairingOpened: "浏览器配对入口已打开。",
+  pairingLink: "请在本机浏览器打开下方一次性链接（60 秒有效，不要发送到聊天）：",
+  setup: "本地设备配置",
+  storage: "密码只保存到系统凭据库，不写入设备配置。",
+  alias: "设备别名",
+  deviceId: "9 位设备 ID",
+  autoConnect: "允许未来自动连接？[n / observe / control]",
+  passwordVariable: "使用现有密码环境变量（留空使用系统凭据库）",
+  setupUnlock: "配置锁屏密码，供 Agent 后续自动解锁？[y/N]",
+  unlockVariable: "锁屏密码环境变量名称（留空使用系统凭据库）",
+  lockPassword: "系统锁屏密码（隐藏输入）",
+  saved: "已保存。Agent 可调用 crossdesk_list_devices；自动连接仍需有效授权和凭据。",
+
+  viewer: "终端画面",
+  device: "设备别名或 9 位 ID",
+  server: "服务器",
+  port: "端口",
+  control: "允许 Agent 操作？[y/N]",
+  display: "显示器索引",
+  useSaved: "使用已保存凭据？[Y/n]",
+  accessPassword: "访问密码（隐藏输入，可为空）",
+  connecting: "正在连接…",
+  unlockRequest: "Agent 请求解锁远程系统。请确认远端系统密码框已聚焦。",
+  unlockPassword: "系统锁屏密码（隐藏输入，留空取消）",
+  saveUnlock: "保存到系统凭据库并允许以后自动解锁？[y/N]",
+  paused: "已暂停",
+  controlling: "Agent 控制",
+  observing: "仅查看",
+  shortcuts: "p 暂停 / r 恢复 / d 断开 / q 关闭画面",
+};
+
+export const locale = systemLocale();
+export const localText = { en, tr, "zh-CN": zhCN }[locale];
+
+export function prompt(label: string, preset?: string | number) {
+  const suffix = locale === "zh-CN" ? "：" : ": ";
+  return label + (preset === undefined ? "" : ` [${preset}]`) + suffix;
+}

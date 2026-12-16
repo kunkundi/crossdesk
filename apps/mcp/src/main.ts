@@ -13,6 +13,7 @@ import { BrowserPanel, pairBrowser, openURL } from "./browser.js";
 import { createServer } from "./server.js";
 import { TerminalPanel } from "./terminal.js";
 import { terminalView } from "./terminal-view.js";
+import { localText as t, prompt } from "./local-text.js";
 import {
   panel,
   browserLaunch,
@@ -31,11 +32,8 @@ async function setup(store: DeviceStore, view?: string) {
   if (view) {
     const url = await pairBrowser(store.directory, view);
     if (!url) throw new Failure("PANEL_NOT_FOUND");
-    if (await openURL(url)) process.stdout.write("浏览器配对入口已打开。\n");
-    else
-      process.stdout.write(
-        `请在本机浏览器打开下方一次性链接（60 秒有效，不要发送到聊天）：\n${url}\n`,
-      );
+    if (await openURL(url)) process.stdout.write(`${t.pairingOpened}\n`);
+    else process.stdout.write(`${t.pairingLink}\n${url}\n`);
     return;
   }
   let hidden = false;
@@ -51,31 +49,26 @@ async function setup(store: DeviceStore, view?: string) {
     terminal: true,
     historySize: 0,
   });
-  const question = async (label: string) => (await rl.question(label)).trim();
+  const question = async (label: string, preset?: string | number) =>
+    (await rl.question(prompt(label, preset))).trim();
   try {
     const config = await store.config();
-    process.stdout.write(
-      "CrossDesk MCP · 本地设备配置\n密码只保存到系统凭据库，不写入设备配置。\n",
-    );
-    const name = await question("设备别名：");
+    process.stdout.write(`CrossDesk MCP · ${t.setup}\n${t.storage}\n`);
+    const name = await question(t.alias);
     const previous = config.devices.find((d) => d.alias === name);
-    const device = previous?.device_id ?? (await question("9 位设备 ID："));
+    const device = previous?.device_id ?? (await question(t.deviceId));
     const server =
       previous?.server ??
-      ((await question(`服务器 [${config.server}]：`)) || config.server);
+      ((await question(t.server, config.server)) || config.server);
     const port =
       previous?.port ??
-      Number((await question(`端口 [${config.port}]：`)) || config.port);
-    const permission = await question(
-      "允许未来自动连接？[n / observe / control]：",
-    );
-    const environment = await question(
-      "使用现有密码环境变量（留空使用系统凭据库）：",
-    );
+      Number((await question(t.port, config.port)) || config.port);
+    const permission = await question(t.autoConnect);
+    const environment = await question(t.passwordVariable);
     let password: string | undefined;
     if (!environment) {
       hidden = true;
-      process.stdout.write("访问密码（隐藏输入，可为空）：");
+      process.stdout.write(prompt(t.accessPassword));
       try {
         password = await rl.question("");
       } finally {
@@ -107,14 +100,14 @@ async function setup(store: DeviceStore, view?: string) {
       } : {}),
     };
     let unlockSecret: string | undefined;
-    if ((await question("配置锁屏密码，供 Agent 后续自动解锁？[y/N]：")).toLowerCase() === "y") {
-      const variable = await question("锁屏密码环境变量名称（留空使用系统凭据库）：");
+    if ((await question(t.setupUnlock)).toLowerCase() === "y") {
+      const variable = await question(t.unlockVariable);
       if (variable) {
         d.unlock_credential = "environment";
         d.unlock_environment_variable = variable;
       } else {
         hidden = true;
-        process.stdout.write("系统锁屏密码（隐藏输入）：");
+        process.stdout.write(prompt(t.lockPassword));
         try { unlockSecret = parse(unlockPassword, await rl.question("")); }
         finally { hidden = false; process.stdout.write("\n"); }
       }
@@ -122,9 +115,7 @@ async function setup(store: DeviceStore, view?: string) {
     await store.save(d, password, unlockSecret);
     password = undefined;
     unlockSecret = undefined;
-    process.stdout.write(
-      "已保存。Agent 可调用 crossdesk_list_devices；自动连接仍需有效授权和凭据。\n",
-    );
+    process.stdout.write(`${t.saved}\n`);
   } finally {
     hidden = false;
     rl.close();
