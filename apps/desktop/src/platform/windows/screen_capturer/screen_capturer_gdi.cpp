@@ -19,6 +19,7 @@
 #include "libyuv.h"
 #include "rd_log.h"
 #include "windows_thread_dpi.h"
+#include "../privacy/privacy_display_off.h"
 
 namespace crossdesk {
 namespace {
@@ -40,6 +41,11 @@ bool CopyDesktop(HDC target, HDC screen, const DisplayInfo& display, int width,
 class GdiGpuSurface {
  public:
   static std::unique_ptr<GdiGpuSurface> Create(int width, int height) {
+    // The privacy fallback must not reintroduce shared D3D11 textures via
+    // the GDI destination. Use the DIB and CPU NV12 conversion instead.
+    if (GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive)
+      return nullptr;
+
     // GDI reads from the virtual desktop DC. D3D is only the destination, so
     // this also works when the selected monitor has no duplicable DXGI output.
     ComPtr<ID3D11Device> device;

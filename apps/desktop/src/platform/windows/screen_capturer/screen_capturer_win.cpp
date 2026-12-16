@@ -938,10 +938,13 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     ret = candidate->Start(capture_cursor);
   }
   if (ret != 0) {
-    LOG_WARN("Windows capturer: {} initialization/start failed (ret={})", name,
-             ret);
-    if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(candidate.get()))
+    if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(candidate.get());
+        dxgi && dxgi->RequestedFallback() != ScreenCaptureMethod::Auto) {
       ApplyDxgiFallback(dxgi->RequestedFallback());
+    } else {
+      LOG_WARN("Windows capturer: {} initialization/start failed (ret={})", name,
+               ret);
+    }
     candidate->Destroy();
     return false;
   }
@@ -1684,6 +1687,9 @@ void ScreenCapturerWin::RestorePhysicalDisplay() {
 
 void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
   if (!running_.load() || !impl_) return;
+  // The display guard can take longer than the stall timeout to switch
+  // outputs. Resume normal recovery once the isolated backend is bound.
+  if (pre_privacy_monitor_ >= 0 && !privacy_virtual_capture_.load()) return;
   auto last_progress = last_capture_progress_tick_.load(std::memory_order_relaxed);
   if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(impl_.get());
       wgc && !backend_reset_pending_.load(std::memory_order_relaxed)) {
