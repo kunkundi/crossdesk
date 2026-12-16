@@ -131,7 +131,7 @@ private:
   InputOutcome InjectRemoteText(const std::string& text);
   InputOutcome ApplyRemoteTextLocked(const std::string& remote_id, const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
-                       bool extended);
+                       bool extended, const RemoteState* sender = nullptr);
   bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
                       const KeyboardInput& input);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.
