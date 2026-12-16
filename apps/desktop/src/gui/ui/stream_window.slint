@@ -1096,6 +1096,9 @@ export component StreamWindow inherits Window {
     in property <bool> game-mode-enabled;
     callback toggle-game-mode;
     callback capture-game-mouse(length, length);
+    changed game-mouse-active => {
+        if root.game-mouse-active { root.control-expanded = false; }
+    }
     in property <bool> view-only;
     in property <bool> session-connected;
     changed session-connected => {
