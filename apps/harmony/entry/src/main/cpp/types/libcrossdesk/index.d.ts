@@ -7,3 +7,4 @@ export const mobileTrustInfo: (seed: string, deviceId: string) => string;
 export const mobileNormalizeProxy: (input: string, full?: boolean) => string | undefined;
 export const mobileDirectEndpoint: (target: string, domainOnly?: boolean) => string;
 export const mobileGameLayout: (request: string) => string;
+export const mobileKeyboardMapping: (request: string) => string;

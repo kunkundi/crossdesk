@@ -126,6 +126,7 @@ struct PlatformKeyboardCapturer::Capture {
   bool overflow_ = false;
 
   std::function<bool()> filter_;
+  std::shared_ptr<KeyboardMappingSnapshot> mapped_keys_;
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
   bool text_enabled_ = false;
   bool fullscreen_enabled_ = false;
@@ -186,6 +187,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   capture->capture_window_thread_ = window_thread;
   capture->caps_lock_ = (GetKeyState(VK_CAPITAL) & 1) != 0;
   capture->filter_ = capture_filter_;  // Windows filter captures only the HWND.
+  capture->mapped_keys_ = mapped_keys_;
   capture->layout_mode_ = layout_mode_.load();
   capture->text_enabled_ = !!on_text_;
   capture->fullscreen_enabled_ = !!on_local_fullscreen_;
@@ -335,7 +337,10 @@ bool PlatformKeyboardCapturer::Capture::CaptureLayoutText(int code, uint32_t sca
   const bool character_key = code == VK_SPACE || (code >= '0' && code <= '9') ||
       (code >= 'A' && code <= 'Z') || (code >= VK_OEM_1 && code <= VK_OEM_3) ||
       (code >= VK_OEM_4 && code <= VK_OEM_8) || code == VK_OEM_102;
-  if (shortcut || !character_key) {
+  const auto mapping = mapped_keys_->Read();
+  if (shortcut || !character_key || mapping->ShortcutHeld(held) || mapping->Matches(
+          code, held(VK_LCONTROL) || held(VK_RCONTROL), held(VK_LSHIFT) || held(VK_RSHIFT),
+          held(VK_LMENU) || held(VK_RMENU), held(VK_LWIN) || held(VK_RWIN))) {
     CancelDeadKey();
     return false;
   }

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include <remote_action.h>
+#include <keyboard_mapper.h>
 #include <first_frame_retry.h>
 #include <preview_subscription.h>
 #include <stream_names.h>
@@ -269,7 +270,18 @@ struct RemoteSession {
   // Host metadata and dismissal state belong to this connection and are
   // protected by remote_version_mutex_.
   std::mutex remote_version_mutex_;
-  MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
+  KeyboardMapper key_mapper_;
+  KeyboardProfile key_profile_;
+  std::string MappingScope(bool device) const {
+    std::string name = HostPlatformName(remote_platform_);
+    return device ? name + "/" + device_preference_key_ : name;
+  }
+  template <class Config>
+  void LoadKeyboardMapping(const Config& config) {
+    auto encoded = config.KeyboardMapping(MappingScope(true));
+    if (!encoded) encoded = config.KeyboardMapping(MappingScope(false));
+    if (!key_profile_.Decode(encoded.value_or(""))) key_profile_ = {};
+  }
   bool remote_host_info_received_ = false;
   std::optional<bool> lock_on_disconnect_;
   bool other_controllers_connected_ = false;

@@ -40,6 +40,8 @@ struct ConfigCenter::IniStorage : CSimpleIniA {
   std::vector<StartingBitrateCorrection> invalid_start_bitrates;
   std::set<std::string> clipboard_disabled_devices;
   std::set<std::string> inverted_wheel_devices;
+  std::mutex mapping_mutex;
+  std::map<std::string, std::string> keyboard_mappings;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
 };
 
@@ -381,6 +383,13 @@ int ConfigCenter::Load(LoadMode mode) {
   };
   ini_->clipboard_disabled_devices = read_devices("clipboard_disabled_devices");
   ini_->inverted_wheel_devices = read_devices("inverted_wheel_devices");
+  const auto profiles = nlohmann::json::parse(
+      ini_->GetValue(section_, "keyboard_mappings", "{}"), nullptr, false);
+  ini_->keyboard_mappings.clear();
+  if (profiles.is_object()) {
+    for (const auto& [scope, profile] : profiles.items())
+      if (profile.is_string()) ini_->keyboard_mappings.emplace(scope, profile.get<std::string>());
+  }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true));
 #ifdef _WIN32
@@ -1278,6 +1287,23 @@ int ConfigCenter::SetDeviceClipboardSyncEnabled(const std::string& device, bool 
   if (StoreValues({{"clipboard_disabled_devices", nlohmann::json(disabled).dump()}}) != 0)
     return -1;
   ini_->clipboard_disabled_devices = std::move(disabled);
+  return 0;
+}
+
+std::optional<std::string> ConfigCenter::KeyboardMapping(const std::string& scope) const {
+  std::lock_guard lock(ini_->mapping_mutex);
+  const auto it = ini_->keyboard_mappings.find(scope);
+  if (it == ini_->keyboard_mappings.end()) return std::nullopt;
+  return it->second;
+}
+
+int ConfigCenter::SetKeyboardMapping(const std::string& scope, std::optional<std::string> profile) {
+  std::lock_guard lock(ini_->mapping_mutex);
+  auto next = ini_->keyboard_mappings;
+  if (profile) next[scope] = *profile;
+  else next.erase(scope);
+  if (StoreValues({{"keyboard_mappings", nlohmann::json(next).dump()}}) != 0) return -1;
+  ini_->keyboard_mappings = std::move(next);
   return 0;
 }
 

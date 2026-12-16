@@ -84,7 +84,8 @@ public:
 #endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
-  void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
+  void SetKeyboardLayoutMode(KeyboardLayoutMode mode, const MappedTypingKeys& keys) {
+    if (keyboard_capturer_) keyboard_capturer_->SetMappedKeys(keys);
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32

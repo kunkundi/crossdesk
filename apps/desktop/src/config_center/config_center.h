@@ -163,6 +163,8 @@ class ConfigCenter {
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetWheelInverted(const std::string& device, bool inverted);
+  std::optional<std::string> KeyboardMapping(const std::string& scope) const;
+  int SetKeyboardMapping(const std::string& scope, std::optional<std::string> profile);
   int SetSwapMacosCtrlCmd(bool enabled);
 #ifdef _WIN32
   int SetGlobalKeyboardHook(bool enabled);

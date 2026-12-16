@@ -146,7 +146,13 @@ export class MobileKeyboardInput {
     }
   }
 
-  preIme(event: KeyEvent, preferImeKeys: boolean, swapCtrlCmd: boolean = false): boolean {
+  static modifiers(event: KeyEvent): number {
+    return (event.getModifierKeyState?.(['Ctrl']) ? 1 : 0) | (event.getModifierKeyState?.(['Shift']) ? 2 : 0) |
+      (event.getModifierKeyState?.(['Alt']) ? 4 : 0) | (event.metaKey === 1 ? 8 : 0);
+  }
+
+  preIme(event: KeyEvent, preferImeKeys: boolean, swapCtrlCmd: boolean = false, mapped: number[] = [],
+    shortcuts: number[] = []): boolean {
     if (!this.enabled || event.keyCode === KeyCode.KEYCODE_BACK ||
         (event.type !== KeyType.Down && event.type !== KeyType.Up)) return false;
     const code = event.keyCode;
@@ -159,6 +165,11 @@ export class MobileKeyboardInput {
     if (this.local.has(code)) {
       if (!down) this.local.delete(code);
       return false;
+    }
+    if (!this.preview && mapped.length && (mapped.includes(code) || shortcuts.some((vk: number) => this.raw.has(vk)) ||
+        mapped.includes(code | (MobileKeyboardInput.modifiers(event) << 16)))) {
+      this.forwardKey(code, code, down);
+      return true;
     }
     const printable = (code >= KeyCode.KEYCODE_0 && code <= KeyCode.KEYCODE_POUND) ||
       (code >= KeyCode.KEYCODE_A && code <= KeyCode.KEYCODE_PERIOD) || code === KeyCode.KEYCODE_SPACE ||

@@ -707,6 +707,7 @@ final class NativeSession implements AutoCloseable {
             if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
         });
     }
+    static native String keyboardMapping(String request);
     static native String gameLayout(byte[] request);
     boolean supportsTextInput() { return supportsTextInput; }
     boolean prefersImeKeys() { return prefersImeKeys; }
@@ -727,9 +728,9 @@ final class NativeSession implements AutoCloseable {
                 nGameInput(handle, control, x, y, binding, supportsRelativeMouse);
         });
     }
-    void key(int code, boolean down) {
+    void key(int code, boolean down, String profile, boolean swap) {
         if (viewOnly) return;
-        execute(() -> { if (connected) nKey(handle, code, down); });
+        execute(() -> { if (connected) nPhysicalKey(handle, code, down, profile, swap); });
     }
     void chord(int code, int[] addedModifiers, boolean releaseKey) {
         if (viewOnly || closed || !connected) return;
@@ -864,6 +865,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
+    private static native void nPhysicalKey(long handle, int code, boolean down, String profile, boolean swap);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);
     private static native void nMicrophone(long handle, long request, boolean windows);

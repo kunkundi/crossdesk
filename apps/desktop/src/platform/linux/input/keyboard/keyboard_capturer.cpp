@@ -293,7 +293,17 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   }
   if (found == captured_keys_.end()) {
     KeyboardKey key;
-    if (is_down && TranslatesLayoutKeys(mode) && on_text_ &&
+    const auto mapping = mapped_keys_->Read();
+    const auto held_vk = [this](int vk) {
+      return std::any_of(captured_keys_.begin(), captured_keys_.end(),
+                         [vk](const auto& p) { return p.second.key.key_code == vk; });
+    };
+    const bool mapped = is_down && TranslatesLayoutKeys(mode) &&
+        (mapping->ShortcutHeld(held_vk) || mapping->Matches(
+            X11PhysicalKey(capture_display_, x11_keycode).key_code, capture_xkb_state_ & ControlMask,
+            capture_xkb_state_ & ShiftMask, capture_xkb_state_ & Mod1Mask, capture_xkb_state_ & Mod4Mask));
+    if (mapped) ResetCompose();
+    if (!mapped && is_down && TranslatesLayoutKeys(mode) && on_text_ &&
         CaptureLayoutText(x11_keycode, mode, &key.key_code)) {
       captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{{}, time});
       return;

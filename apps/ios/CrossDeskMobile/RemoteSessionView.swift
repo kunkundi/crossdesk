@@ -237,7 +237,9 @@ struct RemoteSessionView: View {
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
-                        swapCtrlAndCommand: session.swapCtrlAndCommand,
+                        swapCtrlAndCommand: session.keyboardProfile.isEmpty && session.swapCtrlAndCommand,
+                        mappedTypingKeys: session.mappedTypingKeys,
+                        mappedShortcuts: session.mappedShortcuts,
                         sendKey: session.sendKeyState,
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
@@ -1698,6 +1700,7 @@ private struct FloatingSessionMenu: View {
     private enum Page { case controls, videoSettings, networkStats, clipboard, files, browser }
     @State private var clipboardDraft = ""
     @State private var page: Page = .controls
+    @State private var showingMapping = false
     @State private var endpointsExpanded = false
     @State private var displayedNetworkSnapshot: RemoteNetworkSnapshot
     @State private var displayedFrameSize: CGSize
@@ -1760,6 +1763,7 @@ private struct FloatingSessionMenu: View {
             }
             panel(scrolls: true)
         }
+        .sheet(isPresented: $showingMapping) { KeyboardMappingSheet(session: session) }
         .padding(12)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -1945,11 +1949,10 @@ private struct FloatingSessionMenu: View {
                             session.editSessionPreferences { $0.mouseBarFollowsPointer.toggle() }
                         }
                         if !wheelFirst { invertWheelButton }
-                        if session.canSwapCtrlAndCommand {
-                            FloatingControlButton(title: NSLocalizedString("互换 Ctrl 与 Cmd", comment: ""),
-                                                  symbol: "command",
-                                                  selected: session.swapCtrlAndCommand) {
-                                session.toggleCtrlAndCommand()
+                        if session.remotePlatform != .unknown {
+                            FloatingControlButton(title: NSLocalizedString("按键映射", comment: ""),
+                                                  symbol: "keyboard", selected: !session.keyboardProfile.isEmpty) {
+                                showingMapping = true
                             }
                         }
                         if !session.nativeTouchEnabled && !(session.preferences.virtualMouseVisible && session.preferences.fixedMousePointer) {
@@ -2933,5 +2936,104 @@ private struct RemoteIBeamShape: Shape {
         path.move(to: CGPoint(x: rect.minX + 5, y: bottom))
         path.addLine(to: CGPoint(x: rect.maxX - 5, y: bottom))
         return path
+    }
+}
+
+private struct KeyboardMappingSheet: View {
+    @ObservedObject var session: RemoteSessionModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: HardwareKeyMapping?
+    @State private var device = false
+    @State private var reset = false
+    @State private var error = false
+    private var mac: Bool { session.remotePlatform == .macos }
+
+    private func load(restore: Bool = false) {
+        let defaults = UserDefaults.standard
+        let platform = defaults.string(forKey: session.keyboardMappingKey(device: false)) ?? ""
+        let existing = defaults.string(forKey: session.keyboardMappingKey(device: true))
+        device = existing != nil
+        reset = device && restore
+        let profile = restore ? (device ? platform : "@plain") : (existing ?? platform)
+        draft = HardwareKeyMapping.load(profile, mac: mac, swap: session.swapCtrlAndCommand)
+        error = draft == nil
+    }
+
+    private func change(_ op: String, _ index: Int, row: Int = -1) {
+        if op == "preset" && index == 3 {
+            draft?.preset = index
+            return
+        }
+        guard let current = draft, let next = HardwareKeyMapping.load(
+            current.profile, mac: mac, swap: session.swapCtrlAndCommand,
+            op: op, index: index, row: row
+        ) else {
+            error = true
+            return
+        }
+        draft = next
+        reset = false
+        error = false
+    }
+
+    private func save() {
+        guard let value = draft else { return }
+        let key = session.keyboardMappingKey(device: device)
+        if reset { UserDefaults.standard.removeObject(forKey: key) }
+        else { UserDefaults.standard.set(value.profile, forKey: key) }
+        session.reloadKeyboardMapping()
+        dismiss()
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let value = draft {
+                    if !mac {
+                        Picker("映射方案", selection: Binding(get: { value.preset }, set: { change("preset", $0) })) {
+                            Text("原始按键").tag(0)
+                            Text("快捷键习惯").tag(1)
+                            Text("物理位置").tag(2)
+                            Text("自定义").tag(3)
+                        }
+                    }
+                    Section {
+                        ForEach(value.sources.indices, id: \.self) { row in
+                            Picker(selection: Binding(get: { value.selected[row] },
+                                                      set: { change("key", $0, row: row) })) {
+                                ForEach(value.targets.indices, id: \.self) { n in
+                                    Text(verbatim: value.targets[n]).tag(n)
+                                }
+                                if value.selected[row] == 3 { Text("自定义").tag(3) }
+                            } label: { Text(verbatim: value.sources[row]) }
+                        }
+                    } header: {
+                        HStack {
+                            Text("本地按键")
+                            Spacer()
+                            Text("远端按键")
+                        }
+                    }
+                    if mac {
+                        Toggle("保留 Ctrl+Space 切换输入法", isOn: Binding(
+                            get: { value.ime }, set: { change("ime", $0 ? 1 : 0) }))
+                    }
+                }
+                Section {
+                    Button("恢复默认") { load(restore: true) }
+                    if error { Text("保存失败，请重试").foregroundColor(.red) }
+                } footer: {
+                    if device && !reset { Text("仅此设备") }
+                    else { Text("系统保留的快捷键可能无法转发。") }
+                }
+            }
+            .navigationTitle("按键映射")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.disabled(draft == nil || error) }
+            }
+        }
+        .onAppear { if draft == nil { load() } }
     }
 }

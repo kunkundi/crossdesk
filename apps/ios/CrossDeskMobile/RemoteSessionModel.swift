@@ -457,6 +457,23 @@ struct SignalServerConfiguration: Equatable {
     }
 }
 
+struct HardwareKeyMapping: Decodable {
+    let profile: String
+    let sources, targets: [String]
+    let selected, typing, shortcuts: [Int]
+    var preset: Int
+    let ime: Bool
+
+    static func load(_ profile: String, mac: Bool, swap: Bool = false,
+                     op: String = "", index: Int = -1, row: Int = -1) -> HardwareKeyMapping? {
+        let request: [String: Any] = ["profile": profile, "mac": mac, "swap": swap,
+                                      "op": op, "index": index, "row": row]
+        guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        let result = CrossDeskRTCBridge.keyboardMapping(String(decoding: data, as: UTF8.self))
+        return try? JSONDecoder().decode(Self.self, from: Data(result.utf8))
+    }
+}
+
 final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDelegate {
     private let privacyPreferences = PrivacyPreferences()
     @Published private(set) var hasNetworkConsent = PrivacyPreferences().hasNetworkConsent
@@ -612,17 +629,29 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var connectionFailureMessage: String?
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
+    @Published private(set) var keyboardProfile = ""
+    private(set) var mappedTypingKeys = Set<Int>()
+    private(set) var mappedShortcuts = Set<Int>()
+
+    func keyboardMappingKey(device: Bool) -> String {
+        let prefix = "crossdesk.keyboard.\(remotePlatform.rawValue)"
+        return device ? prefix + "/" + history.account(for: activeRemoteID) : prefix
+    }
+
+    func reloadKeyboardMapping() {
+        let defaults = UserDefaults.standard
+        let profile = defaults.string(forKey: keyboardMappingKey(device: true))
+            ?? defaults.string(forKey: keyboardMappingKey(device: false)) ?? ""
+        guard keyboardProfile != profile else { return }
+        let mapping = HardwareKeyMapping.load(profile, mac: remotePlatform == .macos)
+        mappedTypingKeys = Set(mapping?.typing ?? [])
+        mappedShortcuts = Set(mapping?.shortcuts ?? [])
+        keyboardProfile = profile
+    }
+
     var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux || remotePlatform == .macos }
     var swapCtrlAndCommand: Bool {
         remotePlatform == .macos ? preferences.swapMacCtrlCmd : canSwapCtrlAndCommand && preferences.swapCtrlAndCommand
-    }
-
-    func toggleCtrlAndCommand() {
-        let mac = remotePlatform == .macos
-        editSessionPreferences {
-            if mac { $0.swapMacCtrlCmd.toggle() }
-            else { $0.swapCtrlAndCommand.toggle() }
-        }
     }
 
     let bridge: CrossDeskRTCBridge
@@ -1160,6 +1189,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteVersionCheckAttempted = false
         remoteAppVersion = ""
         remotePlatform = .unknown
+        keyboardProfile = ""
+        mappedTypingKeys.removeAll()
+        mappedShortcuts.removeAll()
         supportsNativeTouch = false
         supportsNativePen = false
         supportsRelativeMouse = false
@@ -2053,7 +2085,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func sendKeyState(_ keyCode: UInt, isDown: Bool) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
-        bridge.sendWindowsKeyCode(keyCode, isDown: isDown)
+        bridge.sendWindowsKeyCode(keyCode, isDown: isDown, profile: keyboardProfile, swap: swapCtrlAndCommand)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didChangeIdentityStorageError hasError: Bool) {
@@ -2303,6 +2335,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         updateAudioPlayback()
         remoteAppVersion = appVersion
         remotePlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
+        reloadKeyboardMapping()
         self.prefersImeKeys = remotePlatform == .windows ||
             (remotePlatform == .macos && (prefersImeKeys?.boolValue ?? true))
         checkRemoteVersionIfNeeded()

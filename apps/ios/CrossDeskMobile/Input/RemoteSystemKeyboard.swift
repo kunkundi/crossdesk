@@ -637,7 +637,7 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
             guard markedTextRange == nil else { return false }
             let shortcut = keyboard.shortcutHeld || usage == .keyboardLeftControl || usage == .keyboardRightControl
                 || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
-            guard preferImeKeys || shortcut else { return false }
+            guard preferImeKeys || shortcut || keyboard.mapped(usage) else { return false }
             return (!hasText && sentText.isEmpty) || prepareShortcut()
         }
     }

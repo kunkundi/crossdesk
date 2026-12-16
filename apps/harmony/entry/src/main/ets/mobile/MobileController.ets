@@ -14,6 +14,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  swap?: boolean;
   windowsUnlock?: boolean; target?: string; blank?: boolean;
   fileId?: number;
   viewOnly?: boolean;
@@ -109,6 +110,9 @@ export class MobileState {
   mouseBarFollowsPointer: boolean = false;
   invertWheel: boolean = false;
   swapMacCtrlCmd: boolean = false;
+  keyboardProfile: string = '';
+  mappedKeys: number[] = [];
+  mappedShortcuts: number[] = [];
   gameMode: boolean = false;
   nativeTouch: boolean = false;
   profileDevice: string = '';
@@ -448,6 +452,7 @@ export class MobileController {
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
+    this.state.keyboardProfile = ''; this.state.mappedKeys = []; this.state.mappedShortcuts = [];
     this.state.muted = false; this.state.platform = ''; this.state.hostName = '';
     this.state.transfers = new MobileTransfers();
     this.state.remoteFiles = new RemoteFiles();
@@ -579,7 +584,24 @@ export class MobileController {
     }
     this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll });
   }
-  physicalKey(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return; this.send({ op: 'key', code: code, down: down }); }
+  mappingKey(device: boolean): string {
+    return 'keyboardMapping/' + this.state.platform + (device ? '/' + this.scope() + '/' + this.connectingId : '');
+  }
+  loadKeyboardMapping(): void {
+    const profile = this.store.text(this.mappingKey(true), this.store.text(this.mappingKey(false)));
+    if (profile === this.state.keyboardProfile) return;
+    this.release();
+    const request: Record<string, string> = { 'profile': profile };
+    const result = JSON.parse(bridge.mobileKeyboardMapping(JSON.stringify(request))) as Record<string, number[]>;
+    this.state.mappedKeys = result['typing'] ?? [];
+    this.state.mappedShortcuts = result['shortcuts'] ?? [];
+    this.state.keyboardProfile = profile;
+  }
+  physicalKey(code: number, down: boolean): void {
+    if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return;
+    this.send({ op: 'key', code: code, down: down, text: this.state.gameMode ? '' : this.state.keyboardProfile,
+      swap: this.state.platform === 'macos' && this.state.swapMacCtrlCmd });
+  }
   key(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
   chord(code: number, modifiers: number[] = []): void {
     if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return;
@@ -612,10 +634,6 @@ export class MobileController {
   }
   setInvertWheel(value: boolean): void {
     this.state.invertWheel = value; this.saveSetting('invertWheel', value);
-  }
-  setSwapMacCtrlCmd(value: boolean): void {
-    this.release();
-    this.state.swapMacCtrlCmd = value; this.saveSetting('swapMacCtrlCmd', value);
   }
   setVirtualMouseVisible(value: boolean): void {
     this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
@@ -1214,7 +1232,7 @@ export class MobileController {
       this.state.supportsNativePen = info.supports_native_pen === true;
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
       this.waylandPointer = info.uses_wayland_pointer === true;
-      this.state.platform = info.platform; this.state.hostName = info.host_name;
+      this.state.platform = info.platform; this.loadKeyboardMapping(); this.state.hostName = info.host_name;
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);

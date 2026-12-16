@@ -56,7 +56,20 @@ final class RemotePhysicalKeyboard {
         return swapCtrlAndCommand
     }
 
-    private func windowsCode(_ usage: UIKeyboardHIDUsage) -> UInt? {
+    var mappedTypingKeys = Set<Int>()
+    var mappedShortcuts = Set<Int>()
+
+    func mapped(_ usage: UIKeyboardHIDUsage) -> Bool {
+        guard !mappedTypingKeys.isEmpty, let code = windowsCode(usage) else { return false }
+        if held.values.contains(where: { mappedShortcuts.contains(Int($0)) }) { return true }
+        var mask = 0
+        for (bit, key) in [17, 16, 18, 91].enumerated() {
+            if held.values.contains(UInt(key)) { mask |= 1 << bit }
+        }
+        return mappedTypingKeys.contains(Int(code)) || mappedTypingKeys.contains(Int(code) | (mask << 16))
+    }
+
+    func windowsCode(_ usage: UIKeyboardHIDUsage) -> UInt? {
         let raw = UInt(usage.rawValue)
         switch raw {
         case 0x04...0x1D: return 0x41 + raw - 0x04 // A–Z

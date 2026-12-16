@@ -143,8 +143,35 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Runnable videoSettingsTimeout;
     private RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     private Runnable displayResolutionTimeout;
+    private String keyboardProfile = "";
+    private final java.util.Set<Integer> mappedShortcuts = new java.util.HashSet<>();
+    private final java.util.Set<Integer> mappedKeys = new java.util.HashSet<>();
+
+    private String mappingKey(boolean device) {
+        return "keyboardMapping/" + hostPlatform + (device ? "/" + serverKey() + "/" + connectedRemote : "");
+    }
+
+    private void loadKeyboardMapping() {
+        String profile = preferences.getString(mappingKey(true), preferences.getString(mappingKey(false), ""));
+        if (profile.equals(keyboardProfile)) return;
+        releaseKeys();
+        keyboardProfile = profile;
+        mappedKeys.clear();
+        mappedShortcuts.clear();
+        if (profile.isEmpty()) return;
+        JSONObject model = KeyboardMappingDialog.model(profile, false, false, "", -1, -1);
+        JSONArray keys = model.optJSONArray("typing"), shortcuts = model.optJSONArray("shortcuts");
+        if (keys != null) for (int n=0; n<keys.length(); ++n) mappedKeys.add(keys.optInt(n));
+        if (shortcuts != null) for (int n=0; n<shortcuts.length(); ++n) mappedShortcuts.add(shortcuts.optInt(n));
+    }
+
+    private boolean mappingEnabled() {
+        return !keyboardProfile.isEmpty() && controls != null && !controls.gameModeActive();
+    }
+
     private final RemotePhysicalKeyboard physicalKeyboard = new RemotePhysicalKeyboard((code, down) -> {
-        if (session != null) session.key(code, down);
+        if (session != null) session.key(code, down, mappingEnabled() ? keyboardProfile : "",
+                controls != null && controls.swapMacCtrlCmd());
     }, this::sendText);
     private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {}
@@ -805,7 +832,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sessionDefaults = defaultsForDevice(id);
         resetVideoSettings();
         previewCapture=previews.begin(serverKey(),id);previewCopying=false;previewAttempts=0;
-        connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;muted=false;selectedDisplay=0;hostPlatform="";remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
+        connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;muted=false;selectedDisplay=0;hostPlatform="";keyboardProfile="";mappedKeys.clear();mappedShortcuts.clear();remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
         if (!id.contains(":")) {
             ensureSignaling();
             if(signaling==null){pendingPassword="";toast(L10n.tr("请先完成联网授权"));return;}
@@ -849,6 +876,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 return useLayoutText() && !session.prefersImeKeys() && !physicalKeyboard.hasShortcutModifier();
             }
             public void releasePhysicalKeys(){ releaseKeys(); }
+            public void keyboardMapping() {
+                new KeyboardMappingDialog(MainActivity.this, preferences, mappingKey(false), mappingKey(true),
+                        "macos".equals(hostPlatform), controls.swapMacCtrlCmd(), MainActivity.this::loadKeyboardMapping).show();
+            }
             public boolean preImeKey(KeyEvent event){ return forwardRemoteKey(event, true); }
             public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
@@ -1738,7 +1769,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(message.optInt("type",-1)==12){if(!ready)return;videoSettings.receive(message);if(!videoSettings.pending)cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);return;}
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
-            hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            hostPlatform=info.optString("platform","");loadKeyboardMapping();JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             syncKeyboardCapture();
             if(video!=null)video.refreshCursorVisibility();
@@ -1955,17 +1986,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
                 (hardware && physicalKeyboard.hasShortcutModifier());
-        boolean layoutText = hardware && useLayoutText();
+        int vk = KeyMap.windowsCode(keyCode);
+        boolean custom = hardware && mappingEnabled();
+        boolean mapped = custom && (mappedKeys.contains(vk) || mappedShortcuts.stream().anyMatch(physicalKeyboard::isHeld) ||
+                mappedKeys.contains(vk | (KeyboardMappingDialog.modifiers(event) << 16)));
+        boolean layoutText = hardware && !mapped && useLayoutText();
         if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
         final boolean forwardShortcut = shortcut;
         boolean preferImeKeys = session.prefersImeKeys();
-        boolean swap = hardware && controls != null && controls.swapMacCtrlCmd();
-        return physicalKeyboard.down(event, hardware, layoutText, preferImeKeys, swap, code -> {
+        boolean swap = hardware && !custom && controls != null && controls.swapMacCtrlCmd();
+        return physicalKeyboard.down(event, hardware, layoutText, preferImeKeys, swap, mapped, code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             RemoteKeyboardInput editor = (RemoteKeyboardInput) focus;
             if (!editor.isAcceptingInput()) return true;
-            boolean forward = (hardware && preferImeKeys) || forwardShortcut ||
+            boolean forward = mapped || (hardware && preferImeKeys) || forwardShortcut ||
                     code == 17 || code == 18 || code == 91 || code == 27 || code == 9 ||
                     (code >= 33 && code <= 40) || code == 45 || code == 46 || (code >= 112 && code <= 123);
             return forward && editor.prepareRemoteKey();
@@ -2068,7 +2103,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         connectedRemote=retained.remote;
         sessionDefaults = defaultsForDevice(connectedRemote);
-        hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
+        hostPlatform=retained.platform;loadKeyboardMapping();displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen();

@@ -6,6 +6,7 @@
 #include <mobile_controller_protocol.h>
 #include <mobile_game_input.h>
 #include <mobile_game_layout.h>
+#include <mobile_keyboard_mapping.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
@@ -349,7 +350,7 @@ class MobileSession {
     for (int i=0;i<3;i++) if (buttons_ & (1u<<i)) {
       RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,0,static_cast<MouseFlag>(2+i*2)}; Send(a,kMouseStream);
     }
-    keys_.clear(); buttons_=0;
+    keys_.clear(); keyboard_mapping_.Reset(); buttons_=0;
   }
   void CancelPreview() {
     std::lock_guard lock(preview_mutex_); preview_path_.clear(); ++preview_epoch_;
@@ -568,8 +569,19 @@ class MobileSession {
       } else if (op=="key"||op=="virtualKey") {
         const int key=op=="key"?ToVirtualKey(v.at("code").get<int>()):v.at("code").get<int>();
         if (key<=0||key>255) return;
-        const bool down=v.at("down").get<bool>(); if (down) keys_.insert(key); else keys_.erase(key);
-        RemoteAction a{}; a.type=keyboard; a.k={size_t(key),0,false,down?key_down:key_up}; Send(a,kKeyboardStream);
+        const bool down = v.at("down").get<bool>();
+        auto send = [this](int code, bool pressed) {
+          if (pressed) keys_.insert(code); else keys_.erase(code);
+          RemoteAction a{}; a.type=keyboard;
+          a.k={size_t(code),0,false,pressed?key_down:key_up};
+          Send(a,kKeyboardStream);
+        };
+        if (op == "virtualKey") {
+          send(key, down);
+        } else {
+          for (const auto& edge : keyboard_mapping_.Apply(key, down, v.value("text", ""), v.value("swap", false)))
+            send(edge.key.key_value, edge.down);
+        }
       } else if (op=="chord") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         const int key=v.at("code").get<int>();
@@ -750,6 +762,7 @@ class MobileSession {
   }
   mobile_controller::GameInput game_;
   mobile_controller::GamePointer game_pointer_;
+  mobile_controller::MobileKeyboardMapping keyboard_mapping_;
   std::set<int> keys_;
   unsigned buttons_=0;
   uint32_t keyboard_sequence_=0;
@@ -775,6 +788,9 @@ std::shared_ptr<const std::vector<uint8_t>> MobileCursorPixels() {
   return mobile ? mobile->CursorPixels() : nullptr;
 }
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
+std::string MobileKeyboardMapping(const std::string& request) {
+  return mobile_controller::UpdateKeyboardMapping(request, false, [](int key) { return FromVirtualKey(key); });
+}
 std::string MobileGameLayout(const std::string& request) { return mobile_controller::UpdateGameLayout(request); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }
 std::optional<std::string> MobileNormalizeProxy(const std::string& input, bool full) {

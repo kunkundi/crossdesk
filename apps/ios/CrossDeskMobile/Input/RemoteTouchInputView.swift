@@ -149,6 +149,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let hardwareInputEnabled: Bool
     let captureKeyboard: Bool
     let swapCtrlAndCommand: Bool
+    let mappedTypingKeys: Set<Int>
+    let mappedShortcuts: Set<Int>
     let sendKey: (UInt, Bool) -> Void
     let keyboardInputContext: RemoteKeyboardInputContext
     let videoSize: CGSize
@@ -187,6 +189,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.keyboardViewportChanged = keyboardViewportChanged
         view.keyboard.send = sendKey
         view.keyboard.swapCtrlAndCommand = swapCtrlAndCommand
+        view.keyboard.mappedTypingKeys = mappedTypingKeys
+        view.keyboard.mappedShortcuts = mappedShortcuts
         keyboardInputContext.physicalKeyboard = hardwareInputEnabled ? view.keyboard : nil
         view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
         view.videoSize = videoSize

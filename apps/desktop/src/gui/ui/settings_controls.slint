@@ -8,6 +8,9 @@ import { WorkbenchStyle } from "workbench_controls.slint";
 export component SettingsButton inherits FlatSurface {
     in property <string> text;
     in property <length> text-size: 12px;
+    in property <color> text-color: UiTheme.primary-text(#3c4d63);
+    in property <color> normal-outline-color: ButtonStyle.border;
+    in property <color> hover-outline-color: ButtonStyle.hover-border;
     in property <image> icon;
     in property <bool> primary: false;
     in property <bool> quiet: false;
@@ -29,7 +32,7 @@ export component SettingsButton inherits FlatSurface {
     outline-enabled: !root.quiet && !root.primary;
     outline-color: !root.enabled ? ButtonStyle.disabled-border
         : touch.pressed ? ButtonStyle.pressed-border
-        : touch.has-hover ? ButtonStyle.hover-border : ButtonStyle.border;
+        : touch.has-hover ? root.hover-outline-color : root.normal-outline-color;
     animate background, outline-color { duration: 120ms; }
     accessible-role: button; accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -52,7 +55,7 @@ export component SettingsButton inherits FlatSurface {
             width: parent.width - self.x; height: parent.height;
             text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 400;
             color: !root.enabled ? UiTheme.inactive-text(#98a2b3) : root.primary ? white
-                : root.destructive ? UiTheme.error-text(#c43c43) : root.quiet ? UiTheme.secondary-text(#65758b) : UiTheme.primary-text(#3c4d63);
+                : root.destructive ? UiTheme.error-text(#c43c43) : root.quiet ? UiTheme.secondary-text(#65758b) : root.text-color;
             horizontal-alignment: root.align-left ? left : center; vertical-alignment: center; overflow: elide;
         }
     }

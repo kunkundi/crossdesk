@@ -512,3 +512,14 @@
 "传输记录" = "Lịch sử truyền tệp";
 "暂无传输记录" = "Chưa có lượt truyền tệp";
 "已选 {0} 项" = "Đã chọn {0} mục";
+"按键映射" = "Ánh xạ phím";
+"本地按键" = "Phím cục bộ";
+"远端按键" = "Phím từ xa";
+"原始按键" = "Phím gốc";
+"恢复默认" = "Đặt lại";
+"系统保留的快捷键可能无法转发。" = "Hệ thống có thể chặn một số phím tắt.";
+"仅此设备" = "Chỉ thiết bị này";
+"映射方案" = "Bố cục phím";
+"快捷键习惯" = "Phím tắt quen thuộc";
+"物理位置" = "Vị trí phím";
+"保留 Ctrl+Space 切换输入法" = "Giữ Ctrl+Space để đổi bộ gõ";

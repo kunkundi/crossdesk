@@ -274,6 +274,17 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   if (posted.empty()) {
     if (!translate || status != noErr || (!count && !dead)) return owns_text;
+    const auto mapping = mapped_keys_->Read();
+    const auto held_vk = [this](int vk) {
+      return std::any_of(presses_.begin(), presses_.end(),
+                         [vk](const auto& p) { return p.second.key.key_code == vk; });
+    };
+    if (!owns_text && (mapping->ShortcutHeld(held_vk) ||
+        mapping->Matches(ResolveVkCodeFromMacEvent(event, key), false,
+                         flags & kCGEventFlagMaskShift, flags & kCGEventFlagMaskAlternate, false))) {
+      dead_key_state_ = 0;
+      return false;
+    }
     dead_key_state_ = dead;
   } else {
     dead_key_state_ = 0;

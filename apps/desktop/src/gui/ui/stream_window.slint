@@ -5,7 +5,8 @@ import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
-import { SettingsSelect } from "settings_controls.slint";
+import { SettingsSelect, SettingsButton } from "settings_controls.slint";
+import { KeyboardMappingDialog, MappingStrings } from "keyboard_mapping.slint";
 import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
 import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
@@ -40,8 +41,8 @@ export global StreamStrings {
     in-out property <string> game-mode-exit-hint: StreamStrings.exit-game-mode;
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
+    in-out property <string> keyboard: "Keyboard";
     in-out property <string> invert-wheel: "Reverse scroll direction";
-    in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
@@ -283,6 +284,12 @@ component ControlBarButton inherits Rectangle {
     }
 }
 
+global StreamSettingsStyle {
+    out property <length> control-height: 27px;
+    out property <length> row-spacing: 8px;
+    out property <length> labeled-row-height: 18px + 4px + self.control-height;
+}
+
 component StreamSettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> value-text;
@@ -324,7 +331,7 @@ component SensitivityRow inherits StreamSettingRow {
     callback commit;
     value-text: round(root.percent) + "%";
     FlatSurface {
-        height: 27px;
+        height: StreamSettingsStyle.control-height;
         background: ButtonStyle.surface;
         border-radius: UiRadius.control;
         rail := Rectangle {
@@ -407,7 +414,7 @@ component VideoSettingRow inherits StreamSettingRow {
     HorizontalLayout {
         spacing: 4px;
         for option[index] in root.options: FlatSurface {
-            height: 27px;
+            height: StreamSettingsStyle.control-height;
             background: !root.enabled ? ControlStyle.disabled
                 : root.selected == index ? (option-touch.pressed ? ButtonStyle.selected-pressed : option-touch.has-hover ? ButtonStyle.selected-hover : ButtonStyle.selected)
                 : option-touch.pressed ? ButtonStyle.pressed
@@ -421,7 +428,7 @@ component VideoSettingRow inherits StreamSettingRow {
             Text { text: option; color: !root.enabled ? UiTheme.disabled-text
                     : root.selected == index ? white : UiTheme.text;
                 font-weight: root.selected == index ? 600 : 400;
-                font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                font-size: ImGuiFontStyle.body; horizontal-alignment: center; vertical-alignment: center; }
             option-touch := TouchArea {
                 mouse-cursor: root.enabled ? pointer : default;
                 clicked => { if root.enabled { root.choose(index); } }
@@ -1087,7 +1094,20 @@ export component StreamWindow inherits Window {
     in property <bool> privacy-unlock-visible: false;
     in property <bool> privacy-can-lock: false;
     private property <bool> unlock-dialog-visible: root.session-unlock-prompt || root.session-unlock-notice != "" || root.privacy-unlock-visible;
-    out property <bool> modal-visible: root.unlock-dialog-visible || root.remote-update-visible;
+    in-out property <bool> mapping-open;
+    in property <[string]> mapping-sources;
+    in property <[string]> mapping-targets;
+    in property <[int]> mapping-selected;
+    in property <int> mapping-preset;
+    in property <bool> mapping-cross;
+    in property <bool> mapping-mac;
+    in property <bool> mapping-ime;
+    in property <bool> mapping-device;
+    in property <string> mapping-error;
+    in property <string> mapping-platform;
+    callback mapping-command(string, int);
+    out property <bool> modal-visible: root.unlock-dialog-visible || root.remote-update-visible || root.mapping-open;
+    changed unlock-dialog-visible => { if root.unlock-dialog-visible { root.mapping-open = false; } }
     callback dismiss-privacy-unlock;
     callback lock-privacy;
     callback dismiss-remote-update;
@@ -1221,9 +1241,6 @@ export component StreamWindow inherits Window {
     in-out property <bool> invert-wheel: false;
     callback save-invert-wheel(bool);
     callback save-input-sensitivity(int, int);
-    in property <bool> swap-macos-ctrl-cmd-visible: false;
-    in-out property <bool> swap-macos-ctrl-cmd: true;
-    callback save-swap-macos-ctrl-cmd(bool);
     in property <bool> global-keyboard-hook-visible: false;
     in-out property <bool> global-keyboard-hook: true;
     callback save-global-keyboard-hook(bool);
@@ -1406,11 +1423,12 @@ export component StreamWindow inherits Window {
     changed video-menu-open => { if !self.video-menu-open { root.commit-input-sensitivity(); } }
     private property <length> video-menu-width: min(320px, video.width - 8px);
     private property <length> settings-content-height:
-        (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
-        + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
-        + (root.swap-macos-ctrl-cmd-visible ? 2 : 1) * 36px
-        + (root.global-keyboard-hook-visible ? 36px : 0px)
-        + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
+        2 * 10px + StreamSettingsStyle.labeled-row-height
+        + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
+        + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
+        + (root.sensitivity-error == "" ? 0px : 28px)
+        + (root.remote-resolution-visible && root.remote-resolution-feedback != "" ? 32px : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
@@ -1935,6 +1953,7 @@ export component StreamWindow inherits Window {
                 focus-gained => { root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible); }
                 focus-lost => { root.keyboard-focus-changed(false); }
                 key-pressed(event) => {
+                    if root.mapping-open { return accept; }
                     if !root.keyboard-pointer-inside() && !(root.remote-left-down && event.text == Key.Escape) {
                         return reject;
                     }
@@ -1945,6 +1964,10 @@ export component StreamWindow inherits Window {
                     accept
                 }
                 key-released(event) => {
+                    if root.mapping-open {
+                        if event.text == Key.Escape { root.mapping-open = false; }
+                        return accept;
+                    }
                     if root.modal-visible {
                         // Dismiss on release so the same key cannot reach the peer.
                         if event.text == Key.Escape || event.text == Key.Return {
@@ -2839,13 +2862,13 @@ export component StreamWindow inherits Window {
                     VerticalLayout {
                         width: root.video-menu-width;
                         height: root.settings-content-height;
-                        padding: 10px; spacing: 8px;
+                        padding: 10px; spacing: StreamSettingsStyle.row-spacing;
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
                         if root.remote-resolution-visible: VerticalLayout {
                             spacing: 4px;
                             Text { text: StreamStrings.remote-resolution; color: UiTheme.secondary-text(#5c626c); font-size: 11px; height: 18px; }
                             SettingsSelect {
-                                height: 27px;
+                                height: StreamSettingsStyle.control-height;
                                 width: parent.width;
                                 maximum-popup-height: 240px;
                                 model: root.remote-resolutions;
@@ -2883,6 +2906,28 @@ export component StreamWindow inherits Window {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;
                             color: UiTheme.disabled-text; font-size: 11px;
                         }
+                        StreamSettingRow {
+                            label: StreamStrings.keyboard;
+                            SettingsButton {
+                                width: parent.width; height: StreamSettingsStyle.control-height;
+                                text: MappingStrings.title;
+                                normal-outline-color: UiSurface.edge; hover-outline-color: UiSurface.hover;
+                                text-size: ImGuiFontStyle.body; text-color: UiTheme.text;
+                                enabled: root.mapping-platform != "";
+                                clicked => { root.mapping-command("open", 0); }
+                                Text {
+                                    x: parent.width - 30px; width: 20px; height: parent.height;
+                                    text: FontAwesomeIcons.angle-right; font-family: "Font Awesome 6 Free";
+                                    font-weight: 900; font-size: 11px; color: parent.enabled ? UiTheme.secondary-text(#5c626c) : UiTheme.disabled-text;
+                                    horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
+                                }
+                            }
+                        }
+                        if root.global-keyboard-hook-visible: StreamToggleRow {
+                            label: StreamStrings.global-keyboard-hook;
+                            checked <=> root.global-keyboard-hook;
+                            toggled(enabled) => { root.save-global-keyboard-hook(enabled); }
+                        }
                         SensitivityRow {
                             label: StreamStrings.mouse-sensitivity;
                             percent <=> root.mouse-sensitivity-percent;
@@ -2897,16 +2942,6 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.invert-wheel;
                             checked <=> root.invert-wheel;
                             toggled(enabled) => { root.save-invert-wheel(enabled); }
-                        }
-                        if root.global-keyboard-hook-visible: StreamToggleRow {
-                            label: StreamStrings.global-keyboard-hook;
-                            checked <=> root.global-keyboard-hook;
-                            toggled(enabled) => { root.save-global-keyboard-hook(enabled); }
-                        }
-                        if root.swap-macos-ctrl-cmd-visible: StreamToggleRow {
-                            label: StreamStrings.swap-macos-ctrl-cmd;
-                            checked <=> root.swap-macos-ctrl-cmd;
-                            toggled(enabled) => { root.save-swap-macos-ctrl-cmd(enabled); }
                         }
                         if root.sensitivity-error != "": Text {
                             text: root.sensitivity-error; color: UiTheme.secondary-text(#59636d); font-size: 11px; wrap: word-wrap;
@@ -2959,6 +2994,18 @@ export component StreamWindow inherits Window {
                     mouse-cursor: default;
                     scroll-event(event) => { accept }
                 }
+            }
+            if root.mapping-open: KeyboardMappingDialog {
+                z: 15;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(460px, parent.width - 16px); height: min(self.natural-height, parent.height - 16px);
+                platform: root.mapping-platform; error: root.mapping-error;
+                sources: root.mapping-sources; targets: root.mapping-targets;
+                selections: root.mapping-selected; preset: root.mapping-preset;
+                cross: root.mapping-cross; mac: root.mapping-mac; ime: root.mapping-ime;
+                device: root.mapping-device;
+                command(op, i) => { root.mapping-command(op, i); }
+                close => { root.mapping-open = false; }
             }
             if root.warning-text != "" && !root.modal-visible: StreamNotice {
                 x: (parent.width - self.width) / 2;

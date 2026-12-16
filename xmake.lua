@@ -99,6 +99,7 @@ if is_plat("iphoneos") then
         add_includedirs(path.join(source_dir, "libs/controller/include"), path.join(wire_dir, "include"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_device_trust.cpp"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_game_layout.cpp"))
+        add_files(path.join(source_dir, "libs/controller/src/mobile_keyboard_mapping.cpp"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_file_browser.cpp"))
         add_files(path.join(source_dir, "apps/desktop/src/gui/runtime/cursor_image_decode.cpp"), {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})
     target_end()

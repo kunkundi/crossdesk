@@ -42,6 +42,7 @@ target("crossdesk_harmony_mobile")
     add_files("mobile_session.cpp", "media.cpp", "audio.cpp", "../../../libs/wire/src/remote_action.cpp", "../../../libs/wire/src/file_transfer.cpp", "../../../libs/wire/src/app_version.cpp")
     add_files("../../../libs/controller/src/mobile_device_trust.cpp")
     add_files("../../../libs/controller/src/mobile_game_layout.cpp", "../../../libs/controller/src/mobile_file_browser.cpp")
+    add_files("../../../libs/controller/src/mobile_keyboard_mapping.cpp")
     add_files("../../../apps/desktop/src/gui/runtime/cursor_image_decode.cpp", {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})
     -- Export only the bridge API; bundled static dependencies are internal.
     add_cxflags("-fvisibility=hidden", "-fvisibility-inlines-hidden")

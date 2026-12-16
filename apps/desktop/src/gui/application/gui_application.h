@@ -78,6 +78,7 @@ private:
   void CancelFileDrag(StreamView& view, bool escape_pressed = false);
   void CancelRemoteDrag();
 #endif
+  void BindKeyboardMapping(StreamView& view);
   void BindStreamCallbacks(StreamView& view);
   void Tick();
   void UpdateTickInterval();
@@ -279,7 +280,7 @@ private:
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  KeyboardLayoutMode CurrentKeyboardLayoutMode();
+  KeyboardLayoutMode CurrentKeyboardLayoutMode(MappedTypingKeys& keys);
 #endif
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);

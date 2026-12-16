@@ -638,7 +638,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->supports_text_input_ = remote_action.i.supports_text_input;
         props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
-        props->remote_platform_ = remote_action.i.platform;
+        if (props->remote_platform_ != platform) {
+          props->remote_platform_ = platform;
+          props->LoadKeyboardMapping(*runtime->config_center_);
+        }
         props->recent_platform_ = remote_action.i.platform;
         props->remote_app_version_ = IsValidAppVersion(remote_action.i.app_version)
                                         ? remote_action.i.app_version : "";

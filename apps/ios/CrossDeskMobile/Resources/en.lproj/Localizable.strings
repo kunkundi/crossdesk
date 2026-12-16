@@ -512,3 +512,14 @@
 "传输记录" = "Transfer history";
 "暂无传输记录" = "No transfers yet";
 "已选 {0} 项" = "{0} selected";
+"按键映射" = "Key mapping";
+"本地按键" = "Local key";
+"远端按键" = "Remote key";
+"原始按键" = "Original keys";
+"恢复默认" = "Reset";
+"系统保留的快捷键可能无法转发。" = "System shortcuts may be intercepted locally.";
+"仅此设备" = "This device only";
+"映射方案" = "Key layout";
+"快捷键习惯" = "Familiar shortcuts";
+"物理位置" = "Physical positions";
+"保留 Ctrl+Space 切换输入法" = "Keep Ctrl+Space for input switching";

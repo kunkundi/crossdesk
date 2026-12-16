@@ -40,6 +40,7 @@ export class MobileStore {
   }
   text(key: string, fallback: string = ''): string { const value = this.data.getSync(key, fallback); return typeof value === 'string' ? value : fallback; }
   flag(key: string, fallback: boolean = false): boolean { const value = this.data.getSync(key, fallback); return typeof value === 'boolean' ? value : fallback; }
+  remove(key: string): void { this.data.deleteSync(key); this.data.flushSync(); }
   has(key: string): boolean { return this.data.hasSync(key); }
   setRotation(autoRotate: boolean, lockedLandscape: boolean): void {
     this.data.putSync('lockedLandscape', lockedLandscape);

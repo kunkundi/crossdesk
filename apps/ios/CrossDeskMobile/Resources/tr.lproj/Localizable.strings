@@ -512,3 +512,14 @@
 "传输记录" = "Aktarım geçmişi";
 "暂无传输记录" = "Henüz aktarım yok";
 "已选 {0} 项" = "{0} seçildi";
+"按键映射" = "Tuş eşleme";
+"本地按键" = "Yerel tuş";
+"远端按键" = "Uzak tuş";
+"原始按键" = "Özgün tuşlar";
+"恢复默认" = "Sıfırla";
+"系统保留的快捷键可能无法转发。" = "Sistem kısayolları yerel olarak yakalanabilir.";
+"仅此设备" = "Yalnızca bu cihaz";
+"映射方案" = "Tuş düzeni";
+"快捷键习惯" = "Alışılmış kısayollar";
+"物理位置" = "Fiziksel konum";
+"保留 Ctrl+Space 切换输入法" = "Giriş dilini Ctrl+Boşluk ile değiştir";

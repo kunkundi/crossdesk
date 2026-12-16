@@ -632,7 +632,7 @@ std::string ConnectionStatusText(MiniRtcConnectionStatus status, int language) {
   }
 }
 
-std::string PlatformVersion(HostPlatform platform, const std::string& version) {
+const char* PlatformLabel(HostPlatform platform) {
   const char* name = "—";
   switch (platform) {
     case HostPlatform::Windows: name = "Windows"; break;
@@ -643,6 +643,11 @@ std::string PlatformVersion(HostPlatform platform, const std::string& version) {
     case HostPlatform::HarmonyOS: name = "HarmonyOS"; break;
     default: break;
   }
+  return name;
+}
+
+std::string PlatformVersion(HostPlatform platform, const std::string& version) {
+  const auto* name = PlatformLabel(platform);
   if (platform == HostPlatform::Unknown && version.empty()) return "—";
   return std::string(name) + " / " + (version.empty() ? "—" : version);
 }
@@ -1216,6 +1221,9 @@ struct GuiApplication::StreamView {
         presenter(renderer, session->remote_id_) {}
 
   std::shared_ptr<RemoteSession> session;
+  KeyboardMappingDraft mapping;
+  bool device_mapping = false;
+  bool reset_mapping = false;
   std::shared_ptr<VideoRenderer> renderer;
   SlintVideoPresenter<> presenter;
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_model =
@@ -3358,7 +3366,84 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
   return true;
 }
 
+void GuiApplication::BindKeyboardMapping(StreamView& view) {
+  view.window->on_mapping_command([this, &view](slint::SharedString action, int index) {
+    auto& w = view.window;
+    auto& draft = view.mapping;
+    const std::string op(action);
+    const auto error = [&] {
+      w->set_mapping_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    };
+    std::string platform, device;
+    {
+      std::lock_guard lock(view.session->remote_version_mutex_);
+      if (view.session->remote_platform_ == HostPlatform::Unknown) return;
+      platform = view.session->MappingScope(false);
+      device = view.session->MappingScope(true);
+    }
+    w->set_mapping_error("");
+    if (op == "open" || op == "reset") {
+      draft = {};
+      draft.local_mac = ClientPlatform() == HostPlatform::MacOS;
+      draft.remote_mac = platform == "macos";
+      const bool cross = draft.local_mac != draft.remote_mac;
+      draft.default_swap = cross && config_center_->IsSwapMacosCtrlCmd();
+      auto saved = config_center_->KeyboardMapping(platform);
+      auto override_profile = config_center_->KeyboardMapping(device);
+      view.device_mapping = override_profile.has_value();
+      view.reset_mapping = op == "reset" && view.device_mapping;
+      if (op == "reset" && !view.device_mapping) {
+        draft.profile.swap = cross;
+      } else {
+        if (!view.reset_mapping && override_profile) saved = override_profile;
+        draft.profile.Decode(saved.value_or(""));
+      }
+      const auto names = [](auto keys, bool mac, bool linux_host) {
+        std::vector<slint::SharedString> labels;
+        for (auto key : keys)
+          labels.push_back(UiText(linux_host && key == 91 ? "Super" : KeyboardMappingDraft::Name(key, mac)));
+        return std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(labels));
+      };
+      w->set_mapping_sources(names(draft.Sources(), draft.local_mac, ClientPlatform() == HostPlatform::Linux));
+      w->set_mapping_targets(names(draft.Targets(), draft.remote_mac, platform == "linux"));
+      w->set_mapping_cross(cross);
+      w->set_mapping_mac(draft.remote_mac);
+      w->set_mapping_open(true);
+    } else if (op == "save") {
+      const auto& scope = view.device_mapping ? device : platform;
+      if (config_center_->SetKeyboardMapping(scope, view.reset_mapping
+              ? std::nullopt : std::optional(draft.profile.Encode())) != 0) return error();
+      std::shared_lock sessions(remote_sessions_mutex_);
+      for (const auto& [id, session] : remote_sessions_) {
+        if (!session) continue;
+        std::lock_guard lock(session->remote_version_mutex_);
+        if (session->MappingScope(false) == platform) session->LoadKeyboardMapping(*config_center_);
+      }
+      w->set_mapping_open(false);
+      return;
+    } else {
+      if (op == "preset" && index == KeyboardMappingDraft::Custom) {
+        w->set_mapping_preset(index);
+        return;
+      }
+      const bool ok = op == "preset" ? draft.SelectPreset(index)
+                    : op == "ime" ? draft.SetInputSource(index == 1)
+                    : op == "first" ? draft.SelectKey(0, index)
+                    : op == "second" ? draft.SelectKey(1, index)
+                    : op == "third" && draft.SelectKey(2, index);
+      if (!ok) return error();
+      view.reset_mapping = false;
+    }
+    w->set_mapping_device(view.device_mapping && !view.reset_mapping);
+    w->set_mapping_preset(int(draft.Layout()));
+    w->set_mapping_ime(draft.KeepInputSource());
+    w->set_mapping_selected(std::make_shared<slint::VectorModel<int>>(
+        std::vector<int>{draft.Selection(0), draft.Selection(1), draft.Selection(2)}));
+  });
+}
+
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
+  BindKeyboardMapping(view);
   auto& stream = view.window;
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
   stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember, bool blank) {
@@ -3497,21 +3582,6 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
   });
 #endif
-  stream->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
-  stream->on_save_swap_macos_ctrl_cmd([this, &view](bool enabled) {
-    auto& window = view.window;
-    const bool previous = config_center_->IsSwapMacosCtrlCmd();
-    if (enabled == previous) return;
-    if (config_center_->SetSwapMacosCtrlCmd(enabled) != 0) {
-      window->set_swap_macos_ctrl_cmd(previous);
-      window->set_sensitivity_error(UiText(localization::Literal(
-          "保存失败，请重试", localization_language_index_)));
-      return;
-    }
-    window->set_sensitivity_error("");
-    for (auto& [_, other] : ui_->streams)
-      other.window->set_swap_macos_ctrl_cmd(enabled);
-  });
   stream->on_dismiss_remote_update([&view] {
     std::lock_guard lock(view.session->remote_version_mutex_);
     view.session->remote_update_dismissed_ = true;
@@ -4294,8 +4364,10 @@ void GuiApplication::Tick() {
     }
   }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  devices_.SetKeyboardLayoutMode(start_keyboard_capturer_ ? CurrentKeyboardLayoutMode()
-                                                         : KeyboardLayoutMode::Physical);
+  MappedTypingKeys mapped_keys;
+  const auto layout = start_keyboard_capturer_ ? CurrentKeyboardLayoutMode(mapped_keys)
+                                               : KeyboardLayoutMode::Physical;
+  devices_.SetKeyboardLayoutMode(layout, mapped_keys);
 #endif
   keyboard_.FlushPendingPaste();
   devices_.UpdateInteractions(WindowFullscreenKeyDown(),
@@ -6707,8 +6779,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
   }
 #endif
-  stream->set_swap_macos_ctrl_cmd_visible(
-      MacosModifierSwap::AppliesTo(remote_platform));
+  stream->set_mapping_platform(remote_platform == HostPlatform::Unknown ? "" :
+      UiText(std::string(PlatformLabel(ClientPlatform())) + "  →  " + PlatformLabel(remote_platform)));
   const bool windows_host = remote_platform == HostPlatform::Windows;
   stream->set_shortcuts_visible(windows_host);
   stream->set_secure_attention_available(windows_host && remote_service_available == true);
@@ -8719,9 +8791,11 @@ void GuiApplication::CancelRemoteDrag() {
   RemoteAction escape{};
   escape.type = ControlType::keyboard;
   escape.k = {0x1b, 0x01, false, KeyFlag::key_down};
-  SendRemoteInput(escape);
+  // Always cancel the remote drag before releasing the mouse, even when
+  // the physical Escape key has been remapped or disabled.
+  SendRemoteInput(escape, 0, false, {}, KeyboardSource::RemoteCommand);
   escape.k.flag = KeyFlag::key_up;
-  SendRemoteInput(escape);
+  SendRemoteInput(escape, 0, false, {}, KeyboardSource::RemoteCommand);
   ReleasePressedMouseButtons();
 }
 
@@ -9185,14 +9259,17 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
 }
 
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
+KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode(MappedTypingKeys& keys) {
   if (controlled_remote_id_.empty()) return KeyboardLayoutMode::Physical;
   if (auto* view = FindStreamView(controlled_remote_id_);
       ui_->input_display < 0 && ui_->gallery_control_id.empty() && view && view->window->get_game_mode_enabled())
     return KeyboardLayoutMode::Physical;
   if (gallery_group_control_id_ != controlled_remote_id_) {
     const auto props = FindRemoteSession(controlled_remote_id_);
-    return props ? props->keyboard_layout_mode_.load() : KeyboardLayoutMode::Physical;
+    if (!props) return KeyboardLayoutMode::Physical;
+    std::lock_guard lock(props->remote_version_mutex_);
+    keys.Include(props->key_profile_);
+    return props->keyboard_layout_mode_.load();
   }
   // A group shares one physical key state. Use text only when every
   // recipient can consume the same sequence of commits and shortcuts.
@@ -9202,6 +9279,8 @@ KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
   for (const auto& [id, props] : remote_sessions_) {
     if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
         props->connection_status_ != MiniRtcConnectionConnected) continue;
+    std::lock_guard version_lock(props->remote_version_mutex_);
+    keys.Include(props->key_profile_);
     const auto peer_mode = props->keyboard_layout_mode_.load();
     if (peer_mode == KeyboardLayoutMode::Physical) return peer_mode;
     mode = (std::min)(mode, peer_mode);
@@ -9236,10 +9315,17 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   const int virtual_key = SlintKeyToWindowsVk(text);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   const auto character = DecodeFirstUtf8CodePoint(text);
-  const auto layout_mode = CurrentKeyboardLayoutMode();
+  MappedTypingKeys mapped_keys;
+  const auto layout_mode = CurrentKeyboardLayoutMode(mapped_keys);
+#ifdef __APPLE__
+  const bool mapped = mapped_keys.Matches(virtual_key, meta, shift, alt, control);
+#else
+  const bool mapped = mapped_keys.Matches(virtual_key, control, shift, alt, meta);
+#endif
   if (character > 0x20 && !(character >= 0x7f && character <= 0x9f) &&
       !(character >= 0xF700 && character <= 0xF8FF) &&
-      TranslatesLayoutKeys(layout_mode) && (
+      !mapped && TranslatesLayoutKeys(layout_mode) &&
+      !mapped_keys.ShortcutHeld([this](int vk) { return keyboard_.HasWindowPress(vk); }) && (
 #if defined(__linux__) && !defined(__OHOS__)
           keyboard_.UsesWaylandWindow() ||
 #endif

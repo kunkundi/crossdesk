@@ -512,3 +512,14 @@
 "传输记录" = "Historial de transferencias";
 "暂无传输记录" = "Aún no hay transferencias";
 "已选 {0} 项" = "Selección: {0}";
+"按键映射" = "Asignación de teclas";
+"本地按键" = "Tecla local";
+"远端按键" = "Tecla remota";
+"原始按键" = "Teclas originales";
+"恢复默认" = "Restablecer";
+"系统保留的快捷键可能无法转发。" = "El sistema puede interceptar algunos atajos.";
+"仅此设备" = "Solo este dispositivo";
+"映射方案" = "Distribución de teclas";
+"快捷键习惯" = "Atajos habituales";
+"物理位置" = "Posición física";
+"保留 Ctrl+Space 切换输入法" = "Ctrl+Espacio para cambiar de idioma";

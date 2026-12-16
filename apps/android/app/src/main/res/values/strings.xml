@@ -538,4 +538,15 @@
     <string name="text_589de1433cbfdab4" formatted="false">"Transfer history"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"No transfers yet"</string>
     <string name="text_95d30bca39245514" formatted="false">"{0} selected"</string>
+    <string name="text_97e6c6efe610a2a8" formatted="false">"Key mapping"</string>
+    <string name="text_e4c24e53534cd7ed" formatted="false">"Local key"</string>
+    <string name="text_b30ccd369e3fbd40" formatted="false">"Remote key"</string>
+    <string name="text_cec21e5d37685cee" formatted="false">"Original keys"</string>
+    <string name="text_ba2e93e73037c71e" formatted="false">"Reset"</string>
+    <string name="text_4ad7e231fa4ecf3f" formatted="false">"System shortcuts may be intercepted locally."</string>
+    <string name="text_08730d895d4df14a" formatted="false">"This device only"</string>
+    <string name="text_52abc59bf420f8ec" formatted="false">"Key layout"</string>
+    <string name="text_ef145fe3ff2aa710" formatted="false">"Familiar shortcuts"</string>
+    <string name="text_4c27174b03b8e495" formatted="false">"Physical positions"</string>
+    <string name="text_a96a603cf2e5e6f0" formatted="false">"Keep Ctrl+Space for input switching"</string>
 </resources>

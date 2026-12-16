@@ -27,6 +27,7 @@
 #include "../../../../libs/controller/include/mobile_id_proxy.h"
 #include "../../../../libs/controller/include/mobile_game_input.h"
 #include "../../../../libs/controller/include/mobile_game_layout.h"
+#include "../../../../libs/controller/include/mobile_keyboard_mapping.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_windows_unlock.h"
@@ -90,6 +91,7 @@ struct RTCState {
   UIImage *cursor_image = nil;
   crossdesk::mobile_controller::MobileCursorPresentation cursor;
   crossdesk::mobile_controller::GameInput game;
+  crossdesk::mobile_controller::MobileKeyboardMapping keyboard_mapping;
   crossdesk::mobile_controller::GamePointer game_pointer;
   bool wayland_pointer = false;
   void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
@@ -593,6 +595,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   std::atomic<uint64_t> _signalGeneration;
   std::atomic<uint64_t> _presenceGeneration;
   std::atomic<uint64_t> _networkingGeneration;
+}
+
++ (NSString *)keyboardMapping:(NSString *)request {
+  const auto result = crossdesk::mobile_controller::UpdateKeyboardMapping(request.UTF8String ?: "", true);
+  return [NSString stringWithUTF8String:result.c_str()];
 }
 
 + (NSString *)gameLayout:(NSString *)request {
@@ -1176,10 +1183,19 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)sendWindowsKeyCode:(NSUInteger)keyCode isDown:(BOOL)isDown {
-  [self sendMessage:KeyJSON(keyCode, isDown)
-           reliable:YES
-             stream:kKeyboardStream];
+- (void)sendWindowsKeyCode:(NSUInteger)keyCode isDown:(BOOL)isDown
+                   profile:(NSString *)profile swap:(BOOL)swap {
+  if (!keyCode || keyCode > 255) return;
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer) return;
+    auto& mapping = self->_state->keyboard_mapping;
+    for (const auto& edge : mapping.Apply(static_cast<int>(keyCode), isDown, profile.UTF8String ?: "", swap)) {
+      const auto message = KeyJSON(edge.key.key_value, edge.down);
+      MiniRtcSendReliableDataFrame(self->_state->controller_peer, message.data(),
+                                   message.size(), kKeyboardStream);
+    }
+  });
 }
 
 - (void)sendKeyChord:(NSUInteger)keyCode modifiers:(NSArray<NSNumber *> *)modifiers {
@@ -1361,6 +1377,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     CrossDeskRTCBridge *bridge = owner;
     if ([bridge isControllerGenerationActive:generation] && bridge->_state->files) {
       if (bridge.viewOnly) bridge->_state->browser->Pause();
+      auto& state = *bridge->_state;
+      const auto heartbeat = state.keyboard_mapping.Heartbeat(state.game);
+      if (state.controller_peer && !heartbeat.empty())
+        MiniRtcSendReliableDataFrame(state.controller_peer, heartbeat.data(), heartbeat.size(), kKeyboardStream);
       bridge->_state->browser->Tick();
       bridge->_state->files->Pump();
     }
@@ -1609,6 +1629,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)destroyControllerPeer {
   _state->microphone.Stop();
+  if (_state->controller_peer) {
+    for (const auto& key : _state->keyboard_mapping.Held()) {
+      const auto message = KeyJSON(key.key_value, false);
+      MiniRtcSendReliableDataFrame(_state->controller_peer, message.data(), message.size(), kKeyboardStream);
+    }
+  }
+  _state->keyboard_mapping.Reset();
   _state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
   _state->game_pointer = {};
   _activeControllerGeneration.store(0);

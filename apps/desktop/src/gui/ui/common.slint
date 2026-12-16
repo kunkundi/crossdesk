@@ -267,6 +267,7 @@ export component CompactComboBox inherits FlatSurface {
     }
     in property <length> maximum-popup-height: root.model.length * 23px + 8px;
     in-out property <int> current-index: 0;
+    in property <bool> controlled-selection: false;
     in property <bool> enabled: true;
     in property <bool> subtle: false;
     in property <bool> show-arrow: true;
@@ -419,7 +420,7 @@ export component CompactComboBox inherits FlatSurface {
                             popup-open-timer.running = false;
                             root.popup-animation-enabled = false;
                             root.popup-progress = 0.0;
-                            root.current-index = index;
+                            if !root.controlled-selection { root.current-index = index; }
                             root.selected(index);
                             combo-popup.close();
                         }

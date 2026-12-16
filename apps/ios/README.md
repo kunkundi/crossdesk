@@ -334,13 +334,13 @@ Windows input method can compose hardware keystrokes even with the system
 keyboard panel open. On-screen typing and dictation still use the iPad or
 iPhone input method. Finish or cancel any local composition first.
 
-When controlling Windows or Linux, turn on **Swap Ctrl and Cmd** in the
-floating menu to send Command as Ctrl and Control as Win or Super. For example,
-Command+C sends Ctrl+C. When controlling a Mac, turn on the same switch to
-send Ctrl+C and Ctrl+V as Command+C and Command+V. CrossDesk saves the Mac
-choice separately from the Windows/Linux choice. Both default to off and affect
-only external keyboards. CrossDesk uses the active device profile or the
-global preferences if the device has no profile.
+Open **Key mapping** in the floating menu to adjust the three modifiers on
+an external keyboard. When controlling Windows or Linux, choose **Familiar
+shortcuts** to send Command+C as Ctrl+C, or **Physical positions** to match the
+positions of the keys on a PC keyboard. When controlling a Mac you can map
+Control to Command and keep Ctrl+Space for switching input sources. CrossDesk
+uses the original keys by default and remembers changes per remote operating
+system.
 
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.

@@ -93,7 +93,7 @@ GuiRuntime::~GuiRuntime() {
 }
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll,
-                                 const std::string& relay_target) {
+                                 const std::string& relay_target, KeyboardSource keyboard_source) {
   const bool mouse = action.type == ControlType::mouse;
   if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
   const bool text = action.type == ControlType::text_input;
@@ -124,9 +124,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool wheel = mouse && (action.m.flag == MouseFlag::wheel_vertical ||
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
-  auto message = wheel ? std::string{} : action.to_json();
+  const bool map_keys = keyboard && keyboard_source == KeyboardSource::Physical;
+  auto message = (wheel || map_keys) ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
-      MacosModifierSwap::kSupported && keyboard && config_center_ &&
+      MacosModifierSwap::kSupported && map_keys && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
@@ -167,20 +168,43 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
 #endif
       message = scaled.to_json();
     }
-    std::string remapped_message;
-    if (MacosModifierSwap::kSupported && keyboard) {
-      RemoteAction remapped = action;
-      bool changed;
+    if (map_keys) {
+      // Map separately for every member of a group. Do not hold the metadata
+      // mutex across transport calls, which may enter peer callbacks.
+      std::vector<KeyboardMapper::Edge> edges;
+      RemoteAction mapped{};
+      mapped.type = action.type;
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
-        changed = props->modifier_swap_.Apply(remapped,
-            swap_macos_ctrl_cmd &&
-                MacosModifierSwap::AppliesTo(props->remote_platform_));
+        const bool swap = swap_macos_ctrl_cmd && MacosModifierSwap::AppliesTo(props->remote_platform_);
+        if (action.type == ControlType::keyboard_state) {
+          mapped.ks = action.ks;
+          props->key_mapper_.Reconcile(mapped.ks, props->key_profile_, swap);
+        } else {
+          const auto& k = action.k;
+          edges = props->key_mapper_.Apply({k.key_value, k.scan_code, k.extended},
+              k.flag == KeyFlag::key_down, props->key_profile_, swap);
+        }
       }
-      if (changed) remapped_message = remapped.to_json();
+      auto& legacy = props->legacy_display_input_;
+      const bool use_legacy = legacy.Target() >= 0 && !props->display_input_supported_;
+      if (use_legacy && !focus_on_stream_window_ && !releasing)
+        legacy.Select(props->peer_, props->selected_display_);
+      const auto send = [&] {
+        const auto bytes = mapped.to_json();
+        const int result = use_legacy ? legacy.Send(props->peer_, bytes, false, false)
+            : MiniRtcSendReliableDataFrame(props->peer_, bytes.data(), bytes.size(),
+                                           props->keyboard_label_.c_str());
+        if (result != 0) LOG_WARN("Send remote keyboard input failed, ret={}", result);
+      };
+      if (action.type == ControlType::keyboard_state) send();
+      for (const auto& [key, down] : edges) {
+        mapped.k = {key.key_value, key.scan_code, key.extended, down ? key_down : key_up};
+        send();
+      }
+      continue;
     }
-    const std::string& payload =
-        remapped_message.empty() ? message : remapped_message;
+    const auto& payload = message;
     if (mouse) {
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());

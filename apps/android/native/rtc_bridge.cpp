@@ -25,6 +25,7 @@
 #include "microphone_input.h"
 #include <mobile_game_input.h>
 #include <mobile_game_layout.h>
+#include <mobile_keyboard_mapping.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
@@ -156,6 +157,7 @@ struct Session {
     });
   }
   std::set<int> pressed_keys;
+  mobile_controller::MobileKeyboardMapping physical_keyboard;
   enum class ButtonState { up, absolute_down, relative_down };
   std::array<ButtonState, 3> buttons{};
   void TrackMouseButton(int flag, ButtonState down_state) {
@@ -722,13 +724,31 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
   if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
 }
-extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
-  auto* s = From(handle); if (!s) return;
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(keyboardMapping)(JNIEnv* env, jclass, jstring request) {
+  const auto result = mobile_controller::UpdateKeyboardMapping(String(env, request));
+  return env->NewStringUTF(result.c_str());
+}
+
+static void SendKey(Session* s, int key, bool down) {
   RemoteAction action{}; action.type = keyboard;
   action.k = {static_cast<size_t>(key), 0, false, down ? key_down : key_up};
   if (down) s->pressed_keys.insert(key); else s->pressed_keys.erase(key);
   s->Send(kKeyboardStream, action.to_json());
 }
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
+  auto* s = From(handle); if (!s) return;
+  for (const auto& held : s->physical_keyboard.Held())
+    if (KeyChord::Family(held.key_value) == KeyChord::Family(key)) return;
+  SendKey(s, key, down);
+}
+
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPhysicalKey)(
+    JNIEnv* env, jclass, jlong handle, jint key, jboolean down, jstring profile, jboolean swap) {
+  auto* s = From(handle); if (!s || key <= 0 || key > 255) return;
+  for (const auto& edge : s->physical_keyboard.Apply(key, down, String(env, profile), swap))
+    SendKey(s, edge.key.key_value, edge.down);
+}
+
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nText)(JNIEnv* env, jclass, jlong handle, jbyteArray bytes) {
   auto* s = From(handle); if (!s || !bytes) return;
   const auto size = env->GetArrayLength(bytes);
@@ -834,6 +854,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nFileBrowser)(
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPumpFiles)(JNIEnv*, jclass, jlong handle) {
   auto* s = From(handle);
   if (!s || s->stopping) return false;
+  s->Send(kKeyboardStream, s->physical_keyboard.Heartbeat(s->game));
   s->browser.Tick();
   s->files.Pump();
   return s->files.Sending();
