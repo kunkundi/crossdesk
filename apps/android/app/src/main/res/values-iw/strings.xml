@@ -329,7 +329,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"תצוגות מקדימות עשויות לכלול מידע אישי או מידע עבודה מהמחשב המרוחק. כשהאפשרות פועלת, בכל חיבור נשמרת אוטומטית תמונה אחת במכשיר הזה ומוצגת בחיבורים האחרונים. אפשר לכבות ולמחוק בכל רגע."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"גבוה"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"ברירת מחדל"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"במסך מלא בטלפון, הפעלת האפשרות מחילה את הגדרות סיבוב המסך של המערכת. כיבוי האפשרות נועל את המסך בכיוון הנוכחי."</string>
+    <string name="text_e81c126513d33985" formatted="false">"במסך מלא בטלפון, המסך מסתובב עם הטלפון גם כשסיבוב המסך נעול במערכת. כיבוי האפשרות נועל את הכיוון הנוכחי."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"לחצן ימני, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"לחצן שמאלי, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"שליטה בעכבר"</string>

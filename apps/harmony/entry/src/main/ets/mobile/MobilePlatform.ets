@@ -190,7 +190,8 @@ export class MobilePlatform {
         let orientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
         if (phone && narrow && fullScreen) {
           if (!session) orientation = window.Orientation.PORTRAIT;
-          else if (!this.autoRotate) {
+          else if (this.autoRotate) orientation = window.Orientation.AUTO_ROTATION;
+          else {
             // Restore the saved direction first, then lock the current side on windowSizeChange.
             if ((rect.width > rect.height) === this.lockedLandscape) orientation = window.Orientation.LOCKED;
             else orientation = this.lockedLandscape ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;

@@ -1,2 +1,3 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk 使用區域網發現並建立原生 P2P 遠端控制連線。";
 "NSMicrophoneUsageDescription" = "開啟共享後，CrossDesk 會將此裝置的麥克風聲音傳到目前連線的電腦。";
+"NSMotionUsageDescription" = "開啟自動旋轉後，CrossDesk 會在本機使用加速度計判斷手機方向，讓遠端畫面隨手機旋轉。";

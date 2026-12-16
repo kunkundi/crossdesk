@@ -305,7 +305,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Ảnh xem trước có thể chứa thông tin cá nhân hoặc công việc trên máy tính từ xa. Khi bật tính năng này, mỗi lần kết nối, ứng dụng sẽ tự động lưu một ảnh trên thiết bị này và hiển thị ảnh trong danh sách kết nối gần đây. Bạn có thể tắt tính năng và xóa ảnh bất cứ lúc nào.";
 "高" = "Cao";
 "默认" = "Mặc định";
-"手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。" = "Trong phiên toàn màn hình trên điện thoại, hãy bật tùy chọn này để xoay màn hình theo cài đặt hệ thống hoặc tắt để khóa hướng màn hình hiện tại.";
+"手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。" = "Trong phiên toàn màn hình trên điện thoại, màn hình xoay theo điện thoại ngay cả khi hệ thống đã khóa xoay. Tắt tùy chọn này để khóa hướng hiện tại.";
 "鼠标右键" = "Nút chuột phải";
 "鼠标左键" = "Nút chuột trái";
 "鼠标控制" = "Điều khiển chuột";

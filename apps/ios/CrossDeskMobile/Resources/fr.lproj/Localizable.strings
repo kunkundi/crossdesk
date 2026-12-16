@@ -305,7 +305,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Les aperçus peuvent contenir des informations personnelles ou professionnelles provenant de l'ordinateur distant. Après l'avoir allumé, chaque connexion enregistrera automatiquement une image sur la machine et l'affichera dans les connexions récentes. Vous pouvez fermer et effacer à tout moment.";
 "高" = "Élevée";
 "默认" = "Par défaut";
-"手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。" = "En plein écran sur téléphone, activez cette option pour suivre les paramètres de rotation du système ou désactivez-la pour verrouiller l’orientation actuelle de l’écran.";
+"手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。" = "En plein écran sur téléphone, l’écran pivote avec le téléphone même si la rotation est verrouillée dans le système. Désactivez cette option pour verrouiller l’orientation actuelle.";
 "鼠标右键" = "Bouton droit de la souris";
 "鼠标左键" = "Bouton gauche de la souris";
 "鼠标控制" = "Contrôle de la souris";

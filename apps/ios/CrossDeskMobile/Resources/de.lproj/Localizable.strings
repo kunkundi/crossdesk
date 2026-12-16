@@ -305,7 +305,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Vorschauen können persönliche oder geschäftliche Informationen vom Remote-Computer enthalten. Nach dem Einschalten speichert jede Verbindung automatisch ein Bild auf dem Gerät und zeigt es in den letzten Verbindungen an. Sie können jederzeit schließen und löschen.";
 "高" = "Hoch";
 "默认" = "Standard";
-"手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。" = "In Vollbildsitzungen auf dem Smartphone gelten bei aktivierter Option die Rotationseinstellungen des Systems. Beim Deaktivieren wird die aktuelle Bildschirmausrichtung gesperrt.";
+"手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。" = "In Vollbildsitzungen dreht sich der Bildschirm mit dem Smartphone, auch wenn die Drehung im System gesperrt ist. Deaktivieren Sie diese Option, um die aktuelle Ausrichtung zu sperren.";
 "鼠标右键" = "Rechte Maustaste";
 "鼠标左键" = "Linke Maustaste";
 "鼠标控制" = "Maussteuerung";

@@ -1,2 +1,3 @@
 "NSLocalNetworkUsageDescription" = "CrossDeskは、ローカル ネットワークを使用してネイティブ P2P リモート コントロール接続を検出し、確立します。";
 "NSMicrophoneUsageDescription" = "共有をオンにすると、CrossDesk がこの端末のマイク音声を接続先のコンピュータに送信します。";
+"NSMotionUsageDescription" = "自動回転がオンのとき、CrossDesk は端末の加速度センサーでスマートフォンの向きを検出し、それに合わせてリモート画面を回転させます。";

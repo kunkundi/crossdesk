@@ -315,8 +315,12 @@ Resizing to a smaller window restores the windowed layout. When you maximize
 the window again, iPadOS may overlay the status bar on the video. Leaving the
 session restores the system bars.
 
-On iPhone, **Auto-rotate screen** is on by default and follows the system
-rotation setting. Turn it off in the session menu to lock the current
+On iPhone, **Auto-rotate screen** is on by default. The session rotates
+between portrait and either landscape orientation even when Portrait
+Orientation Lock is on. CrossDesk uses the accelerometer locally while the
+session is in the foreground and leaves the system setting unchanged.
+If the accelerometer is unavailable, rotation follows the system setting.
+Turn off auto-rotation in the session menu to lock the current
 orientation, including portrait. You can also lock portrait before connecting
 in Settings → Session settings → Screen orientation. Reconnecting restores
 the saved orientation for the selected device or the global default if

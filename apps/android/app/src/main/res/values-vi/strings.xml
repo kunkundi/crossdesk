@@ -329,7 +329,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Ảnh xem trước có thể chứa thông tin cá nhân hoặc công việc trên máy tính từ xa. Khi bật tính năng này, mỗi lần kết nối, ứng dụng sẽ tự động lưu một ảnh trên thiết bị này và hiển thị ảnh trong danh sách kết nối gần đây. Bạn có thể tắt tính năng và xóa ảnh bất cứ lúc nào."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Cao"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Mặc định"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"Trong phiên toàn màn hình trên điện thoại, hãy bật tùy chọn này để xoay màn hình theo cài đặt hệ thống hoặc tắt để khóa hướng màn hình hiện tại."</string>
+    <string name="text_e81c126513d33985" formatted="false">"Trong phiên toàn màn hình trên điện thoại, màn hình xoay theo điện thoại ngay cả khi hệ thống đã khóa xoay. Tắt tùy chọn này để khóa hướng hiện tại."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Nút chuột phải, nhấn giữ và kéo, thả để dừng kéo"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Nút chuột trái, nhấn giữ và kéo, thả để dừng kéo"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Điều khiển chuột"</string>
