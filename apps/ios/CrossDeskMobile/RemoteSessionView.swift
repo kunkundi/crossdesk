@@ -237,7 +237,7 @@ struct RemoteSessionView: View {
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
-                        swapCtrlAndCommand: session.canSwapCtrlAndCommand && session.preferences.swapCtrlAndCommand,
+                        swapCtrlAndCommand: session.swapCtrlAndCommand,
                         sendKey: session.sendKeyState,
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
@@ -1948,8 +1948,8 @@ private struct FloatingSessionMenu: View {
                         if session.canSwapCtrlAndCommand {
                             FloatingControlButton(title: NSLocalizedString("互换 Ctrl 与 Cmd", comment: ""),
                                                   symbol: "command",
-                                                  selected: session.preferences.swapCtrlAndCommand) {
-                                session.editSessionPreferences { $0.swapCtrlAndCommand.toggle() }
+                                                  selected: session.swapCtrlAndCommand) {
+                                session.toggleCtrlAndCommand()
                             }
                         }
                         if !session.nativeTouchEnabled && !(session.preferences.virtualMouseVisible && session.preferences.fixedMousePointer) {

@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Suivre le pointeur"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Les boutons de la souris virtuelle suivent le pointeur"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Inverser le défilement"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Inverser Ctrl et Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Déplacer la souris virtuelle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"L\'écran de confidentialité à distance a été déverrouillé à l\'aide du raccourci local. Verrouillez-le à nouveau pour restaurer la confidentialité et désactiver le déverrouillage des raccourcis locaux."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version."</string>

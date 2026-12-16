@@ -108,6 +108,7 @@ export class MobileState {
   fixedMousePointer: boolean = false;
   mouseBarFollowsPointer: boolean = false;
   invertWheel: boolean = false;
+  swapMacCtrlCmd: boolean = false;
   gameMode: boolean = false;
   nativeTouch: boolean = false;
   profileDevice: string = '';
@@ -612,6 +613,10 @@ export class MobileController {
   setInvertWheel(value: boolean): void {
     this.state.invertWheel = value; this.saveSetting('invertWheel', value);
   }
+  setSwapMacCtrlCmd(value: boolean): void {
+    this.release();
+    this.state.swapMacCtrlCmd = value; this.saveSetting('swapMacCtrlCmd', value);
+  }
   setVirtualMouseVisible(value: boolean): void {
     this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
   }
@@ -641,6 +646,7 @@ export class MobileController {
     this.state.mouseBarFollowsPointer = !this.state.fixedMousePointer &&
       (custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false));
     this.state.invertWheel = custom ? (custom.invertWheel ?? false) : this.store.flag('invertWheel', false);
+    this.state.swapMacCtrlCmd = custom ? (custom.swapMacCtrlCmd ?? false) : this.store.flag('swapMacCtrlCmd', false);
     this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
     this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
     this.state.nativeTouch = custom?.nativeTouch ?? this.store.flag('nativeTouch');
@@ -657,6 +663,7 @@ export class MobileController {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, gameMouseVisible: s.gameMouseVisible,
       fixedMousePointer: s.fixedMousePointer, mouseBarFollowsPointer: s.mouseBarFollowsPointer, invertWheel: s.invertWheel,
+      swapMacCtrlCmd: s.swapMacCtrlCmd,
       fixedPicture: s.fixedPicture, autoRotate: s.autoRotate, lockedLandscape: s.lockedLandscape,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };

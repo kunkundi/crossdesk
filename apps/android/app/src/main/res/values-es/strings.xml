@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Seguir puntero"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Los botones del ratón virtual siguen al puntero"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Invertir desplazamiento"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Intercambiar Ctrl y Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover el ratón virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"La pantalla de privacidad remota se desbloqueó usando el acceso directo local. Bloquéelo nuevamente para restaurar la privacidad y deshabilitar el desbloqueo de accesos directos locales."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La versión controlada es demasiado baja; actualice a la última versión."</string>

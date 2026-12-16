@@ -28,6 +28,7 @@ final class SessionControls extends FrameLayout {
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         void sendFile(); void saveFile(File file); void secureAttention();
         default void releasePhysicalKeys() { }
+        default boolean preImeKey(KeyEvent event) { return false; }
         default void toggleMicrophone() { }
         default void togglePrivacy() { }
     }
@@ -151,6 +152,16 @@ final class SessionControls extends FrameLayout {
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
         keyboard.setPlatform(platform);
+        macHost = "macos".equals(platform);
+    }
+    private boolean macHost;
+    static final String SWAP_MAC_CTRL_CMD_KEY = "swapMacCtrlCmd";
+    boolean swapMacCtrlCmd() {
+        return macHost && !gameActive && inputDefaults != null && inputDefaults.getBoolean(SWAP_MAC_CTRL_CMD_KEY, false);
+    }
+    @Override public boolean dispatchKeyEventPreIme(KeyEvent event) {
+        // A local IME may consume a hardware key before Activity.dispatchKeyEvent.
+        return (keyboard.editor.isFocused() && actions.preImeKey(event)) || super.dispatchKeyEventPreIme(event);
     }
     private NativeSession gameSession;
     private RemoteVideoView gameVideo;
@@ -160,6 +171,7 @@ final class SessionControls extends FrameLayout {
     private static final int PIN_POINTER = 16;
     private static final int INVERT_WHEEL = 17;
     private static final int FOLLOW_POINTER = 18;
+    private static final int SWAP_MAC_CTRL_CMD = 19;
     boolean gameModeActive() { return gameActive; }
     boolean toggleGameMouse() {
         return gameActive && gamePad.toggleGameMouse();
@@ -450,8 +462,8 @@ final class SessionControls extends FrameLayout {
             boolean inverted = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false);
             String[] labels={L10n.tr("键盘"),mouseVisible()?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("文件传输"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
                     L10n.tr(gameSession != null && gameSession.microphoneSharing ? "停止共享麦克风" :
-                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向"), L10n.tr("跟随指针")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel","cursor_follow"};
+                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向"), L10n.tr("跟随指针"), L10n.tr("互换 Ctrl 与 Cmd")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel","cursor_follow","command"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,()->openMenu("files"),()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
                     () -> { closeMenu(); gamePad.setEditing(true); }, actions::toggleMicrophone,
@@ -475,14 +487,20 @@ final class SessionControls extends FrameLayout {
                         gameVideo.setMouseBarMode(next);
                         mouse.setMode(next);
                         openMenu("controls");
+                    },
+                    () -> {
+                        actions.releasePhysicalKeys();
+                        inputDefaults.edit().putBoolean(SWAP_MAC_CTRL_CMD_KEY, !swapMacCtrlCmd()).apply();
+                        openMenu("controls");
                     }};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] controlOrder = {12, 0, 1, PIN_POINTER, FOLLOW_POINTER, INVERT_WHEEL, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
+            int[] controlOrder = {12, 0, 1, PIN_POINTER, FOLLOW_POINTER, INVERT_WHEEL, SWAP_MAC_CTRL_CMD, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
             for (int index : controlOrder) {
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if ((index == PIN_POINTER || index == FOLLOW_POINTER) && (gameActive || gameVideo == null)) continue;
                 if (index == INVERT_WHEEL && gameVideo == null) continue;
+                if (index == SWAP_MAC_CTRL_CMD && (!macHost || gameActive || inputDefaults == null)) continue;
                 if (index == 12 && gameSession == null) continue;
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 12 && index != 13) continue;
@@ -505,7 +523,7 @@ final class SessionControls extends FrameLayout {
                             || (index == 8 && gameSession != null && gameSession.clipboardSync.enabled())
                             || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
                             || (index == PIN_POINTER && pinned) || (index == FOLLOW_POINTER && follows)
-                            || (index == INVERT_WHEEL && inverted)) {
+                            || (index == INVERT_WHEEL && inverted) || (index == SWAP_MAC_CTRL_CMD && swapMacCtrlCmd())) {
                         control.setSelected(true);
                         control.setBackground(ui.background(ui.accentSurface,10));
                     }

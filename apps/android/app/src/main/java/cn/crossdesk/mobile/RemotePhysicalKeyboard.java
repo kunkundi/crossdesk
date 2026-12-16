@@ -45,7 +45,7 @@ final class RemotePhysicalKeyboard {
         presses.put(identity(event.getDeviceId(), event.getKeyCode()), new Press(0, true, false));
     }
 
-    boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean preferImeKeys,
+    boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean preferImeKeys, boolean swapCtrlCmd,
                  IntPredicate forwardNewPress) {
         int device = event.getDeviceId(), key = event.getKeyCode();
         long id = identity(device, key);
@@ -65,6 +65,7 @@ final class RemotePhysicalKeyboard {
                 && (isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_LEFT) || isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_RIGHT));
         int code = KeyMap.windowsCode(key);
         if (capsAsTab) code = TAB;
+        else if (hardware && swapCtrlCmd && (code == CTRL || code == WIN)) code = code == CTRL ? WIN : CTRL;
         else if (hardware && rightCtrlAsWin && key == KeyEvent.KEYCODE_CTRL_RIGHT) code = WIN;
         else if (isEscBack(event)) code = 0x1B;
         if (!forwardNewPress.test(code)) {

@@ -849,6 +849,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 return useLayoutText() && !session.prefersImeKeys() && !physicalKeyboard.hasShortcutModifier();
             }
             public void releasePhysicalKeys(){ releaseKeys(); }
+            public boolean preImeKey(KeyEvent event){ return forwardRemoteKey(event, true); }
             public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
@@ -1013,7 +1014,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 RemoteOrientation.copyDefaults(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
-                        "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
                 for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
@@ -1915,20 +1916,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        return forwardRemoteKey(event, false) || super.dispatchKeyEvent(event);
+    }
+
+    private boolean forwardRemoteKey(KeyEvent event, boolean preIme) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
+        if (preIme && keyCode == KeyEvent.KEYCODE_BACK) return false;
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
             if (keyCode == KeyEvent.KEYCODE_BACK && !RemotePhysicalKeyboard.isEscBack(event) &&
                     video != null && video.mouseInput.backButtonUp(deviceId)) return true;
-            return physicalKeyboard.up(deviceId, keyCode) || super.dispatchKeyEvent(event);
+            return physicalKeyboard.up(deviceId, keyCode);
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN || !acceptsRemoteKeys() ||
                 (controls != null && controls.menuOpen())) {
-            return super.dispatchKeyEvent(event);
+            return false;
         }
         InputDevice device = event.getDevice();
         boolean hardware = device != null && !device.isVirtual() && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
                 && event.isFromSource(InputDevice.SOURCE_KEYBOARD);
+        if (preIme && !hardware) return false;
         if (hardware && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
                 && event.hasModifiers(KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON)
                 && event.getRepeatCount() == 0 && controls != null && controls.toggleGameMouse()) {
@@ -1939,28 +1946,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean remoteEditor = focus instanceof RemoteKeyboardInput;
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (controls == null || controls.menuOpen() || (focus instanceof EditText && !remoteEditor))
-                return super.dispatchKeyEvent(event);
+                return false;
             if (video != null && controls.acceptsRemappedMouseButton() && RemoteMouseInput.isRightButtonBack(event)) {
                 video.mouseInput.backButtonDown(deviceId, event.getRepeatCount());
                 return true;
             }
-            if (!RemotePhysicalKeyboard.isEscBack(event)) return super.dispatchKeyEvent(event);
+            if (!RemotePhysicalKeyboard.isEscBack(event)) return false;
         }
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
                 (hardware && physicalKeyboard.hasShortcutModifier());
         boolean layoutText = hardware && useLayoutText();
         if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
         final boolean forwardShortcut = shortcut;
-        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, session.prefersImeKeys(), code -> {
+        boolean preferImeKeys = session.prefersImeKeys();
+        boolean swap = hardware && controls != null && controls.swapMacCtrlCmd();
+        return physicalKeyboard.down(event, hardware, layoutText, preferImeKeys, swap, code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
-            return !((RemoteKeyboardInput) focus).isAcceptingInput() || forwardShortcut ||
+            RemoteKeyboardInput editor = (RemoteKeyboardInput) focus;
+            if (!editor.isAcceptingInput()) return true;
+            boolean forward = (hardware && preferImeKeys) || forwardShortcut ||
                     code == 17 || code == 18 || code == 91 || code == 27 || code == 9 ||
                     (code >= 33 && code <= 40) || code == 45 || code == 46 || (code >= 112 && code <= 123);
+            return forward && editor.prepareRemoteKey();
         });
-        if (!forwarded) return super.dispatchKeyEvent(event);
-        if (remoteEditor && controls != null) controls.resetKeyboardContext();
-        return true;
     }
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }

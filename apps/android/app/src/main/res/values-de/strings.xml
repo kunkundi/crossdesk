@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Zeiger folgen"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Virtuelle Maustasten folgen dem Zeiger"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Scrollrichtung umkehren"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Ctrl und Cmd tauschen"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Virtuelle Maus verschieben"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Der Remote-Datenschutzbildschirm wurde über die lokale Verknüpfung entsperrt. Sperren Sie es erneut, um die Privatsphäre wiederherzustellen und das Entsperren lokaler Verknüpfungen zu deaktivieren."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Die kontrollierte Version ist zu niedrig, bitte aktualisieren Sie auf die neueste Version."</string>

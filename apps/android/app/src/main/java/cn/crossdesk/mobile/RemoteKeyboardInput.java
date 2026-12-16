@@ -66,6 +66,12 @@ final class RemoteKeyboardInput extends EditText {
     void stop() { pause();clearFocus(); }
     boolean isAcceptingInput() { return accepting; }
     boolean hasPendingComposition() { return batches>0||composing(); }
+    boolean prepareRemoteKey() {
+        // Finish a queued local edit before the first remote key. Avoid restarting
+        // the Android input connection on every stroke of a remote composition.
+        if (hasPendingComposition()) return false;
+        return (sent.isEmpty() && length() == 0 && !enterPending) || prepareShortcut();
+    }
     boolean prepareShortcut() {
         if (!accepting || !finishEdit()) return false;
         resetContext();

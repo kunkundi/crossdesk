@@ -143,6 +143,12 @@ struct MobileSessionPreferences: Codable {
         get { storedSwapCtrlAndCommand ?? false }
         set { storedSwapCtrlAndCommand = newValue }
     }
+    // Keep the Windows/Linux shortcut preference from silently changing Mac sessions.
+    private var storedSwapMacCtrlCmd: Bool?
+    var swapMacCtrlCmd: Bool {
+        get { storedSwapMacCtrlCmd ?? false }
+        set { storedSwapMacCtrlCmd = newValue }
+    }
     private static let orientationKey = "crossdesk.mobile.session-orientation"
     private var storedAutoRotate: Bool?
     private var storedOrientation: SessionOrientation?
@@ -185,6 +191,7 @@ struct MobileSessionPreferences: Codable {
                     storedMouseBarFollowsPointer: defaults.bool(forKey: "crossdesk.mobile.mouse-bar-follows-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
                     storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
+                    storedSwapMacCtrlCmd: defaults.bool(forKey: "crossdesk.mobile.swap-mac-ctrl-cmd"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool,
                     storedOrientation: defaults.string(forKey: orientationKey).flatMap(SessionOrientation.init(rawValue:)),
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
@@ -208,6 +215,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(invertWheel, forKey: "crossdesk.mobile.invert-wheel")
         defaults.set(swapCtrlAndCommand, forKey: "crossdesk.mobile.swap-ctrl-command")
+        defaults.set(swapMacCtrlCmd, forKey: "crossdesk.mobile.swap-mac-ctrl-cmd")
         defaults.set(orientation == .automatic, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(orientation.rawValue, forKey: Self.orientationKey)
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
@@ -591,7 +599,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
-    private(set) var prefersImeKeys = false
+    @Published private(set) var prefersImeKeys = false
     @Published private(set) var controlStatus = ""
     let transfers: SessionTransfers
     let remoteFiles: RemoteFiles
@@ -604,7 +612,18 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var connectionFailureMessage: String?
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
-    var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux }
+    var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux || remotePlatform == .macos }
+    var swapCtrlAndCommand: Bool {
+        remotePlatform == .macos ? preferences.swapMacCtrlCmd : canSwapCtrlAndCommand && preferences.swapCtrlAndCommand
+    }
+
+    func toggleCtrlAndCommand() {
+        let mac = remotePlatform == .macos
+        editSessionPreferences {
+            if mac { $0.swapMacCtrlCmd.toggle() }
+            else { $0.swapCtrlAndCommand.toggle() }
+        }
+    }
 
     let bridge: CrossDeskRTCBridge
     private let networkPath = NWPathMonitor()
