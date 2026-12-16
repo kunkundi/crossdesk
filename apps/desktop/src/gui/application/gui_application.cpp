@@ -3407,7 +3407,6 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
       w->set_mapping_sources(names(draft.Sources(), draft.local_mac, ClientPlatform() == HostPlatform::Linux));
       w->set_mapping_targets(names(draft.Targets(), draft.remote_mac, platform == "linux"));
       w->set_mapping_cross(cross);
-      w->set_mapping_mac(draft.remote_mac);
       w->set_mapping_open(true);
     } else if (op == "save") {
       const auto& scope = view.device_mapping ? device : platform;
@@ -3427,7 +3426,6 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
         return;
       }
       const bool ok = op == "preset" ? draft.SelectPreset(index)
-                    : op == "ime" ? draft.SetInputSource(index == 1)
                     : op == "first" ? draft.SelectKey(0, index)
                     : op == "second" ? draft.SelectKey(1, index)
                     : op == "third" && draft.SelectKey(2, index);
@@ -3436,7 +3434,6 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
     }
     w->set_mapping_device(view.device_mapping && !view.reset_mapping);
     w->set_mapping_preset(int(draft.Layout()));
-    w->set_mapping_ime(draft.KeepInputSource());
     w->set_mapping_selected(std::make_shared<slint::VectorModel<int>>(
         std::vector<int>{draft.Selection(0), draft.Selection(1), draft.Selection(2)}));
   });

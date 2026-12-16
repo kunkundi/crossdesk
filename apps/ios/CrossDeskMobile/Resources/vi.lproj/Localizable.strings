@@ -517,9 +517,8 @@
 "远端按键" = "Phím từ xa";
 "原始按键" = "Phím gốc";
 "恢复默认" = "Đặt lại";
-"系统保留的快捷键可能无法转发。" = "Hệ thống có thể chặn một số phím tắt.";
+"部分快捷键可能只在本机生效，远端不会响应。" = "Một số phím tắt có thể chỉ hoạt động trên thiết bị này.";
 "仅此设备" = "Chỉ thiết bị này";
 "映射方案" = "Bố cục phím";
 "快捷键习惯" = "Phím tắt quen thuộc";
 "物理位置" = "Vị trí phím";
-"保留 Ctrl+Space 切换输入法" = "Giữ Ctrl+Space để đổi bộ gõ";

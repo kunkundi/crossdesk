@@ -138,13 +138,6 @@ final class KeyboardMappingDialog {
             if (current == 3) options[3] = tr("自定义");
             picker(draft.optJSONArray("sources").optString(row), "key", row, current, options);
         }
-        if (mac) {
-            Switch ime = new Switch(context);
-            ime.setText(tr("保留 Ctrl+Space 切换输入法"));
-            ime.setChecked(draft.optBoolean("ime"));
-            ime.setOnCheckedChangeListener((button, checked) -> change("ime", -1, checked ? 1 : 0));
-            content.addView(ime);
-        }
-        content.addView(text(device && !reset ? tr("仅此设备") : tr("系统保留的快捷键可能无法转发。")));
+        content.addView(text(device && !reset ? tr("仅此设备") : tr("部分快捷键可能只在本机生效，远端不会响应。")));
     }
 }

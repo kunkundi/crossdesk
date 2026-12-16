@@ -462,7 +462,6 @@ struct HardwareKeyMapping: Decodable {
     let sources, targets: [String]
     let selected, typing, shortcuts: [Int]
     var preset: Int
-    let ime: Bool
 
     static func load(_ profile: String, mac: Bool, swap: Bool = false,
                      op: String = "", index: Int = -1, row: Int = -1) -> HardwareKeyMapping? {

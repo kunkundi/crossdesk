@@ -284,7 +284,7 @@ Open **Video settings → Key mapping** on the session toolbar. When connecting 
 | Familiar shortcuts (desktop default) | Command, Control, Option |
 | Physical positions | Control, Option, Command |
 
-For example, choose **Familiar shortcuts** to copy on a Mac with Ctrl+C. If the Mac uses Control+Space to switch input sources, enable **Keep Ctrl+Space for input switching** as well. Your operating system may intercept some shortcuts before CrossDesk can forward them.
+For example, choose **Familiar shortcuts** to copy on a Mac with Ctrl+C. Your operating system may intercept some shortcuts before CrossDesk can forward them.
 
 Choose **Save** to apply the changes immediately. CrossDesk remembers them for each remote operating system. For matching layouts, the original keys are used by default and you can adjust the three modifiers directly. If an existing override is marked **This device only**, choose **Restore defaults** and save to use the platform settings again.
 

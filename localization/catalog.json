@@ -20295,20 +20295,20 @@
       "he": "איפוס",
       "vi": "Đặt lại"
     },
-    "系统保留的快捷键可能无法转发。": {
-      "zh-Hans": "系统保留的快捷键可能无法转发。",
-      "en": "System shortcuts may be intercepted locally.",
-      "ru": "Системные сочетания могут перехватываться локально.",
-      "zh-Hant": "系統保留的快速鍵可能無法轉送。",
-      "ja": "システムのショートカットは転送されない場合があります。",
-      "ko": "시스템 단축키가 전달되지 않을 수 있습니다.",
-      "de": "Systemkürzel können lokal abgefangen werden.",
-      "fr": "Le système peut intercepter certains raccourcis.",
-      "es": "El sistema puede interceptar algunos atajos.",
-      "pt-BR": "O sistema pode interceptar alguns atalhos.",
-      "tr": "Sistem kısayolları yerel olarak yakalanabilir.",
-      "he": "ייתכן שקיצורי מערכת לא יועברו.",
-      "vi": "Hệ thống có thể chặn một số phím tắt."
+    "部分快捷键可能只在本机生效，远端不会响应。": {
+      "zh-Hans": "部分快捷键可能只在本机生效，远端不会响应。",
+      "en": "Some shortcuts may work only on this device.",
+      "ru": "Некоторые сочетания клавиш могут работать только на этом устройстве.",
+      "zh-Hant": "部分快速鍵可能只在本機生效，遠端不會有反應。",
+      "ja": "一部のショートカットは、この端末でのみ動作することがあります。",
+      "ko": "일부 단축키는 이 기기에서만 작동할 수 있습니다.",
+      "de": "Manche Tastenkürzel funktionieren eventuell nur auf diesem Gerät.",
+      "fr": "Certains raccourcis peuvent ne fonctionner que sur cet appareil.",
+      "es": "Algunos atajos pueden funcionar solo en este dispositivo.",
+      "pt-BR": "Alguns atalhos podem funcionar apenas neste dispositivo.",
+      "tr": "Bazı kısayollar yalnızca bu cihazda çalışabilir.",
+      "he": "ייתכן שקיצורי מקשים מסוימים יפעלו רק במכשיר הזה.",
+      "vi": "Một số phím tắt có thể chỉ hoạt động trên thiết bị này."
     },
     "仅此设备": {
       "zh-Hans": "仅此设备",
@@ -20369,21 +20369,6 @@
       "tr": "Fiziksel konum",
       "he": "מיקום פיזי",
       "vi": "Vị trí phím"
-    },
-    "保留 Ctrl+Space 切换输入法": {
-      "zh-Hans": "保留 Ctrl+Space 切换输入法",
-      "en": "Keep Ctrl+Space for input switching",
-      "ru": "Ctrl+Space для смены раскладки",
-      "zh-Hant": "保留 Ctrl+Space 切換輸入法",
-      "ja": "Ctrl+Space で入力ソースを切り替える",
-      "ko": "Ctrl+Space로 입력 소스 전환",
-      "de": "Eingabequelle mit Ctrl+Leertaste wechseln",
-      "fr": "Ctrl+Espace pour changer de source de saisie",
-      "es": "Ctrl+Espacio para cambiar de idioma",
-      "pt-BR": "Ctrl+Espaço para alternar a entrada",
-      "tr": "Giriş dilini Ctrl+Boşluk ile değiştir",
-      "he": "החלפת שפת קלט עם Ctrl+Space",
-      "vi": "Giữ Ctrl+Space để đổi bộ gõ"
     }
   },
   "desktop": {
@@ -21918,12 +21903,11 @@
       "远端按键",
       "原始按键",
       "恢复默认",
-      "系统保留的快捷键可能无法转发。",
+      "部分快捷键可能只在本机生效，远端不会响应。",
       "仅此设备",
       "映射方案",
       "快捷键习惯",
       "物理位置",
-      "保留 Ctrl+Space 切换输入法",
       "自定义"
     ],
     "android": [
@@ -22469,12 +22453,11 @@
       "远端按键",
       "原始按键",
       "恢复默认",
-      "系统保留的快捷键可能无法转发。",
+      "部分快捷键可能只在本机生效，远端不会响应。",
       "仅此设备",
       "映射方案",
       "快捷键习惯",
-      "物理位置",
-      "保留 Ctrl+Space 切换输入法"
+      "物理位置"
     ],
     "ios": [
       "双击笔身",
@@ -22995,12 +22978,11 @@
       "远端按键",
       "原始按键",
       "恢复默认",
-      "系统保留的快捷键可能无法转发。",
+      "部分快捷键可能只在本机生效，远端不会响应。",
       "仅此设备",
       "映射方案",
       "快捷键习惯",
-      "物理位置",
-      "保留 Ctrl+Space 切换输入法"
+      "物理位置"
     ],
     "harmony": [
       "主题模式",
@@ -23469,12 +23451,11 @@
       "远端按键",
       "原始按键",
       "恢复默认",
-      "系统保留的快捷键可能无法转发。",
+      "部分快捷键可能只在本机生效，远端不会响应。",
       "仅此设备",
       "映射方案",
       "快捷键习惯",
-      "物理位置",
-      "保留 Ctrl+Space 切换输入法"
+      "物理位置"
     ]
   },
   "installer": {

@@ -186,6 +186,8 @@ struct KeyboardProfile {
         next.swap = line == "@swap";
         continue;
       }
+      // The retired input-source toggle saved this exception with an explicit base policy.
+      if (next.swap >= 0 && line == "Ctrl+Space=Ctrl+Space") continue;
       const auto split = line.find('=');
       Rule rule;
       if (next.rules.size() >= kLimit || split == line.npos ||
@@ -204,7 +206,6 @@ struct KeyboardProfile {
 struct KeyboardMappingDraft {
   using Keys = std::array<int, 3>;
   enum Preset { Original, Shortcuts, Physical, Custom };
-  static constexpr KeyChord kInputSource{32, 1};  // Control+Space
   static constexpr Keys kPC{17, 91, 18};
   static constexpr Keys kMac{17, 18, 91};
 
@@ -242,10 +243,6 @@ struct KeyboardMappingDraft {
     }
     return Custom;
   }
-  bool KeepInputSource() const {
-    const auto* rule = profile.Find(kInputSource);
-    return rule && rule->to == kInputSource;
-  }
 
   bool SelectPreset(int preset) {
     if (preset < Original || preset > Physical || (preset != Original && local_mac == remote_mac))
@@ -268,9 +265,6 @@ struct KeyboardMappingDraft {
     int key = Sources()[row];
     int target = Targets()[index];
     return Set({key, 0}, {target, 0}, target != (Swapped() ? Swap(key) : key));
-  }
-  bool SetInputSource(bool enabled) {
-    return remote_mac && Set(kInputSource, kInputSource, enabled);
   }
 
  private:

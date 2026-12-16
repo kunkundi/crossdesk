@@ -549,12 +549,11 @@ final class LocalizationKeys {
         IDS.put("远端按键", R.string.text_b30ccd369e3fbd40);
         IDS.put("原始按键", R.string.text_cec21e5d37685cee);
         IDS.put("恢复默认", R.string.text_ba2e93e73037c71e);
-        IDS.put("系统保留的快捷键可能无法转发。", R.string.text_4ad7e231fa4ecf3f);
+        IDS.put("部分快捷键可能只在本机生效，远端不会响应。", R.string.text_f35bed5b917f8286);
         IDS.put("仅此设备", R.string.text_08730d895d4df14a);
         IDS.put("映射方案", R.string.text_52abc59bf420f8ec);
         IDS.put("快捷键习惯", R.string.text_ef145fe3ff2aa710);
         IDS.put("物理位置", R.string.text_4c27174b03b8e495);
-        IDS.put("保留 Ctrl+Space 切换输入法", R.string.text_a96a603cf2e5e6f0);
     }
     private LocalizationKeys() {}
 }

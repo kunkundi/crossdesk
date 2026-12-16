@@ -20,11 +20,9 @@ std::string UpdateKeyboardMapping(const std::string& request, bool local_mac,
     const auto index = v.value("index", -1);
     if (op == "preset" && !draft.SelectPreset(index)) return "{}";
     if (op == "key" && !draft.SelectKey(v.value("row", -1), index)) return "{}";
-    if (op == "ime" && !draft.SetInputSource(index == 1)) return "{}";
 
     json out = {{"profile", profile.Encode()},
                 {"preset", int(draft.Layout())},
-                {"ime", draft.KeepInputSource()},
                 {"typing", json::array()},
                 {"shortcuts", json::array()}};
     for (int row = 0; row < 3; ++row) {

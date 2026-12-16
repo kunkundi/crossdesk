@@ -517,9 +517,8 @@
 "远端按键" = "Entfernte Taste";
 "原始按键" = "Originaltasten";
 "恢复默认" = "Zurücksetzen";
-"系统保留的快捷键可能无法转发。" = "Systemkürzel können lokal abgefangen werden.";
+"部分快捷键可能只在本机生效，远端不会响应。" = "Manche Tastenkürzel funktionieren eventuell nur auf diesem Gerät.";
 "仅此设备" = "Nur dieses Gerät";
 "映射方案" = "Tastenlayout";
 "快捷键习惯" = "Gewohnte Tastenkürzel";
 "物理位置" = "Tastenpositionen";
-"保留 Ctrl+Space 切换输入法" = "Eingabequelle mit Ctrl+Leertaste wechseln";

@@ -9,7 +9,6 @@ class MappingDraft {
   targets: string[] = [];
   selected: number[] = [];
   preset: number = 0;
-  ime: boolean = false;
 }
 
 interface EditRequest {
@@ -105,16 +104,9 @@ export struct KeyboardMappingPanel {
         this.Modifier(0)
         this.Modifier(1)
         this.Modifier(2)
-        if (this.mac) {
-          Row({ space: 8 }) {
-            Text(tr('保留 Ctrl+Space 切换输入法')).fontSize(13).fontColor(this.theme.ink).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.draft.ime })
-              .onChange((checked: boolean) => this.edit('ime', checked ? 1 : 0))
-          }.width('100%')
-        }
       }
       if (this.error) { Text(this.error).fontSize(13).fontColor(Color.Red) }
-      Text(this.device && !this.reset ? tr('仅此设备') : tr('系统保留的快捷键可能无法转发。'))
+      Text(this.device && !this.reset ? tr('仅此设备') : tr('部分快捷键可能只在本机生效，远端不会响应。'))
         .fontColor(this.theme.ink).fontSize(12)
       Row({ space: 6 }) {
         Button(tr('恢复默认')).fontSize(12).onClick(() => this.load(true))

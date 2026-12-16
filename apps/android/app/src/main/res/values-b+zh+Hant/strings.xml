@@ -543,10 +543,9 @@
     <string name="text_b30ccd369e3fbd40" formatted="false">"遠端按鍵"</string>
     <string name="text_cec21e5d37685cee" formatted="false">"原始按鍵"</string>
     <string name="text_ba2e93e73037c71e" formatted="false">"回復預設"</string>
-    <string name="text_4ad7e231fa4ecf3f" formatted="false">"系統保留的快速鍵可能無法轉送。"</string>
+    <string name="text_f35bed5b917f8286" formatted="false">"部分快速鍵可能只在本機生效，遠端不會有反應。"</string>
     <string name="text_08730d895d4df14a" formatted="false">"僅此裝置"</string>
     <string name="text_52abc59bf420f8ec" formatted="false">"按鍵配置"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"慣用快速鍵"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"實體位置"</string>
-    <string name="text_a96a603cf2e5e6f0" formatted="false">"保留 Ctrl+Space 切換輸入法"</string>
 </resources>

@@ -406,13 +406,11 @@ inline int ApplyStreamWindowStrings(
   mapping.set_shortcuts(Text(localization::Literal("快捷键习惯", language)));
   mapping.set_physical(Text(localization::Literal("物理位置", language)));
   mapping.set_custom(Text(localization::Literal("自定义", language)));
-  mapping.set_ime(Text(localization::Literal("保留 Ctrl+Space 切换输入法", language)));
   mapping.set_reset(Text(localization::Literal("恢复默认", language)));
   mapping.set_save(Text(localization::Literal("保存", language)));
   mapping.set_cancel(Text(localization::Literal("取消", language)));
-  mapping.set_close(Text(localization::Literal("关闭", language)));
   mapping.set_device(Text(localization::Literal("仅此设备", language)));
-  mapping.set_notice(Text(localization::Literal("系统保留的快捷键可能无法转发。", language)));
+  mapping.set_notice(Text(localization::Literal("部分快捷键可能只在本机生效，远端不会响应。", language)));
   strings.set_invert_wheel(Text(localization::invert_wheel[language]));
   strings.set_global_keyboard_hook(Text(localization::Literal("转发系统快捷键（全局键盘钩子）", language)));
   strings.set_video_settings_unavailable(

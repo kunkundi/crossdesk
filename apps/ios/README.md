@@ -337,10 +337,9 @@ iPhone input method. Finish or cancel any local composition first.
 Open **Key mapping** in the floating menu to adjust the three modifiers on
 an external keyboard. When controlling Windows or Linux, choose **Familiar
 shortcuts** to send Command+C as Ctrl+C, or **Physical positions** to match the
-positions of the keys on a PC keyboard. When controlling a Mac you can map
-Control to Command and keep Ctrl+Space for switching input sources. CrossDesk
-uses the original keys by default and remembers changes per remote operating
-system.
+positions of the keys on a PC keyboard. When controlling a Mac, you can map
+Control to Command. CrossDesk uses the original keys by default and remembers
+changes per remote operating system.
 
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.

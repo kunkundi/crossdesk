@@ -543,10 +543,9 @@
     <string name="text_b30ccd369e3fbd40" formatted="false">"Touche distante"</string>
     <string name="text_cec21e5d37685cee" formatted="false">"Touches d’origine"</string>
     <string name="text_ba2e93e73037c71e" formatted="false">"Réinitialiser"</string>
-    <string name="text_4ad7e231fa4ecf3f" formatted="false">"Le système peut intercepter certains raccourcis."</string>
+    <string name="text_f35bed5b917f8286" formatted="false">"Certains raccourcis peuvent ne fonctionner que sur cet appareil."</string>
     <string name="text_08730d895d4df14a" formatted="false">"Cet appareil uniquement"</string>
     <string name="text_52abc59bf420f8ec" formatted="false">"Disposition des touches"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"Raccourcis habituels"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"Position physique"</string>
-    <string name="text_a96a603cf2e5e6f0" formatted="false">"Ctrl+Espace pour changer de source de saisie"</string>
 </resources>

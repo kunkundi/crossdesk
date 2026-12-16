@@ -69,6 +69,7 @@ export component SettingsDialog inherits DialogSurface {
     in property <int> badge-count: 0;
     in property <string> badge-label;
     in property <string> header-status;
+    in property <string> header-badge;
     in property <string> action-text;
     in property <bool> action-enabled: true;
     out property <length> content-top: 64px;
@@ -99,6 +100,18 @@ export component SettingsDialog inherits DialogSurface {
         if root.header-status != "": Text {
             text: root.header-status; color: WorkbenchStyle.muted;
             font-size: 11px; vertical-alignment: center;
+        }
+        if root.header-badge != "": Rectangle {
+            width: badge-text.preferred-width + 20px;
+            Rectangle {
+                height: 24px; y: (parent.height - self.height) / 2;
+                border-radius: UiRadius.control; background: UiTheme.accent-fill(#e8efff);
+            }
+            badge-text := Text {
+                text: root.header-badge; color: ControlStyle.selected-text;
+                font-size: 12px; font-weight: 500;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
         }
         if root.action-text != "": SettingsButton {
             width: action-label-metrics.preferred-width + 24px; height: 28px;

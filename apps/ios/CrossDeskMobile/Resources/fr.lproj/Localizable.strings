@@ -517,9 +517,8 @@
 "远端按键" = "Touche distante";
 "原始按键" = "Touches d’origine";
 "恢复默认" = "Réinitialiser";
-"系统保留的快捷键可能无法转发。" = "Le système peut intercepter certains raccourcis.";
+"部分快捷键可能只在本机生效，远端不会响应。" = "Certains raccourcis peuvent ne fonctionner que sur cet appareil.";
 "仅此设备" = "Cet appareil uniquement";
 "映射方案" = "Disposition des touches";
 "快捷键习惯" = "Raccourcis habituels";
 "物理位置" = "Position physique";
-"保留 Ctrl+Space 切换输入法" = "Ctrl+Espace pour changer de source de saisie";

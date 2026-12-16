@@ -1100,8 +1100,6 @@ export component StreamWindow inherits Window {
     in property <[int]> mapping-selected;
     in property <int> mapping-preset;
     in property <bool> mapping-cross;
-    in property <bool> mapping-mac;
-    in property <bool> mapping-ime;
     in property <bool> mapping-device;
     in property <string> mapping-error;
     in property <string> mapping-platform;
@@ -3002,7 +3000,7 @@ export component StreamWindow inherits Window {
                 platform: root.mapping-platform; error: root.mapping-error;
                 sources: root.mapping-sources; targets: root.mapping-targets;
                 selections: root.mapping-selected; preset: root.mapping-preset;
-                cross: root.mapping-cross; mac: root.mapping-mac; ime: root.mapping-ime;
+                cross: root.mapping-cross;
                 device: root.mapping-device;
                 command(op, i) => { root.mapping-command(op, i); }
                 close => { root.mapping-open = false; }

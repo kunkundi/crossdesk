@@ -3014,17 +3014,13 @@ private struct KeyboardMappingSheet: View {
                             Text("远端按键")
                         }
                     }
-                    if mac {
-                        Toggle("保留 Ctrl+Space 切换输入法", isOn: Binding(
-                            get: { value.ime }, set: { change("ime", $0 ? 1 : 0) }))
-                    }
                 }
                 Section {
                     Button("恢复默认") { load(restore: true) }
                     if error { Text("保存失败，请重试").foregroundColor(.red) }
                 } footer: {
                     if device && !reset { Text("仅此设备") }
-                    else { Text("系统保留的快捷键可能无法转发。") }
+                    else { Text("部分快捷键可能只在本机生效，远端不会响应。") }
                 }
             }
             .navigationTitle("按键映射")
