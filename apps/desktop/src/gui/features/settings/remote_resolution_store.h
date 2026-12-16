@@ -12,6 +12,7 @@
 #include <mutex>
 
 #include <display_resolution.h>
+#include <nlohmann/json_fwd.hpp>
 
 namespace crossdesk {
 
@@ -26,11 +27,15 @@ public:
 private:
   mutable std::mutex mutex_;
   std::filesystem::path path_;
-  struct Entry {
-    DisplayResolutionPreference mode;
-    bool follow_controller;
+  struct DevicePreferences {
+    std::vector<DisplayResolutionPreference> fixed;
+    std::vector<std::string> following;
+
+    void ReadModes(const nlohmann::json &values);
+    void ReadFollowKeys(const nlohmann::json &keys);
+    bool Follows(const std::string &key) const;
   };
-  std::map<std::string, std::vector<Entry>> devices_;
+  std::map<std::string, DevicePreferences> devices_;
 };
 
 } // namespace crossdesk
