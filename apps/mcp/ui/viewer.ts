@@ -1,7 +1,10 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { resolveLocale } from "../src/locale.js";
 import { en } from "./locales/en.js";
+import { ja } from "./locales/ja.js";
+import { ru } from "./locales/ru.js";
 import { tr } from "./locales/tr.js";
+import { vi } from "./locales/vi.js";
 import { zhCN } from "./locales/zh-CN.js";
 import "./viewer.css";
 import { AudioPlayer } from "./audio-player.js";
@@ -16,7 +19,7 @@ type Data = Record<string, any>;
 type Invoke = (name: string, args?: Data) => Promise<Data>;
 const locale = resolveLocale(navigator.languages?.length ? navigator.languages : [navigator.language || ""]);
 document.documentElement.lang = locale;
-const t = { en, tr, "zh-CN": zhCN }[locale];
+const t = { en, ja, ru, tr, vi, "zh-CN": zhCN }[locale];
 const messages: Record<string, string> = t.errors;
 const unlockStates: Record<string, string> = t.unlockStates;
 const icons = {
@@ -50,7 +53,8 @@ root.innerHTML = `
         <div id="new-device">
           <label for="device-id">${t.deviceId}</label><input id="device-id" inputmode="numeric" autocomplete="off" placeholder="${t.deviceIdHint}" maxlength="11">
         </div>
-        <label for="password">${t.accessPassword}</label><div class="password-field"><input id="password" type="password" autocomplete="off" maxlength="256" placeholder="${t.passwordHint}"><button type="button" id="password-toggle" aria-label="${t.showPassword}" aria-pressed="false">${t.show}</button></div>
+        <label for="password">${t.accessPassword}</label><div class="password-field"><input id="password" type="password" autocomplete="off" maxlength="256" placeholder="${t.passwordHint}" aria-describedby="password-description"><button type="button" id="password-toggle" aria-label="${t.showPassword}" aria-pressed="false">${t.show}</button></div>
+        <p class="field-hint" id="password-description"></p>
         <label for="mode">${t.permissions}</label><select id="mode" aria-describedby="mode-description"><option value="observe">${t.observeMode}</option><option value="control">${t.controlMode}</option></select>
         <p class="field-hint" id="mode-description">${t.observeHint}</p>
         <details class="preferences"><summary>${t.preferences}</summary>
@@ -290,9 +294,8 @@ function deviceChanged() {
   element("new-device").hidden = saved;
   element("new-device-label").hidden = saved;
   input("server").disabled = input("port").disabled = saved;
-  input("password").placeholder = saved
-    ? t.savedPasswordHint
-    : t.passwordHint;
+  input("password").placeholder = saved ? "" : t.passwordHint;
+  text("password-description", saved ? t.savedPasswordHint : "");
 }
 select("device").onchange = deviceChanged;
 input("save").onchange = () => {

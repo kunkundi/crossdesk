@@ -16,7 +16,7 @@ export const en = {
   show: "Show",
   hidePassword: "Hide password",
   hide: "Hide",
-  savedPasswordHint: "Blank uses saved password",
+  savedPasswordHint: "Leave this field blank to use the saved password.",
   permissions: "Agent permissions",
   observeMode: "View only",
   controlMode: "Allow agent control",

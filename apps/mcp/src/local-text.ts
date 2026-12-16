@@ -34,6 +34,74 @@ const en = {
   shortcuts: "p pause / r resume / d disconnect / q close view",
 };
 
+const ja: typeof en = {
+  opening: "CrossDesk を開いています…",
+  openViewer: "リモート画面を開く",
+  pairingOpened: "ブラウザーでペアリングページを開きました。",
+  pairingLink: "60 秒以内にこのコンピューターのブラウザーで次のワンタイムリンクを開いてください。チャットには貼り付けないでください。",
+  setup: "ローカルデバイスの設定",
+  storage: "パスワードはシステムの資格情報ストアにのみ保存され、デバイスの設定には書き込まれません。",
+  alias: "デバイスの別名",
+  deviceId: "9 桁のデバイス ID",
+  autoConnect: "次回以降の自動接続を許可しますか？ [n / observe / control]",
+  passwordVariable: "パスワードの環境変数名（空欄の場合はシステムの資格情報ストアを使用）",
+  setupUnlock: "エージェントが自動でロックを解除できるようにパスワードを設定しますか？ [y/N]",
+  unlockVariable: "ロック解除用パスワードの環境変数名（空欄の場合はシステムの資格情報ストアを使用）",
+  lockPassword: "システムのロック解除用パスワード（入力は非表示）",
+  saved: "保存しました。エージェントは crossdesk_list_devices を呼び出せます。自動接続には引き続き有効な許可と資格情報が必要です。",
+
+  viewer: "ターミナルビューアー",
+  device: "デバイスの別名または 9 桁の ID",
+  server: "サーバー",
+  port: "ポート",
+  control: "エージェントの操作を許可しますか？ [y/N]",
+  display: "ディスプレイのインデックス",
+  useSaved: "保存済みの資格情報を使用しますか？ [Y/n]",
+  accessPassword: "アクセスパスワード（入力は非表示、空欄可）",
+  connecting: "接続中…",
+  unlockRequest: "エージェントがリモートシステムのロック解除を求めています。リモート側のパスワード欄にカーソルがあることを確認してください。",
+  unlockPassword: "ロック解除用パスワード（入力は非表示、空欄でキャンセル）",
+  saveUnlock: "システムの資格情報ストアに保存し、次回以降の自動ロック解除を許可しますか？ [y/N]",
+  paused: "一時停止中",
+  controlling: "エージェントが操作中",
+  observing: "表示のみ",
+  shortcuts: "p 一時停止 / r 再開 / d 切断 / q 画面を閉じる",
+};
+
+const ru: typeof en = {
+  opening: "Открываем CrossDesk…",
+  openViewer: "Открыть экран",
+  pairingOpened: "Страница сопряжения открыта в браузере.",
+  pairingLink: "Откройте одноразовую ссылку в браузере на этом компьютере в течение 60 секунд. Не отправляйте её в чат.",
+  setup: "Локальная настройка устройств",
+  storage: "Пароли сохраняются только в системном хранилище учётных данных и не записываются в настройки устройства.",
+  alias: "Псевдоним устройства",
+  deviceId: "9-значный ID устройства",
+  autoConnect: "Разрешить автоматическое подключение в дальнейшем? [n / observe / control]",
+  passwordVariable: "Переменная окружения с паролем (оставьте пустым для использования системного хранилища)",
+  setupUnlock: "Задать пароль разблокировки, чтобы агент мог автоматически разблокировать экран? [y/N]",
+  unlockVariable: "Переменная окружения с паролем разблокировки (оставьте пустым для использования системного хранилища)",
+  lockPassword: "Пароль разблокировки системы (ввод скрыт)",
+  saved: "Сохранено. Агент может вызвать crossdesk_list_devices. Для автоматического подключения по-прежнему нужны действующее разрешение и учётные данные.",
+
+  viewer: "Просмотр в терминале",
+  device: "Псевдоним или 9-значный ID устройства",
+  server: "Сервер",
+  port: "Порт",
+  control: "Разрешить агенту управление? [y/N]",
+  display: "Индекс экрана",
+  useSaved: "Использовать сохранённые учётные данные? [Y/n]",
+  accessPassword: "Пароль доступа (ввод скрыт, можно оставить пустым)",
+  connecting: "Подключение…",
+  unlockRequest: "Агент запрашивает разблокировку удалённой системы. Убедитесь, что курсор находится в поле пароля на удалённом экране.",
+  unlockPassword: "Пароль разблокировки экрана (ввод скрыт, оставьте пустым для отмены)",
+  saveUnlock: "Сохранить пароль в системном хранилище и разрешить автоматическую разблокировку в дальнейшем? [y/N]",
+  paused: "ПАУЗА",
+  controlling: "УПРАВЛЯЕТ АГЕНТ",
+  observing: "ПРОСМОТР",
+  shortcuts: "p пауза / r продолжить / d отключить / q закрыть окно",
+};
+
 const tr: typeof en = {
   opening: "CrossDesk açılıyor…",
   openViewer: "Görüntüleyiciyi aç",
@@ -66,6 +134,40 @@ const tr: typeof en = {
   controlling: "AJAN DENETİMİ",
   observing: "İZLEME",
   shortcuts: "p duraklat / r sürdür / d bağlantıyı kes / q görünümü kapat",
+};
+
+const vi: typeof en = {
+  opening: "Đang mở CrossDesk…",
+  openViewer: "Mở màn hình từ xa",
+  pairingOpened: "Đã mở trang ghép nối trong trình duyệt.",
+  pairingLink: "Mở liên kết dùng một lần này trong trình duyệt trên máy này trong vòng 60 giây. Không chia sẻ liên kết trong cuộc trò chuyện.",
+  setup: "Thiết lập thiết bị trên máy này",
+  storage: "Mật khẩu chỉ được lưu trong kho thông tin xác thực của hệ thống, không được ghi vào cấu hình thiết bị.",
+  alias: "Bí danh thiết bị",
+  deviceId: "ID thiết bị gồm 9 chữ số",
+  autoConnect: "Cho phép tự động kết nối trong những lần sau? [n / observe / control]",
+  passwordVariable: "Tên biến môi trường chứa mật khẩu (để trống để dùng kho thông tin xác thực của hệ thống)",
+  setupUnlock: "Đặt mật khẩu màn hình khóa để tác nhân có thể tự động mở khóa? [y/N]",
+  unlockVariable: "Tên biến môi trường chứa mật khẩu màn hình khóa (để trống để dùng kho thông tin xác thực của hệ thống)",
+  lockPassword: "Mật khẩu mở khóa hệ thống (ẩn khi nhập)",
+  saved: "Đã lưu. Tác nhân có thể gọi crossdesk_list_devices. Tự động kết nối vẫn yêu cầu quyền truy cập và thông tin xác thực hợp lệ.",
+
+  viewer: "Xem trong cửa sổ dòng lệnh",
+  device: "Bí danh hoặc ID thiết bị gồm 9 chữ số",
+  server: "Máy chủ",
+  port: "Cổng",
+  control: "Cho phép tác nhân điều khiển? [y/N]",
+  display: "Chỉ số màn hình",
+  useSaved: "Dùng thông tin xác thực đã lưu? [Y/n]",
+  accessPassword: "Mật khẩu truy cập (ẩn khi nhập, có thể để trống)",
+  connecting: "Đang kết nối…",
+  unlockRequest: "Tác nhân yêu cầu mở khóa hệ thống từ xa. Hãy đảm bảo con trỏ đang ở ô mật khẩu trên máy từ xa.",
+  unlockPassword: "Mật khẩu màn hình khóa (ẩn khi nhập, để trống để hủy)",
+  saveUnlock: "Lưu vào kho thông tin xác thực của hệ thống và cho phép tự động mở khóa về sau? [y/N]",
+  paused: "TẠM DỪNG",
+  controlling: "TÁC NHÂN ĐIỀU KHIỂN",
+  observing: "CHỈ XEM",
+  shortcuts: "p tạm dừng / r tiếp tục / d ngắt / q đóng màn hình",
 };
 
 const zhCN: typeof en = {
@@ -103,9 +205,9 @@ const zhCN: typeof en = {
 };
 
 export const locale = systemLocale();
-export const localText = { en, tr, "zh-CN": zhCN }[locale];
+export const localText = { en, ja, ru, tr, vi, "zh-CN": zhCN }[locale];
 
 export function prompt(label: string, preset?: string | number) {
-  const suffix = locale === "zh-CN" ? "：" : ": ";
+  const suffix = locale === "zh-CN" || locale === "ja" ? "：" : ": ";
   return label + (preset === undefined ? "" : ` [${preset}]`) + suffix;
 }

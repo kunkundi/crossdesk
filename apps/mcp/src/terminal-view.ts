@@ -10,10 +10,10 @@ function statusLine(status: Data, message: string, columns: number) {
   const label = status.human_paused ? t.paused : status.control ? t.controlling : t.observing;
   const code = /^[A-Z][A-Z0-9_]*$/.test(message) ? ` | ${message}` : "";
   const bar = `${label} | ${t.shortcuts}${code}`;
-  // Only Han characters in the local labels occupy two terminal cells.
+  // Han and full-width kana in the local labels occupy two terminal cells.
   let width = 0;
   for (let i = 0; i < bar.length; i++) {
-    width += /\p{Script=Han}/u.test(bar[i]!) ? 2 : 1;
+    width += /[\p{Script=Han}\u3040-\u30ff]/u.test(bar[i]!) ? 2 : 1;
     if (width > columns) return bar.slice(0, i);
   }
   return bar;

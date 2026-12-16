@@ -15,6 +15,7 @@ for (const mode of ["apps", "browser"]) {
     entryPoints: [resolve(root, "ui/viewer.ts")],
     bundle: true,
     minify: true,
+    charset: "utf8",
     platform: "browser",
     target: "es2022",
     outfile: "viewer.js",
