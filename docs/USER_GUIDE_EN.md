@@ -253,7 +253,9 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
 </p>
 
-On a desktop controller, select **Video settings → Resolution → Match local primary display** to match the desktop resolution of the controller’s primary display. Moving the session window to another screen leaves the remote resolution unchanged. CrossDesk updates the match when you switch the primary display or change its resolution. On macOS, it uses the scaled desktop size. When an exact match is unavailable, CrossDesk chooses the supported mode with the smallest sum of squared differences in width and height. The menu shows the active remote resolution. CrossDesk remembers this choice per remote device and display. Select a fixed resolution to stop following the controller.
+On a desktop controller, select **Video settings → Resolution → Match local primary display** to match the desktop resolution of the controller’s primary display. Moving the session window to another screen leaves the remote resolution unchanged. CrossDesk updates the match when you switch the primary display or change its resolution. On macOS, it uses the scaled desktop size.
+
+When an exact match is unavailable, CrossDesk considers both the difference in screen dimensions and how much space black bars would take up after scaling the image to fit. It keeps the current mode when the alternatives offer little improvement. The menu shows the active remote resolution. CrossDesk remembers this choice per remote device and display. Select a fixed resolution to stop following the controller.
 
 Desktop and native mobile controllers remember confirmed resolutions per remote device and display. On reconnection, a saved mode is requested again if still supported. The host still restores the original mode when the last controller disconnects.
 

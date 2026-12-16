@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstddef>
+#include <limits>
 
 #include <display_resolution.h>
 
@@ -60,22 +61,41 @@ struct DisplayResolutionState {
     return false;
   }
 
+  static DisplayResolution MatchControllerMode(const DisplayResolutionInfo &display,
+                                               DisplayResolution target) {
+    if (!ValidDisplayResolution(target)) return {};
+    DisplayResolution best{};
+    double best_cost = std::numeric_limits<double>::infinity();
+    std::optional<double> current_cost;
+    for (const auto &mode : display.modes) {
+      if (mode == target) return mode;
+      if (!ValidDisplayResolution(mode)) continue;
+
+      const double x = double(mode.width) / target.width;
+      const double y = double(mode.height) / target.height;
+      // After aspect-fit scaling, the longer relative axis fills the screen.
+      // The other fills min(x, y) / max(x, y) of its available length.
+      const double unused_area = 1.0 - std::min(x, y) / std::max(x, y);
+      const double cost = unused_area + (x - 1) * (x - 1) + (y - 1) * (y - 1);
+      if (mode == display.current) current_cost = cost;
+      if (cost < best_cost) {
+        best = mode;
+        best_cost = cost;
+      }
+    }
+    // Keep the active mode if its cost is within 1% of the best supported mode.
+    if (current_cost && *current_cost <= best_cost * 1.01) return display.current;
+    return best;
+  }
+
   bool BeginFollowing(const DisplayResolutionInfo &display, DisplayResolution target, uint64_t now) {
-    if (pending || !ValidDisplayResolution(target) || display.modes.empty()) return false;
-    const auto distance = [&](DisplayResolution mode) {
-      const int64_t dx = int64_t(mode.width) - target.width;
-      const int64_t dy = int64_t(mode.height) - target.height;
-      return dx * dx + dy * dy;
-    };
-    const auto closest = std::min_element(display.modes.begin(), display.modes.end(),
-        [&](const auto &a, const auto &b) {
-          const auto da = distance(a), db = distance(b);
-          return da == db ? a == display.current && !(b == display.current) : da < db;
-        });
-    const DisplayResolutionChange change{display.display_id, display.display_key, *closest};
+    if (pending) return false;
+    const auto closest = MatchControllerMode(display, target);
+    if (!ValidDisplayResolution(closest)) return false;
+    const DisplayResolutionChange change{display.display_id, display.display_key, closest};
     if (follow && follow->change.display_id == display.display_id &&
         follow->change.display_key == display.display_key &&
-        follow->change.resolution == *closest) {
+        follow->change.resolution == closest) {
       if (!follow->retry_at || now < *follow->retry_at) return false;
       // Do not overwrite an intervening change made by the host or another controller.
       if (!(display.current == follow->original)) {
