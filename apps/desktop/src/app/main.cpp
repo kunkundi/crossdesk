@@ -61,25 +61,36 @@
 #ifdef _WIN32
 namespace {
 
-void EnsureConsoleForCli() {
-  static bool console_ready = false;
-  if (console_ready) {
-    return;
-  }
+bool IsCliStreamRedirected(DWORD id) {
+  const HANDLE handle = GetStdHandle(id);
+  if (!handle || handle == INVALID_HANDLE_VALUE) return false;
 
-  if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
-    DWORD error = GetLastError();
-    if (error != ERROR_ACCESS_DENIED) {
-      AllocConsole();
-    }
+  const DWORD type = GetFileType(handle);
+  DWORD mode;
+  return type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK ||
+         (type == FILE_TYPE_CHAR && !GetConsoleMode(handle, &mode));  // e.g. NUL
+}
+
+void EnsureConsoleForCli() {
+  // Check inherited streams before attaching. Scripts can redirect just one
+  // output and still expect the other to appear in the parent console.
+  const bool out_redirected = IsCliStreamRedirected(STD_OUTPUT_HANDLE);
+  const bool err_redirected = IsCliStreamRedirected(STD_ERROR_HANDLE);
+  if (out_redirected && err_redirected) return;
+
+  const bool in_redirected = IsCliStreamRedirected(STD_INPUT_HANDLE);
+  if (!AttachConsole(ATTACH_PARENT_PROCESS) &&
+      GetLastError() != ERROR_ACCESS_DENIED) {
+    // A headless caller may provide only one stream. Don't open a new window.
+    if (out_redirected || err_redirected || in_redirected) return;
+    if (!AllocConsole()) return;
   }
 
   FILE* stream = nullptr;
-  freopen_s(&stream, "CONOUT$", "w", stdout);
-  freopen_s(&stream, "CONOUT$", "w", stderr);
-  freopen_s(&stream, "CONIN$", "r", stdin);
+  if (!out_redirected) freopen_s(&stream, "CONOUT$", "w", stdout);
+  if (!err_redirected) freopen_s(&stream, "CONOUT$", "w", stderr);
+  if (!in_redirected) freopen_s(&stream, "CONIN$", "r", stdin);
   SetConsoleOutputCP(CP_UTF8);
-  console_ready = true;
 }
 
 void PrintServiceCliUsage() {
@@ -148,8 +159,6 @@ void TryStartManagedWindowsService() {
 }
 
 int HandleServiceCliCommand(const std::string& command) {
-  EnsureConsoleForCli();
-
   if (command == "--service-help") {
     PrintServiceCliUsage();
     return 0;
