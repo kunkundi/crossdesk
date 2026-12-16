@@ -1,7 +1,7 @@
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isAbsolute } from "node:path";
 import z from "@deepseek-ai/schemastery";
-import { Config as McpConfig, apply as applyMcp } from "@deepseek-ai/dsh-mcp-client";
 import { nativeBinary } from "../../../dist/native.js";
 import { apply as applySidebar } from "./host.js";
 
@@ -12,6 +12,16 @@ export const Config = z.object({
   nativeBinary: z.string(),
   configDir: z.string(),
 });
+
+function loadMcpClient(ctx) {
+  // Desktop profiles may have no local client, or a stale copy from another
+  // plugin. Resolve from the host manifest so the client shares DSH's peers.
+  const id = "@deepseek-ai/dsh-mcp-client";
+  const installed = ctx.get("pluginPackages")?.resolution?.entries.find(
+    entry => entry.scope === "installation" && entry.name === id,
+  );
+  return import(installed ? pathToFileURL(createRequire(installed.declarer).resolve(id)).href : id);
+}
 
 // Built into dist/harness.js beside the ordinary MCP entry. DSH supplies its
 // own MCP client and Node/Electron executable; no PATH or profile edits needed.
@@ -30,6 +40,7 @@ export async function apply(ctx, config) {
   // Reuse the host's client implementation so namespace reservation, tool
   // permissions, images, reconnect and awaited disposal have a single owner.
   // Duplicate legacy MCP entries are rejected before another server is spawned.
+  const { Config: McpConfig, apply: applyMcp } = await loadMcpClient(ctx);
   await applyMcp(ctx, McpConfig({
     serverName: config.serverName, transport: "stdio", command: process.execPath, args,
     env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {},
