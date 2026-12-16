@@ -1373,10 +1373,8 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
     }
     return;
   }
-  const bool stable_slots = preserve_backend_slots &&
-      (dynamic_cast<ScreenCapturerDxgi*>(impl_.get()) ||
-       dynamic_cast<ScreenCapturerGdi*>(impl_.get()));
-  if (!stable_slots) backend_to_canonical_.assign(current.size(), -1);
+  // DXGI, GDI and WGC all retain their negotiated slots during live updates.
+  if (!preserve_backend_slots) backend_to_canonical_.assign(current.size(), -1);
   const auto previous_handles = handle_to_canonical_index_;
   handle_to_canonical_index_.clear();
   std::unordered_map<std::string, size_t> name_counts;
@@ -1397,7 +1395,7 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
        ++current_index) {
     const auto& di = current[current_index];
     int canonical_index = -1;
-    if (stable_slots) {
+    if (preserve_backend_slots) {
       // New outputs have no registered wire stream in this session.
       if (current_index >= backend_to_canonical_.size() ||
           backend_to_canonical_[current_index] < 0) continue;

@@ -7,11 +7,13 @@
 
 #include <algorithm>
 #include <iostream>
+#include <utility>
 
 #include <display_stream_id.h>
 #include "capture_frame_pacer.h"
 #include "cursor_draw.h"
 #include "../winrt_apartment.h"
+#include "../windows_thread_dpi.h"
 #include "captured_cursor_state.h"
 #include "display_label.h"
 #include "libyuv.h"
@@ -21,17 +23,29 @@ namespace crossdesk {
 
 namespace {
 BOOL CALLBACK CollectDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
-  MONITORINFOEX info{};
+  MONITORINFOEXW info{};
   info.cbSize = sizeof(info);
-  if (GetMonitorInfo(monitor, &info)) {
-    auto& displays = *reinterpret_cast<std::vector<DisplayInfo>*>(context);
-    const bool primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
-    const auto& rect = info.rcMonitor;
-    displays.emplace(primary ? displays.begin() : displays.end(), monitor,
-                     GetDisplayLabel(info.szDevice), primary,
-                     rect.left, rect.top, rect.right, rect.bottom);
+  // Discard a partial enumeration while Windows is changing display modes.
+  auto& displays = *reinterpret_cast<std::vector<DisplayInfo>*>(context);
+  if (!GetMonitorInfoW(monitor, &info)) {
+    displays.clear();
+    return FALSE;
   }
+  const bool primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+  const auto& rect = info.rcMonitor;
+  displays.emplace(primary ? displays.begin() : displays.end(), monitor,
+                   GetDisplayLabel(info.szDevice), primary,
+                   rect.left, rect.top, rect.right, rect.bottom);
   return TRUE;
+}
+
+std::vector<DisplayInfo> EnumerateDisplays() {
+  ScopedWindowsPhysicalCoordinates coordinates;
+  std::vector<DisplayInfo> displays;
+  if (!EnumDisplayMonitors(nullptr, nullptr, CollectDisplay,
+                           reinterpret_cast<LPARAM>(&displays)))
+    displays.clear();
+  return displays;
 }
 }  // namespace
 
@@ -102,22 +116,21 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
     return 2;
   }
 
-  EnumDisplayMonitors(nullptr, nullptr, CollectDisplay, reinterpret_cast<LPARAM>(&display_info_list_));
-
-  if (display_info_list_.empty()) {
+  auto displays = EnumerateDisplays();
+  if (displays.empty()) {
     LOG_ERROR("No display found");
     return -1;
   }
 
   if (preferred_monitor_index < 0 ||
-      preferred_monitor_index >= static_cast<int>(display_info_list_.size())) {
+      preferred_monitor_index >= static_cast<int>(displays.size())) {
     preferred_monitor_index = 0;
   }
   monitor_index_ = preferred_monitor_index;
 
   int error = 0;
-  for (int i = 0; i < display_info_list_.size(); i++) {
-    const auto& display = display_info_list_[i];
+  for (int i = 0; i < static_cast<int>(displays.size()); i++) {
+    const auto& display = displays[i];
     LOG_INFO(
         "index: {}, display name: {}, is primary: {}, bounds: ({}, {}) - "
         "({}, {})",
@@ -137,14 +150,54 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
   }
 
   LOG_INFO("Default on monitor {}:{}", monitor_index_,
-           display_info_list_[monitor_index_].name);
+           displays[monitor_index_].name);
 
   if (initial_monitor_index_ < 0 ||
-      initial_monitor_index_ >= static_cast<int>(display_info_list_.size())) {
+      initial_monitor_index_ >= static_cast<int>(displays.size())) {
     initial_monitor_index_ = monitor_index_;
+  }
+  {
+    std::lock_guard lock(displays_mutex_);
+    display_info_list_ = std::move(displays);
   }
   inited_ = true;
   return 0;
+}
+
+void ScreenCapturerWgc::RefreshDisplayBounds(bool resized) {
+  // A frame-pool resize does not rebuild the capture sessions. Also check for
+  // changes to the origin or another monitor while the active image is static.
+  const auto now = std::chrono::steady_clock::now();
+  if (!resized && now < next_display_check_) return;
+  next_display_check_ = now + std::chrono::milliseconds(500);
+  const auto current = EnumerateDisplays();
+  if (current.empty()) return;
+
+  bool changed = false;
+  {
+    std::lock_guard lock(displays_mutex_);
+    // Each WGC session keeps its original DisplayN even if Windows reorders
+    // monitors or replaces their handles during a mode change.
+    for (auto& slot : display_info_list_) {
+      const auto found = std::find_if(current.begin(), current.end(),
+          [&](const DisplayInfo& display) { return display.name == slot.name; });
+      const DisplayInfo next = found != current.end() ? *found
+          : DisplayInfo(nullptr, slot.name, false, 0, 0, 0, 0);
+      if (slot == next) continue;
+      slot = next;
+      changed = true;
+    }
+    if (changed && cached_monitor_ >= 0) {
+      // A repeat may detect the resize before the new frame pool delivers.
+      const auto& display = display_info_list_[cached_monitor_];
+      if ((display.width & ~1) != nv12_width_ ||
+          (display.height & ~1) != nv12_height_) {
+        cached_monitor_ = -1;
+      }
+    }
+  }
+  // The wrapper reads GetDisplayInfoList synchronously in this callback.
+  if (changed) on_data_(nullptr, kDisplayTopologyChanged, 0, 0, "", nullptr);
 }
 
 int ScreenCapturerWgc::Destroy() {
@@ -334,15 +387,15 @@ int ScreenCapturerWgc::Stop() {
 }
 
 int ScreenCapturerWgc::SwitchTo(int monitor_index) {
-  if (monitor_index_ == monitor_index) {
-    LOG_INFO("Already on monitor {}:{}", monitor_index_ + 1,
-             display_info_list_[monitor_index_].name);
-    return 0;
-  }
-
-  if (monitor_index < 0 || monitor_index >= static_cast<int>(display_info_list_.size())) {
+  const auto displays = GetDisplayInfoList();
+  if (monitor_index < 0 || monitor_index >= static_cast<int>(displays.size())) {
     LOG_ERROR("Invalid monitor index: {}", monitor_index);
     return -1;
+  }
+  if (monitor_index_ == monitor_index) {
+    LOG_INFO("Already on monitor {}:{}", monitor_index_ + 1,
+             displays[monitor_index_].name);
+    return 0;
   }
 
   if (!sessions_[monitor_index].inited_) {
@@ -354,7 +407,7 @@ int ScreenCapturerWgc::SwitchTo(int monitor_index) {
 
   monitor_index_ = monitor_index;
   LOG_INFO("Switching to monitor {}:{}", monitor_index_,
-           display_info_list_[monitor_index_].name);
+           displays[monitor_index_].name);
 
   Resume(monitor_index);
 
@@ -362,9 +415,9 @@ int ScreenCapturerWgc::SwitchTo(int monitor_index) {
 }
 
 int ScreenCapturerWgc::ResetToInitialMonitor() {
-  if (display_info_list_.empty()) return -1;
+  const auto displays = GetDisplayInfoList();
   if (initial_monitor_index_ < 0 ||
-      initial_monitor_index_ >= static_cast<int>(display_info_list_.size())) {
+      initial_monitor_index_ >= static_cast<int>(displays.size())) {
     return -1;
   }
   if (monitor_index_ == initial_monitor_index_) {
@@ -375,7 +428,7 @@ int ScreenCapturerWgc::ResetToInitialMonitor() {
   }
   monitor_index_ = initial_monitor_index_;
   LOG_INFO("Reset to initial monitor {}:{}", monitor_index_,
-           display_info_list_[monitor_index_].name);
+           displays[monitor_index_].name);
   if (running_) {
     Resume(monitor_index_);
   }
@@ -395,7 +448,7 @@ void ScreenCapturerWgc::OnFrame(const WgcSession::wgc_session_frame& frame,
   cached_monitor_ = -1;
 
   if (on_data_) {
-    if (id < 0 || id >= static_cast<int>(display_info_list_.size())) {
+    if (id < 0 || id >= static_cast<int>(sessions_.size())) {
       LOG_ERROR("WGC OnFrame invalid display index: {}", id);
       return;
     }
@@ -425,13 +478,14 @@ void ScreenCapturerWgc::OnFrame(const WgcSession::wgc_session_frame& frame,
       return;
     }
 
+    const bool resized = nv12_width_ != even_width || nv12_height_ != even_height;
+    RefreshDisplayBounds(resized);
     int nv12_size = even_width * even_height * 3 / 2;
 
-    if (!nv12_frame_ || nv12_width_ != even_width ||
-        nv12_height_ != even_height) {
-      auto* resized = new unsigned char[nv12_size];
+    if (!nv12_frame_ || resized) {
+      auto* buffer = new unsigned char[nv12_size];
       delete[] nv12_frame_;
-      nv12_frame_ = resized;
+      nv12_frame_ = buffer;
       nv12_width_ = even_width;
       nv12_height_ = even_height;
     }
@@ -452,7 +506,9 @@ void ScreenCapturerWgc::OnFrame(const WgcSession::wgc_session_frame& frame,
 
 void ScreenCapturerWgc::RepeatFrame(int id) {
   std::lock_guard lock(frame_mutex_);
-  if (!running_ || !on_data_ || cached_monitor_ != id) return;
+  if (!running_ || !on_data_) return;
+  RefreshDisplayBounds(false);
+  if (cached_monitor_ < 0 || cached_monitor_ != id) return;
   const auto stream_id = MakeDisplayStreamId(id);
   CapturedFrameScope frame_scope({cached_cursor_embedded_, true});
   on_data_(nv12_frame_, nv12_width_ * nv12_height_ * 3 / 2, nv12_width_, nv12_height_,
@@ -462,7 +518,11 @@ void ScreenCapturerWgc::RepeatFrame(int id) {
 void ScreenCapturerWgc::CleanUp() {
   Stop();
   sessions_.clear();
-  display_info_list_.clear();
+  cached_monitor_ = -1;
+  {
+    std::lock_guard lock(displays_mutex_);
+    display_info_list_.clear();
+  }
   inited_ = false;
 }
 }  // namespace crossdesk
