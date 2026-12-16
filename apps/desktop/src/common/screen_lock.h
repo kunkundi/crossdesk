@@ -15,6 +15,11 @@ bool LockScreen();
 enum class ScreenLockState { unknown, unlocked, locked };
 ScreenLockState QueryScreenLock();
 
+#ifdef _WIN32
+// Request console display sleep and monitor the result on the UI thread.
+void RequestDisplaySleep();
+#endif
+
 }  // namespace crossdesk
 
 #endif

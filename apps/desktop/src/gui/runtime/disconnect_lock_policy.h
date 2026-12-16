@@ -20,14 +20,18 @@ namespace crossdesk {
 // that reached Connected can request a lock; terminal callbacks may repeat.
 class DisconnectLockPolicy {
  public:
+  using Clock = std::chrono::steady_clock;
+  enum class Request { none, lock, lock_and_sleep_displays };
+
   void Connected(const std::string& remote_id) {
-    controllers_.insert(remote_id);
-    pending_ = false;
+    if (!controllers_.insert(remote_id).second) return;
+    pending_ = Request::none;
+    sleep_.reset();
   }
 
-  void Disconnected(const std::string& remote_id, bool enabled) {
+  void Disconnected(const std::string& remote_id, bool enabled, bool displays_off = false) {
     if (controllers_.erase(remote_id) && controllers_.empty() && enabled)
-      pending_ = true;
+      pending_ = displays_off ? Request::lock_and_sleep_displays : Request::lock;
   }
 
   bool HasMultipleControllers() const { return controllers_.size() > 1; }
@@ -35,13 +39,54 @@ class DisconnectLockPolicy {
     return controllers_.size() == 1 && controllers_.contains(id);
   }
 
-  bool TakeRequest(bool enabled) {
-    return std::exchange(pending_, false) && enabled && controllers_.empty();
+  Request TakeRequest(bool enabled) {
+    const auto request = std::exchange(pending_, Request::none);
+    return enabled && controllers_.empty() ? request : Request::none;
+  }
+
+  // Manual lock acceptance precedes disconnect. Never act on a late close
+  // or let a pending display request follow a controller into a new session.
+  void ScheduleDisplaySleep(Clock::time_point now = Clock::now()) {
+    sleep_ = DisplaySleep{now + std::chrono::seconds(10)};
+  }
+
+  bool ShouldCheckDisplaySleep(Clock::time_point now = Clock::now()) {
+    if (sleep_ && now >= sleep_->deadline) sleep_.reset();
+    if (!sleep_ || !controllers_.empty() || now < sleep_->next_check) return false;
+    sleep_->next_check = now + std::chrono::milliseconds(100);
+    return true;
+  }
+
+  bool TakeDisplaySleep(bool locked, bool restored, uint32_t last_input,
+                        Clock::time_point now = Clock::now()) {
+    if (!sleep_ || !controllers_.empty()) return false;
+    if (now >= sleep_->deadline ||
+        (sleep_->last_input && (!locked || last_input != *sleep_->last_input))) {
+      sleep_.reset();
+      return false;
+    }
+    if (!locked) return false;
+    sleep_->last_input = last_input;
+    // Let the restored outputs settle and the sharing power request clear.
+    if (!restored) {
+      sleep_->ready_at.reset();
+      return false;
+    }
+    if (!sleep_->ready_at) sleep_->ready_at = now + std::chrono::milliseconds(500);
+    if (now < *sleep_->ready_at) return false;
+    sleep_.reset();
+    return true;
   }
 
  private:
+  struct DisplaySleep {
+    Clock::time_point deadline, next_check{};
+    std::optional<uint32_t> last_input;
+    std::optional<Clock::time_point> ready_at;
+  };
   std::unordered_set<std::string> controllers_;
-  bool pending_ = false;
+  Request pending_ = Request::none;
+  std::optional<DisplaySleep> sleep_;
 };
 
 // Controller side. The session mutex serializes replies, disconnects and the UI.
