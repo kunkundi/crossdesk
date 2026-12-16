@@ -15,7 +15,11 @@ using Uint8 = uint8_t;
 using SDL_DisplayID = uint32_t;
 struct SDL_Point { int x, y; };
 struct SDL_Rect { int x, y, w, h; };
-struct SDL_DisplayMode { int w, h; };
+struct SDL_DisplayMode {
+  int w, h;
+  // Harmony reports desktop bounds in physical pixels. UI scaling is separate.
+  float pixel_density = 1.0f;
+};
 struct SDL_Event { uint32_t type; };
 struct SDL_AudioSpec { int format, channels, freq; };
 struct SDL_AudioStream;
@@ -41,6 +45,9 @@ bool SDL_HasClipboardText();
 inline void SDL_free(void* p) { std::free(p); }
 const char* SDL_GetCurrentVideoDriver();
 const SDL_DisplayMode* SDL_GetCurrentDisplayMode(SDL_DisplayID);
+inline const SDL_DisplayMode* SDL_GetDesktopDisplayMode(SDL_DisplayID id) {
+  return SDL_GetCurrentDisplayMode(id);
+}
 SDL_DisplayID SDL_GetPrimaryDisplay();
 float SDL_GetDisplayContentScale(SDL_DisplayID);
 bool SDL_EnableScreenSaver();

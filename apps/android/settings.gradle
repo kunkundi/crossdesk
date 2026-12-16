@@ -3,5 +3,15 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories { google(); mavenCentral() }
 }
+
+// A rate limit can stop Gradle before it tries the next repository.
+if (providers.environmentVariable('CROSSDESK_USE_MAVEN_CENTRAL_MIRROR').orNull == '1') {
+    [pluginManagement.repositories, dependencyResolutionManagement.repositories].each { repos ->
+        repos.named(ArtifactRepositoryContainer.DEFAULT_MAVEN_CENTRAL_REPO_NAME) {
+            url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+        }
+    }
+}
+
 rootProject.name = 'CrossDeskAndroid'
 include ':app'

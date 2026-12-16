@@ -230,6 +230,7 @@ jobs:
         shell: bash
         run: |
           log="${RUNNER_TEMP}/gradle-assemble.log"
+          rate_limit='Received status code 429 from server'
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --stacktrace \
                 -PcrossdeskVersionName="${ANDROID_VERSION_NAME}" \
@@ -239,8 +240,15 @@ jobs:
             else
               status=$?
             fi
-            if (( attempt == 3 )) || ! grep -Fq 'Received status code 429 from server' "$log"; then
+            if (( attempt == 3 )) || ! grep -Fq "$rate_limit" "$log"; then
               exit "$status"
+            fi
+            # Older source tags may only support the original timed retries.
+            if grep -Fq 'CROSSDESK_USE_MAVEN_CENTRAL_MIRROR' settings.gradle &&
+               grep -F -B1 "$rate_limit" "$log" | grep -F 'https://repo.maven.apache.org/maven2/' >/dev/null; then
+              echo "::warning::Maven Central returned HTTP 429. Retrying with the Google Cloud mirror."
+              export CROSSDESK_USE_MAVEN_CENTRAL_MIRROR=1
+              continue
             fi
             delay=$((30 * attempt))
             echo "::warning::Gradle received HTTP 429. Retrying in ${delay}s."
