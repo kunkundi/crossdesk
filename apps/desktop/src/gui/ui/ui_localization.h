@@ -384,8 +384,16 @@ inline int ApplyStreamWindowStrings(
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
-  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language)));
-  strings.set_game_mode_exit_hint(Text(localization::Literal("按 Ctrl+Alt+Enter 退出游戏模式", language)));
+#ifdef __APPLE__
+  constexpr auto exit_shortcut = "Control+Option+Return";
+#else
+  constexpr auto exit_shortcut = "Ctrl+Alt+Enter";
+#endif
+  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) + " (" + exit_shortcut + ")"));
+  auto exit_hint = localization::Literal("按 {0} 退出游戏模式", language);
+  if (const auto pos = exit_hint.find("{0}"); pos != std::string::npos)
+    exit_hint.replace(pos, 3, exit_shortcut);
+  strings.set_game_mode_exit_hint(Text(exit_hint));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_invert_wheel(Text(localization::invert_wheel[language]));
