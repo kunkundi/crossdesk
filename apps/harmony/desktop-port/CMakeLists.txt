@@ -55,10 +55,10 @@ foreach(manifest IN LISTS PACKAGE_MANIFESTS)
     endif()
 endforeach()
 target_include_directories(slint_desktop SYSTEM PRIVATE ${PACKAGE_INCLUDES})
-target_include_directories(slint_desktop SYSTEM PRIVATE ${QUEUE_INCLUDE} "${SLINT_DESKTOP_DEPS}")
+target_include_directories(slint_desktop SYSTEM PRIVATE ${QUEUE_INCLUDE})
 # MiniRTC is always built in release mode. Its WebSocket++ TLS connection
 # has a different class layout without NDEBUG, even for a debug HAP.
-target_compile_definitions(slint_desktop PRIVATE NDEBUG FMT_CONSTEVAL= ASIO_STANDALONE CPPHTTPLIB_OPENSSL_SUPPORT
+target_compile_definitions(slint_desktop PRIVATE NDEBUG FMT_CONSTEVAL= ASIO_STANDALONE
     CROSSDESK_VERSION="${CROSSDESK_VERSION}" CROSSDESK_HARMONY_DESKTOP=1 CROSSDESK_PUBLIC_PROXY_WSS_PORT=9099)
 # Use exactly the native dependency versions built by scripts/build.py.
 set(NATIVE_LIB "${HARMONY}/.native/build/harmony/arm64-v8a/release/libminirtc.a")

@@ -88,7 +88,7 @@ python3 apps/harmony/scripts/build.py --mobile --hap-only
 | `XMAKE_BIN` | PATH 中的 `xmake`；本机也可指定 `$HOME/.local/bin/xmake` |
 | `SLINT_COMPILER` | 主机 Slint compiler；默认查找 Xmake 的 1.19.1 缓存 |
 
-脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、httplib 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
+脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、libcurl 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
 
 ## GitHub Actions 构建
 
