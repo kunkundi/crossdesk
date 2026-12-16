@@ -468,6 +468,8 @@
     <string name="text_1eab42ae106362d7" formatted="false">"請使用較短且不重複的名稱"</string>
     <string name="text_ad676972388dd903" formatted="false">"輕點選取，雙指縮放，再點編輯"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"調整大小"</string>
+    <string name="text_76c1bd8a40dceede" formatted="false">"滑鼠相容模式"</string>
+    <string name="text_c02fb85153c55796" formatted="false">"用觸控筆模擬滑鼠左鍵，延長短按時間。若手指輕點也無效，請同時關閉原生觸控。"</string>
     <string name="text_755651185711f539" formatted="false">"原生觸控"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"顯示"</string>
     <string name="text_145219e726b87790" formatted="false">"隱藏"</string>

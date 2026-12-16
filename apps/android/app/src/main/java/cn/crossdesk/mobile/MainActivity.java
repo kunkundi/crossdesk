@@ -1014,7 +1014,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 RemoteOrientation.copyDefaults(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
-                        SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.MOUSE_COMPATIBILITY_KEY,
+                        "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
                 for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
@@ -1066,6 +1067,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("翻转滚轮方向"), defaults, VirtualMousePreference.INVERT_WHEEL_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
+        addModeSwitch(mouse, L10n.tr("鼠标兼容模式"), defaults, SessionControls.MOUSE_COMPATIBILITY_KEY, false);
+        mouse.addView(text(L10n.tr("用触控笔模拟鼠标左键，延长短按时间。若手指轻点也无效，请同时关闭原生触控。"), 12, false));
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));

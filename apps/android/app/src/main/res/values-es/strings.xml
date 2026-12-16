@@ -468,6 +468,8 @@
     <string name="text_1eab42ae106362d7" formatted="false">"Usa un nombre corto y único"</string>
     <string name="text_ad676972388dd903" formatted="false">"Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Cambiar tamaño"</string>
+    <string name="text_76c1bd8a40dceede" formatted="false">"Modo de compatibilidad del ratón"</string>
+    <string name="text_c02fb85153c55796" formatted="false">"El lápiz simula el botón izquierdo del ratón y se prolongan los clics breves. Si tampoco funcionan los toques con el dedo, desactiva el toque nativo."</string>
     <string name="text_755651185711f539" formatted="false">"Toque nativo"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"Mostrar"</string>
     <string name="text_145219e726b87790" formatted="false">"Ocultar"</string>

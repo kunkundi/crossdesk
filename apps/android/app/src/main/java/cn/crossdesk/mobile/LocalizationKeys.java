@@ -474,6 +474,8 @@ final class LocalizationKeys {
         IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
+        IDS.put("鼠标兼容模式", R.string.text_76c1bd8a40dceede);
+        IDS.put("用触控笔模拟鼠标左键，延长短按时间。若手指轻点也无效，请同时关闭原生触控。", R.string.text_c02fb85153c55796);
         IDS.put("原生触控", R.string.text_755651185711f539);
         IDS.put("显示", R.string.text_4e1449e7d5e50593);
         IDS.put("隐藏", R.string.text_145219e726b87790);

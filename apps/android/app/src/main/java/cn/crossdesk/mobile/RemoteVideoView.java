@@ -40,6 +40,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         boolean supportsRelativeMouse();
         default RemoteMouseInput.WheelBackend wheelBackend() { return RemoteMouseInput.WheelBackend.DEFAULT; }
         void pointer(float x, float y, int flag, int wheel);
+        default void releaseCompatibilityClick(float x, float y) { pointer(x, y, 2, 0); }
         default void pointerRelative(int flag, float dx, float dy, int wheel) {}
         void surface(Surface surface);
         void touch(float[] points);
@@ -60,6 +61,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float manualBarX = Float.NaN, manualBarY = Float.NaN;
 
     private final Handler gestureHandler = new Handler(Looper.getMainLooper());
+    private static final long MIN_CLICK_MS = 32;
+    private boolean mouseCompatibility;
+    private long leftDownTime;
+    private Runnable pendingClickRelease;
     private final Runnable holdFinger = this::beginHeldDrag;
     private MotionEvent fingerDown;
     private boolean fingerMoved, injectedMouseStroke;
@@ -178,6 +183,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     boolean nativeTouchEnabled() { return nativeTouch; }
+    void setMouseCompatibility(boolean enabled) {
+        if (mouseCompatibility == enabled) return;
+        releaseMouse();
+        mouseCompatibility = enabled;
+    }
     void setNativeTouch(boolean enabled) {
         boolean active = enabled && session.supportsNativeTouch();
         if (active == nativeTouch) return;
@@ -208,6 +218,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     boolean handleNativeTouch(MotionEvent event) {
         if (!nativeTouch || pictureInPicture || session.isViewOnly() || !session.supportsNativeTouch()) return false;
+        finishPendingClick();
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_CANCEL) { cancelContacts(); return true; }
         if (contacts.isEmpty() && action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) return true;
@@ -334,6 +345,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
     void releaseMouse() {
+        finishPendingClick();
         // Release captured buttons on the relative route before returning to the bar.
         mouseInput.releaseAll();
         if (gameMouseRequested) {
@@ -368,7 +380,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             @Override public void pen(float[] point) { session.touch(point, true); }
             @Override public boolean supportsRelativeMouse() { return session.supportsRelativeMouse(); }
             @Override public RemoteMouseInput.WheelBackend wheelBackend() { return session.wheelBackend(); }
-            @Override public void pointer(float x, float y, int flag, int wheel) { session.pointer(x, y, flag, wheel); }
+            @Override public void pointer(float x, float y, int flag, int wheel) { session.pointer(x, y, flag, wheel, false); }
+            @Override public void releaseCompatibilityClick(float x, float y) { session.pointer(x, y, 2, 0, true); }
             @Override public void pointerRelative(int flag, float dx, float dy, int wheel) {
                 session.pointerRelative(flag, dx, dy, wheel);
             }
@@ -434,7 +447,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         cursor.setOnGenericMotionListener((v, event) -> {
             if (isPen(event, 0)) {
                 int action = event.getActionMasked();
-                if (penPointer < 0 && !session.isViewOnly() && !pictureInPicture && !gameMode &&
+                if (penPointer < 0 && pendingClickRelease == null && !session.isViewOnly() && !pictureInPicture && !gameMode &&
                         (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) &&
                         viewport.contains(event.getX(), event.getY())) {
                     setHardwarePointerDevice(event.getDeviceId());
@@ -447,7 +460,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
                 float delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                if (delta != 0) sendMouse(x, y, 7, delta > 0 ? 1 : -1);
+                if (delta != 0) sendMouse(x, y, 7, delta > 0 ? 1 : -1, false);
             }
             return true;
         });
@@ -572,7 +585,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void setInvertWheel(boolean value) { invertWheel = value; }
     private int applyWheelInversion(int steps) { return invertWheel ? -steps : steps; }
 
-    private void sendMouse(float x, float y, int flag, int wheel) {
+    private void finishPendingClick() {
+        if (pendingClickRelease == null) return;
+        gestureHandler.removeCallbacks(pendingClickRelease);
+        pendingClickRelease.run();
+    }
+
+    private void sendMouse(float x, float y, int flag, int wheel, boolean clickRelease) {
+        // Never move a held button to the next tap or release a later stroke.
+        finishPendingClick();
         if (flag == 7) wheel = applyWheelInversion(wheel);
         // Captured motion goes through sendGameMouseMotion. A move here is from the
         // virtual bar and still needs to position the tip while capture is active.
@@ -586,7 +607,20 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         this.x = x; this.y = y;
         if (flag == 1) viewport.recordPrimaryInput(y);
         if((flag==1||flag==3||flag==5)&&remoteFocusChanged!=null)remoteFocusChanged.run();
-        session.pointer(x,y,flag,wheel);
+        if (mouseCompatibility && clickRelease) {
+            // Space the edges for older hosts too. New Windows hosts also
+            // enforce the interval if both packets arrive together.
+            pendingClickRelease = () -> {
+                pendingClickRelease = null;
+                session.releaseCompatibilityClick(x, y);
+            };
+            long deadline = leftDownTime + MIN_CLICK_MS;
+            if (SystemClock.uptimeMillis() >= deadline) finishPendingClick();
+            else gestureHandler.postAtTime(pendingClickRelease, deadline);
+        } else {
+            session.pointer(x,y,flag,wheel);
+            if (flag == 1) leftDownTime = SystemClock.uptimeMillis();
+        }
         cursor.invalidate();
     }
     void setSessionGestureExclusion(boolean enabled) {
@@ -1085,7 +1119,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         float py = viewport.normalizedY(current ? event.getY(index) : event.getHistoricalY(index, history));
         if (!nativePenStroke) {
             mouseInput.move(px, py);
-            if (phase != 1) mouseInput.gestureLeft(phase == 0);
+            if (phase != 1) mouseInput.gestureLeft(phase == 0, phase == 2);
             return;
         }
         float pressure = current ? event.getPressure(index) : event.getHistoricalPressure(index, history);
@@ -1120,7 +1154,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             penPointer = event.getPointerId(changed);
             penDevice = event.getDeviceId();
             setHardwarePointerDevice(penDevice);
-            nativePenStroke = session.supportsNativePen();
+            nativePenStroke = !mouseCompatibility && session.supportsNativePen();
             if (nativePenStroke) {
                 viewport.recordPrimaryInput(viewport.normalizedY(event.getY(changed)));
                 if (remoteFocusChanged != null) remoteFocusChanged.run();

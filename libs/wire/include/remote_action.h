@@ -338,6 +338,8 @@ struct RemoteAction {
   // Optional order of pointer events across the motion and reliable streams.
   uint64_t pointer_sequence = 0;
   int mouse_display = -1;  // An absolute pointer target, or the host-selected display.
+  // An absolute left release can request a minimum press for polling apps.
+  bool mouse_click_compatibility = false;
 
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;

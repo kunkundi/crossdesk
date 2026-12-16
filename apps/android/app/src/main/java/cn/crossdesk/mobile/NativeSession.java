@@ -697,9 +697,9 @@ final class NativeSession implements AutoCloseable {
             scheduleFirstFrameRetry(1);
         });
     }
-    void pointer(float x, float y, int flag, int wheel) {
+    void pointer(float x, float y, int flag, int wheel, boolean compatibilityClick) {
         if (viewOnly) return;
-        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); });
+        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel, compatibilityClick); });
     }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         if (viewOnly) return;
@@ -861,7 +861,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nWindowsUnlock(long handle, String target, byte[] password, boolean blank);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
-    private static native void nPointer(long handle, float x, float y, int flag, int wheel);
+    private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nKey(long handle, int code, boolean down);

@@ -294,6 +294,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                          {"y", action.m.y},
                          {"s", action.m.s},
                          {"flag", action.m.flag}};
+      if (action.mouse_click_compatibility && !action.m.relative && action.m.flag == MouseFlag::left_up)
+        object["mouse"]["compat_click"] = true;
       if ((action.m.flag == MouseFlag::wheel_vertical || action.m.flag == MouseFlag::wheel_horizontal)
           && action.m.wheel_delta != 0) {
         object["mouse"]["wheel_delta"] = action.m.wheel_delta;
@@ -579,6 +581,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
           return false;
         output.m.wheel_delta = static_cast<int>(wheel_delta);
         output.m.relative = mouse.value("relative", false);
+        output.mouse_click_compatibility = !output.m.relative && output.m.flag == MouseFlag::left_up &&
+                                           mouse.value("compat_click", false);
         int64_t display = -1;
         if (mouse.contains("display") && (output.m.relative ||
             !ReadInteger(mouse, "display", 0, kMaxResolutionDisplays - 1, display))) return false;

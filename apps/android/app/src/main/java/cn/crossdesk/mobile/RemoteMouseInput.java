@@ -8,7 +8,7 @@ import java.util.Set;
 
 /** Shared button ownership and cursor position for the video surface and mouse bar. */
 final class RemoteMouseInput {
-    interface Sender { void send(float x, float y, int flag, int wheel); }
+    interface Sender { void send(float x, float y, int flag, int wheel, boolean clickRelease); }
     interface RelativeMotion { void move(float dx, float dy); }
     RelativeMotion relativeMotion;
     private final Sender sender;
@@ -62,11 +62,15 @@ final class RemoteMouseInput {
         hoverMiddleDevices.clear();
         sendChanges(previous);
     }
-    private void sendChanges(int previous) {
+    private void sendChanges(int previous) { sendChanges(previous, false); }
+    private void sendChanges(int previous, boolean clickRelease) {
         int current = buttons();
         for (int i = 0; i < 3; i++) {
             int bit = 1 << i;
-            if (((previous ^ current) & bit) != 0) send(2 * i + ((current & bit) != 0 ? 1 : 2), 0);
+            if (((previous ^ current) & bit) != 0) {
+                int flag = 2 * i + ((current & bit) != 0 ? 1 : 2);
+                sender.send(x, y, flag, 0, clickRelease && flag == 2);
+            }
         }
     }
     void hardwareButtons(int mask) {
@@ -86,16 +90,18 @@ final class RemoteMouseInput {
         if (relativeMotion != null) relativeMotion.move(dx, dy);
         else move(x + dx / viewportWidth, y + dy / viewportHeight);
     }
-    void gestureLeft(boolean down) {
+    void gestureLeft(boolean down) { gestureLeft(down, false); }
+    void gestureLeft(boolean down, boolean clickRelease) {
         if (down && hasVirtualButton()) return;
         if (gestureLeft == down) return;
         int previous = buttons();
         gestureLeft = down;
-        sendChanges(previous);
+        sendChanges(previous, clickRelease);
     }
     void click(int down, int up) {
         if (hasVirtualButton() || (buttons() & (1 << ((down - 1) / 2))) != 0) return;
-        send(down, 0); send(up, 0);
+        send(down, 0);
+        sender.send(x, y, up, 0, up == 2);
     }
     void virtualButton(int bit, boolean down) {
         setVirtualButtons(down ? virtualButtons | bit : virtualButtons & ~bit);
@@ -153,5 +159,5 @@ final class RemoteMouseInput {
         revision++;
         if (didCancel != null) didCancel.run();
     }
-    private void send(int flag, int wheel) { sender.send(x, y, flag, wheel); }
+    private void send(int flag, int wheel) { sender.send(x, y, flag, wheel, false); }
 }

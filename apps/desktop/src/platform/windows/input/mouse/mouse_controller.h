@@ -60,6 +60,7 @@ class PlatformMouseController final : public MouseController {
                           TouchPhase phase, POINT virtual_origin);
   std::optional<FingerStroke> finger_;
   std::optional<DesktopTap> last_tap_;
+  Clock::time_point left_down_time_{};
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_info_mutex_;
   void* touch_device_ = nullptr;
