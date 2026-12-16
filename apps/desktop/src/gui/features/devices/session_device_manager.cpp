@@ -1311,6 +1311,14 @@ bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,
                                    key_code, is_down, scan_code, extended) == 0;
 }
 
+#ifdef __APPLE__
+bool SessionDeviceManager::SendMacKeyboardCommand(const KeyboardKey& key, bool down,
+                                                  uint64_t modifiers) {
+  auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_);
+  return capture && capture->SendKeyWithModifiers(key, down, modifiers) == 0;
+}
+#endif
+
 bool SessionDeviceManager::ReleaseTouch(const std::string& id) {
   std::lock_guard lock(mouse_controller_mutex_);
   return !touch_.OwnedBy(id) || touch_.Cancel(mouse_controller_);

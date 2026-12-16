@@ -41,8 +41,11 @@ void SetPointerModifierFlags(CGEventRef event, CGEventFlags flags) {
       result |= pair.aggregate | pair.sides[0].mask | pair.sides[1].mask;
     return result;
   }();
-  // Keep unrelated source flags, including Caps Lock and non-coalesced motion.
-  CGEventSetFlags(event, (CGEventGetFlags(event) & ~mask) | (flags & mask));
+  // Scroll events share the keyboard's HID source. Drop stale key classes
+  // while preserving Caps Lock and non-coalesced motion.
+  constexpr CGEventFlags key_classes = kCGEventFlagMaskSecondaryFn |
+      kCGEventFlagMaskNumericPad | kCGEventFlagMaskHelp;
+  CGEventSetFlags(event, (CGEventGetFlags(event) & ~(mask | key_classes)) | (flags & mask));
 }
 
 bool IsWithinClickDistance(int x1, int y1, int x2, int y2) {
