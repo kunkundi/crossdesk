@@ -256,6 +256,23 @@ bool SharedHostIdentity::Configured() {
   return attributes != INVALID_FILE_ATTRIBUTES;
 }
 
+SharedHostIdentity::StoredStatus SharedHostIdentity::ReadStoredStatus() {
+  const auto data = Snapshot();
+  StoredStatus result;
+  result.config = data.at("host_config").get<std::string>();
+  const auto bytes = Unhex(data.at("cache_v3").get<std::string>());
+  const auto cache = ValidateCache(bytes, true);
+  result.password_pending = cache.pending_identity[0] != 0;
+  if (cache.base.client_id_with_password[0])
+    result.device_ids[""] = std::string(cache.base.client_id_with_password, 9);
+  if (data.contains("server_identities")) {
+    const auto identities = ServerIdentities::Decode(data.at("server_identities"));
+    for (const auto& [key, identity] : identities.entries)
+      result.device_ids[key] = identity.substr(0, 9);
+  }
+  return result;
+}
+
 std::filesystem::path SharedHostIdentity::LanDirectory() {
   static const auto directory = [] {
     const auto root = UnattendedDataPath();

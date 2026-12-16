@@ -72,6 +72,14 @@ class ConfigCenter {
     FORCE_TCP = MiniRtcTurnForceTcp,
     FORCE_UDP_TCP = MiniRtcTurnForceUdpTcp
   };
+  // Both the script interface and the interactive console use these names.
+  static constexpr std::array kTurnModeNames{"off", "auto", "udp", "tcp", "relay"};
+  static std::optional<TURN_MODE> ParseTurnMode(const std::string& name) {
+    for (std::size_t i = 0; i < kTurnModeNames.size(); ++i) {
+      if (name == kTurnModeNames[i]) return static_cast<TURN_MODE>(i);
+    }
+    return std::nullopt;
+  }
 
  public:
   enum class LoadMode { RepairFile, ReadOnly };

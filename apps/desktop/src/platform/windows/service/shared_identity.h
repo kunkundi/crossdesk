@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -23,6 +24,12 @@ class SharedHostIdentity {
  public:
   ~SharedHostIdentity();
   static bool Configured();
+  struct StoredStatus {
+    std::string config;
+    std::map<std::string, std::string> device_ids;
+    bool password_pending = false;
+  };
+  static StoredStatus ReadStoredStatus();
   static bool GuiPresent(bool* owns_registration = nullptr);
   bool OwnsRegistration() const { return lease_ != INVALID_HANDLE_VALUE; }
   static std::filesystem::path LanDirectory();

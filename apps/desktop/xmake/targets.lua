@@ -792,11 +792,17 @@ function setup_targets()
             {defines = version_define})
         add_includedirs("apps/desktop/src", "apps/desktop/src/gui", {public = true})
         add_includedirs("apps/desktop/src/platform/common/input")
+        if is_os("windows") or is_os("linux") then
+            add_defines("CROSSDESK_HAS_DEVICE_CLI=1", {public = true})
+            add_files("apps/desktop/src/gui/cli/device_cli.cpp",
+                "apps/desktop/src/gui/cli/device_commands.cpp")
+        end
         if is_os("windows") then
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
+                "apps/desktop/src/platform/windows/gui/application/device_cli.cpp",
                 "apps/desktop/src/platform/windows/gui/application/id_session_router.cpp",
                 "apps/desktop/src/platform/windows/gui/application/device_registration.cpp",
                 "apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
@@ -850,7 +856,8 @@ function setup_targets()
             add_links("GL")
             add_syslinks("fribidi", {public = true})
             add_deps("headless_console")
-            add_files("apps/desktop/src/platform/linux/linux_unlock.cpp")
+            add_files("apps/desktop/src/platform/linux/linux_unlock.cpp",
+                "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",

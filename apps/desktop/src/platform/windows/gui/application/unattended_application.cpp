@@ -67,6 +67,7 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
     HandleCredentialRecovery();
     TickServerSwitch();
     TickLocalHost();
+    TickDeviceCli();
     const auto now = GetTickCount64();
     if (now >= next_lan_check) {
       next_lan_check = now + 1000;

@@ -34,6 +34,9 @@
 #include "shared_identity.h"
 #endif
 
+#if CROSSDESK_HAS_DEVICE_CLI
+#include "gui/cli/device_cli.h"
+#endif
 #include "config_center.h"
 #include "path_manager.h"
 #include "platform/autostart_backend.h"
@@ -111,7 +114,8 @@ void PrintServiceCliUsage() {
       << "  --unattended-disable Stop the machine host and disable boot "
          "startup\n"
       << "  --unattended-status  Show machine host status and connection "
-         "credentials\n";
+         "credentials\n"
+      << "  --device-help        Show JSON device management commands\n";
 }
 
 std::filesystem::path GetSiblingServiceExecutablePath() {
@@ -350,6 +354,14 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 }
 
 int main(int argc, char* argv[]) {
+#if CROSSDESK_HAS_DEVICE_CLI
+  if (argc > 1 && std::strncmp(argv[1], "--device-", 9) == 0) {
+#ifdef _WIN32
+    EnsureConsoleForCli();
+#endif
+    return crossdesk::device_cli::Run(argc, argv);
+  }
+#endif
 #ifdef _WIN32
   if (argc > 1 && std::strcmp(argv[1], "--windows-privacy-display-guard") == 0) {
     crossdesk::PathManager paths("CrossDesk");

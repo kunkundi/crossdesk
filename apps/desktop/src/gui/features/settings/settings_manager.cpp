@@ -251,7 +251,7 @@ bool WriteFileAtomically(const std::filesystem::path &target,
 
 SettingsManager::SettingsManager(GuiRuntime &owner) : owner_(owner) {}
 
-void SettingsManager::LoadIdentitiesLocked() {
+void SettingsManager::LoadIdentitiesLocked(bool read_only) {
   const auto path = PathFromUtf8(owner_.cache_path_) / ServerIdentities::kFile;
   if (std::filesystem::symlink_status(path).type() == std::filesystem::file_type::not_found) {
     if (ServerIdentities::Migrated(cache_v2_.self_hosted_id))
@@ -260,6 +260,7 @@ void SettingsManager::LoadIdentitiesLocked() {
     identities_.unassigned = cache_v2_.self_hosted_id;
     if (!identities_.unassigned.empty() && !ServerIdentities::Valid(identities_.unassigned))
       throw std::runtime_error("Invalid legacy identity");
+    if (read_only) return;
     private_file::EnsureDirectory(path.parent_path(), true);
     private_file::Write(path, identities_.Encode().dump());
   } else {
@@ -457,6 +458,30 @@ bool SettingsManager::ReadV2Locked() {
 std::string SettingsManager::ActiveIdentity() const {
   return ServerIdentity(owner_.config_center_->ActiveServer().Key());
 }
+
+#if CROSSDESK_HAS_DEVICE_CLI
+// A status query must not create a first-run identity or migrate existing files.
+bool SettingsManager::LoadDeviceStatus() {
+  std::lock_guard lock(cache_mutex_);
+  const auto cache = PathFromUtf8(owner_.cache_path_);
+  if (std::filesystem::exists(cache / "secure_cache_v3.enc")) {
+    if (!ReadV3Locked()) return false;
+  } else if (std::filesystem::exists(cache / "secure_cache_v2.enc")) {
+    if (!ReadV2Locked()) return false;
+  } else if (std::filesystem::exists(cache / "secure_cache.enc")) {
+#ifdef _WIN32
+    std::ifstream file(cache / "secure_cache.enc", std::ios::binary);
+    if (!file.read(reinterpret_cast<char*>(&cache_v1_), sizeof(cache_v1_))) return false;
+#else
+    if (!ReadCredentialCache(cache / "secure_cache.enc", &cache_v1_, sizeof(cache_v1_)))
+      return false;
+#endif
+    CopyString(cache_v2_.client_id_with_password, cache_v1_.client_id_with_password);
+  }
+  LoadIdentitiesLocked(true);
+  return true;
+}
+#endif
 
 int SettingsManager::Load() {
   // First launch returns as soon as the credential cache has been created.

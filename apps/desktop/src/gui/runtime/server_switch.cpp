@@ -166,6 +166,15 @@ void GuiApplication::FinishServerSwitch(SwitchState state) {
 #if defined(__linux__) && !defined(__OHOS__)
   if (HeadlessConsole::Instance().active()) HeadlessConsole::Instance().Notify(ServerCommand("status"));
 #endif
+#if CROSSDESK_HAS_DEVICE_CLI
+  if (device_operation_ == device_cli::Operation::Server) {
+    FinishDeviceServerSwitch();
+#ifdef _WIN32
+    if (unattended_host_) PublishLocalHostStatus();
+#endif
+    return;
+  }
+#endif
 #ifdef _WIN32
   if (unattended_host_ && change.request) {
     local_host_profile_dirty_ = true;
@@ -282,6 +291,9 @@ void GuiApplication::TickServerSwitch() {
     return FinishServerSwitch(SwitchState::Storage);
   }
   FinishServerSwitch(SwitchState::Idle);
+#if CROSSDESK_HAS_DEVICE_CLI
+  if (device_cli_only_) return;
+#endif
   ApplySettingsFromConfig(true);
 }
 
