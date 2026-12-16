@@ -173,6 +173,7 @@ class CrossDeskServiceHost {
   bool session_helper_report_lock_app_visible_ = false;
   bool session_helper_report_logon_ui_visible_ = false;
   bool session_helper_report_consent_ui_visible_ = false;
+  bool session_helper_report_ui_processes_complete_ = false;
   bool session_helper_report_secure_desktop_active_ = false;
   bool session_helper_report_credential_ui_visible_ = false;
   bool session_helper_report_unlock_ui_visible_ = false;

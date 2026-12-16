@@ -74,7 +74,9 @@ struct HelperState {
   bool lock_app_visible = false;
   bool logon_ui_visible = false;
   bool consent_ui_visible = false;
+  bool ui_processes_complete = false;
   bool secure_desktop_active = false;
+  HWND foreground_window = nullptr;
   ULONGLONG started_at_tick = 0;
   ULONGLONG last_update_tick = 0;
 };
@@ -204,15 +206,15 @@ DWORD WaitForSessionHelperStateChange(HANDLE stop_event,
   }
 
   const DWORD handle_count = static_cast<DWORD>(wait_handles.size());
-  const DWORD wait_result = MsgWaitForMultipleObjects(
-      handle_count, wait_handles.empty() ? nullptr : wait_handles.data(), FALSE,
-      kSessionHelperStatePollMs, QS_ALLINPUT);
-  if (wait_result == WAIT_OBJECT_0 + handle_count) {
+  // A working hook wakes us on desktop changes. Status requests refresh
+  // independently, so idle message traffic need not trigger a process scan.
+  for (;;) {
+    const DWORD wait_result = MsgWaitForMultipleObjects(
+        handle_count, wait_handles.empty() ? nullptr : wait_handles.data(), FALSE,
+        INFINITE, QS_ALLINPUT);
+    if (wait_result != WAIT_OBJECT_0 + handle_count) return wait_result;
     PumpSessionHelperMessages();
-    return WAIT_TIMEOUT;
   }
-
-  return wait_result;
 }
 
 std::wstring Utf8ToWide(const std::string& value) {
@@ -351,12 +353,11 @@ std::string BuildErrorJson(const char* error, DWORD error_code = 0) {
   return json.dump();
 }
 
-void UpdateHelperState(HelperState* helper_state) {
-  if (helper_state == nullptr) {
-    return;
-  }
-
+// Serialize event and IPC probes so an older observation cannot overwrite a
+// desktop switch that occurred while enumerating processes.
+void UpdateHelperStateLocked(HelperState* helper_state) {
   const ULONGLONG sample_started = GetTickCount64();
+  helper_state->foreground_window = GetForegroundWindow();
   const auto processes = crossdesk::QuerySessionUiProcesses(helper_state->session_id);
   // Process enumeration can straddle an unlock. Observe the input desktop
   // afterwards, and expose the sample's start time for service-side rejection.
@@ -370,7 +371,29 @@ void UpdateHelperState(HelperState* helper_state) {
   }
   const bool lock_app_visible = session_locked && processes.lock_app;
 
-  std::lock_guard<std::mutex> lock(helper_state->mutex);
+  if (!helper_state->last_update_tick ||
+      helper_state->input_desktop_name != desktop_info.name ||
+      helper_state->input_desktop_available != desktop_info.available ||
+      helper_state->input_desktop_error_code != desktop_info.error_code ||
+      helper_state->session_locked != session_locked ||
+      helper_state->lock_app_visible != lock_app_visible ||
+      helper_state->logon_ui_visible != processes.logon ||
+      helper_state->consent_ui_visible != processes.consent ||
+      helper_state->secure_desktop_active != secure_desktop_active) {
+    const bool credential_ui_visible = IsCredentialUiVisible(
+        session_locked, processes.logon, processes.consent,
+        desktop_info.available, secure_desktop_active);
+    LOG_INFO(
+        "Session helper state: session_id={}, input_desktop='{}', "
+        "input_desktop_available={}, input_desktop_error={}, "
+        "session_locked={}, lock_app_visible={}, logon_ui_running={}, "
+        "consent_ui_visible={}, secure_desktop_active={}, stage={}",
+        helper_state->session_id, desktop_info.name, desktop_info.available,
+        desktop_info.error_code, session_locked, lock_app_visible,
+        processes.logon, processes.consent, secure_desktop_active,
+        DetermineInteractiveStage(lock_app_visible, credential_ui_visible,
+                                  secure_desktop_active));
+  }
   helper_state->session_locked = session_locked;
   helper_state->input_desktop_available = desktop_info.available;
   helper_state->input_desktop_error_code = desktop_info.error_code;
@@ -378,8 +401,22 @@ void UpdateHelperState(HelperState* helper_state) {
   helper_state->lock_app_visible = lock_app_visible;
   helper_state->logon_ui_visible = processes.logon;
   helper_state->consent_ui_visible = processes.consent;
+  helper_state->ui_processes_complete = processes.complete;
   helper_state->secure_desktop_active = secure_desktop_active;
   helper_state->last_update_tick = sample_started;
+}
+
+bool NeedsHelperStateRefresh(const HelperState& state) {
+  const auto age = GetTickCount64() - state.last_update_tick;
+  if (age >= kSessionHelperStatePollMs) return true;
+  if (age < crossdesk::kActiveSessionPollMs) return false;
+
+  // Reuse a stable user desktop for at most one second. A UAC prompt can
+  // take focus on Default without triggering a desktop switch.
+  return !state.ui_processes_complete || !state.input_desktop_available ||
+         state.session_locked || state.secure_desktop_active ||
+         state.consent_ui_visible || state.foreground_window != GetForegroundWindow() ||
+         !crossdesk::IsDefaultDesktopReceivingInput();
 }
 
 std::string BuildHelperStatusResponse(HelperState* helper_state) {
@@ -389,6 +426,7 @@ std::string BuildHelperStatusResponse(HelperState* helper_state) {
 
   Json json;
   std::lock_guard<std::mutex> lock(helper_state->mutex);
+  if (NeedsHelperStateRefresh(*helper_state)) UpdateHelperStateLocked(helper_state);
   const bool credential_ui_visible = IsCredentialUiVisible(
       helper_state->session_locked, helper_state->logon_ui_visible,
       helper_state->consent_ui_visible,
@@ -407,6 +445,7 @@ std::string BuildHelperStatusResponse(HelperState* helper_state) {
   json["lock_app_visible"] = helper_state->lock_app_visible;
   json["logon_ui_visible"] = helper_state->logon_ui_visible;
   json["consent_ui_visible"] = helper_state->consent_ui_visible;
+  json["ui_processes_complete"] = helper_state->ui_processes_complete;
   json["secure_desktop_active"] = helper_state->secure_desktop_active;
   json["credential_ui_visible"] = credential_ui_visible;
   json["unlock_ui_visible"] = unlock_ui_visible;
@@ -424,7 +463,7 @@ std::string BuildHelperStatusResponse(HelperState* helper_state) {
 }
 
 // Driver install and monitor plug/unplug take seconds. They run on a worker
-// so the status pipe (polled by the service every second) stays responsive;
+// so the status pipe stays responsive;
 // the GUI polls the status command until |busy| clears.
 struct VirtualDisplayJobState {
   std::mutex mutex;
@@ -2196,8 +2235,6 @@ int main(int argc, char* argv[]) {
   helper_state.session_id = current_session_id;
   helper_state.process_id = GetCurrentProcessId();
   helper_state.started_at_tick = GetTickCount64();
-  UpdateHelperState(&helper_state);
-
   EnsureSessionHelperMessageQueue();
   HANDLE desktop_switch_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   HWINEVENTHOOK desktop_switch_hook = nullptr;
@@ -2218,76 +2255,12 @@ int main(int argc, char* argv[]) {
              GetLastError());
   }
 
+  UpdateHelperStateLocked(&helper_state);
   VirtualDisplayJobState virtual_display_job;
   std::thread ipc_thread(HelperIpcServerLoop, stop_event, current_session_id,
                          &helper_state, &virtual_display_job);
 
-  std::string last_desktop_name;
-  bool last_lock_app = false;
-  bool last_logon_ui = false;
-  bool last_consent_ui = false;
-  bool last_secure_desktop = false;
-  bool last_session_locked = false;
-  bool last_input_desktop_available = false;
-  DWORD last_input_desktop_error = ERROR_SUCCESS;
-  std::string last_stage;
   while (true) {
-    UpdateHelperState(&helper_state);
-
-    std::string desktop_name;
-    bool session_locked = false;
-    bool input_desktop_available = false;
-    DWORD input_desktop_error = ERROR_SUCCESS;
-    bool lock_app_visible = false;
-    bool logon_ui_running = false;
-    bool consent_ui_visible = false;
-    bool secure_desktop_active = false;
-    {
-      std::lock_guard<std::mutex> lock(helper_state.mutex);
-      desktop_name = helper_state.input_desktop_name;
-      session_locked = helper_state.session_locked;
-      input_desktop_available = helper_state.input_desktop_available;
-      input_desktop_error = helper_state.input_desktop_error_code;
-      lock_app_visible = helper_state.lock_app_visible;
-      logon_ui_running = helper_state.logon_ui_visible;
-      consent_ui_visible = helper_state.consent_ui_visible;
-      secure_desktop_active = helper_state.secure_desktop_active;
-    }
-    const bool credential_ui_visible =
-        IsCredentialUiVisible(session_locked, logon_ui_running,
-                              consent_ui_visible,
-                              input_desktop_available,
-                              secure_desktop_active);
-    std::string stage = DetermineInteractiveStage(
-        lock_app_visible, credential_ui_visible, secure_desktop_active);
-
-    if (desktop_name != last_desktop_name ||
-        input_desktop_available != last_input_desktop_available ||
-        input_desktop_error != last_input_desktop_error ||
-        session_locked != last_session_locked ||
-        lock_app_visible != last_lock_app ||
-        logon_ui_running != last_logon_ui ||
-        consent_ui_visible != last_consent_ui ||
-        secure_desktop_active != last_secure_desktop || stage != last_stage) {
-      LOG_INFO(
-          "Session helper state: session_id={}, input_desktop='{}', "
-          "input_desktop_available={}, input_desktop_error={}, "
-          "session_locked={}, lock_app_visible={}, logon_ui_running={}, "
-          "consent_ui_visible={}, secure_desktop_active={}, stage={}",
-          current_session_id, desktop_name, input_desktop_available,
-          input_desktop_error, session_locked, lock_app_visible,
-          logon_ui_running, consent_ui_visible, secure_desktop_active, stage);
-      last_desktop_name = desktop_name;
-      last_input_desktop_available = input_desktop_available;
-      last_input_desktop_error = input_desktop_error;
-      last_session_locked = session_locked;
-      last_lock_app = lock_app_visible;
-      last_logon_ui = logon_ui_running;
-      last_consent_ui = consent_ui_visible;
-      last_secure_desktop = secure_desktop_active;
-      last_stage = stage;
-    }
-
     DWORD wait_result =
         WaitForSessionHelperStateChange(stop_event, desktop_switch_event);
     if (stop_event != nullptr && wait_result == WAIT_OBJECT_0) {
@@ -2297,10 +2270,11 @@ int main(int argc, char* argv[]) {
       LOG_WARN("Session helper wait failed, error={}", GetLastError());
       break;
     }
-    if (wait_result != WAIT_TIMEOUT && wait_result != WAIT_OBJECT_0 &&
-        wait_result != WAIT_OBJECT_0 + 1) {
+    if (wait_result != WAIT_OBJECT_0 && wait_result != WAIT_OBJECT_0 + 1) {
       break;
     }
+    std::lock_guard lock(helper_state.mutex);
+    UpdateHelperStateLocked(&helper_state);
   }
 
   if (ipc_thread.joinable()) {
