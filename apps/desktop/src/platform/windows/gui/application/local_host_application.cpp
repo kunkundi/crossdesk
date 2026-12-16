@@ -15,9 +15,6 @@
 #include "localization.h"
 #include "rd_log.h"
 #include "platform/windows/screen_capturer/dxgi_cursor_state.h"
-#if CROSSDESK_HAS_UPDATER
-#include "updater/update_platform.h"
-#endif
 
 namespace crossdesk {
 namespace {
@@ -146,18 +143,6 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     }
   }
   return user_stream || user_control;
-}
-
-bool GuiRuntime::UpdateMaintenanceActive() const {
-#if CROSSDESK_HAS_UPDATER
-  try {
-    return updater::MaintenanceActive(updater::ExecutablePath());
-  } catch (const std::exception&) {
-    return true;
-  }
-#else
-  return false;
-#endif
 }
 
 void GuiRuntime::PublishLocalHostStatus() {
@@ -365,7 +350,7 @@ void GuiApplication::TickLocalHost() {
         continue;
       }
       if (op == "attached" || op == "detached" || (unattended_host_ && op == "hello")) {
-        if (op == "detached" && server_switching_ &&
+        if (op == "detached" && server_switching_ && device_operation_ != device_cli::Operation::Server &&
             (managed_host_frontend_ || server_switch_.request))
           FinishServerSwitch(SwitchState::Failed);
         local_host_status_.Reset();
@@ -573,7 +558,8 @@ void GuiApplication::TickLocalHost() {
             SwitchServer(*target, static_cast<SwitchAction>(action), message.value("expected", ""), request);
           }
         } else if (op == "cancel_switch") {
-          if (server_switching_ && server_switch_.request == message.at("request").get<uint64_t>())
+          if (server_switching_ && device_operation_ != device_cli::Operation::Server &&
+              server_switch_.request == message.at("request").get<uint64_t>())
             CancelServerSwitch();
         } else if (op == "config") {
           const auto previous = config_center_->ExportSharedHostConfig();

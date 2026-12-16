@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"מעקב אחר הסמן"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"לחצני העכבר הווירטואלי עוקבים אחרי המצביע"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"היפוך כיוון הגלילה"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"החלפת Ctrl ו-Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"גרירת העכבר הווירטואלי"</string>
     <string name="text_62c199f37bf95869" formatted="false">"מסך הפרטיות במכשיר המרוחק בוטל בקיצור מקשים מקומי. נעילה מחדש תחזיר את מסך הפרטיות ותחסום את הביטול בקיצור מקומי."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"הגרסה במכשיר הנשלט ישנה מדי. צריך לעדכן לגרסה האחרונה."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"תצוגות מקדימות עשויות לכלול מידע אישי או מידע עבודה מהמחשב המרוחק. כשהאפשרות פועלת, בכל חיבור נשמרת אוטומטית תמונה אחת במכשיר הזה ומוצגת בחיבורים האחרונים. אפשר לכבות ולמחוק בכל רגע."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"גבוה"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"ברירת מחדל"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"במסך מלא בטלפון, הפעלת האפשרות מחילה את הגדרות סיבוב המסך של המערכת. כיבוי האפשרות נועל את המסך בכיוון הנוכחי."</string>
+    <string name="text_e81c126513d33985" formatted="false">"במסך מלא בטלפון, המסך מסתובב עם הטלפון גם כשסיבוב המסך נעול במערכת. כיבוי האפשרות נועל את הכיוון הנוכחי."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"לחצן ימני, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"לחצן שמאלי, לחיצה וגרירה, שחרור לסיום הגרירה"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"שליטה בעכבר"</string>

@@ -35,9 +35,6 @@
     if (!tiff.empty()) [item setData:[NSData dataWithBytes:tiff.data() length:tiff.size()] forType:type];
   }
 }
-- (void)pasteboardFinishedWithDataProvider:(NSPasteboard*)board {
-  offer->Cancel();
-}
 @end
 
 namespace crossdesk {
@@ -73,6 +70,8 @@ struct NativeOffer {
   FSEventStreamRef stream = nullptr;
   NSInteger change = 0;
   ~NativeOffer() {
+    // AppKit can call pasteboardFinishedWithDataProvider: as soon as both
+    // image formats are read. Keep the offer valid until we release it here.
     offer->Cancel();
 #if !__has_feature(objc_arc)
     [provider release];

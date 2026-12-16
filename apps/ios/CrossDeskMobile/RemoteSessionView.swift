@@ -237,7 +237,7 @@ struct RemoteSessionView: View {
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
-                        swapCtrlAndCommand: session.canSwapCtrlAndCommand && session.preferences.swapCtrlAndCommand,
+                        swapCtrlAndCommand: session.swapCtrlAndCommand,
                         sendKey: session.sendKeyState,
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
@@ -1477,7 +1477,8 @@ private struct RemoteComputerKeyboard: View {
             }
         case let .stroke(keyCode):
             inputContext.remoteFocusWillChange()
-            if session.supportsTextInput && !session.preferences.gameMode && activeModifiers.isSubset(of: [0x10]),
+            if session.supportsTextInput && !session.prefersImeKeys && !session.preferences.gameMode,
+               activeModifiers.isSubset(of: [0x10]),
                inputContext.physicalKeyboard?.shortcutHeld != true,
                let text = key.character(shift: activeModifiers.contains(0x10)) {
                 _ = session.sendSystemTextEdit(deleting: 0, inserting: text)
@@ -1594,8 +1595,8 @@ private struct CrossDeskStatusOrb: View {
             Circle()
                 .fill(MobileTheme.surface.opacity(0.96))
 
-            if let icon = Self.appIcon {
-                Image(uiImage: icon)
+            if let icon = Self.appIcon?.cgImage {
+                Image(decorative: icon, scale: 1)
                     .resizable()
                     .scaledToFill()
                     .clipShape(Circle())
@@ -1947,8 +1948,8 @@ private struct FloatingSessionMenu: View {
                         if session.canSwapCtrlAndCommand {
                             FloatingControlButton(title: NSLocalizedString("互换 Ctrl 与 Cmd", comment: ""),
                                                   symbol: "command",
-                                                  selected: session.preferences.swapCtrlAndCommand) {
-                                session.editSessionPreferences { $0.swapCtrlAndCommand.toggle() }
+                                                  selected: session.swapCtrlAndCommand) {
+                                session.toggleCtrlAndCommand()
                             }
                         }
                         if !session.nativeTouchEnabled && !(session.preferences.virtualMouseVisible && session.preferences.fixedMousePointer) {
@@ -2806,10 +2807,15 @@ private struct RemoteCursorOverlay: View {
 
 extension RemoteCursorBitmap: View {
     var body: some View {
-        Image(uiImage: image).renderingMode(.original).interpolation(.high)
-            .resizable()
-            .frame(width: image.size.width, height: image.size.height)
-            .accessibilityHidden(true)
+        // Keep the cursor's fractional display scale in the layout. Passing
+        // the UIImage to SwiftUI also registers that scale with UIImageAsset.
+        if let pixels = image.cgImage {
+            Image(decorative: pixels, scale: 1)
+                .interpolation(.high)
+                .resizable()
+                .frame(width: image.size.width, height: image.size.height)
+                .accessibilityHidden(true)
+        }
     }
 }
 

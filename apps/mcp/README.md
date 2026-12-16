@@ -21,6 +21,8 @@
 
 安装时需要联网下载依赖。MCP 和用于显示画面的应用应在同一台本机上运行。远端电脑使用自建服务器时，在连接面板的“高级设置”中填写相同的服务器和端口。
 
+CrossDesk MCP 支持简体中文、英语、俄语、日语、土耳其语和越南语。浏览器和 MCP Apps 面板按浏览器的首选语言顺序选择语言，启动页、终端画面和 `setup` 提示跟随本机语言。没有匹配的语言时使用英语。
+
 MCP 通过原生 CLI 以设备 ID 建立会话，服务端需支持临时 `cli` 身份。面板中保存的授权用于管理 Agent 对该设备的访问。若被控端开启了 **仅允许可信设备控制**，当前 MCP 缺少所需的设备配对能力，此时请使用已与被控端配对的桌面或移动客户端。见 [可信设备与配对](../../docs/CONNECTIONS.md#trusted-devices)。
 
 目前侧栏已在 macOS 的 Codex 和 DSH 0.2.2-rc.1 验证；Harness 网页版不支持此侧栏。其他平台的画面、输入和系统权限表现请以实际环境为准。
@@ -49,7 +51,7 @@ Mac 可在“关于本机”中查看芯片；Windows 可在“设置 → 系统
 
 不同平台解压后的 `.tgz` 文件名相同，请以下载时的产物名称区分。如果某次运行没有表中对应的产物，选择另一次提供该产物的运行；也可以按 [源码构建说明](DEVELOPMENT.md#从源码运行) 自行构建。
 
-下文以 `0.2.0` 为例。**所有 `/absolute/path/...` 都需要换成自己电脑上的完整路径**，版本号也应与实际下载的文件一致。路径中有空格时保留引号。
+**下文中的 `/absolute/path/...` 都需要换成自己电脑上的完整路径**，版本号也应与实际下载的文件一致。路径中有空格时保留引号。
 
 <a id="install-dsh"></a>
 
@@ -57,10 +59,12 @@ Mac 可在“关于本机”中查看芯片；Windows 可在“设置 → 系统
 
 ### 1. 安装插件
 
+DSH 0.3.x（从 0.3.0-rc.1 起）请使用包含 [#1099 修复](https://github.com/kunkundi/crossdesk/issues/1099) 的平台包。若升级后提示找不到 `@deepseek-ai/dsh-mcp-client`，请更新插件并重启 Harness，无需向 profile 手动复制 DSH 依赖。
+
 在 Harness 的插件页面选择本地 `.tgz` 安装包，或在终端执行：
 
 ```sh
-dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz"
+dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.12.tgz"
 ```
 
 这个插件包会自动提供 MCP 工具和侧栏画面，无需另外安装 Node.js、原生 CLI 或填写 MCP 启动配置。
@@ -68,7 +72,7 @@ dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.t
 如果 macOS 终端提示找不到 `dsh`，可使用应用自带的命令：
 
 ```sh
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz"
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.12.tgz"
 ```
 
 上述命令对应默认安装位置和 `desktop` 配置。使用自定义安装位置或 profile 时替换为自己的值。

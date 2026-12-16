@@ -15,6 +15,7 @@ for (const mode of ["apps", "browser"]) {
     entryPoints: [resolve(root, "ui/viewer.ts")],
     bundle: true,
     minify: true,
+    charset: "utf8",
     platform: "browser",
     target: "es2022",
     outfile: "viewer.js",
@@ -32,6 +33,6 @@ for (const mode of ["apps", "browser"]) {
   const nonce = mode === "browser" ? ' nonce="__CROSSDESK_NONCE__"' : "";
   await writeFile(
     resolve(root, `dist/viewer-${mode}.html`),
-    `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><link rel="icon" type="image/png" href="${logo}"><title>CrossDesk MCP</title><style${nonce}>${css}</style></head><body><div id="app"></div><script${nonce}>${script}</script></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><link rel="icon" type="image/png" href="${logo}"><title>CrossDesk MCP</title><style${nonce}>${css}</style></head><body><div id="app"></div><script${nonce}>${script}</script></body></html>`,
   );
 }

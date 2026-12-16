@@ -21,6 +21,7 @@ struct RemoteSystemKeyboard: View {
             controller: keyboard,
             edit: session.sendSystemTextEdit,
             inputContext: inputContext,
+            preferImeKeys: session.prefersImeKeys,
             geometry: geometry,
             animatePresentation: animatePresentation,
             didPresent: didPresent,
@@ -46,6 +47,7 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
     let controller: RemoteKeyboardController
     let edit: (Int, String) -> Bool
     let inputContext: RemoteKeyboardInputContext?
+    let preferImeKeys: Bool
     let geometry: RemoteKeyboardGeometry?
     let animatePresentation: Bool
     let didPresent: () -> Void
@@ -72,6 +74,8 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
     private func update(_ controller: RemoteKeyboardController) {
         controller.editor.applyEdit = edit
         inputContext?.editor = controller.editor
+        controller.editor.inputContext = inputContext
+        controller.editor.preferImeKeys = preferImeKeys
         controller.geometry = geometry
         geometry?.systemInputBar = controller.inputBar
         controller.animatePresentation = animatePresentation
@@ -253,7 +257,7 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
         inputBar.sendShortcut = nil
         inputBar.dismiss = nil
         let dismiss = {
-            self.editor.resignFirstResponder()
+            _ = self.editor.resignFirstResponder()
             self.editor.removeFromSuperview()
         }
         if animateDismissal {
@@ -584,6 +588,8 @@ final class RemoteKeyboardInputContext: ObservableObject {
 }
 
 final class RemoteTextInputView: UITextField, UITextFieldDelegate {
+    weak var inputContext: RemoteKeyboardInputContext?
+    var preferImeKeys = false
     var applyEdit: ((Int, String) -> Bool)?
     var key: ((UInt) -> Void)?
     private(set) var acceptingInput = true
@@ -621,6 +627,42 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
 
     func textFieldDidChangeSelection(_ textField: UITextField) { scheduleTextChange() }
+
+    private func unhandledPresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        guard acceptingInput, isFirstResponder, window?.isKeyWindow == true,
+              let keyboard = inputContext?.physicalKeyboard else { return presses }
+        return keyboard.unhandledPresses(presses, down: down) { usage in
+            // Let UIKit finish marked text. Only hardware presses reach this path,
+            // so software keyboard commits and dictation still use insertText.
+            guard markedTextRange == nil else { return false }
+            let shortcut = keyboard.shortcutHeld || usage == .keyboardLeftControl || usage == .keyboardRightControl
+                || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
+            guard preferImeKeys || shortcut else { return false }
+            return (!hasText && sentText.isEmpty) || prepareShortcut()
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: true)
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ownedKeyboard = isFirstResponder
+        let resigned = super.resignFirstResponder()
+        if ownedKeyboard && resigned { inputContext?.physicalKeyboard?.releaseAll() }
+        return resigned
+    }
 
     override func insertText(_ text: String) {
         guard acceptingInput else { return }

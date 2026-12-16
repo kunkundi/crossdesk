@@ -50,8 +50,8 @@ constexpr DWORD kCrossDeskClientMonitorIntervalMs = 1000;
 constexpr ULONGLONG kCrossDeskClientMonitorStartupGraceMs = 5000;
 constexpr ULONGLONG kSasSecureDesktopGraceMs = 15000;
 constexpr ULONGLONG kUserDesktopInputIdleMs = 5000;
-constexpr DWORD kActiveSessionPollMs = 250;
-constexpr DWORD kIdleSessionPollMs = 2000;
+constexpr DWORD kIdleSessionPollMs = 30000;
+constexpr DWORD kSessionRetryMs = 2000;
 constexpr ULONGLONG kInteractiveActivityMs = 2000;
 
 // Services and clients can be upgraded separately. Older hosts publish their
@@ -198,7 +198,14 @@ std::string BuildErrorJson(const char* error, DWORD error_code = 0) {
   return stream.str();
 }
 
-bool HasRunningCrossDeskClientProcess() {
+using ClientProcess = std::unique_ptr<void, decltype(&CloseHandle)>;
+
+bool HasRunningCrossDeskClientProcess(ClientProcess& client) {
+  // Keep the monitor's regular heartbeat, but only rediscover clients after
+  // the tracked process exits. Another instance may already have replaced it.
+  if (client && WaitForSingleObject(client.get(), 0) == WAIT_TIMEOUT) return true;
+  client.reset();
+
   HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
   if (snapshot == INVALID_HANDLE_VALUE) {
     LOG_ERROR("CreateToolhelp32Snapshot failed, error={}", GetLastError());
@@ -220,6 +227,18 @@ bool HasRunningCrossDeskClientProcess() {
   do {
     if (_wcsicmp(entry.szExeFile, kCrossDeskClientProcessName) == 0) {
       CloseHandle(snapshot);
+      // The PID may have been recycled since the snapshot. If we cannot
+      // confirm the image, keep the service alive and retry next tick.
+      client.reset(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                               FALSE, entry.th32ProcessID));
+      if (!client) return true;
+      wchar_t path[32768];
+      DWORD size = ARRAYSIZE(path);
+      if (!QueryFullProcessImageNameW(client.get(), 0, path, &size) ||
+          _wcsicmp(std::filesystem::path(path).filename().c_str(),
+                   kCrossDeskClientProcessName) != 0) {
+        client.reset();
+      }
       return true;
     }
   } while (Process32NextW(snapshot, &entry));
@@ -1054,6 +1073,7 @@ int CrossDeskServiceHost::InitializeRuntime() {
   session_helper_report_lock_app_visible_ = false;
   session_helper_report_logon_ui_visible_ = false;
   session_helper_report_consent_ui_visible_ = false;
+  session_helper_report_ui_processes_complete_ = false;
   session_helper_report_secure_desktop_active_ = false;
   session_helper_report_credential_ui_visible_ = false;
   session_helper_report_unlock_ui_visible_ = false;
@@ -1136,6 +1156,7 @@ void CrossDeskServiceHost::RequestStop() {
 void CrossDeskServiceHost::ClientProcessMonitorLoop() {
   const ULONGLONG monitor_started_at = GetTickCount64();
   uint64_t logoff_generation = unattended_logoff_generation_.load();
+  ClientProcess client(nullptr, CloseHandle);
 
   while (stop_event_ != nullptr) {
     DWORD wait_result =
@@ -1193,16 +1214,19 @@ void CrossDeskServiceHost::ClientProcessMonitorLoop() {
         WaitForSingleObject(stop_event_, 4000);
       }
     }
-    // An enabled host is independent of the GUI, including while Windows is
-    // between console sessions or the host is retrying startup.
-    if (enabled) continue;
+    // An enabled host is independent of the GUI. A validated GUI owner
+    // already proves liveness, so only clients without a marker need discovery.
+    if (enabled || gui_present) {
+      client.reset();
+      continue;
+    }
 
     if (GetTickCount64() - monitor_started_at <
         kCrossDeskClientMonitorStartupGraceMs) {
       continue;
     }
 
-    if (HasRunningCrossDeskClientProcess()) {
+    if (HasRunningCrossDeskClientProcess(client)) {
       continue;
     }
 
@@ -1496,8 +1520,7 @@ void CrossDeskServiceHost::IpcServerLoop() {
 }
 
 std::optional<uint64_t> CrossDeskServiceHost::RefreshSessionState() {
-  // WTS/process enumeration can be slow. Requests can use a recent sample
-  // while the worker queries Windows for the next one.
+  // Requests can use a recent sample while the worker queries WTS.
   const ULONGLONG probe_started = GetTickCount64();
   uint64_t generation = 0;
   {
@@ -1507,7 +1530,6 @@ std::optional<uint64_t> CrossDeskServiceHost::RefreshSessionState() {
   const DWORD session = WTSGetActiveConsoleSessionId();
   DWORD process_session = 0xFFFFFFFF;
   ProcessIdToSessionId(GetCurrentProcessId(), &process_session);
-  const auto processes = QuerySessionUiProcesses(session);
   const InputDesktopInfo desktop = GetInputDesktopInfo();
   std::wstring username;
   const bool prelogin = !GetSessionUserName(session, &username) || username.empty();
@@ -1528,8 +1550,6 @@ std::optional<uint64_t> CrossDeskServiceHost::RefreshSessionState() {
     user_desktop_input_until_tick_ = 0;
   }
   process_session_id_ = process_session;
-  logon_ui_visible_ = processes.logon;
-  consent_ui_visible_ = processes.consent;
   input_desktop_available_ = desktop.available;
   input_desktop_error_code_ = desktop.error_code;
   input_desktop_name_ = desktop.name;
@@ -1556,8 +1576,6 @@ std::optional<uint64_t> CrossDeskServiceHost::RefreshSessionState() {
     session_lock_state_known_ = true;
   } else {
     session_lock_state_known_ = false;
-    session_locked_ =
-        (logon_ui_visible_ || secure_desktop_active_) && !prelogin_;
   }
   return generation;
 }
@@ -1576,6 +1594,7 @@ void CrossDeskServiceHost::ResetSessionHelperReportedStateLocked(
   session_helper_report_lock_app_visible_ = false;
   session_helper_report_logon_ui_visible_ = false;
   session_helper_report_consent_ui_visible_ = false;
+  session_helper_report_ui_processes_complete_ = false;
   session_helper_report_secure_desktop_active_ = false;
   session_helper_report_credential_ui_visible_ = false;
   session_helper_report_unlock_ui_visible_ = false;
@@ -2209,6 +2228,8 @@ void CrossDeskServiceHost::RefreshSessionHelperReportedState() {
       json.value("logon_ui_visible", false);
   session_helper_report_consent_ui_visible_ =
       json.value("consent_ui_visible", false);
+  session_helper_report_ui_processes_complete_ =
+      json.value("ui_processes_complete", false);
   session_helper_report_secure_desktop_active_ =
       json.value("secure_desktop_active", false);
   session_helper_report_credential_ui_visible_ =
@@ -2344,16 +2365,41 @@ void CrossDeskServiceHost::WakeSessionState() {
 }
 
 void CrossDeskServiceHost::SessionStateLoop() {
-  HANDLE events[] = {stop_event_, session_state_event_};
   while (WaitForSingleObject(stop_event_, 0) != WAIT_OBJECT_0) {
     RefreshInteractiveState();
-    DWORD interval;
+    // Only this worker replaces helper handles until shutdown joins it.
+    HANDLE events[] = {stop_event_, session_state_event_, nullptr, nullptr};
+    DWORD count = 2;
+    DWORD interval = kIdleSessionPollMs;
     {
       std::lock_guard lock(state_mutex_);
-      interval = GetTickCount64() < fast_poll_until_
-                     ? kActiveSessionPollMs : kIdleSessionPollMs;
+      const auto now = GetTickCount64();
+      if (now < fast_poll_until_) {
+        interval = kActiveSessionPollMs;
+      } else if ((!prelogin_ && !session_helper_status_ok_) ||
+                 (ShouldKeepSecureInputHelperLocked(active_session_id_) &&
+                  !secure_input_helper_running_) ||
+                 (secure_input_helper_running_ && !prelogin_ &&
+                  !GetEffectiveSessionLockedLocked())) {
+        // Retry unavailable helpers and promptly release temporary UAC,
+        // SAS or elevated-window input helpers on the unlocked desktop.
+        interval = kSessionRetryMs;
+      }
+      // Watch established helpers for exit, but don't spin restarting one
+      // that keeps failing during startup.
+      const auto watch = [&](HANDLE process, ULONGLONG started) {
+        if (!process) return;
+        if (now - started < kSessionRetryMs) {
+          interval = (std::min)(interval, kSessionRetryMs);
+        } else {
+          events[count++] = process;
+        }
+      };
+      watch(session_helper_process_handle_, session_helper_started_at_tick_);
+      watch(secure_input_helper_process_handle_,
+            secure_input_helper_started_at_tick_);
     }
-    if (WaitForMultipleObjects(2, events, FALSE, interval) == WAIT_OBJECT_0) break;
+    if (WaitForMultipleObjects(count, events, FALSE, interval) == WAIT_OBJECT_0) break;
   }
 }
 
@@ -2362,6 +2408,7 @@ void CrossDeskServiceHost::RefreshInteractiveState() {
   ReapSessionHelper();
   const auto sample_started = GetTickCount64();
   const auto sample_generation = RefreshSessionState();
+  if (!sample_generation) return;
   EnsureSessionHelper();
   RefreshSessionHelperReportedState();
   bool keep_secure_input_helper = false;
@@ -2370,11 +2417,29 @@ void CrossDeskServiceHost::RefreshInteractiveState() {
   std::string secure_input_interactive_stage;
   std::string secure_input_interactive_desktop;
   {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    if (sample_generation == session_state_generation_) {
-      last_sample_tick_ = sample_started;
-      sample_ready_.notify_all();
+    std::unique_lock lock(state_mutex_);
+    if (sample_generation != session_state_generation_) return;
+    const DWORD session = active_session_id_;
+    // Reuse a complete, validated sample. Pre-login, older helpers and
+    // failed process queries still need the service's own view.
+    if (session_helper_status_ok_ &&
+        session_helper_report_ui_processes_complete_) {
+      logon_ui_visible_ = session_helper_report_logon_ui_visible_;
+      consent_ui_visible_ = session_helper_report_consent_ui_visible_;
+    } else {
+      lock.unlock();
+      const auto processes = QuerySessionUiProcesses(session);
+      lock.lock();
+      if (sample_generation != session_state_generation_) return;
+      logon_ui_visible_ = processes.logon;
+      consent_ui_visible_ = processes.consent;
     }
+    if (session != WTSGetActiveConsoleSessionId()) return;
+    if (!session_lock_state_known_) {
+      session_locked_ = (logon_ui_visible_ || secure_desktop_active_) && !prelogin_;
+    }
+    last_sample_tick_ = sample_started;
+    sample_ready_.notify_all();
     secure_input_target_session_id = active_session_id_;
     secure_input_interactive_stage = ResolveInteractiveStageLocked();
     secure_input_interactive_desktop =

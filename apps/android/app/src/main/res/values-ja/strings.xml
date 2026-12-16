@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"ポインタに追従"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"仮想マウスのボタンをポインタに追従させる"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"スクロール方向を反転"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Ctrl と Cmd を入れ替える"</string>
     <string name="text_537f1d58c460e682" formatted="false">"仮想マウスをドラッグ"</string>
     <string name="text_62c199f37bf95869" formatted="false">"ローカル ショートカットを使用してリモート プライバシー画面のロックが解除されました。再度ロックするとプライバシーが回復され、ローカル ショートカットのロック解除が無効になります。"</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"管理されているバージョンが低すぎるため、最新バージョンにアップグレードしてください。"</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"プレビューには、リモート コンピューターからの個人情報または仕事情報が含まれる場合があります。オンにすると、接続するたびにマシンに写真が自動的に保存され、最近の接続で表示されます。いつでも閉じてクリアできます。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"デフォルト"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"スマートフォンの全画面セッションでは、オンにするとシステムの画面回転設定に従い、オフにすると現在の画面の向きに固定されます。"</string>
+    <string name="text_e81c126513d33985" formatted="false">"スマートフォンの全画面セッションでは、オンにするとシステムで画面の向きをロックしていても端末に合わせて画面が回転します。オフにすると現在の向きに固定されます。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"マウスの右ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"マウスの左ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"マウスコントロール"</string>

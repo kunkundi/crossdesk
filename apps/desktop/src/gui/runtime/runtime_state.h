@@ -247,8 +247,12 @@ struct ConnectionState {
 #ifdef __APPLE__
     std::optional<bool> advertised_key_events;
     std::chrono::steady_clock::time_point keyboard_retry_at{};
+    bool NeedsLegacyImeHint() const {
+      return platform == HostPlatform::Windows || platform == HostPlatform::Linux;
+    }
     std::optional<bool> PrefersImeKeys(bool prefer_key_events) const {
-      if (platform == HostPlatform::Windows || platform == HostPlatform::Linux)
+      if (NeedsLegacyImeHint() || platform == HostPlatform::Android ||
+          platform == HostPlatform::IOS || platform == HostPlatform::HarmonyOS)
         return prefer_key_events;
       return std::nullopt;
     }

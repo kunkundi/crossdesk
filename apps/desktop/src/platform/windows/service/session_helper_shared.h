@@ -21,6 +21,7 @@ inline constexpr wchar_t kCrossDeskSessionHelperPipePrefix[] =
 inline constexpr wchar_t kCrossDeskSecureInputHelperPipePrefix[] =
     L"\\\\.\\pipe\\CrossDeskSecureInputHelper-";
 inline constexpr char kCrossDeskSessionHelperStatusCommand[] = "status";
+inline constexpr DWORD kActiveSessionPollMs = 250;
 inline constexpr char kCrossDeskSecureInputKeyboardCommandPrefix[] =
     "keyboard:";
 inline constexpr char kCrossDeskSecureInputMouseCommandPrefix[] = "mouse:";

@@ -165,7 +165,54 @@ bool WriteCursorPixels(const CapturedCursorImage& bitmap, uint8_t* output, int w
   return true;
 }
 
+HBITMAP MakeMonochromeMask(const CapturedCursorImage& bitmap, int width, int height) {
+  // CreateBitmap expects WORD-aligned rows. Sample the two bits together
+  // at pixel centers so scaling never blends distinct cursor operations.
+  const size_t stride = size_t((width + 15) / 16) * 2;
+  std::vector<uint8_t> bits(stride * height * 2);
+  const size_t source_stride = bitmap.MaskStride();
+  bool has_invert = false;
+  for (int y = 0; y < height; ++y) {
+    const int sy = (2 * y + 1) * bitmap.height / (2 * height);
+    const auto* source = bitmap.and_xor_mask.data() + sy * source_stride;
+    auto* row = bits.data() + y * stride;
+    for (int x = 0; x < width; ++x) {
+      const int sx = (2 * x + 1) * bitmap.width / (2 * width);
+      const uint8_t src_bit = 0x80 >> (sx % 8);
+      const uint8_t dst_bit = 0x80 >> (x % 8);
+      const bool and_bit = source[sx / 8] & src_bit;
+      const bool xor_bit = source[bitmap.height * source_stride + sx / 8] & src_bit;
+      if (and_bit) row[x / 8] |= dst_bit;
+      if (xor_bit) row[height * stride + x / 8] |= dst_bit;
+      has_invert |= and_bit && xor_bit;
+    }
+  }
+  // Very thin strokes can disappear during downsampling. Prefer the
+  // area-filtered RGBA fallback if no inverted pixel survives.
+  return has_invert ? CreateBitmap(width, height * 2, 1, 1, bits.data()) : nullptr;
+}
+
 OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height) {
+  struct CursorBitmaps : ICONINFO {
+    CursorBitmaps() : ICONINFO{} {}
+    ~CursorBitmaps() {
+      if (hbmColor) DeleteObject(hbmColor);
+      if (hbmMask) DeleteObject(hbmMask);
+    }
+  } info;
+  info.xHotspot = std::min(width - 1,
+      static_cast<int>(std::lround(double(bitmap.hotspot_x) * width / bitmap.width)));
+  info.yHotspot = std::min(height - 1,
+      static_cast<int>(std::lround(double(bitmap.hotspot_y) * height / bitmap.height)));
+  if (bitmap.and_xor_mask.size() == bitmap.MaskSize()) {
+    info.hbmMask = MakeMonochromeMask(bitmap, width, height);
+    if (info.hbmMask) {
+      if (auto cursor = CreateIconIndirect(&info))
+        return OwnedCursor(reinterpret_cast<HCURSOR>(cursor), CursorDeleter{true});
+      DeleteObject(std::exchange(info.hbmMask, nullptr));
+    }
+  }
+
   BITMAPV5HEADER header{};
   header.bV5Size = sizeof(header);
   header.bV5Width = width;
@@ -178,13 +225,6 @@ OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height)
   header.bV5BlueMask = 0x000000ff;
   header.bV5AlphaMask = 0xff000000;
   void* data = nullptr;
-  struct CursorBitmaps : ICONINFO {
-    CursorBitmaps() : ICONINFO{} {}
-    ~CursorBitmaps() {
-      if (hbmColor) DeleteObject(hbmColor);
-      if (hbmMask) DeleteObject(hbmMask);
-    }
-  } info;
   info.hbmColor = CreateDIBSection(nullptr, reinterpret_cast<const BITMAPINFO*>(&header),
                                    DIB_RGB_COLORS, &data, nullptr, 0);
   if (!info.hbmColor) return {};
@@ -197,10 +237,6 @@ OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height)
   bool has_alpha = false;
   for (size_t i = 3; i < size_t(width) * height * 4; i += 4) has_alpha |= bgra[i] != 0;
   if (!has_alpha) return MakeTransparentCursor();
-  info.xHotspot = std::min(width - 1,
-      static_cast<int>(std::lround(double(bitmap.hotspot_x) * width / bitmap.width)));
-  info.yHotspot = std::min(height - 1,
-      static_cast<int>(std::lround(double(bitmap.hotspot_y) * height / bitmap.height)));
   return OwnedCursor(reinterpret_cast<HCURSOR>(CreateIconIndirect(&info)), CursorDeleter{true});
 }
 

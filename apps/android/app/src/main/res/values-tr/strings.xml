@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"İşaretçiyi izle"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Sanal fare düğmeleri işaretçiyi takip etsin"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Kaydırma yönünü ters çevir"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Ctrl ve Cmd tuşlarını değiştir"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Sanal fareyi sürükle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Uzak cihazdaki sürüm çok eski. En son sürüme güncelleyin."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Önizlemeler uzak bilgisayardaki kişisel veya işle ilgili bilgileri içerebilir. Etkinleştirirseniz her bağlantıda bir ekran görüntüsü bu cihaza kaydedilir ve son bağlantılarda gösterilir. Bu özelliği istediğiniz zaman kapatabilir ve önizlemeleri silebilirsiniz."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Yüksek"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Varsayılan"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"Telefondaki tam ekran oturumlarda sistemin döndürme ayarlarını kullanmak için bu seçeneği açın, ekranı mevcut yönde kilitlemek için kapatın."</string>
+    <string name="text_e81c126513d33985" formatted="false">"Telefondaki tam ekran oturumlarda sistemin döndürme kilidi açık olsa bile ekran telefonla birlikte döner. Geçerli yönü kilitlemek için bu seçeneği kapatın."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Sağ fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Sol fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Fare denetimi"</string>

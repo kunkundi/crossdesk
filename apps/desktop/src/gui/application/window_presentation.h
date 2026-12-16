@@ -12,8 +12,8 @@
 namespace crossdesk {
 
 #if defined(_WIN32)
-inline bool PositionWindowsStreamWindow(const slint::Window& window, const slint::Window& anchor,
-                                        float logical_width, float logical_height) {
+inline bool CenterWindowOnMonitor(const slint::Window& window, const slint::Window& anchor,
+                                  float logical_width, float logical_height) {
   const HWND hwnd = window.win32_hwnd();
   if (!hwnd) return false;
   const HWND anchor_hwnd = anchor.win32_hwnd();
@@ -39,19 +39,23 @@ inline bool PositionWindowsStreamWindow(const slint::Window& window, const slint
                       SWP_NOZORDER | SWP_NOACTIVATE) != 0;
 }
 
-// The resizable DeskHub window uses winit's standard overlapped frame.
-inline slint::LogicalSize WindowsGalleryClientSize(const slint::Window& window,
-                                                  slint::LogicalSize outer) {
+// Estimate a standard titled window until the native frame can be measured.
+inline slint::LogicalSize EstimateWindowsFrame(const slint::Window& window) {
   const HWND hwnd = window.win32_hwnd();
   const UINT dpi = hwnd ? GetDpiForWindow(hwnd) : GetDpiForSystem();
   RECT frame{};
-  if (dpi && AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE,
-                                      WS_EX_WINDOWEDGE, dpi)) {
-    const float scale = static_cast<float>(dpi) / USER_DEFAULT_SCREEN_DPI;
-    outer.width -= static_cast<float>(frame.right - frame.left) / scale;
-    outer.height -= static_cast<float>(frame.bottom - frame.top) / scale;
-  }
-  return outer;
+  if (!dpi || !AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE,
+                                        WS_EX_WINDOWEDGE, dpi))
+    return slint::LogicalSize({16, 39});
+  const float scale = static_cast<float>(dpi) / USER_DEFAULT_SCREEN_DPI;
+  return slint::LogicalSize({(frame.right - frame.left) / scale,
+                             (frame.bottom - frame.top) / scale});
+}
+
+inline slint::LogicalSize WindowsGalleryClientSize(const slint::Window& window,
+                                                  slint::LogicalSize outer) {
+  const auto frame = EstimateWindowsFrame(window);
+  return slint::LogicalSize({outer.width - frame.width, outer.height - frame.height});
 }
 #endif
 

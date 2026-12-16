@@ -40,6 +40,8 @@ Do not add `--headless-size` or `--headless-session` to reuse an existing deskto
 
 ## Terminal console
 
+For scripts, run `crossdesk --device-status` or `crossdesk --device-help` directly in a shell. Use a separate terminal with the same user and executable as the running host. Linux and Windows share the same [device commands, JSON output and exit codes](COMMAND_LINE.md#windows-和-linux-被控端设备管理).
+
 Headless mode keeps routine logs in files and displays the device ID, connection password, online status and command results in the terminal. SSH launches without a graphical environment enable this automatically; to request it explicitly:
 
 ```bash
@@ -66,9 +68,9 @@ Choose `h264`, `h265`, or `av1`. The default, `h265`, prefers H.265 when both pe
 
 | Key | Values / format | When applied |
 | --- | --- | --- |
-| `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | Applies immediately to the console and GUI and persists after restart |
+| `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` / `vi` | Applies immediately to the console and GUI and persists after restart |
 | `codec` | `h264` / `h265` / `av1` | Reconnect after saving |
-| `turn` | `off` / `auto` / `udp` / `tcp` | Reconnect; UDP/TCP force relay use |
+| `turn` | `off` / `auto` / `udp` / `tcp` / `relay` | Applies to the next connection. `udp` and `tcp` force the specified relay protocol. `relay` uses only relays provided by the server. |
 | `network_proxy` | `http://proxy:8080`, `socks5://proxy:1080`, `system`, or `off` | Routes ID signaling and the TCP relay for remote sessions through the selected proxy |
 | `signaling_proxy` | An HTTP proxy such as `proxy.example:8080`, or `off` for direct access | Reconnects to the ID server through the selected route |
 | `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Set while using the public service. Use `server use` for a complete address when switching between hosts. |

@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/host.js",
   "exports": { ".": "./dist/host.js", "./client": "./dist/client.js", "./package.json": "./package.json" },
-  "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.1 <0.3.0" },
+  "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0" },
   "dsh": {
     "bundle": { "patch": "cordis.patch.yml" },
     "client": {

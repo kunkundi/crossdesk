@@ -34,8 +34,8 @@ class ConnectionAuthState {
     return state_.validating;
   }
 
-  void Rejected(const nlohmann::json& reply,
-                Clock::time_point now = Clock::now()) {
+  MiniRtcJoinFailureKind Rejected(const nlohmann::json& reply,
+                                  Clock::time_point now = Clock::now()) {
     const auto message = reply.dump();
     const auto failure = MiniRtcParseJoinFailure(message.data(), message.size());
     std::lock_guard lock(mutex_);
@@ -47,7 +47,10 @@ class ConnectionAuthState {
     state_.password_required =
         state_.incorrect_password ||
         failure.kind == MiniRtcJoinFailureKindPasswordRequired;
-    retry_at_ = now + std::chrono::seconds(failure.retry_after);
+    retry_at_ = failure.retry_after > 0
+                    ? now + std::chrono::seconds(failure.retry_after)
+                    : Clock::time_point{};
+    return failure.kind;
   }
 
   void Delivery(bool received) {
@@ -67,6 +70,10 @@ class ConnectionAuthState {
     if (retry_at_ > now) {
       snapshot.retry_after = static_cast<int>(
           std::chrono::ceil<std::chrono::seconds>(retry_at_ - now).count());
+    } else if (retry_at_ != Clock::time_point{} &&
+               snapshot.error == MiniRtcJoinFailureKindThrottled) {
+      // A cooldown ending permits a new password, never an automatic Join.
+      snapshot.password_required = true;
     }
     return snapshot;
   }

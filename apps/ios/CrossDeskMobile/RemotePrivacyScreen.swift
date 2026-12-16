@@ -10,10 +10,14 @@ struct RemotePrivacyStatus: Decodable {
     let revision: UInt32
     let reason: String
     let localUnlockRevision: UInt32?
+    let lockScreenSupported: Bool?
 }
 
 struct RemotePrivacyScreen {
-    private(set) var desktopAvailable = true
+    private var userDesktop = true
+    var desktopAvailable: Bool {
+        userDesktop || (snapshot?.supported == true && snapshot?.lockScreenSupported == true)
+    }
     private(set) var snapshot: RemotePrivacyStatus?
     var unlockNotice = false
     private(set) var pending = false
@@ -26,7 +30,7 @@ struct RemotePrivacyScreen {
     private var sawFailureAtRevision = false
 
     mutating func setInteractiveStage(_ stage: String) {
-        desktopAvailable = !["lock-screen", "credential-ui", "secure-desktop"].contains(stage)
+        userDesktop = !["lock-screen", "credential-ui", "secure-desktop"].contains(stage)
     }
 
     var active: Bool {

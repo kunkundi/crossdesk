@@ -20,6 +20,7 @@
 #include "libyuv.h"
 #include "rd_log.h"
 #include "windows_thread_dpi.h"
+#include "../privacy/privacy_display_off.h"
 #include "../virtual_display/usbmmidd_virtual_display.h"
 
 namespace crossdesk {
@@ -133,8 +134,9 @@ int ScreenCapturerDxgi::Start(bool show_cursor) {
   cpu_readback_monitors_.clear();
 
   if (!CreateDuplicationForMonitor(monitor_index_)) {
-    LOG_ERROR("DXGI: create duplication failed for monitor {}",
-              monitor_index_.load());
+    if (RequestedFallback() == ScreenCaptureMethod::Auto)
+      LOG_ERROR("DXGI: create duplication failed for monitor {}",
+                monitor_index_.load());
     return -1;
   }
 
@@ -309,6 +311,22 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
     return false;
   }
 
+  DXGI_ADAPTER_DESC adapter_desc{};
+  output_adapter->GetDesc(&adapter_desc);
+  DXGI_OUTPUT_DESC output_desc{};
+  const bool has_output_desc =
+      SUCCEEDED(outputs_[monitor_index]->GetDesc(&output_desc));
+  software_cursor_output_ =
+      has_output_desc && IsUsbmmiddDisplayDevice(output_desc.DeviceName);
+  // NVIDIA can fault in a D3D11 fence wait after the first successful
+  // duplication of the isolated IDD. Select GDI before creating that device.
+  if (software_cursor_output_ && adapter_desc.VendorId == 0x10de &&
+      GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated) {
+    LOG_INFO("DXGI: requesting GDI for the NVIDIA privacy display");
+    requested_fallback_ = ScreenCaptureMethod::Gdi;
+    return false;
+  }
+
   UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 #ifdef _DEBUG
   flags |= D3D11_CREATE_DEVICE_DEBUG;
@@ -357,18 +375,11 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
              monitor_index, static_cast<int>(desc.ModeDesc.Format),
              hdr_white_scale_ * 80.0f);
   }
-  DXGI_ADAPTER_DESC adapter_desc{};
-  output_adapter->GetDesc(&adapter_desc);
   if (cpu_readback_monitors_.count(monitor_index) == 0 &&
       (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED)) {
     gpu_frames_ = DxgiNv12Frames::CreateForCapture(
         d3d_device_.Get(), adapter_desc.VendorId, wmf_demand_);
   }
-  DXGI_OUTPUT_DESC output_desc{};
-  const bool has_output_desc =
-      SUCCEEDED(outputs_[monitor_index]->GetDesc(&output_desc));
-  software_cursor_output_ =
-      has_output_desc && IsUsbmmiddDisplayDevice(output_desc.DeviceName);
   int refresh_hz = 0;
   if (has_output_desc) {
     DEVMODEW display_mode{};
@@ -626,6 +637,14 @@ void ScreenCapturerDxgi::CaptureLoop() {
     bool remap_hdr = false;
     if (refresh || now >= next_topology_check) {
       next_topology_check = now + std::chrono::milliseconds(500);
+      // ScreenCapturerWin pins the isolated output after the guard has
+      // verified it. Do not let the old session follow the IDD first.
+      const auto isolation = GetWindowsPrivacyOutputState();
+      if (isolation == PrivacyOutputState::transitioning ||
+          (isolation == PrivacyOutputState::isolated && follow_single_output_)) {
+        if (duplication_) ReleaseDuplication();
+        continue;
+      }
       // Capture callbacks can keep arriving even when the encoder can no
       // longer read their textures. Check the device independently of presents.
       const HRESULT device_status = d3d_device_ ? d3d_device_->GetDeviceRemovedReason() : S_OK;

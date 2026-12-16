@@ -37,7 +37,7 @@ export global StreamStrings {
     in-out property <string> settings: "Settings";
     in-out property <string> game-mode: "Game mode";
     in-out property <string> exit-game-mode: "Exit game mode";
-    in-out property <string> game-mode-exit-hint: "Press Esc to exit game mode";
+    in-out property <string> game-mode-exit-hint: StreamStrings.exit-game-mode;
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> invert-wheel: "Reverse scroll direction";
@@ -907,10 +907,12 @@ export component DisplayWindow inherits Window {
     forward-focus: input;
     title: root.display-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: 960px;
-    preferred-height: 540px + root.titlebar-height;
-    min-width: 240px;
-    min-height: 135px + root.titlebar-height;
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    preferred-width: min(960px, root.work-area-width);
+    preferred-height: min(540px + root.titlebar-height, root.work-area-height);
+    min-width: min(240px, root.work-area-width);
+    min-height: min(135px + root.titlebar-height, root.work-area-height);
     no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.custom-titlebar || root.windows-titlebar ? transparent : black;
     Rectangle {
@@ -1006,10 +1008,12 @@ export component StreamWindow inherits Window {
     in property <string> session-title: "CrossDesk";
     title: root.session-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: 1280px;
-    preferred-height: 720px + root.titlebar-height;
-    min-width: 640px;
-    min-height: 360px + root.titlebar-height;
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    preferred-width: min(1280px, root.work-area-width);
+    preferred-height: min(720px + root.titlebar-height, root.work-area-height);
+    min-width: min(640px, root.work-area-width);
+    min-height: min(360px + root.titlebar-height, root.work-area-height);
     no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.draws-caption ? transparent : black;
     default-font-size: ImGuiFontStyle.base;
@@ -1043,6 +1047,8 @@ export component StreamWindow inherits Window {
     in property <bool> has-frame: false;
     in property <string> status-text: "";
     in property <string> receiving-text: "";
+    // A disconnect can arrive while a minimized window still holds its last frame.
+    private property <bool> show-frame: root.has-frame && root.status-text == "";
     in property <string> service-warning: "";
     in property <string> video-warning: "";
     private property <string> drop-error;
@@ -1094,6 +1100,9 @@ export component StreamWindow inherits Window {
     in property <bool> game-mode-enabled;
     callback toggle-game-mode;
     callback capture-game-mouse(length, length);
+    changed game-mouse-active => {
+        if root.game-mouse-active { root.control-expanded = false; }
+    }
     in property <bool> view-only;
     in property <bool> session-connected;
     changed session-connected => {
@@ -1900,7 +1909,7 @@ export component StreamWindow inherits Window {
         video := Rectangle {
             y: 0px;
             height: parent.height - self.y;
-            background: root.native-video-enabled ? transparent : black;
+            background: root.native-video-enabled && root.status-text == "" ? transparent : black;
             clip: true;
 
             frame-image := Image {
@@ -1909,17 +1918,14 @@ export component StreamWindow inherits Window {
                 height: parent.height - self.y;
                 source: root.frame;
                 image-fit: contain;
-                visible: root.has-frame && !root.native-video-enabled;
+                visible: root.show-frame && !root.native-video-enabled;
             }
 
             Text {
-                // A connection state and the frame-waiting state may change in
-                // the same UI tick. Render them through one text item so two
-                // independent labels can never occupy the center together.
-                visible: !root.has-frame && (root.receiving-text != "" || root.status-text != "");
-                text: root.receiving-text != "" ? root.receiving-text : root.status-text;
-                color: root.receiving-text != "" ? #ffffffea : white;
-                font-size: root.receiving-text != "" ? 14px : ImGuiFontStyle.prominent;
+                visible: !root.show-frame && self.text != "";
+                text: root.status-text != "" ? root.status-text : root.receiving-text;
+                color: root.status-text != "" ? white : #ffffffea;
+                font-size: root.status-text != "" ? ImGuiFontStyle.prominent : 14px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -2023,7 +2029,7 @@ export component StreamWindow inherits Window {
                     return x >= self.frame-x && x < self.frame-x + self.frame-width
                         && y >= self.frame-y && y < self.frame-y + self.frame-height;
                 }
-                out property <bool> over-frame: !root.game-mouse-active && root.has-frame
+                out property <bool> over-frame: !root.game-mouse-active && root.show-frame
                     && !root.modal-visible && !root.control-menu-open && !root.control-drag-pending
                     && (root.sensitivity-capture-active
                         || (pointer.remote-hover-or-grab && root.inside-video-surface(self.local-x, self.local-y)))
@@ -2045,7 +2051,7 @@ export component StreamWindow inherits Window {
 
             if !root.mouse-control-enabled && root.host-cursor.valid
                 && !cursor-bitmap.over-frame && !root.game-mouse-active
-                && root.has-frame && !root.modal-visible: StreamCursorSprite {
+                && root.show-frame && !root.modal-visible: StreamCursorSprite {
                 x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
                 width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;
                 bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
@@ -2154,7 +2160,7 @@ export component StreamWindow inherits Window {
                     icon-image: @image-url("icons/gamepad.svg");
                     icon-size: 21px;
                     selected: root.game-mode-enabled;
-                    tooltip: root.game-mode-enabled ? StreamStrings.exit-game-mode + " (Esc)" : StreamStrings.game-mode;
+                    tooltip: root.game-mode-enabled ? StreamStrings.exit-game-mode : StreamStrings.game-mode;
                     accessible-role: button;
                     accessible-label: self.tooltip;
                     accessible-checkable: true;

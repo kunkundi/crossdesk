@@ -253,6 +253,7 @@ final class LocalizationKeys {
         IDS.put("跟随指针", R.string.text_b6cd8dc78a0aa7dd);
         IDS.put("虚拟鼠标按键跟随指针", R.string.text_98bb56f75aa477fa);
         IDS.put("翻转滚轮方向", R.string.text_2e567e3045bf92aa);
+        IDS.put("互换 Ctrl 与 Cmd", R.string.text_7d1a4301da31092e);
         IDS.put("拖动虚拟鼠标", R.string.text_537f1d58c460e682);
         IDS.put("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", R.string.text_62c199f37bf95869);
         IDS.put("被控端版本过低，请升级到最新版本。", R.string.text_a569ce729c1d6e19);
@@ -335,7 +336,7 @@ final class LocalizationKeys {
         IDS.put("预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。", R.string.text_3beca60bd0c654f7);
         IDS.put("高", R.string.text_b1c27820fec23edb);
         IDS.put("默认", R.string.text_844b8cc8dff7c1d8);
-        IDS.put("手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。", R.string.text_ac466cb1978626c8);
+        IDS.put("手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。", R.string.text_e81c126513d33985);
         IDS.put("鼠标右键，按住并拖动，松开结束拖拽", R.string.text_1184a97edd8e1646);
         IDS.put("鼠标左键，按住并拖动，松开结束拖拽", R.string.text_926eaa3af0b5e48e);
         IDS.put("鼠标控制", R.string.text_269f39a07b4a4e01);

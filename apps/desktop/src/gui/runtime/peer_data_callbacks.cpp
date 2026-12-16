@@ -617,7 +617,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
           layout_mode = KeyboardLayoutMode::PhysicalWithText;
           if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
-          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::ImeFallback;
+          // Sending '?' as text bypasses the Windows IME. Forward Shift+/
+          // so the host can choose between full-width and ASCII punctuation.
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;
 #endif
         }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))

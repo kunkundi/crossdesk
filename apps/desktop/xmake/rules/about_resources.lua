@@ -33,7 +33,6 @@ rule("crossdesk.about_resources")
             slint = {"Slint", "https://github.com/slint-ui/slint/tree/v"},
             libsdl3 = {"SDL", "https://github.com/libsdl-org/SDL/tree/release-"},
             tinyfiledialogs = {"tinyfiledialogs", "https://sourceforge.net/projects/tinyfiledialogs/"},
-            ["cpp-httplib"] = {"cpp-httplib", "https://github.com/yhirose/cpp-httplib/tree/v"},
             openh264 = {"OpenH264", "https://github.com/cisco/openh264/tree/v"},
             miniaudio = {"miniaudio", "https://github.com/mackron/miniaudio/tree/"},
             aom = {"libaom", "https://aomedia.googlesource.com/aom/+/v"}

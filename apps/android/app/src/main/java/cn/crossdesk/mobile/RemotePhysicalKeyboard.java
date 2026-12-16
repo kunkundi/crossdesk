@@ -45,7 +45,7 @@ final class RemotePhysicalKeyboard {
         presses.put(identity(event.getDeviceId(), event.getKeyCode()), new Press(0, true, false));
     }
 
-    boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean windowsHost,
+    boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean preferImeKeys, boolean swapCtrlCmd,
                  IntPredicate forwardNewPress) {
         int device = event.getDeviceId(), key = event.getKeyCode();
         long id = identity(device, key);
@@ -65,6 +65,7 @@ final class RemotePhysicalKeyboard {
                 && (isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_LEFT) || isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_RIGHT));
         int code = KeyMap.windowsCode(key);
         if (capsAsTab) code = TAB;
+        else if (hardware && swapCtrlCmd && (code == CTRL || code == WIN)) code = code == CTRL ? WIN : CTRL;
         else if (hardware && rightCtrlAsWin && key == KeyEvent.KEYCODE_CTRL_RIGHT) code = WIN;
         else if (isEscBack(event)) code = 0x1B;
         if (!forwardNewPress.test(code)) {
@@ -72,7 +73,7 @@ final class RemotePhysicalKeyboard {
             return false;
         }
         if (hardware && layoutText && !capsAsTab) {
-            int typingKey = windowsHost ? windowsTypingKey(event, code) : 0;
+            int typingKey = preferImeKeys ? imeTypingKey(event, code) : 0;
             if (typingKey != 0) {
                 code = typingKey;
             } else if (typeCharacter(event)) {
@@ -101,9 +102,9 @@ final class RemotePhysicalKeyboard {
                 && event.getUnicodeChar() != 0 && event.getUnicodeChar() != event.getUnicodeChar(meta & ~alt);
     }
 
-    // Windows IMEs need key edges for composition and candidate selection.
+    // Remote IMEs need key edges for composition and candidate selection.
     // Keep dead-key sequences and AltGr characters on the layout-text path.
-    private int windowsTypingKey(KeyEvent event, int code) {
+    private int imeTypingKey(KeyEvent event, int code) {
         if (accents.containsKey(event.getDeviceId()) || hasShortcutModifier() ||
                 event.isAltPressed() || event.isCtrlPressed() || event.isMetaPressed()) return 0;
         int ch = event.getUnicodeChar();

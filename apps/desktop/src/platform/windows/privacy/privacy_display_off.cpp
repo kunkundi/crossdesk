@@ -21,6 +21,7 @@
 namespace crossdesk {
 namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
+constexpr wchar_t kRestoreAllowed[] = L"Local\\CrossDesk.PrivacyRestoreAllowed";
 constexpr UINT32 kApplyPaths = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
 
 bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
@@ -371,6 +372,20 @@ PrivacyOutputState GetWindowsPrivacyOutputState() {
       ? PrivacyOutputState::isolated : PrivacyOutputState::transitioning;
 }
 
+std::shared_ptr<void> HoldWindowsPrivacyDisplayRestore() {
+  // The persistent host may be locking on behalf of the GUI that owns the guard.
+  HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, kRestoreAllowed);
+  if (!event) return {};
+  if (!ResetEvent(event)) {
+    CloseHandle(event);
+    return {};
+  }
+  return {event, [](HANDLE handle) {
+    SetEvent(handle);
+    CloseHandle(handle);
+  }};
+}
+
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (argc != 5) return ERROR_INVALID_PARAMETER;
   HANDLE watched[] = {ParseHandle(argv[2]), ParseHandle(argv[3])};
@@ -383,6 +398,8 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (!original.Read()) return ERROR_BAD_CONFIGURATION;
   Handle state{CreateEventW(nullptr, TRUE, FALSE, kIsolationEvent)};
   if (!state.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
+  Handle restore{CreateEventW(nullptr, TRUE, TRUE, kRestoreAllowed)};
+  if (!restore.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
   ScopedWindowsPhysicalCoordinates coordinates;
   std::vector<MaximizedWindow> maximized;
   if (coordinates.active())
@@ -397,6 +414,14 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (!layout_changed && !display.NeedsRelease()) return result;
   ResetEvent(state.value);
   SetEvent(watched[1]);
+  // Reattaching a live physical path exposes the lock screen. Only a lock
+  // disconnect holds this gate. Never strand the console if either owner exits
+  // or the lock / power notification times out.
+  if (result == ERROR_SUCCESS) {
+    HANDLE resume[] = {watched[0], restore.value};
+    if (WaitForMultipleObjects(2, resume, FALSE, 14000) == WAIT_TIMEOUT)
+      LOG_WARN("Privacy display: timed out waiting for display sleep; restoring outputs");
+  }
   // Release an owned IDD while the driver can still enumerate it as attached.
   // Its removal may change the default monitor. Reapply the saved topology last.
   display.Release();

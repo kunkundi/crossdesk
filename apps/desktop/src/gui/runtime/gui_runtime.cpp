@@ -609,6 +609,13 @@ int GuiRuntime::CreateConnectionPeer() {
 #endif
   }
   if (peer_) {
+#if CROSSDESK_HAS_DEVICE_CLI
+    // One-shot device management needs signaling only. Never initialize
+    // capture or accept a remote session from a CLI process.
+    if (device_cli_only_) {
+      return MiniRtcInitRegistration(peer_, [](const MiniRtcSessionSignal*, void*) { return -1; });
+    }
+#endif
     LOG_INFO("Create peer instance successful");
     LOG_DEBUG("Local client id: [{}]", client_id_);
 #ifdef _WIN32

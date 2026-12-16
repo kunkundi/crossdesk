@@ -14,10 +14,12 @@
 
 namespace crossdesk {
 
-// Run the native modal dialog on a dedicated STA thread.
-std::string ChooseWindowsFolder(HWND owner, const std::string& title,
-                               const std::string& initial_folder,
-                               std::stop_token stop);
+enum class WindowsPathKind { receive_folder, diagnostic_zip };
+
+// Run on a dedicated STA thread. An empty path means the user cancelled.
+std::string ChooseWindowsPath(HWND owner, WindowsPathKind kind,
+                              const std::string& title, const std::string& initial,
+                              std::stop_token stop);
 
 }  // namespace crossdesk
 

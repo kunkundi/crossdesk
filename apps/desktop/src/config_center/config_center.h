@@ -52,7 +52,8 @@ class ConfigCenter {
   enum class LANGUAGE {
     CHINESE = 0, ENGLISH = 1, RUSSIAN = 2, TRADITIONAL_CHINESE = 3,
     JAPANESE = 4, KOREAN = 5, GERMAN = 6, FRENCH = 7, SPANISH = 8,
-    BRAZILIAN_PORTUGUESE = 9, TURKISH = 10, HEBREW = 11, SYSTEM = 12
+    BRAZILIAN_PORTUGUESE = 9, TURKISH = 10, HEBREW = 11, VIETNAMESE = 12,
+    SYSTEM = 13
   };
   // config.ini and numeric console commands reserve 10 for "follow system".
   static constexpr int kSystemLanguageSetting = 10;
@@ -71,6 +72,14 @@ class ConfigCenter {
     FORCE_TCP = MiniRtcTurnForceTcp,
     FORCE_UDP_TCP = MiniRtcTurnForceUdpTcp
   };
+  // Both the script interface and the interactive console use these names.
+  static constexpr std::array kTurnModeNames{"off", "auto", "udp", "tcp", "relay"};
+  static std::optional<TURN_MODE> ParseTurnMode(const std::string& name) {
+    for (std::size_t i = 0; i < kTurnModeNames.size(); ++i) {
+      if (name == kTurnModeNames[i]) return static_cast<TURN_MODE>(i);
+    }
+    return std::nullopt;
+  }
 
  public:
   enum class LoadMode { RepairFile, ReadOnly };

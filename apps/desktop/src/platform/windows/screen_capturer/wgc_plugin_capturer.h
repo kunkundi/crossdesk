@@ -115,11 +115,16 @@ class WgcPluginCapturer final : public ScreenCapturer {
   std::vector<DisplayInfo> GetDisplayInfoList() override {
     return impl_->GetDisplayInfoList();
   }
+  int GetCurrentMonitorIndex() const override { return monitor_index_.load(); }
   int SwitchTo(int monitor_index) override {
-    return impl_->SwitchTo(monitor_index);
+    const int result = impl_->SwitchTo(monitor_index);
+    if (result == 0) monitor_index_ = monitor_index;
+    return result;
   }
   int ResetToInitialMonitor() override {
-    return impl_->ResetToInitialMonitor();
+    const int result = impl_->ResetToInitialMonitor();
+    if (result == 0) monitor_index_ = 0;
+    return result;
   }
 
  private:
@@ -146,6 +151,9 @@ class WgcPluginCapturer final : public ScreenCapturer {
   SetCursorFn set_cursor_fn_ = nullptr;
   FrameCursorFn frame_cursor_fn_ = nullptr;
   std::atomic<bool> legacy_capture_cursor_{false};
+  // WGC starts on slot zero. Track successful switches here so a topology
+  // refresh can preserve the selection even with older plugin vtables.
+  std::atomic<int> monitor_index_{0};
 };
 
 }  // namespace crossdesk

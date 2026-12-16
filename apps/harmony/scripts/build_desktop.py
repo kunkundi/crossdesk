@@ -69,8 +69,8 @@ def write_about_resources(output, version):
         {'id': 'slint', 'name': 'Slint', 'version': SLINT_VERSION, 'license': 'GPL-3.0-only',
          'sourceURL': f'https://github.com/slint-ui/slint/tree/v{SLINT_VERSION}',
          'documents': [{'title': 'Slint license', 'text': (SOURCE / 'LICENSE.md').read_text()}, gpl]},
-        {'id': 'cpp-httplib', 'name': 'cpp-httplib', 'version': 'v0.26.0', 'license': 'MIT',
-         'sourceURL': 'https://github.com/yhirose/cpp-httplib/tree/v0.26.0', 'documents': []}]
+        {'id': 'libcurl', 'name': 'libcurl', 'version': '8.21.0', 'license': 'curl',
+         'sourceURL': 'https://curl.se/download/curl-8.21.0.tar.bz2', 'documents': []}]
     shared = json.loads((ROOT / 'apps/ios/CrossDeskMobile/Resources/ThirdPartyLicenses.json').read_text())['components']
     shared += json.loads((ROOT / 'apps/android/licenses/additional-notices.json').read_text())
     seen = {item['id'] for item in components}
@@ -217,13 +217,6 @@ def main():
     if not stamp.exists() or stamp.read_text() != signature or not all(path.exists() for path in [generated / 'crossdesk_ui.h', *cpp_files]):
         run(command, env=env)
         write(stamp, signature)
-    deps = CACHE / 'desktop-deps'
-    deps.mkdir(exist_ok=True)
-    header = deps / 'httplib.h'
-    if not header.exists():
-        urllib.request.urlretrieve('https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.26.0/httplib.h', header)
-    if hashlib.sha256(header.read_bytes()).hexdigest() != '4a42da28ce477d06f53942c172197d3b83b4fe42b7e37b8af78c70e063c06da7':
-        raise SystemExit('cpp-httplib source checksum mismatch')
     write_about_resources(generated / 'about_resources.h', args.version)
     legacy_types = PROJECT / 'entry/src/main/cpp/types/libslint_probe'
     if legacy_types.exists():
@@ -327,7 +320,7 @@ target_include_directories(slint_desktop PRIVATE
 target_link_libraries(slint_desktop PRIVATE slint_cpp ace_napi.z hilog_ndk.z EGL GLESv3 native_window)
 set(PACKAGE_MANIFESTS {' '.join(map(quote, manifests))})
 '''
-    cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(SLINT_DESKTOP_DEPS {quote(deps)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
+    cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
     write(PROJECT / 'entry/src/main/cpp/CMakeLists.txt', cmake)
     run([studio / 'tools/ohpm/bin/ohpm', 'install'], cwd=PROJECT, env=env)
     run([studio / 'tools/hvigor/bin/hvigorw', '--mode', 'module', '-p', 'product=default',

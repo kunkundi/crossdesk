@@ -1,2 +1,3 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk, yakındaki cihazları bulmak ve doğrudan P2P uzaktan denetim bağlantıları kurmak için yerel ağı kullanır.";
 "NSMicrophoneUsageDescription" = "Paylaşımı açtığınızda CrossDesk bu mikrofonun sesini bağlı bilgisayara iletir.";
+"NSMotionUsageDescription" = "Otomatik döndürme açıkken CrossDesk, telefonun ivmeölçeriyle yönünü algılar ve uzak ekranı buna göre döndürür.";

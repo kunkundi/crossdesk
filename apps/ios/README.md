@@ -315,8 +315,12 @@ Resizing to a smaller window restores the windowed layout. When you maximize
 the window again, iPadOS may overlay the status bar on the video. Leaving the
 session restores the system bars.
 
-On iPhone, **Auto-rotate screen** is on by default and follows the system
-rotation setting. Turn it off in the session menu to lock the current
+On iPhone, **Auto-rotate screen** is on by default. The session rotates
+between portrait and either landscape orientation even when Portrait
+Orientation Lock is on. CrossDesk uses the accelerometer locally while the
+session is in the foreground and leaves the system setting unchanged.
+If the accelerometer is unavailable, rotation follows the system setting.
+Turn off auto-rotation in the session menu to lock the current
 orientation, including portrait. You can also lock portrait before connecting
 in Settings → Session settings → Screen orientation. Reconnecting restores
 the saved orientation for the selected device or the global default if
@@ -325,15 +329,18 @@ iPad keeps its system orientation.
 
 ## External keyboard and mouse
 
-With the remote desktop visible, use an attached keyboard directly. Key presses,
-releases and shortcuts go to the remote computer. Open the system keyboard panel
-to use the iPad or iPhone input method for text composition.
+With the remote desktop visible, use an attached keyboard directly. A Mac or
+Windows input method can compose hardware keystrokes even with the system
+keyboard panel open. On-screen typing and dictation still use the iPad or
+iPhone input method. Finish or cancel any local composition first.
 
 When controlling Windows or Linux, turn on **Swap Ctrl and Cmd** in the
 floating menu to send Command as Ctrl and Control as Win or Super. For example,
-Command+C sends Ctrl+C. The switch is off by default and affects only external
-keyboards. CrossDesk saves it in the active device profile or in the global
-preferences if the device has no profile.
+Command+C sends Ctrl+C. When controlling a Mac, turn on the same switch to
+send Ctrl+C and Ctrl+V as Command+C and Command+V. CrossDesk saves the Mac
+choice separately from the Windows/Linux choice. Both default to off and affect
+only external keyboards. CrossDesk uses the active device profile or the
+global preferences if the device has no profile.
 
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.

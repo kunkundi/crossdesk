@@ -34,7 +34,7 @@ class PlatformMouseController final : public MouseController {
                        uint64_t modifier_flags = 0) override;
   bool SupportsNativeTouch() const override;
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
-  void ClearTouchTapHistory() override { last_tap_.reset(); }
+  void ClearTouchTapHistory() override;
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
   unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override;
@@ -60,6 +60,7 @@ class PlatformMouseController final : public MouseController {
                           TouchPhase phase, POINT virtual_origin);
   std::optional<FingerStroke> finger_;
   std::optional<DesktopTap> last_tap_;
+  Clock::time_point left_down_time_{};
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_info_mutex_;
   void* touch_device_ = nullptr;

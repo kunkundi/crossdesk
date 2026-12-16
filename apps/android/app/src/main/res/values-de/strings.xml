@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Zeiger folgen"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Virtuelle Maustasten folgen dem Zeiger"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Scrollrichtung umkehren"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Ctrl und Cmd tauschen"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Virtuelle Maus verschieben"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Der Remote-Datenschutzbildschirm wurde über die lokale Verknüpfung entsperrt. Sperren Sie es erneut, um die Privatsphäre wiederherzustellen und das Entsperren lokaler Verknüpfungen zu deaktivieren."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Die kontrollierte Version ist zu niedrig, bitte aktualisieren Sie auf die neueste Version."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Vorschauen können persönliche oder geschäftliche Informationen vom Remote-Computer enthalten. Nach dem Einschalten speichert jede Verbindung automatisch ein Bild auf dem Gerät und zeigt es in den letzten Verbindungen an. Sie können jederzeit schließen und löschen."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Hoch"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Standard"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"In Vollbildsitzungen auf dem Smartphone gelten bei aktivierter Option die Rotationseinstellungen des Systems. Beim Deaktivieren wird die aktuelle Bildschirmausrichtung gesperrt."</string>
+    <string name="text_e81c126513d33985" formatted="false">"In Vollbildsitzungen dreht sich der Bildschirm mit dem Smartphone, auch wenn die Drehung im System gesperrt ist. Deaktivieren Sie diese Option, um die aktuelle Ausrichtung zu sperren."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Rechte Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Linke Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Maussteuerung"</string>

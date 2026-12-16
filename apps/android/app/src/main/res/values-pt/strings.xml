@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Seguir ponteiro"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Os botões do mouse virtual seguem o ponteiro"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Inverter rolagem"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Trocar Ctrl e Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover o mouse virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"A versão controlada é muito baixa, atualize para a versão mais recente."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"As visualizações podem conter informações pessoais ou de trabalho do computador remoto. Após ligá-lo, cada conexão salvará automaticamente uma imagem na máquina e a exibirá nas conexões recentes. Você pode fechar e limpar a qualquer momento."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Alta"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Padrão"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"Em sessões de tela cheia no celular, ative esta opção para seguir as configurações de rotação do sistema ou desative-a para bloquear a orientação atual da tela."</string>
+    <string name="text_e81c126513d33985" formatted="false">"Em sessões de tela cheia, a tela gira com o celular mesmo quando a rotação está bloqueada no sistema. Desative esta opção para manter a orientação atual."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Botão direito do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botão esquerdo do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Controle do mouse"</string>

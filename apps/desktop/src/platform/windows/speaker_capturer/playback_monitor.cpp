@@ -72,6 +72,7 @@ class MutedEndpoint {
 
   bool Bound() const { return observing_; }
   bool NeedsMute() const { return observing_ && observer_->externally_unmuted; }
+  IAudioEndpointVolume* Volume() const { return volume_.Get(); }
 
   // A disconnected endpoint can reject SetMute. Keep ownership by ID until it
   // returns, so a persisted mute is still restored when listening ends.
@@ -121,6 +122,60 @@ class DeviceObserver final
 };
 
 using Endpoints = std::map<std::wstring, MutedEndpoint>;
+
+// Windows normally unmutes the default output on a volume key press. Waiting
+// for OnNotify to undo that can let a short burst of sound through. Handle
+// just these two keys on the monitor thread and keep the device's mute bit.
+class VolumeKeys {
+ public:
+  ~VolumeKeys() { SetTarget(nullptr); }
+
+  void Update(IMMDeviceEnumerator* devices, const Endpoints& endpoints) {
+    IAudioEndpointVolume* target = nullptr;
+    ComPtr<IMMDevice> device;
+    LPWSTR id = nullptr;
+    if (SUCCEEDED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &device)) &&
+        SUCCEEDED(device->GetId(&id))) {
+      // Leave unmonitored outputs (including VB-CABLE) to Windows.
+      auto it = endpoints.find(id);
+      CoTaskMemFree(id);
+      if (it != endpoints.end()) target = it->second.Volume();
+    }
+    SetTarget(target);
+  }
+
+  void HandleKey() {
+    MSG message{};
+    if (!PeekMessageW(&message, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE) || !volume_) return;
+    HRESULT hr = S_OK;
+    if (message.wParam == VK_VOLUME_UP && up_) hr = volume_->VolumeStepUp(nullptr);
+    if (message.wParam == VK_VOLUME_DOWN && down_) hr = volume_->VolumeStepDown(nullptr);
+    if (FAILED(hr))
+      LOG_WARN("Could not adjust muted playback volume, hr=0x{:08X}", static_cast<uint32_t>(hr));
+  }
+
+ private:
+  void SetTarget(IAudioEndpointVolume* target) {
+    volume_ = target;
+    UpdateKey(VK_VOLUME_UP, up_);
+    UpdateKey(VK_VOLUME_DOWN, down_);
+  }
+
+  void UpdateKey(int key, bool& registered) {
+    if (volume_ && !registered) {
+      registered = RegisterHotKey(nullptr, key, 0, key) != FALSE;
+      if (!registered)
+        LOG_WARN("Could not register volume key 0x{:X}, error={}", key, GetLastError());
+    } else if (!volume_ && registered) {
+      UnregisterHotKey(nullptr, key);
+      registered = false;
+    }
+  }
+
+  ComPtr<IAudioEndpointVolume> volume_;
+  bool up_ = false;
+  bool down_ = false;
+};
 
 HRESULT RefreshEndpoints(IMMDeviceEnumerator* devices, Endpoints& endpoints,
                          const std::shared_ptr<PlaybackChanges>& changes) {
@@ -175,11 +230,19 @@ HRESULT MonitorOutputs(HANDLE stop, bool mute, const std::shared_ptr<PlaybackCha
   Endpoints endpoints;
   if (mute) hr = RefreshEndpoints(devices.Get(), endpoints, changes);
   if (SUCCEEDED(hr)) {
+    VolumeKeys keys;
+    if (mute) keys.Update(devices.Get(), endpoints);
     running = true;
     started.set_value(true);
     const HANDLE events[]{stop, changes->refresh.Get()};
     DWORD wait;
-    while ((wait = WaitForMultipleObjects(2, events, FALSE, INFINITE)) == WAIT_OBJECT_0 + 1) {
+    for (;;) {
+      wait = MsgWaitForMultipleObjectsEx(2, events, INFINITE, QS_HOTKEY, MWMO_INPUTAVAILABLE);
+      if (wait == WAIT_OBJECT_0 + 2) {
+        keys.HandleKey();
+        continue;
+      }
+      if (wait != WAIT_OBJECT_0 + 1) break;
       if (!mute) continue;
       // Re-mute the affected output before any slow device enumeration.
       // A disappearing device may also need rebinding by ID.
@@ -187,8 +250,11 @@ HRESULT MonitorOutputs(HANDLE stop, bool mute, const std::shared_ptr<PlaybackCha
       for (auto& [id, endpoint] : endpoints) {
         if (endpoint.NeedsMute() && FAILED(endpoint.EnsureMuted())) refresh = true;
       }
-      if (refresh) hr = RefreshEndpoints(devices.Get(), endpoints, changes);
-      if (FAILED(hr)) break;
+      if (refresh) {
+        hr = RefreshEndpoints(devices.Get(), endpoints, changes);
+        if (FAILED(hr)) break;
+        keys.Update(devices.Get(), endpoints);
+      }
     }
     if (wait == WAIT_FAILED) hr = HRESULT_FROM_WIN32(GetLastError());
   }

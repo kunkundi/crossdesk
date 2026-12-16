@@ -130,5 +130,16 @@
     "תוקנו בעיות בהדבקת קובץ זמני במקום צילום מסך, בהשמטת תווים בהכתבה ובהקלדת סימני פיסוק בסינית ב־Mac מרוחק. מיפוי המקשים וקיצורי המקלדת שופרו בשליטה ב־Windows מ־Mac.",
     "אם המחשב צריך להציג תאריך אחר, אפשר לאמת אישורים לפי זמן הרשת בלי לשנות את שעון המערכת. אפשרות זו חלה גם על חיבורי IP ישירים במצב ID/IP.",
     "בגרסאות שולחן עבודה שתומכות בעדכונים מתוך היישום, עדכונים יורדים ברקע כברירת מחדל. רק ב־Windows ניתן להפעיל התקנה לאחר 5 דקות ללא פעילות. האפשרות כבויה כברירת מחדל. ב־macOS וב־Linux נדרש אישור ידני להתקנה."
+  ],
+  "vi": [
+    "Có gì mới trong phiên bản 1.7.12",
+    "Khi đang điều khiển một máy tính trong DeskHub, bạn có thể chuyển sang ứng dụng khác rồi quay lại để tiếp tục điều khiển. Khi cả hai máy đều bật đồng bộ bảng nhớ tạm, bạn có thể dán tệp và thư mục từ máy của mình vào một thư mục trên thiết bị từ xa.",
+    "Khi nhiều người kết nối với cùng một thiết bị được điều khiển có hỗ trợ mở từng màn hình trong cửa sổ riêng, mỗi người có thể chọn màn hình của mình. Ứng dụng máy tính ghi nhớ cài đặt màn hình riêng tư, âm thanh, chế độ toàn màn hình và khóa thiết bị từ xa khi ngắt kết nối cho từng thiết bị.",
+    "Trên iPhone, iPad và Android, văn bản trong bảng nhớ tạm có thể tự động đồng bộ hai chiều với máy tính. Tính năng này mặc định tắt, chỉ áp dụng cho phiên hiện tại và tự tắt khi chuyển sang chế độ chỉ xem hoặc khi ngắt kết nối.",
+    "Ứng dụng tuân theo tùy chọn khóa màn hình dọc trên điện thoại. Các nút chuột ảo có thể di chuyển theo con trỏ, hỗ trợ nhấp và kéo bằng nút chuột giữa. Chế độ chơi game bắt đầu với bố cục trống để bạn thêm cần điều khiển và nút bấm theo nhu cầu.",
+    "Hình ảnh từ xa ít bị khựng hơn khi truyền tệp qua kết nối chậm. Đã sửa lỗi màn hình đen trên một số máy Mac và lỗi mất âm thanh từ xa khi thiết bị được điều khiển chạy Windows đổi thiết bị phát.",
+    "Đã sửa lỗi ảnh chụp màn hình bị dán dưới dạng tệp tạm, lỗi thiếu ký tự khi đọc chính tả và lỗi nhập dấu câu tiếng Trung khi điều khiển máy Mac từ xa. Việc ánh xạ phím và sử dụng phím tắt cũng ổn định hơn khi điều khiển Windows từ Mac.",
+    "Nếu cần đặt ngày khác trên máy tính, bạn có thể dùng thời gian mạng từ bên thứ ba để xác minh chứng chỉ mà không cần chỉnh đồng hồ hệ thống. Tùy chọn này cũng áp dụng cho kết nối trực tiếp qua IP ở chế độ kép ID/IP.",
+    "Các bản cài đặt ứng dụng máy tính có hỗ trợ cập nhật trong ứng dụng sẽ mặc định tải bản cập nhật trong nền. Chỉ Windows có tùy chọn tự động cài đặt sau 5 phút không hoạt động. Tùy chọn này mặc định tắt. Trên macOS và Linux, cần xác nhận cài đặt thủ công."
   ]
 }

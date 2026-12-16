@@ -33,30 +33,4 @@ HttpsRequest MakeHttpsRequest(const HttpProxyRoute& proxy, const std::string& ur
   return handle;
 }
 
-HttpProxyResult GetViaProxy(const HttpProxyRoute& proxy, const std::string& url,
-    bool redirects, long timeout_seconds, const std::function<bool(const char*, size_t)>& receive,
-    const std::function<bool()>& cancelled) {
-  if (proxy.url.empty() || !InitializeCurl()) return {};
-  auto handle = MakeHttpsRequest(proxy, url, redirects, timeout_seconds);
-  auto* c = handle.get();
-  if (!c) return {};
-  auto set = [c](CURLoption option, auto value) { return curl_easy_setopt(c, option, value) == CURLE_OK; };
-  using Receiver = std::function<bool(const char*, size_t)>;
-  if (!set(CURLOPT_WRITEDATA, &receive) || !set(CURLOPT_WRITEFUNCTION,
-      +[](char* bytes, size_t unit, size_t count, void* arg) -> size_t {
-        try { return (*static_cast<const Receiver*>(arg))(bytes, unit * count) ? unit * count : 0; }
-        catch (...) { return 0; }
-      })) return {};
-  if (cancelled && (!set(CURLOPT_NOPROGRESS, 0L) || !set(CURLOPT_XFERINFODATA, &cancelled) ||
-      !set(CURLOPT_XFERINFOFUNCTION, +[](void* arg, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-        return (*static_cast<const std::function<bool()>*>(arg))() ? 1 : 0;
-      }))) return {};
-  const auto code = curl_easy_perform(c);
-  HttpProxyResult result;
-  curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &result.status);
-  curl_easy_getinfo(c, CURLINFO_HTTP_CONNECTCODE, &result.connect_status);
-  result.ok = code == CURLE_OK && result.status == 200;
-  result.certificate_error = code == CURLE_PEER_FAILED_VERIFICATION;
-  return result;
-}
 }  // namespace crossdesk

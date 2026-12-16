@@ -39,7 +39,8 @@ function setup_platform_settings()
     end
 
     if is_os("windows") then
-        add_requires("libyuv", "miniaudio 0.11.21")
+        add_requires("libyuv")
+        add_requires("crossdesk_miniaudio 0.11.21", {alias = "miniaudio", system = false})
         add_defines("NOMINMAX")
         add_links("Shell32", "dwmapi", "User32", "kernel32",
             "gdi32", "winmm", "setupapi", "version",

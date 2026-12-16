@@ -221,6 +221,8 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
       privacy_.CaptureChanged(mirror.value("capture", false));
       privacy_.ResumeAfterDesktopRecovery();
     } else {
+      // A locked console can still deliver frames through the session helper.
+      if (mirror.value("capture", false)) privacy_.CaptureChanged(true);
       privacy_.SuspendForDesktop();
     }
   }

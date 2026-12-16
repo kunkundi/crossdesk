@@ -3,10 +3,14 @@ export interface PrivacyStatus {
   state: number; supported: boolean; input_block_supported: boolean;
   overlay_active: boolean; input_blocked: boolean; remote_paused: boolean;
   revision: number; reason: string; local_unlock_revision?: number;
+  lock_screen_supported?: boolean;
 }
 
 export class RemotePrivacyScreen {
-  desktopAvailable: boolean = true;
+  private userDesktop: boolean = true;
+  get desktopAvailable(): boolean {
+    return this.userDesktop || (this.snapshot?.supported === true && this.snapshot?.lock_screen_supported === true);
+  }
   snapshot?: PrivacyStatus;
   pending: boolean = false;
   unlockNotice: boolean = false;
@@ -19,7 +23,7 @@ export class RemotePrivacyScreen {
   private sawFailureAtRevision: boolean = false;
 
   setInteractiveStage(stage: string): void {
-    this.desktopAvailable = stage !== 'lock-screen' && stage !== 'credential-ui' && stage !== 'secure-desktop';
+    this.userDesktop = stage !== 'lock-screen' && stage !== 'credential-ui' && stage !== 'secure-desktop';
   }
 
   receive(s: PrivacyStatus, now: number): void {

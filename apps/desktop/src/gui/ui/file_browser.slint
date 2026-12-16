@@ -489,8 +489,12 @@ component BrowserPane inherits WorkbenchCard {
 export component FileBrowserWindow inherits Window {
     title: root.chinese ? "文件传输" : "File transfer";
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: 900px; preferred-height: 620px;
-    min-width: 760px; min-height: 500px;
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    preferred-width: min(900px, root.work-area-width);
+    preferred-height: min(620px, root.work-area-height);
+    min-width: min(760px, root.work-area-width);
+    min-height: min(500px, root.work-area-height);
     background: WorkbenchStyle.canvas;
     default-font-size: ImGuiFontStyle.base;
     in property <bool> chinese: true;
@@ -603,11 +607,14 @@ export component FileBrowserWindow inherits Window {
     }
     forward-focus: focus;
     SurfaceSeparator { x: 0px; y: 0px; width: parent.width; }
+    // Keep both panes and the transfer controls reachable below their design size.
+    page := ScrollView {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        content-width: max(self.visible-width, 760px);
+        content-height: max(self.visible-height, 500px);
     focus := FocusScope {
         focus-on-click: true;
-        // Window sizing is defined above. Keep its layout constraints separate
-        // from children whose dimensions adapt to the current window size.
-        x: 0px; y: 0px; width: root.width; height: root.height;
+        x: 0px; y: 0px; width: page.content-width; height: page.content-height;
         key-pressed(event) => {
             if event.text == Key.Escape { root.cancel-drag(); return accept; }
             reject
@@ -806,6 +813,7 @@ export component FileBrowserWindow inherits Window {
                 }
             }
         }
+    }
     }
     // Visual only: pointer capture and drop validation stay with the source row.
     if root.drag-active: FlatSurface {

@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"跟隨指標"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"虛擬滑鼠按鍵跟隨指標"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"反轉滾輪方向"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"互換 Ctrl 與 Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"拖動虛擬滑鼠"</string>
     <string name="text_62c199f37bf95869" formatted="false">"被控端已透過組合鍵解除隱私屏。點選“鎖定”將重新開啟隱私屏，並禁止本機使用組合鍵解鎖。"</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"被控端版本過低，請升級到最新版本。"</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"預覽可能包含遠端電腦上的個人或工作資訊。開啟後，每次連線會自動將一張畫面儲存在本機並顯示在最近連線中。你可以隨時關閉並清除。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"預設"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"手機全螢幕工作階段中，開啟後依照系統旋轉設定，關閉後鎖定目前的螢幕方向。"</string>
+    <string name="text_e81c126513d33985" formatted="false">"手機全螢幕工作階段中，開啟後畫面會隨手機旋轉，不受系統方向鎖定影響。關閉後鎖定目前方向。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"滑鼠右鍵，按住並拖動，鬆開結束拖拽"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"滑鼠左鍵，按住並拖動，鬆開結束拖拽"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"滑鼠控制"</string>

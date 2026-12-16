@@ -138,6 +138,7 @@ public:
   bool SupportsTextInput() const;
 #ifdef __APPLE__
   bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
+  bool SendMacKeyboardCommand(const KeyboardKey& key, bool down, uint64_t modifiers);
 #endif
   bool SendTextCommand(const std::string& text, const TextInputContext& context = {});
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,

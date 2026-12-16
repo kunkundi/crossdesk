@@ -200,6 +200,7 @@ struct CursorImage {
   int32_t hotspot_y = 0;
   float scale_factor = 1.0f;
   std::string data;  // Base64-encoded PNG.
+  std::string and_xor_mask{};  // Optional Base64-encoded monochrome cursor planes.
 };
 
 enum class HostPlatform { Unknown, Windows, MacOS, Linux, IOS, Android, HarmonyOS };
@@ -282,6 +283,7 @@ struct PrivacyStatus {
   // Monotonic event counter retained across status heartbeats and recovery.
   uint32_t local_unlock_revision;
   bool physical_displays_off;
+  bool lock_screen_supported;
 };
 
 struct VideoSettings {
@@ -338,6 +340,8 @@ struct RemoteAction {
   // Optional order of pointer events across the motion and reliable streams.
   uint64_t pointer_sequence = 0;
   int mouse_display = -1;  // An absolute pointer target, or the host-selected display.
+  // An absolute left release can request a minimum press for polling apps.
+  bool mouse_click_compatibility = false;
 
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;

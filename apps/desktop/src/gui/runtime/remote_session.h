@@ -111,6 +111,7 @@ struct RemoteSession {
   struct StartMode {
     bool background = false;
     bool view_only = false;
+    bool load_saved_password = false;
   };
 
   explicit RemoteSession(StartMode mode)
@@ -224,6 +225,7 @@ struct RemoteSession {
   }
   char remote_password_[10] = "";
   bool used_temporary_password_ = false;
+  std::atomic<bool> used_saved_password_{false};
   ConnectionAuthState connection_auth_;
   // Owned by the UI thread. The immutable attempt ID also identifies its peer on retry.
   uint64_t join_attempt_ = 0;
@@ -304,6 +306,9 @@ struct RemoteSession {
   bool privacy_status_received_ = false;
   bool privacy_unlock_notice_ = false;
   bool privacy_desktop_available_ = true;
+  bool PrivacyAvailable() const {  // Caller holds privacy_status_mutex_.
+    return privacy_desktop_available_ || (privacy_status_received_ && privacy_status_.lock_screen_supported);
+  }
   bool privacy_restore_pending_ = false;
   PrivacyRequest privacy_request_;
   uint64_t privacy_status_tick_ = 0;

@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"За указателем"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Кнопки виртуальной мыши следуют за указателем"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Обратить прокрутку"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Поменять Ctrl и Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Перетащить виртуальную мышь"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Приватный экран отключён локальным сочетанием клавиш. Заблокируйте его снова, чтобы восстановить защиту и запретить локальную разблокировку."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Управляемая версия слишком низкая, обновите ее до последней версии."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Предварительный просмотр может содержать личную или рабочую информацию с удаленного компьютера. После его включения каждое подключение будет автоматически сохранять изображение на устройстве и отображать его при последних подключениях. Вы можете закрыть и очистить в любое время."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Высокое"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"По умолчанию"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"В полноэкранном сеансе на телефоне включите эту настройку, чтобы использовать системные параметры поворота экрана, или выключите, чтобы зафиксировать текущую ориентацию."</string>
+    <string name="text_e81c126513d33985" formatted="false">"В полноэкранном сеансе экран поворачивается вместе с телефоном, даже если поворот заблокирован в системе. Отключите эту настройку, чтобы зафиксировать текущую ориентацию."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Правая кнопка мыши, нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Левую кнопку мыши нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Управление мышью"</string>

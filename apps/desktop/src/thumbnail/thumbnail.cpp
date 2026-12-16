@@ -332,6 +332,45 @@ uint64_t Thumbnail::PasswordRevision(const std::string& id) {
   return password_revisions_[id];
 }
 
+void Thumbnail::RejectSavedPassword(const std::string& id, uint64_t generation,
+                                    uint64_t revision) try {
+  if (!available_ || !IsRemoteId(id)) return;
+  std::lock_guard lock(mutex_);
+  // A late reply must not invalidate an edit or resurrect a deleted record.
+  if (generation != RecordGeneration(id) || revision != password_revisions_[id]) return;
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  nlohmann::json record;
+  FileTime modified;
+  if (std::filesystem::exists(path)) {
+    std::ifstream input(path, std::ios::binary);
+    record = nlohmann::json::parse(input, nullptr, false);
+    if (!record.is_object() || record.value("remote_id", "") != id ||
+        record.value("kind", "cloud_id") != "cloud_id" ||
+        (record.value("version", 0) >= 4 && record.value("credential_store", "") != "system"))
+      return;
+    modified = std::filesystem::last_write_time(path);
+  } else {
+    // A locked credential store can leave history in the old filename format.
+    for (const auto& file : FindThumbnailPath(save_path_)) {
+      const auto name = file.filename().string();
+      RecentConnection legacy;
+      if (name.compare(0, id.size(), id) != 0 || !ReadLegacyFilename(name, legacy)) continue;
+      record = {{"version", 4}, {"kind", "cloud_id"}, {"remote_id", id},
+                {"host_name", legacy.remote_host_name}};
+      modified = std::filesystem::last_write_time(file);
+      break;
+    }
+    if (record.is_null()) return;
+  }
+  // Leave the vault and the lock-screen credential untouched. Editing the
+  // password or saving a successful fixed-password session enables autofill.
+  record["credential_store"] = "rejected";
+  if (!WriteMetadata(path, record, modified))
+    LOG_WARN("Could not persist rejected connection password state");
+} catch (const std::exception&) {
+  LOG_WARN("Could not update rejected connection password state");
+}
+
 Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
     const std::string& id, const std::string& password) try {
   if (!available_) return PasswordEditResult::Failed;
@@ -499,8 +538,8 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
     const bool domain = lan::IsDnsName(connection->lan.address);
     const bool metadata_only = mode == ReadMode::Metadata || mode == ReadMode::Edit;
     const auto store = record.value("credential_store", "");
-    if (record.value("version", 0) >= 4) {
-      if (store == "pending") {
+    if (record.value("version", 0) >= 4 || store == "rejected") {
+      if (store == "pending" || store == "rejected") {
         // Count it for cleanup, never for autofill, list display or import.
         connection->remember_password = mode == ReadMode::Metadata;
         if (next_write) *next_write = WriteMode::Pending;

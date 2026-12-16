@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Suivre le pointeur"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Les boutons de la souris virtuelle suivent le pointeur"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Inverser le défilement"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Inverser Ctrl et Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Déplacer la souris virtuelle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"L\'écran de confidentialité à distance a été déverrouillé à l\'aide du raccourci local. Verrouillez-le à nouveau pour restaurer la confidentialité et désactiver le déverrouillage des raccourcis locaux."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Les aperçus peuvent contenir des informations personnelles ou professionnelles provenant de l\'ordinateur distant. Après l\'avoir allumé, chaque connexion enregistrera automatiquement une image sur la machine et l\'affichera dans les connexions récentes. Vous pouvez fermer et effacer à tout moment."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Élevée"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Par défaut"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"En plein écran sur téléphone, activez cette option pour suivre les paramètres de rotation du système ou désactivez-la pour verrouiller l’orientation actuelle de l’écran."</string>
+    <string name="text_e81c126513d33985" formatted="false">"En plein écran sur téléphone, l’écran pivote avec le téléphone même si la rotation est verrouillée dans le système. Désactivez cette option pour verrouiller l’orientation actuelle."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Bouton droit de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Bouton gauche de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Contrôle de la souris"</string>

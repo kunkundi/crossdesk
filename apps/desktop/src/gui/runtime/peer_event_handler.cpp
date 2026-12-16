@@ -240,8 +240,20 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
       j["status"] == "failed" && j.contains("transmission_id") &&
       j["transmission_id"].is_string()) {
     const auto props = runtime->FindRemoteSession(j["transmission_id"].get<std::string>());
-    if (props && props->peer_events_.get() == handler && !props->closing_)
-      props->connection_auth_.Rejected(j);
+    if (props && props->peer_events_.get() == handler && !props->closing_) {
+      const auto failure = props->connection_auth_.Rejected(j);
+      if (failure == MiniRtcJoinFailureKindAuthenticationFailed &&
+          props->used_saved_password_ && props->history_store_) {
+        // Serialize with peer cleanup so the next Join sees the rejection
+        // without doing filesystem work on the signaling thread.
+        runtime->session_cleanup_queue_.PostTask(
+            [store = props->history_store_, id = props->remote_id_,
+             generation = props->history_generation_,
+             revision = props->history_password_revision_] {
+              store->RejectSavedPassword(id, generation, revision);
+            });
+      }
+    }
   } else if (type == "announcements_changed") {
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {
@@ -949,19 +961,22 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
 #endif
 #ifdef __APPLE__
   std::optional<bool> key_events;
+  bool legacy_ime_hint = false;
   {
     std::shared_lock lock(connection_status_mutex_);
     const auto peer = controller_hosts_.find(id);
-    if (peer != controller_hosts_.end())
+    if (peer != controller_hosts_.end()) {
       key_events = peer->second.PrefersImeKeys(
           devices_.MacInputMethodActive() || keyboard_.MacRelayActive());
+      legacy_ime_hint = peer->second.NeedsLegacyImeHint();
+    }
   }
-  // Legacy desktop controllers only understand the text capability. Tell
-  // newer controllers that committed text is still accepted during composition.
+  // Legacy desktop controllers only understand the text capability. Mobile
+  // system keyboards still need it for committed text while an IME is active.
   auto& info = information["host_info"];
   if (key_events.has_value() && info["supports_text_input"] == true) {
     info["prefers_ime_keys"] = *key_events;
-    if (*key_events) info["supports_text_input"] = false;
+    if (*key_events && legacy_ime_hint) info["supports_text_input"] = false;
   }
 #endif
   const auto message = information.dump();

@@ -11,7 +11,7 @@
 
 namespace crossdesk {
 
-// Windows vkCode to macOS CGKeyCode (104 keys)
+// Windows vkCode to macOS CGKeyCode
 std::map<int, int> vkCodeToCGKeyCode = {
     // A-Z
     {0x41, 0x00},  // A
@@ -53,7 +53,7 @@ std::map<int, int> vkCodeToCGKeyCode = {
     {0x38, 0x1C},  // 8
     {0x39, 0x19},  // 9
 
-    // F1-F12
+    // F1-F19. F20-F24 need explicit AppKit function characters.
     {0x70, 0x7A},  // F1
     {0x71, 0x78},  // F2
     {0x72, 0x63},  // F3
@@ -66,6 +66,13 @@ std::map<int, int> vkCodeToCGKeyCode = {
     {0x79, 0x6D},  // F10
     {0x7A, 0x67},  // F11
     {0x7B, 0x6F},  // F12
+    {0x7C, 0x69},  // F13
+    {0x7D, 0x6B},  // F14
+    {0x7E, 0x71},  // F15
+    {0x7F, 0x6A},  // F16
+    {0x80, 0x40},  // F17
+    {0x81, 0x4F},  // F18
+    {0x82, 0x50},  // F19
 
     // control keys
     {0x1B, 0x35},  // Escape
@@ -74,6 +81,8 @@ std::map<int, int> vkCodeToCGKeyCode = {
     {0x08, 0x33},  // Backspace
     {0x09, 0x30},  // Tab
     {0x2C, 0x69},  // Print Screen(F13)
+    {0x91, 0x6B},  // Scroll Lock (F14)
+    {0x13, 0x71},  // Pause (F15)
     {0x2D, 0x72},  // Insert
     {0x2E, 0x75},  // Delete
     {0x24, 0x73},  // Home

@@ -7,9 +7,22 @@
 #include "privacy_input_guard.h"
 
 #include "rd_log.h"
+#include "touch_mouse_promotion.h"
 #include "windows_input_marker.h"
 
 namespace crossdesk {
+
+namespace {
+void ReleaseCancelledTouch() {
+  if (!touch_mouse_promotion.TakePendingRelease(GetTickCount64())) return;
+  INPUT release{};
+  release.type = INPUT_MOUSE;
+  release.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+  release.mi.dwExtraInfo = kInjectedMouseInputMarker;
+  if (SendInput(1, &release, sizeof(INPUT)) != 1)
+    LOG_WARN("Release promoted touch failed, error={}", GetLastError());
+}
+}  // namespace
 
 PrivacyInputGuard::~PrivacyInputGuard() { Stop(); }
 
@@ -236,6 +249,7 @@ void PrivacyInputGuard::Run() {
       if (!mouse_) Fault("Install privacy mouse hook failed", GetLastError());
     }
     healthy_.store(keyboard_ && mouse_ && ReleasePressedInputs());
+    touch_mouse_promotion.SetEnabled(healthy_.load());
     last_pump_.store(GetTickCount64());
     SetEvent(ready_);
     auto last_refresh = GetTickCount64();
@@ -244,6 +258,7 @@ void PrivacyInputGuard::Run() {
     while (keyboard_ && mouse_ &&
            WaitForSingleObject(stop_, 0) == WAIT_TIMEOUT) {
       if (!PumpMessages()) break;
+      ReleaseCancelledTouch();
       const auto now = GetTickCount64();
       if (healthy_.load() && now - last_refresh >= 1000) {
         last_refresh = now;
@@ -263,6 +278,8 @@ void PrivacyInputGuard::Run() {
     SetEvent(ready_);
   }
   healthy_.store(false);
+  touch_mouse_promotion.SetEnabled(false);
+  ReleaseCancelledTouch();
   auto unhook = [this](HHOOK hook) {
     if (hook && !UnhookWindowsHookEx(hook) &&
         GetLastError() != ERROR_INVALID_HOOK_HANDLE)
@@ -305,10 +322,18 @@ LRESULT CALLBACK PrivacyInputGuard::MouseHook(int code, WPARAM wp, LPARAM lp) {
   auto self = current_;
   if (code < 0 || !self) return CallNextHookEx(nullptr, code, wp, lp);
   const auto& mouse = *reinterpret_cast<MSLLHOOKSTRUCT*>(lp);
-  if ((mouse.flags & LLMHF_INJECTED) &&
-      mouse.dwExtraInfo == kInjectedMouseInputMarker)
-    return CallNextHookEx(nullptr, code, wp, lp);
-  return 1;
+  if (!(mouse.flags & LLMHF_INJECTED)) return 1;
+  if (mouse.dwExtraInfo == kInjectedMouseInputMarker) {
+    // Gesture hooks may replace a click with unmarked input that privacy
+    // mode must block. Keep remote right and middle clicks intact, but let
+    // hooks finish any local presses released during the initial handoff.
+    if ((wp == WM_RBUTTONDOWN || wp == WM_RBUTTONUP ||
+         wp == WM_MBUTTONDOWN || wp == WM_MBUTTONUP) && self->healthy_.load())
+      return 0;
+  } else if (!touch_mouse_promotion.Accept(wp, mouse, GetTickCount64())) {
+    return 1;
+  }
+  return CallNextHookEx(nullptr, code, wp, lp);
 }
 
 }  // namespace crossdesk

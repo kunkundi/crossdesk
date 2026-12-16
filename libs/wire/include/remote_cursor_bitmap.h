@@ -7,6 +7,7 @@
 #ifndef _REMOTE_CURSOR_BITMAP_H_
 #define _REMOTE_CURSOR_BITMAP_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -24,6 +25,12 @@ struct CapturedCursorImage {
   int32_t hotspot_y = 0;
   float scale_factor = 1.0f;
   std::vector<uint8_t> rgba;  // Top-down, straight RGBA8888.
+  // Optional monochrome AND plane followed by XOR, both top-down, MSB
+  // first, with each row rounded up to a byte. RGBA is always the fallback.
+  std::vector<uint8_t> and_xor_mask{};
+
+  std::size_t MaskStride() const { return (width + 7) / 8; }
+  std::size_t MaskSize() const { return MaskStride() * height * 2; }
 };
 
 // Cache admission order follows cursor-image messages so both peers evict the

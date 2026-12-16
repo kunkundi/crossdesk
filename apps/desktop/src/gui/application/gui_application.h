@@ -23,12 +23,16 @@
 #include "runtime/cursor_state_provider.h"
 #include "runtime/cursor_image.h"
 #include "runtime/gui_runtime.h"
+#if CROSSDESK_HAS_DEVICE_CLI
+#include "cli/device_cli.h"
+#endif
 
 namespace crossdesk {
 
 class UpdateChecker;
 class UnattendedPower;
 namespace updater { class Controller; }
+namespace feedback { enum class ExportError; }
 
 // Slint application shell. GuiRuntime remains the owner of transport, media,
 // device, clipboard, transfer and settings behavior.
@@ -77,6 +81,19 @@ private:
   void BindStreamCallbacks(StreamView& view);
   void Tick();
   void UpdateTickInterval();
+#if CROSSDESK_HAS_DEVICE_CLI
+  friend device_cli::Result device_cli::RunStandalone(const device_cli::Command&, bool);
+  std::unique_ptr<device_cli::Listener> device_listener_;
+  std::optional<device_cli::Operation> device_operation_;
+  std::optional<device_cli::Result> device_result_;
+  std::chrono::steady_clock::time_point device_deadline_{};
+  bool SharedDevice() const;
+  void TickDeviceCli();
+  void StartDeviceCommand(const device_cli::Command& command);
+  void FinishDeviceCommand(device_cli::Code code);
+  void FinishDeviceServerSwitch();
+  device_cli::Result RunDeviceCommand(const device_cli::Command& command, bool machine);
+#endif
 #ifdef _WIN32
   bool stop_service_on_tray_exit_ = false;
   void TickLocalHost();
@@ -105,7 +122,9 @@ private:
   bool IdleForUpdate();
 #endif
   std::string DiagnosticReport(bool failure) const;
-  void ExportDiagnosticLogs();
+  void ExportDiagnosticLogs(bool gallery_window);
+  void SaveDiagnosticLogs(std::string path);
+  void FinishDiagnosticExport(feedback::ExportError error);
   void PollDiagnosticExport();
   void ShareLocalCursorState();
   bool RequestPasswordChange(const std::string &password);
@@ -269,8 +288,8 @@ private:
   void OpenFileDialog(const std::string& title,
                       std::function<void(std::string)> completion);
 #if _WIN32
-  void PollReceiveFolderDialog();
-  void CancelReceiveFolderDialog();
+  void PollWindowsPathDialog();
+  void CancelWindowsPathDialog();
 #endif
   bool OpenUrl(const std::string &url);
 

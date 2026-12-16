@@ -247,6 +247,7 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Follow pointer"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Virtual mouse buttons follow the pointer"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Reverse scroll direction"</string>
+    <string name="text_7d1a4301da31092e" formatted="false">"Swap Ctrl and Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Drag virtual mouse"</string>
     <string name="text_62c199f37bf95869" formatted="false">"The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"The controlled version is too low, please upgrade to the latest version."</string>
@@ -329,7 +330,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Previews may contain personal or work information from the remote computer. After turning it on, each connection will automatically save a picture on the machine and display it in recent connections. You can close and clear at any time."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"High"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Default"</string>
-    <string name="text_ac466cb1978626c8" formatted="false">"In full-screen phone sessions, turn this on to follow the system rotation settings or off to lock the current screen orientation."</string>
+    <string name="text_e81c126513d33985" formatted="false">"In full-screen phone sessions, the screen rotates with your phone even when rotation lock is on. Turn this off to lock the current orientation."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Right mouse button, press and drag, release to end dragging"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Left mouse button, press and drag, release to end dragging"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Mouse control"</string>
