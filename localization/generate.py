@@ -25,7 +25,7 @@ def windows_resources(data):
         'en': 'English', 'zh-Hans': 'SimpChinese', 'zh-Hant': 'TradChinese',
         'ru': 'Russian', 'ja': 'Japanese', 'ko': 'Korean', 'de': 'German',
         'fr': 'French', 'es': 'Spanish', 'pt-BR': 'PortugueseBR',
-        'tr': 'Turkish', 'he': 'Hebrew',
+        'tr': 'Turkish', 'he': 'Hebrew', 'vi': 'Vietnamese',
     }
     if set(nsis) != set(data['languages']):
         raise ValueError('Update the NSIS language mapping')
