@@ -17,6 +17,7 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
+#include "privacy_screen_mode.h"
 #include "rd_log.h"
 #include "../input/mac_injected_event.h"
 
@@ -309,16 +310,15 @@ class MacPrivacyBackend final : public PrivacyBackend {
   }
   PrivacyCapabilities Query() override { return QueryForMode(false); }
   PrivacyCapabilities QueryForMode(bool display_off) override {
-    if (@available(macOS 14.0, *)) {
-      if (!CGPreflightScreenCaptureAccess())
-        return {false, false, "Grant Screen Recording permission to use privacy screen"};
-      if (!AXIsProcessTrusted())
-        return {false, false, "Grant Accessibility permission to protect local input and enable local recovery"};
-      if (!display_off && !MacPrivacyCursor::Supported())
-        return {false, false, "Background cursor control unavailable on this macOS version"};
-      return {true, true, "macOS privacy screen available (ScreenCaptureKit)"};
-    }
-    return {false, false, "Privacy screen requires macOS 14 or newer"};
+    if (display_off && !IsPrivacyScreenModeSupported(PrivacyScreenMode::display_off))
+      return {false, false, "Turning off physical displays requires macOS 14 or newer"};
+    if (!CGPreflightScreenCaptureAccess())
+      return {false, false, "Grant Screen Recording permission to use privacy screen"};
+    if (!AXIsProcessTrusted())
+      return {false, false, "Grant Accessibility permission to protect local input and enable local recovery"};
+    if (!display_off && !MacPrivacyCursor::Supported())
+      return {false, false, "Background cursor control unavailable on this macOS version"};
+    return {true, true, "macOS privacy screen available (ScreenCaptureKit)"};
   }
   bool Enable(bool block_input, const PrivacyScreenText& text, std::string& error) override {
     const auto caps = QueryForMode(text.display_off);
