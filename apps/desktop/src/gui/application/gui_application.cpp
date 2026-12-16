@@ -1336,7 +1336,7 @@ struct GuiApplication::StreamView {
       const auto controls = GetPrivacyControlState(
           status, props->privacy_status_received_, command.pending,
           now - props->privacy_status_tick_, now - command.tick);
-      if (!props->privacy_desktop_available_ ||
+      if (!props->PrivacyAvailable() ||
           !(relock ? controls.can_lock : controls.can_toggle)) return;
       // A host update can race the UI tick. Restoration must never toggle an
       // already active screen off or override a local unlock.
@@ -6764,16 +6764,16 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     // The host needs an active capture before it can accept an enable command.
     if (props->view_only_ || props->wall_managed_) props->privacy_restore_pending_ = false;
     restore_privacy = props->privacy_restore_pending_ && connected && controls.can_restore &&
-        props->control_mouse_ && props->privacy_desktop_available_ && stream->get_has_frame();
+        props->control_mouse_ && props->PrivacyAvailable() && stream->get_has_frame();
     stream->set_privacy_unlock_visible(connected && props->privacy_unlock_notice_);
     stream->set_privacy_can_lock(connected && !props->view_only_ &&
-                                 props->privacy_desktop_available_ && controls.can_lock);
+                                 props->PrivacyAvailable() && controls.can_lock);
     stream->set_privacy_active(controls.active);
     stream->set_privacy_off(connected && controls.off);
     stream->set_privacy_unsupported(controls.unsupported);
-    stream->set_privacy_visible(props->privacy_desktop_available_);
+    stream->set_privacy_visible(props->PrivacyAvailable());
     stream->set_privacy_can_toggle(
-        props->privacy_desktop_available_ && props->control_mouse_ &&
+        props->PrivacyAvailable() && props->control_mouse_ &&
         connected && controls.can_toggle);
     const int language = localization_language_index_;
     std::string text = !connected || !props->privacy_status_received_

@@ -227,6 +227,7 @@ struct ScreenSharingPower::Impl {
   bool plugged_in = false;
   bool system_active = false;
   bool sharing = false;
+  bool display_active = false;
 
   bool KeepAwakeOnAC() {
     const auto now = Clock::now();
@@ -391,12 +392,12 @@ struct ScreenSharingPower::Impl {
 #endif
 
   void Release() {
-    if (sharing) StopDisplay();
+    if (display_active) StopDisplay();
     if (system_active) {
       StopSystem();
       LOG_INFO("Released system idle-sleep inhibitor");
     }
-    sharing = system_active = false;
+    sharing = display_active = system_active = false;
     retry_system_at = {};
   }
 };
@@ -410,7 +411,7 @@ void ScreenSharingPower::Reset() {
   impl_->next_source_check = {};
 }
 
-void ScreenSharingPower::Update(bool sharing, KeepAwakeMode mode) {
+void ScreenSharingPower::Update(bool sharing, KeepAwakeMode mode, bool defer_display) {
   // A new connection always takes precedence over the idle policy. Check AC
   // again on disconnect, even if the last cached reading is still fresh.
   if (sharing || mode != KeepAwakeMode::ac) impl_->next_source_check = {};
@@ -430,9 +431,11 @@ void ScreenSharingPower::Update(bool sharing, KeepAwakeMode mode) {
       impl_->retry_system_at = Impl::Clock::now() + std::chrono::seconds(30);
     }
   }
-  if (sharing == impl_->sharing) return;
   impl_->sharing = sharing;
-  if (sharing) {
+  const bool need_display = sharing && !defer_display;
+  if (need_display == impl_->display_active) return;
+  impl_->display_active = need_display;
+  if (need_display) {
     impl_->StartDisplay();
   } else {
     impl_->StopDisplay();

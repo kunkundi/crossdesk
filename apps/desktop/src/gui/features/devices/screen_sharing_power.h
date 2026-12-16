@@ -22,7 +22,7 @@ class ScreenSharingPower {
   ScreenSharingPower(const ScreenSharingPower&) = delete;
   ScreenSharingPower& operator=(const ScreenSharingPower&) = delete;
 
-  void Update(bool sharing, KeepAwakeMode mode);
+  void Update(bool sharing, KeepAwakeMode mode, bool defer_display = false);
   void Reset();
 
  private:

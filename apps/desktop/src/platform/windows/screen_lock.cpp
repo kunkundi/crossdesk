@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <cstring>
+#include <utility>
 
 #include "rd_log.h"
 
@@ -17,6 +18,11 @@ namespace crossdesk {
 namespace {
 constexpr wchar_t kDisplaySleepClass[] = L"CrossDesk.DisplaySleep";
 constexpr UINT_PTR kConfirmationTimer = 1;
+
+struct DisplaySleepWatch {
+  HPOWERNOTIFY subscription;
+  std::shared_ptr<void> restore_hold;
+};
 
 // The desktop window can accept a posted WM_SYSCOMMAND without acting on it.
 // Let DefWindowProc handle it on our own thread, then wait for Windows to
@@ -41,9 +47,9 @@ LRESULT CALLBACK DisplaySleepProc(HWND window, UINT message, WPARAM wp, LPARAM l
     return 0;
   }
   if (message == WM_NCDESTROY) {
-    const auto subscription = reinterpret_cast<HPOWERNOTIFY>(
-        GetWindowLongPtrW(window, GWLP_USERDATA));
-    if (subscription) UnregisterPowerSettingNotification(subscription);
+    std::unique_ptr<DisplaySleepWatch> watch(reinterpret_cast<DisplaySleepWatch*>(
+        SetWindowLongPtrW(window, GWLP_USERDATA, 0)));
+    if (watch && watch->subscription) UnregisterPowerSettingNotification(watch->subscription);
   }
   return DefWindowProcW(window, message, wp, lp);
 }
@@ -63,7 +69,7 @@ bool LockScreen() {
   return false;
 }
 
-void RequestDisplaySleep() {
+void RequestDisplaySleep(std::shared_ptr<void> restore_hold) {
   if (!IsCurrentProcessSession(WTSGetActiveConsoleSessionId())) return;
   WNDCLASSW cls{};
   cls.lpfnWndProc = DisplaySleepProc;
@@ -81,7 +87,17 @@ void RequestDisplaySleep() {
   }
   const auto subscription = RegisterPowerSettingNotification(
       window, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
-  SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(subscription));
+  auto watch = std::make_unique<DisplaySleepWatch>();
+  watch->subscription = subscription;
+  watch->restore_hold = std::move(restore_hold);
+  SetLastError(ERROR_SUCCESS);
+  if (!SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(watch.get())) &&
+      GetLastError() != ERROR_SUCCESS) {
+    if (subscription) UnregisterPowerSettingNotification(subscription);
+    DestroyWindow(window);
+    return;
+  }
+  watch.release();
   const bool watching = subscription && SetTimer(window, kConfirmationTimer, 3000, nullptr);
   if (!watching) LOG_WARN("Cannot monitor display sleep confirmation: {}", GetLastError());
   LOG_INFO("Requesting display sleep after privacy screen disconnect and lock");

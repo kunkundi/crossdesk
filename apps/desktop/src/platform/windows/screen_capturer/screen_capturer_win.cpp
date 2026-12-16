@@ -640,9 +640,8 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
     }
     if (fresh_frame && privacy_ && privacy_virtual_capture_.load() &&
         !mapped_stream_id.empty()) privacy_->NoteDisplayOffFrame();
-    if (privacy_ && privacy_->Engaged() && !IsWindowsPrivacyDesktopAvailable()) {
-      privacy_->Fail("Secure or unavailable desktop; privacy screen will turn off");
-    }
+    if (privacy_ && privacy_->Engaged() && !IsWindowsPrivacyDesktopAvailable())
+      privacy_->SuspendForDesktop();
     if (mapped_stream_id.empty()) {
       if (!invalid_stream_id_logged_.exchange(true,
                                               std::memory_order_relaxed)) {
@@ -801,11 +800,7 @@ void ScreenCapturerWin::EmitCapturedFrame(
   // cursor suppression into the lock screen or UAC desktop.
   if (from_secure_desktop) {
     SharedCapturedCursorState().Reset();
-  }
-  // Secure-desktop capture takes priority; remove privacy without dropping
-  // the helper frame or delaying the remote session.
-  if (from_secure_desktop && privacy_ && privacy_->Engaged()) {
-    privacy_->Fail("Secure desktop helper frame arrived; privacy screen will turn off");
+    if (privacy_ && privacy_->Engaged()) privacy_->SuspendForDesktop();
   }
   if (!cb_orig_) {
     return;
@@ -1456,7 +1451,10 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
 }
 
 bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
-  NotifyPrivacyCapture(false);
+  if (privacy_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated)
+    privacy_->CaptureDisplayLost();
+  else
+    NotifyPrivacyCapture(false);
   if (!impl_ || !running_.load(std::memory_order_relaxed)) return false;
   const int monitor = monitor_index_.load(std::memory_order_relaxed);
   LOG_INFO("Windows capturer: restarting DXGI/WGC/GDI after secure desktop");
@@ -2076,6 +2074,8 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
     max_status_ms = 0;
   };
   std::vector<uint8_t> secure_frame;
+  VirtualDisplayMode isolated_mode{};
+  bool helper_frame_seen = false;
   ULONGLONG last_shared_error_tick = 0;
   auto report_shared_error = [&](const char* operation,
                                  const std::string& error) {
@@ -2164,6 +2164,8 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
             status.active_session_id != previous.active_session_id ||
             status.helper_process_id != previous.helper_process_id) {
           StopSecureDesktopSharedCapture(secure_shared_session_id_);
+          isolated_mode = {};
+          helper_frame_seen = false;
           frame_schedule.Reset(now);
         }
         const bool secure_capture_started =
@@ -2222,7 +2224,7 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
 
     if (!desktop_available) {
       ReleaseNativeCursor();
-      if (unattended_host_) {
+      if (unattended_host_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::inactive) {
         CheckDisplayPresence(now);
         MaybeAdoptVirtualDisplay();
       }
@@ -2291,6 +2293,27 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       continue;
     }
 
+    // On the lock screen the normal backend is stopped. Keep the negotiated
+    // stream slot, but capture the single IDD at its own origin and size.
+    const bool isolated = GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated;
+    if (isolated != (isolated_mode.width != 0)) {
+      StopSecureDesktopSharedCapture(secure_shared_session_id_);
+      frame_schedule.Reset(now);
+      isolated_mode = {};
+      if (isolated) {
+        const auto device = FindUsbmmiddDisplayDeviceName();
+        DEVMODEW mode{};
+        mode.dmSize = sizeof(mode);
+        if (!device.empty() && EnumDisplaySettingsW(device.c_str(), ENUM_CURRENT_SETTINGS, &mode))
+          isolated_mode = {static_cast<int>(mode.dmPelsWidth), static_cast<int>(mode.dmPelsHeight)};
+      }
+    }
+    if (isolated_mode.width) {
+      left = top = 0;
+      width = isolated_mode.width & ~1;
+      height = isolated_mode.height & ~1;
+    }
+
     int captured_width = 0;
     int captured_height = 0;
     std::string error_message;
@@ -2350,6 +2373,13 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
     }
 
     if (frame_delivered && !secure_frame.empty()) {
+      if (!helper_frame_seen) {
+        helper_frame_seen = true;
+        NotifyPrivacyCapture(true);
+      }
+      if (privacy_ && isolated_mode.width && captured_width == width && captured_height == height &&
+          GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated)
+        privacy_->NoteDisplayOffFrame();
       EmitCapturedFrame(secure_frame.data(),
                         static_cast<int>(secure_frame.size()), captured_width,
                         captured_height, display_name.c_str(), nullptr, true);

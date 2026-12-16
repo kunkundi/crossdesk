@@ -7,6 +7,10 @@
 #ifndef _SCREEN_LOCK_H_
 #define _SCREEN_LOCK_H_
 
+#ifdef _WIN32
+#include <memory>
+#endif
+
 namespace crossdesk {
 
 // Called on the application thread. True means the OS accepted the request,
@@ -17,7 +21,7 @@ ScreenLockState QueryScreenLock();
 
 #ifdef _WIN32
 // Request console display sleep and monitor the result on the UI thread.
-void RequestDisplaySleep();
+void RequestDisplaySleep(std::shared_ptr<void> restore_hold = {});
 #endif
 
 }  // namespace crossdesk

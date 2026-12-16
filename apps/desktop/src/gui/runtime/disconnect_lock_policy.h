@@ -50,6 +50,8 @@ class DisconnectLockPolicy {
     sleep_ = DisplaySleep{now + std::chrono::seconds(10)};
   }
 
+  bool DisplaySleepPending() const { return sleep_.has_value(); }
+
   bool ShouldCheckDisplaySleep(Clock::time_point now = Clock::now()) {
     if (sleep_ && now >= sleep_->deadline) sleep_.reset();
     if (!sleep_ || !controllers_.empty() || now < sleep_->next_check) return false;
@@ -57,7 +59,7 @@ class DisconnectLockPolicy {
     return true;
   }
 
-  bool TakeDisplaySleep(bool locked, bool restored, uint32_t last_input,
+  bool TakeDisplaySleep(bool locked, bool ready, uint32_t last_input,
                         Clock::time_point now = Clock::now()) {
     if (!sleep_ || !controllers_.empty()) return false;
     if (now >= sleep_->deadline ||
@@ -67,8 +69,8 @@ class DisconnectLockPolicy {
     }
     if (!locked) return false;
     sleep_->last_input = last_input;
-    // Let the restored outputs settle and the sharing power request clear.
-    if (!restored) {
+    // Let the lock settle and the sharing power request clear.
+    if (!ready) {
       sleep_->ready_at.reset();
       return false;
     }

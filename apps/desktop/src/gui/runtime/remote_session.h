@@ -306,6 +306,9 @@ struct RemoteSession {
   bool privacy_status_received_ = false;
   bool privacy_unlock_notice_ = false;
   bool privacy_desktop_available_ = true;
+  bool PrivacyAvailable() const {  // Caller holds privacy_status_mutex_.
+    return privacy_desktop_available_ || (privacy_status_received_ && privacy_status_.lock_screen_supported);
+  }
   bool privacy_restore_pending_ = false;
   PrivacyRequest privacy_request_;
   uint64_t privacy_status_tick_ = 0;

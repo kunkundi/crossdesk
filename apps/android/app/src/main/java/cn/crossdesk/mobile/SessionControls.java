@@ -508,7 +508,7 @@ final class SessionControls extends FrameLayout {
                 if (index == 11 && (gameSession == null || !gameSession.supportsNativeTouch())) continue;
                 if (index == 2 && gameVideo != null && (gameVideo.nativeTouchEnabled() || gameVideo.pointerPinned())) continue;
                 if (gameActive && (index == 0 || index == 2 || index == INVERT_WHEEL)) continue;
-                if (index == 9 && !privacy.desktopAvailable) continue;
+                if (index == 9 && !privacy.desktopAvailable()) continue;
                 // Fill the last column with the wheel so the pointer modes share a row.
                 if (index == INVERT_WHEEL && visibleControls.indexOf(PIN_POINTER) == menuColumns - 1)
                     visibleControls.add(menuColumns - 1, index);
@@ -563,7 +563,7 @@ final class SessionControls extends FrameLayout {
         updateOrbIdleTimer();
     }
     private void renderPrivacy(){
-        boolean showPrivacy = privacy.desktopAvailable && (gameSession == null || !gameSession.isViewOnly());
+        boolean showPrivacy = privacy.desktopAvailable() && (gameSession == null || !gameSession.isViewOnly());
         if (menu != null && menuPage.equals("controls") && (privacyButton != null) != showPrivacy) {
             openMenu("controls");return;
         }

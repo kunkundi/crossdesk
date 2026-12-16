@@ -43,7 +43,14 @@ void PrivacyController::Shutdown() {
 }
 PrivacyStatus PrivacyController::Snapshot() const {
   std::lock_guard lock(mutex_);
-  return status_;
+  auto status = status_;
+#ifdef _WIN32
+  // A settings change takes effect on the next activation. Report the
+  // current cover's capability while it is still in use.
+  status.lock_screen_supported = status.supported &&
+      (status.overlay_active ? preparing_display_off_ : text_.display_off);
+#endif
+  return status;
 }
 bool PrivacyController::Requested() const {
   std::lock_guard lock(mutex_);
@@ -149,6 +156,12 @@ void PrivacyController::SuspendForDesktop() {
   std::lock_guard lock(mutex_);
   if (quit_) return;
   if (automatic_enable_) resume_after_unlock_ = true;
+#ifdef _WIN32
+  // A virtual display can stay isolated across a console lock. The Windows
+  // backend checks session ownership and rejects other secure desktops in
+  // QueryForMode and Poll, including while input callbacks are in flight.
+  if (enable_pending_ ? text_.display_off : preparing_display_off_) return;
+#endif
   FailLocked(automatic_enable_
                  ? "Secure desktop or lock screen; automatic privacy will resume after desktop recovery"
                  : "Secure desktop or lock screen; privacy screen will turn off");
@@ -157,8 +170,10 @@ void PrivacyController::ResumeAfterDesktopRecovery() {
   std::lock_guard lock(mutex_);
   // Wait for the entire post-unlock restart, including display selection.
   // Other capture-running notifications can arrive earlier during recovery.
-  if (capture_running_ && resume_after_unlock_ && automatic_enable_)
+  if (capture_running_ && resume_after_unlock_ && automatic_enable_) {
+    resume_after_unlock_ = false;
     EnableOnConnectionLocked();
+  }
 }
 void PrivacyController::CancelAutomaticResume() {
   std::lock_guard lock(mutex_);
@@ -291,7 +306,7 @@ void PrivacyController::Run(Factory factory) {
         status_.input_block_supported = caps.block_input;
         if (!caps.overlay || (block_requested_ && !caps.block_input)) {
           FailLocked("Privacy screen unavailable: " + caps.reason);
-        } else if (!capture_running_) {
+        } else if (!capture_running_ && !caps.prepare_before_capture) {
           if (!automatic_enable_ || Now() - started_ > 10000)
             FailLocked("No desktop capture available for privacy screen");
         } else {

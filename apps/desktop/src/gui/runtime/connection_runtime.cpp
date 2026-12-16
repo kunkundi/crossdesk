@@ -380,9 +380,13 @@ void GuiRuntime::HandleServerControllerDisconnected(
 #ifdef _WIN32
     if (unattended_host_ && id_router_.HasGuiSessions()) lock_on_disconnect = false;
 #endif
-    // Automatic locking runs after Disconnected() has started restoring the desktop.
-    const bool displays_off = lock_on_disconnect && disconnect_lock_.IsOnlyController(remote_id) &&
-                              PrivacyDisplaysOff();
+    const bool displays_off = (lock_on_disconnect || disconnect_lock_.DisplaySleepPending()) &&
+        disconnect_lock_.IsOnlyController(remote_id) && PrivacyDisplaysOff();
+#ifdef _WIN32
+    // Acquire before Disconnected() can release the virtual output. Manual
+    // locking already queued sleep when the lock request was acknowledged.
+    if (displays_off) privacy_restore_hold_ = HoldWindowsPrivacyDisplayRestore();
+#endif
     disconnect_lock_.Disconnected(remote_id, lock_on_disconnect, displays_off);
     remote_input_.Disconnect(remote_id);
     devices_.OnControllerConnectionsChanged(remote_id);
@@ -462,7 +466,10 @@ bool GuiRuntime::PrivacyDisplaysOff() const {
   // The GUI owns the privacy guard even when the persistent host owns the connection.
   if (unattended_host_)
     return local_gui_ready_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated;
-  return privacy_.Snapshot().physical_displays_off;
+  // Isolation can precede the first confirmed frame on a sleeping console.
+  return privacy_.Snapshot().physical_displays_off ||
+         (privacy_.PreparingDisplayOff() &&
+          GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated);
 #else
   return false;
 #endif
@@ -509,24 +516,32 @@ void GuiRuntime::HandleScreenLock() {
     const bool restored = GetWindowsPrivacyOutputState() == PrivacyOutputState::inactive;
     lock.lock();
     LASTINPUTINFO input{sizeof(input)};
-    if (GetLastInputInfo(&input) && disconnect_lock_.TakeDisplaySleep(locked, restored, input.dwTime) &&
+    if (GetLastInputInfo(&input) &&
+        disconnect_lock_.TakeDisplaySleep(locked, privacy_restore_hold_ || restored, input.dwTime) &&
         !stopping_ && !HasOtherLockControllers()) {
       // Creating a native window and processing WM_SYSCOMMAND can dispatch
       // other UI messages. Never hold the admission lock across either.
+      auto hold = std::move(privacy_restore_hold_);
       lock.unlock();
-      RequestDisplaySleep();
+      RequestDisplaySleep(std::move(hold));
       return;
     }
   }
 #endif
   const auto automatic = disconnect_lock_.TakeRequest(
       config_center_->IsLockOnDisconnect() && !HasOtherLockControllers());
+#ifdef _WIN32
+  if (automatic != DisconnectLockPolicy::Request::lock_and_sleep_displays &&
+      !disconnect_lock_.DisplaySleepPending())
+    privacy_restore_hold_.reset();
+#endif
   if (automatic == DisconnectLockPolicy::Request::none) return;
   // Restore while the interactive desktop is still available. This forced
   // path does not reacquire connection_status_mutex_.
   RestoreHostDisplayResolutions(true);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  if (LockScreen()) {
+  if (LockScreen() || (automatic == DisconnectLockPolicy::Request::lock_and_sleep_displays &&
+                       QueryScreenLock() == ScreenLockState::locked)) {
     LOG_INFO("Requested screen lock after last controller disconnected");
     if (automatic == DisconnectLockPolicy::Request::lock_and_sleep_displays)
       disconnect_lock_.ScheduleDisplaySleep();

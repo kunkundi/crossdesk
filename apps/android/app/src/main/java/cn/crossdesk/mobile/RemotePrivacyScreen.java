@@ -4,7 +4,8 @@ import org.json.JSONObject;
 
 /** Host-confirmed privacy state; all access belongs to the main thread. */
 final class RemotePrivacyScreen {
-    boolean desktopAvailable = true;
+    private boolean userDesktop = true, lockScreenSupported;
+    boolean desktopAvailable() { return userDesktop || lockScreenSupported; }
     boolean received, supported, inputBlockSupported, overlay, inputBlocked, remotePaused, pending;
     boolean unlockNotice;
     long localUnlockRevision;
@@ -15,7 +16,7 @@ final class RemotePrivacyScreen {
     private boolean sawFailureAtRevision;
 
     void setInteractiveStage(String stage) {
-        desktopAvailable = !"lock-screen".equals(stage) &&
+        userDesktop = !"lock-screen".equals(stage) &&
                 !"credential-ui".equals(stage) && !"secure-desktop".equals(stage);
     }
 
@@ -47,6 +48,7 @@ final class RemotePrivacyScreen {
             }
             localUnlockRevision = unlock;
             state = next; revision = rev; supported = support; overlay = cover; remotePaused = paused;
+            lockScreenSupported = support && Boolean.TRUE.equals(value.opt("lock_screen_supported"));
             inputBlockSupported = blockSupport; inputBlocked = blocked; reason = detail;
             received = true; receivedAt = now; failure = "";
             if (pending && (int)(revision - requestRevision) > 0 && state != 2 && state != 4) pending = false;
@@ -64,14 +66,14 @@ final class RemotePrivacyScreen {
         if (lastHostFailure != null && fresh(now) && state == 1 && !active()) {
             return L10n.tr("当前屏幕未受保护，被控电脑前的人可能看到你的操作。");
         }
-        boolean awaitingConfirmation = (state == 2 || state == 3) && (!fresh(now) || !desktopAvailable);
+        boolean awaitingConfirmation = (state == 2 || state == 3) && (!fresh(now) || !desktopAvailable());
         if (lastHostFailure != null || awaitingConfirmation) {
             return L10n.tr("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。");
         }
         return "";
     }
     String feedback(long now) {
-        if (!desktopAvailable) return "";
+        if (!desktopAvailable()) return "";
         if (failure.isEmpty() && (pending || fresh(now) && (state == 2 || state == 4))) return "";
         if (failure.isEmpty() && fresh(now) && supported) {
             if (enabled(now)) return "";
@@ -85,10 +87,10 @@ final class RemotePrivacyScreen {
         return detail.isEmpty() ? status : status + "：" + detail;
     }
     boolean canToggle(long now) {
-        return desktopAvailable && !pending && fresh(now) && state != 4 && (active() || supported && state == 1);
+        return desktopAvailable() && !pending && fresh(now) && state != 4 && (active() || supported && state == 1);
     }
     boolean canLock(long now) {
-        return desktopAvailable && !pending && fresh(now) && supported;
+        return desktopAvailable() && !pending && fresh(now) && supported;
     }
     long begin(long now) { return begin(now, false); }
     long begin(long now, boolean lock) {

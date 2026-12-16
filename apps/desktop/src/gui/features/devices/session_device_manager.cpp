@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>
 #include "platform/windows/input/keyboard/keyboard_capturer.h"
 #include "platform/windows/input/mouse/mouse_controller.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
 #include "platform/windows/service/interactive_desktop.h"
 #include "service_host.h"
@@ -1001,13 +1002,18 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     // The Windows service owns capture for mirrored (non-LAN) controllers.
     std::erase_if(controllers, [this](const auto& id) { return owner_.UsesHostMirror(id); });
   }
-  // ConnectedControllers contains admitted inbound sessions. Wake before
-  // querying display modes, even if capture must retry or a portal was retained.
   bool capture_needed = !controllers.empty();
+  bool defer_display = false;
+#ifdef _WIN32
+  // Keep the system awake, but only wake the virtual output once the guard
+  // has isolated it. A failed or declined activation ends the wait as well.
+  defer_display = capture_needed && owner_.WaitingForPrivacyDisplay() &&
+                  GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated;
+#endif
   // The persistent Windows host owns the idle policy. Its frontend still
   // handles the display and system requests for locally captured LAN sessions.
   screen_sharing_power_.Update(capture_needed, owner_.managed_host_frontend_
-      ? KeepAwakeMode::off : owner_.config_center_->GetKeepAwakeMode());
+      ? KeepAwakeMode::off : owner_.config_center_->GetKeepAwakeMode(), defer_display);
 
   // Restore the previous session's modes and apply the new controller's saved
   // selections before starting capture or allowing an early input return.

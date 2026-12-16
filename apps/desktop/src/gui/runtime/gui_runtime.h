@@ -477,6 +477,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   AnnouncementInbox announcements_;
   PrivacySessionPolicy privacy_sessions_;
   DisconnectLockPolicy disconnect_lock_;
+#ifdef _WIN32
+  std::shared_ptr<void> privacy_restore_hold_;  // connection_status_mutex_
+#endif
   struct PendingDisconnectLock {
     std::string id;
     uint32_t request;

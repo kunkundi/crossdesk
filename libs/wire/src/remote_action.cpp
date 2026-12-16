@@ -446,6 +446,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"local_unlock_revision", action.ps.local_unlock_revision}};
       if (action.ps.physical_displays_off)
         object["privacy_status"]["physical_displays_off"] = true;
+      if (action.ps.supported && action.ps.lock_screen_supported)
+        object["privacy_status"]["lock_screen_supported"] = true;
       break;
     case ControlType::host_infomation: {
       json displays = json::array();
@@ -827,6 +829,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.ps.remote_paused = status.at("remote_paused").get<bool>();
         output.ps.physical_displays_off = output.ps.state == PrivacyState::on &&
             status.value("physical_displays_off", json{}) == true;
+        output.ps.lock_screen_supported = output.ps.supported &&
+            status.value("lock_screen_supported", json{}) == true;
         output.ps.revision = status.at("revision").get<uint32_t>();
         output.ps.local_unlock_revision = 0;
         if (const auto event = status.find("local_unlock_revision"); event != status.end()) {

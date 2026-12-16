@@ -94,11 +94,12 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (GetSystemMetrics(SM_REMOTESESSION)) {
       return {false, false, "Privacy screen requires a local console session"};
     }
-    if (!IsWindowsPrivacyDesktopAvailable()) {
+    bool locked = false;
+    if (!IsWindowsPrivacyDesktopAvailable(display_off, &locked)) {
       return {false, false,
               "Privacy screen requires the unlocked Default desktop"};
     }
-    if (display_off) return {true, true, "Virtual display privacy available"};
+    if (display_off) return {true, true, "Virtual display privacy available", locked};
     QUERY_USER_NOTIFICATION_STATE shell_state{};
     if (FAILED(SHQueryUserNotificationState(&shell_state)) ||
         shell_state == QUNS_RUNNING_D3D_FULL_SCREEN) {
@@ -222,7 +223,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       const auto now = GetTickCount64();
       if (!last_check_ || now - last_check_ >= 100) {
         last_check_ = now;
-        if (!IsWindowsPrivacyDesktopAvailable())
+        if (!IsWindowsPrivacyDesktopAvailable(true))
           return {"The local Windows desktop is no longer available", false};
       }
       return display_off_.Poll();
@@ -455,7 +456,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
 
 }  // namespace
 
-bool IsWindowsPrivacyDesktopAvailable() {
+bool IsWindowsPrivacyDesktopAvailable(bool display_off, bool* locked) {
   // LockApp can display the lock screen while OpenInputDesktop still reports
   // Default. Desktop-name checks alone are NOT a session-unlocked check.
   DWORD session = 0;
@@ -468,11 +469,15 @@ bool IsWindowsPrivacyDesktopAvailable() {
                                    WTSSessionInfoEx, &buffer, &bytes))
     return false;
   const auto info = reinterpret_cast<WTSINFOEXW*>(buffer);
-  const bool unlocked =
-      bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
-      info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_UNLOCK;
+  const bool active = bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
+                      info->Data.WTSInfoExLevel1.SessionState == WTSActive;
+  const auto flags = active ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
   WTSFreeMemory(buffer);
-  if (!unlocked) return false;
+  // Only physical output isolation is independent of the input desktop.
+  // Keep covers and hooks on Default. A UAC desktop is not a locked session.
+  if (locked) *locked = flags == WTS_SESSIONSTATE_LOCK;
+  if (flags == WTS_SESSIONSTATE_LOCK) return display_off;
+  if (flags != WTS_SESSIONSTATE_UNLOCK) return false;
   HDESK input = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
   if (!input) return false;
   wchar_t input_name[256]{}, thread_name[256]{};

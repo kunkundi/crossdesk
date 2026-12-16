@@ -283,6 +283,7 @@ struct PrivacyStatus {
   // Monotonic event counter retained across status heartbeats and recovery.
   uint32_t local_unlock_revision;
   bool physical_displays_off;
+  bool lock_screen_supported;
 };
 
 struct VideoSettings {
