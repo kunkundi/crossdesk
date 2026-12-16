@@ -160,16 +160,22 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   // The first row uses the same CompactComboBox as codec/capture settings.
   const int combo_x = int(width / 2 + 100);
   const int combo_y = int(settings_y + 150);
-  const int popup_y = int(settings_y + 164);
-  const auto combo_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
+  const int popup_anchor_y = combo_y + 14 + 4;
+  const auto combo_closed = screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60);
   screen.Click(combo_x, combo_y);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) != combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60) != combo_closed,
              "Settings dropdown must animate open without pointer movement")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) == combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60) == combo_closed,
              "Escape must dismiss the settings dropdown")) return false;
   screen.Click(combo_x, combo_y);
-  screen.Click(combo_x, popup_y + 34, 4);
+  // Slint moves a tall CompactComboBox popup up to fit the window.
+  constexpr int row_height = 23;
+  constexpr int padding = 4;
+  const int rows = int(main->get_language_options()->row_count());
+  const int popup_height = rows * row_height + 2 * padding;
+  const int popup_y = std::min(popup_anchor_y, int(height) - popup_height);
+  screen.Click(combo_x, popup_y + padding + 1.5f * row_height, 4);
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
   // A session starting while a codec menu is open disables the setting.
   // Existing popup rows must not remain actionable after that transition.
