@@ -650,9 +650,25 @@ export component MainWindow inherits Window {
     in property <bool> window-active: true;
     private property <length> titlebar-height:
         root.custom-titlebar && !root.gallery-fullscreen ? LinuxTitlebarStyle.height : 0px;
-    out property <length> minimum-window-width: 640px;
-    out property <length> minimum-window-height:
+    // The native client can be smaller than the layout. Software rendering
+    // ignores transforms, so keep the canvas at full size and allow scrolling.
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    in property <bool> scale-supported: true;
+    private property <length> canvas-width: 640px;
+    private property <length> canvas-height:
         (root.gallery-mode ? 448px : 472px + config-notice.height) + root.titlebar-height;
+    private property <float> fit-scale: root.scale-supported
+        ? clamp(min(root.work-area-width / root.canvas-width,
+                    root.work-area-height / root.canvas-height), 0.5, 1) : 1;
+    out property <length> minimum-window-width:
+        min(root.work-area-width, root.canvas-width * root.fit-scale);
+    out property <length> minimum-window-height:
+        min(root.work-area-height, root.canvas-height * root.fit-scale);
+    private property <float> ui-scale: root.scale-supported
+        ? clamp(min(root.width / root.canvas-width, root.height / root.canvas-height), 0.5, 1) : 1;
+    private property <length> ui-width: max(root.canvas-width, root.width / root.ui-scale);
+    private property <length> ui-height: max(root.canvas-height, root.height / root.ui-scale);
     in property <[ControllerEntry]> controllers;
     in-out property <int> selected-controller: 0;
     in-out property <bool> controller-panel-open: false;
@@ -1451,10 +1467,18 @@ export component MainWindow inherits Window {
         remote-id-editor.focus();
     }
 
+    canvas-scroll := ScrollView {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        content-width: max(self.visible-width, root.canvas-width * root.ui-scale);
+        content-height: max(self.visible-height, root.canvas-height * root.ui-scale);
+
     window-surface := Rectangle {
+        x: 0px;
+        transform-scale: root.ui-scale;
+        transform-origin: { x: 0px, y: 0px };
         y: root.fullscreen-top-padding ? 1phx : 0px;
-        width: root.width;
-        height: root.height - self.y;
+        width: root.ui-width;
+        height: root.ui-height - self.y;
         background: root.custom-titlebar ? LinuxTitlebarStyle.background : transparent;
         border-radius: root.custom-titlebar && !root.gallery-fullscreen && !root.maximized
             ? LinuxTitlebarStyle.corner-radius : 0px;
@@ -1468,7 +1492,7 @@ export component MainWindow inherits Window {
             minimize-label: UiStrings.window-minimize;
             close-label: UiStrings.window-close;
             pressed => { root.copy-feedback = CopyFeedback.idle; }
-            drag(phase, x, y) => { root.main-title-drag(phase, x, y); }
+            drag(phase, x, y) => { root.main-title-drag(phase, x * root.ui-scale, y * root.ui-scale); }
             minimize => { root.minimize-main-window(); }
             close => { root.close-main-window(); }
         }
@@ -1476,7 +1500,7 @@ export component MainWindow inherits Window {
     content-layer := Rectangle {
         x: 0px;
         y: root.titlebar-height;
-        width: root.width;
+        width: root.ui-width;
         height: parent.height - self.y;
         clip: true;
 
@@ -1744,7 +1768,7 @@ export component MainWindow inherits Window {
                         embedded: true; text-size: 18px * local-address-field.lan-font-scale;
                         text-weight: 600; text-color: WorkbenchStyle.text;
                         show-indicator: false;
-                        popup-min-width: max(160px, min(root.width - 80px, lan-ip-metrics.preferred-width + 40px));
+                        popup-min-width: max(160px, min(root.ui-width - 80px, lan-ip-metrics.preferred-width + 40px));
                         model: root.lan-interface-labels; system-count: 0;
                         current-index <=> root.lan-interface-draft-index;
                         enabled: root.lan-mode && !root.lan-password-pending && root.lan-interfaces.length > 0;
@@ -2480,7 +2504,7 @@ export component MainWindow inherits Window {
             height: self.visible ? max(36px, notice-text.preferred-height + 12px) : 0px;
             background: UiTheme.warning-fill(#fff5df);
             notice-text := Text {
-                x: 20px; y: 6px; width: parent.width - 80px;
+                x: 20px; y: 6px; width: root.canvas-width - 80px;
                 height: self.preferred-height;
                 text: root.autostart-warning
                     + (root.autostart-warning != "" && root.config-warning != "" ? "\n" : "")
@@ -3517,7 +3541,7 @@ export component MainWindow inherits Window {
             prompt-actions := HorizontalLayout {
                 x: 24px; y: parent.height - 60px; width: parent.width - 48px; height: 36px;
                 spacing: 12px; alignment: center;
-                private property <length> available-width: root.width - 80px;
+                private property <length> available-width: root.ui-width - 80px;
                 // Reserve room for Cancel, then share the remaining space between the two trust actions.
                 private property <length> trust-space: self.available-width - 112px - 2 * self.spacing;
                 private property <length> fingerprint-width: min(self.trust-space / 2, max(112px, fingerprint-label.preferred-width + 20px));
@@ -4988,8 +5012,8 @@ export component MainWindow inherits Window {
     if root.custom-titlebar && !root.gallery-fullscreen: FlatSurface {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
+        width: root.ui-width;
+        height: root.ui-height;
         background: transparent;
         outline-color: UiSurface.edge;
         border-radius: window-surface.border-radius;
@@ -5068,6 +5092,7 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
     }
     }
 }

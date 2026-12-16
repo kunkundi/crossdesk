@@ -907,10 +907,12 @@ export component DisplayWindow inherits Window {
     forward-focus: input;
     title: root.display-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: 960px;
-    preferred-height: 540px + root.titlebar-height;
-    min-width: 240px;
-    min-height: 135px + root.titlebar-height;
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    preferred-width: min(960px, root.work-area-width);
+    preferred-height: min(540px + root.titlebar-height, root.work-area-height);
+    min-width: min(240px, root.work-area-width);
+    min-height: min(135px + root.titlebar-height, root.work-area-height);
     no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.custom-titlebar || root.windows-titlebar ? transparent : black;
     Rectangle {
@@ -1006,10 +1008,12 @@ export component StreamWindow inherits Window {
     in property <string> session-title: "CrossDesk";
     title: root.session-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: 1280px;
-    preferred-height: 720px + root.titlebar-height;
-    min-width: 640px;
-    min-height: 360px + root.titlebar-height;
+    in property <length> work-area-width: 16384px;
+    in property <length> work-area-height: 16384px;
+    preferred-width: min(1280px, root.work-area-width);
+    preferred-height: min(720px + root.titlebar-height, root.work-area-height);
+    min-width: min(640px, root.work-area-width);
+    min-height: min(360px + root.titlebar-height, root.work-area-height);
     no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
     background: root.native-video-enabled || root.draws-caption ? transparent : black;
     default-font-size: ImGuiFontStyle.base;

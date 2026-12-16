@@ -10,8 +10,6 @@ extern unsigned int fa_solid_900_ttf_len;
 #include "ui/model_update.h"
 #include "ui/ui_theme.h"
 #include "localization.h"
-#include "application/window_geometry.h"
-#include "application/window_presentation.h"
 #if defined(__APPLE__)
 #include "platform/window_drag.h"
 #elif defined(_WIN32)
@@ -20,8 +18,6 @@ extern unsigned int fa_solid_900_ttf_len;
 #endif
 #include <windows.h>
 #include "platform/windows/gui/stream_titlebar.h"
-#else
-#include <SDL3/SDL.h>
 #endif
 
 namespace crossdesk {
@@ -226,48 +222,6 @@ bool FileBrowserWindow::PresentsResult(uint32_t id,
   return task != history_.end() && task->second.status == status &&
       (window_->get_tasks_expanded() || dismissed_.count(id));
 }
-bool FileBrowserWindow::CenterOnScreen() {
-  auto& window = window_->window();
-  if (window.is_fullscreen() || window.is_maximized()) return true;
-#if defined(__APPLE__)
-  return CenterNativeWindowOnScreen(window.appkit_view());
-#elif defined(_WIN32)
-  const HWND hwnd = window.win32_hwnd();
-  if (!hwnd) return false;
-  MONITORINFO monitor{sizeof(MONITORINFO)};
-  RECT frame{};
-  if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor) ||
-      !GetWindowRect(hwnd, &frame)) return false;
-  const auto& bounds = monitor.rcWork;
-  const auto target = window_geometry::CenteredPosition(
-      {static_cast<int>(bounds.left), static_cast<int>(bounds.top),
-       static_cast<int>(bounds.right - bounds.left),
-       static_cast<int>(bounds.bottom - bounds.top)},
-      {static_cast<int>(frame.right - frame.left),
-       static_cast<int>(frame.bottom - frame.top)});
-  return SetWindowPos(hwnd, nullptr, target.x, target.y, 0, 0,
-      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != 0;
-#else
-#if defined(__linux__) && !defined(__OHOS__)
-  // Native Wayland placement belongs to the compositor.
-  if (window.wayland_surface()) return true;
-#endif
-  const auto position = window.position();
-  const auto size = window.size();
-  if (!size.width || !size.height) return false;
-  const SDL_Point center{position.x + static_cast<int>(size.width / 2),
-                         position.y + static_cast<int>(size.height / 2)};
-  SDL_DisplayID display = SDL_GetDisplayForPoint(&center);
-  if (!display) display = SDL_GetPrimaryDisplay();
-  SDL_Rect bounds{};
-  if (!display || !SDL_GetDisplayUsableBounds(display, &bounds)) return false;
-  const auto target = window_geometry::CenteredPosition(
-      {bounds.x, bounds.y, bounds.w, bounds.h},
-      {static_cast<int>(size.width), static_cast<int>(size.height)});
-  window.set_position(slint::PhysicalPosition({target.x, target.y}));
-  return true;
-#endif
-}
 void FileBrowserWindow::Show(bool expand_tasks) {
   if (expand_tasks) window_->set_tasks_expanded(true);
   if (!Tick()) return;
@@ -286,7 +240,16 @@ void FileBrowserWindow::ShowWhenReady() {
 #elif defined(_WIN32)
   ConfigureWindowsNativeTitlebar(window_);
 #endif
-  if (!CenterOnScreen()) return;
+  auto& window = window_->window();
+  if (!window.is_fullscreen() && !window.is_maximized()) {
+    const auto display = window_work_area::DisplayOf(window);
+    if (const auto area = window_work_area::Query(display, window.scale_factor())) {
+      auto size = window_work_area::CurrentSize(window);
+      if (size.width <= 0 || size.height <= 0) size = {900, 620};
+      fit_.Remember(display, *area);
+      fit_.Fit(window_, *area, size, &window);
+    }
+  }
   show_pending_ = false;
   window_->show();
 }
@@ -598,6 +561,11 @@ bool FileBrowserWindow::Tick() {
   const auto now = std::chrono::steady_clock::now();
   if (now < next_sync_) return true;
   next_sync_ = now + std::chrono::milliseconds(150);
+  auto& window = window_->window();
+  if (Visible() && !window.is_fullscreen() && !window.is_maximized()) {
+    if (const auto area = fit_.Changed(window))
+      fit_.Fit(window_, *area, window_work_area::CurrentSize(window));
+  }
   for (auto& event : transfers_.browser().TakeEvents(remote_)) {
     if (!event.id) {
       const bool ok = event.result.value("ok", false);
