@@ -468,8 +468,6 @@
     <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
     <string name="text_ad676972388dd903" formatted="false">"Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Redimensionner"</string>
-    <string name="text_76c1bd8a40dceede" formatted="false">"Mode de compatibilité souris"</string>
-    <string name="text_c02fb85153c55796" formatted="false">"Le stylet simule le bouton gauche de la souris et les clics brefs sont prolongés. Si les appuis du doigt échouent aussi, désactivez le tactile natif."</string>
     <string name="text_755651185711f539" formatted="false">"Tactile natif"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"Afficher"</string>
     <string name="text_145219e726b87790" formatted="false">"Masquer"</string>

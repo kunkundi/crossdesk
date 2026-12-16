@@ -468,8 +468,6 @@
     <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>
     <string name="text_ad676972388dd903" formatted="false">"轻点选中，双指缩放，再点编辑"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"调整大小"</string>
-    <string name="text_76c1bd8a40dceede" formatted="false">"鼠标兼容模式"</string>
-    <string name="text_c02fb85153c55796" formatted="false">"用触控笔模拟鼠标左键，延长短按时间。若手指轻点也无效，请同时关闭原生触控。"</string>
     <string name="text_755651185711f539" formatted="false">"原生触控"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"显示"</string>
     <string name="text_145219e726b87790" formatted="false">"隐藏"</string>

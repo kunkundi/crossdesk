@@ -468,8 +468,6 @@
     <string name="text_1eab42ae106362d7" formatted="false">"Kısa ve benzersiz bir ad girin"</string>
     <string name="text_ad676972388dd903" formatted="false">"Seçmek için dokunun, iki parmakla boyutlandırın, düzenlemek için tekrar dokunun"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Boyutu değiştir"</string>
-    <string name="text_76c1bd8a40dceede" formatted="false">"Fare uyumluluk modu"</string>
-    <string name="text_c02fb85153c55796" formatted="false">"Kalem farenin sol düğmesi gibi çalışır ve kısa tıklamaların süresi uzatılır. Parmakla dokunma da çalışmıyorsa yerel dokunmayı kapatın."</string>
     <string name="text_755651185711f539" formatted="false">"Yerel dokunma"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"Göster"</string>
     <string name="text_145219e726b87790" formatted="false">"Gizle"</string>

@@ -62,7 +62,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private final Handler gestureHandler = new Handler(Looper.getMainLooper());
     private static final long MIN_CLICK_MS = 32;
-    private boolean mouseCompatibility;
     private long leftDownTime;
     private Runnable pendingClickRelease;
     private final Runnable holdFinger = this::beginHeldDrag;
@@ -123,6 +122,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     };
     private int penPointer = -1, penDevice = NO_MOUSE;
     private boolean nativePenStroke;
+    // Only a quick, nearly stationary pen tip can become a mouse click.
+    private static final long PEN_TAP_MS = 180;
+    private final float penTapRadius;
+    private final List<float[]> pendingPen = new ArrayList<>();
+    private final Runnable holdPen = this::startNativePen;
+    private long penTapDeadline;
+    private float penDownX, penDownY;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
@@ -183,11 +189,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     boolean nativeTouchEnabled() { return nativeTouch; }
-    void setMouseCompatibility(boolean enabled) {
-        if (mouseCompatibility == enabled) return;
-        releaseMouse();
-        mouseCompatibility = enabled;
-    }
     void setNativeTouch(boolean enabled) {
         boolean active = enabled && session.supportsNativeTouch();
         if (active == nativeTouch) return;
@@ -395,6 +396,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         this.huaweiHonorInput = huaweiHonorInput;
         float density = getResources().getDisplayMetrics().density;
         fingerTapRadius = 10 * density;
+        penTapRadius = 2 * density;
         scrollStepPx = 16 * density;
         scroll = new TwoFingerScroll(scrollStepPx);
         synthesizedWheel = new SynthesizedMouseWheel(
@@ -607,7 +609,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         this.x = x; this.y = y;
         if (flag == 1) viewport.recordPrimaryInput(y);
         if((flag==1||flag==3||flag==5)&&remoteFocusChanged!=null)remoteFocusChanged.run();
-        if (mouseCompatibility && clickRelease) {
+        // Leave physical mouse buttons and accessibility-injected taps alone.
+        if (clickRelease && (penPointer >= 0 ||
+                (fingerDown != null && fingerDown.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER))) {
             // Space the edges for older hosts too. New Windows hosts also
             // enforce the interval if both packets arrive together.
             pendingClickRelease = () -> {
@@ -1107,16 +1111,36 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private void cancelPen() {
         if (penPointer < 0) return;
-        if (nativePenStroke) session.touch(new float[0]);
+        if (!pendingPen.isEmpty()) clearPendingPen();
+        else if (nativePenStroke) session.touch(new float[0]);
         else mouseInput.gestureLeft(false);
         penPointer = -1;
         penDevice = NO_MOUSE;
     }
 
+    private void clearPendingPen() {
+        gestureHandler.removeCallbacks(holdPen);
+        pendingPen.clear();
+    }
+
+    private void startNativePen() {
+        if (pendingPen.isEmpty()) return;
+        if (session.isViewOnly() || !session.supportsNativePen()) {
+            cancelPen();
+            return;
+        }
+        viewport.recordPrimaryInput(pendingPen.get(0)[3]);
+        if (remoteFocusChanged != null) remoteFocusChanged.run();
+        // Replay the original coordinates, pressure and tilt in sample order.
+        for (float[] sample : pendingPen) session.pen(sample);
+        clearPendingPen();
+    }
+
     private void penSample(MotionEvent event, int index, int history, int phase) {
         boolean current = history < 0;
-        float px = viewport.normalizedX(current ? event.getX(index) : event.getHistoricalX(index, history));
-        float py = viewport.normalizedY(current ? event.getY(index) : event.getHistoricalY(index, history));
+        float rawX = current ? event.getX(index) : event.getHistoricalX(index, history);
+        float rawY = current ? event.getY(index) : event.getHistoricalY(index, history);
+        float px = viewport.normalizedX(rawX), py = viewport.normalizedY(rawY);
         if (!nativePenStroke) {
             mouseInput.move(px, py);
             if (phase != 1) mouseInput.gestureLeft(phase == 0, phase == 2);
@@ -1131,8 +1155,42 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         int tiltY = (int)Math.round(Math.toDegrees(Math.atan2(-radius * Math.cos(orientation), height)));
         int flags = (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 ? 1 : 0;
         if (event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER) flags |= 2;
-        session.pen(new float[]{0, phase, px, py, phase == 2 ? 0 : Math.max(0, Math.min(1, pressure)),
-                Math.max(-90, Math.min(90, tiltX)), Math.max(-90, Math.min(90, tiltY)), flags});
+        float[] sample = {0, phase, px, py, phase == 2 ? 0 : Math.max(0, Math.min(1, pressure)),
+                Math.max(-90, Math.min(90, tiltX)), Math.max(-90, Math.min(90, tiltY)), flags};
+        if (phase != 0 && pendingPen.isEmpty()) {
+            session.pen(sample);
+            return;
+        }
+
+        long time = current ? event.getEventTime() : event.getHistoricalEventTime(history);
+        if (phase == 0) {
+            penDownX = rawX;
+            penDownY = rawY;
+            penTapDeadline = time + PEN_TAP_MS;
+        }
+        boolean moved = Math.hypot(rawX - penDownX, rawY - penDownY) > penTapRadius;
+        if (phase == 2 && moved) {
+            // Windows can reuse the last contact position on pen up. Keep a
+            // short stroke whose first significant movement arrived on lift.
+            float[] end = pendingPen.get(pendingPen.size() - 1).clone();
+            end[1] = 1;
+            end[2] = px;
+            end[3] = py;
+            pendingPen.add(end);
+        }
+        pendingPen.add(sample);
+        if (moved || time >= penTapDeadline || flags != 0 ||
+                (event.getButtonState() & MotionEvent.BUTTON_STYLUS_SECONDARY) != 0) {
+            startNativePen();
+        } else if (phase == 0) {
+            gestureHandler.postAtTime(holdPen, penTapDeadline);
+        } else if (phase == 2) {
+            // Commit just one route. A native down could already have clicked.
+            float[] down = pendingPen.get(0);
+            clearPendingPen();
+            mouseInput.move(down[2], down[3]);
+            mouseInput.click(1, 2);
+        }
     }
 
     private boolean handlePen(MotionEvent event) {
@@ -1154,17 +1212,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             penPointer = event.getPointerId(changed);
             penDevice = event.getDeviceId();
             setHardwarePointerDevice(penDevice);
-            nativePenStroke = !mouseCompatibility && session.supportsNativePen();
-            if (nativePenStroke) {
-                viewport.recordPrimaryInput(viewport.normalizedY(event.getY(changed)));
-                if (remoteFocusChanged != null) remoteFocusChanged.run();
-            }
+            nativePenStroke = session.supportsNativePen();
             penSample(event, changed, -1, 0);
             return true;
         }
         if (event.getDeviceId() != penDevice) return true;
         int index = event.findPointerIndex(penPointer);
-        if (action == MotionEvent.ACTION_CANCEL || (nativePenStroke && !session.supportsNativePen())) {
+        if (action == MotionEvent.ACTION_CANCEL || session.isViewOnly() ||
+                (nativePenStroke && !session.supportsNativePen())) {
             cancelPen();
         } else if (index >= 0 && action == MotionEvent.ACTION_MOVE) {
             for (int h = 0; h < event.getHistorySize(); h++) penSample(event, index, h, 1);
@@ -1172,6 +1227,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         } else if (index == changed && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)) {
             if (Build.VERSION.SDK_INT >= 33 && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) cancelPen();
             else {
+                for (int h = 0; h < event.getHistorySize(); h++) penSample(event, index, h, 1);
                 penSample(event, index, -1, 2);
                 penPointer = -1;
                 penDevice = NO_MOUSE;
