@@ -18,7 +18,7 @@ bool ConfigureWhiteWindowChrome(void* slint_view);
 // Centers the complete AppKit window frame in its screen's usable area.
 // Returns false until its native window and screen are ready.
 bool CenterNativeWindowOnScreen(void* slint_view);
-DisplayResolution MacWindowDesktopResolution(void* slint_view);
+DisplayResolution MacPrimaryDesktopResolution();
 
 // Configures the connection or DeskHub window with a white native titlebar.
 // Only DeskHub is resizable. |slint_view| is its AppKit NSView*.

@@ -1001,17 +1001,12 @@ SDL_DisplayID DisplayForSlintWindow(const slint::Window& window) {
   return display != 0 ? display : SDL_GetPrimaryDisplay();
 }
 
-DisplayResolution ControllerDisplayResolution(const slint::Window& window) {
+DisplayResolution ControllerPrimaryDisplayResolution() {
 #if defined(__APPLE__)
-  return MacWindowDesktopResolution(window.appkit_view());
+  return MacPrimaryDesktopResolution();
 #else
-#if defined(__linux__) && !defined(__OHOS__)
-  // A native Wayland window has no global position.
-  const auto display = window.wayland_surface() || !CanUseGlobalPointerPosition()
-                           ? SDL_GetPrimaryDisplay() : DisplayForSlintWindow(window);
-#else
-  const auto display = DisplayForSlintWindow(window);
-#endif
+  const auto display = SDL_GetPrimaryDisplay();
+  if (!display) return {};
   const auto* mode = SDL_GetCurrentDisplayMode(display);
   return mode ? DisplayResolution{mode->w, mode->h} : DisplayResolution{};
 #endif
@@ -5395,7 +5390,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
       if (follow && !props.view_only_ && view.Visible()) {
         if (!state.pending && now >= view.next_controller_resolution_poll) {
           view.next_controller_resolution_poll = now + 500;
-          const auto target = ControllerDisplayResolution(view.window->window());
+          const auto target = ControllerPrimaryDisplayResolution();
           if (state.BeginFollowing(*display, target, now)) change = state.requested;
         }
       } else {

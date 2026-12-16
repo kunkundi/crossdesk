@@ -16366,19 +16366,19 @@
       "tr": "Doğrudan bağlanmak için boş bırakın.",
       "he": "לחיבור ישיר יש להשאיר את השדה ריק."
     },
-    "跟随控制端": {
-      "zh-Hans": "跟随控制端",
-      "en": "Match controller display",
-      "ru": "Как на управляющем устройстве",
-      "zh-Hant": "跟隨控制端",
-      "ja": "操作端の画面に合わせる",
-      "ko": "제어 기기 화면에 맞춤",
-      "de": "An Steuergerät anpassen",
-      "fr": "Adapter à l’écran de contrôle",
-      "es": "Ajustar a la pantalla de control",
-      "pt-BR": "Ajustar à tela do controlador",
-      "tr": "Denetleyici ekranıyla eşleştir",
-      "he": "התאמה למסך המכשיר השולט"
+    "跟随控制端主屏": {
+      "zh-Hans": "跟随控制端主屏",
+      "en": "Match local primary display",
+      "ru": "Как на основном экране ПК",
+      "zh-Hant": "跟隨控制端主螢幕",
+      "ja": "操作端のメイン画面に合わせる",
+      "ko": "제어 기기의 주 화면에 맞춤",
+      "de": "Wie lokaler Hauptbildschirm",
+      "fr": "Comme l’écran principal local",
+      "es": "Igualar pantalla principal local",
+      "pt-BR": "Usar tela principal local",
+      "tr": "Yerel ana ekranla eşleştir",
+      "he": "התאמה למסך הראשי המקומי"
     }
   },
   "desktop": {
@@ -16742,7 +16742,7 @@
     "signaling_proxy": "HTTP 代理",
     "signaling_proxy_hint": "proxy:8080（留空直连）",
     "signaling_proxy_invalid": "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-    "follow_controller_resolution": "跟随控制端"
+    "follow_controller_resolution": "跟随控制端主屏"
   },
   "slint": [
     "此端口已被占用，",
@@ -17714,7 +17714,7 @@
       "HTTP 代理",
       "proxy:8080（留空直连）",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-      "跟随控制端"
+      "跟随控制端主屏"
     ],
     "android": [
       "实体按键替代",

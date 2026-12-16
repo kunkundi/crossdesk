@@ -560,12 +560,14 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
-DisplayResolution MacWindowDesktopResolution(void *opaque_slint_view) {
-  NSView *view = (__bridge NSView *)opaque_slint_view;
-  NSScreen *screen = view.window.screen;
-  if (!screen) return {};
-  const NSSize size = screen.frame.size;
-  return {int(size.width), int(size.height)};
+DisplayResolution MacPrimaryDesktopResolution() {
+  @autoreleasepool {
+    // AppKit lists the primary display first. mainScreen follows the key window.
+    NSScreen *primary = NSScreen.screens.firstObject;
+    if (!primary) return {};
+    const NSSize size = primary.frame.size;
+    return {int(size.width), int(size.height)};
+  }
 }
 
 bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
