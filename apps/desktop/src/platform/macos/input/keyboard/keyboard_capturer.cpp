@@ -604,23 +604,65 @@ int PlatformKeyboardCapturer::Unhook() {
   return 0;
 }
 
-inline bool IsFunctionKey(int key_code) {
+static bool IsFunctionKey(CGKeyCode key_code) {
   switch (key_code) {
-    case 0x7A:
-    case 0x78:
-    case 0x63:
-    case 0x76:
-    case 0x60:
-    case 0x61:
-    case 0x62:
-    case 0x64:
-    case 0x65:
-    case 0x6D:
-    case 0x67:
-    case 0x6F:
+    case kVK_F1:
+    case kVK_F2:
+    case kVK_F3:
+    case kVK_F4:
+    case kVK_F5:
+    case kVK_F6:
+    case kVK_F7:
+    case kVK_F8:
+    case kVK_F9:
+    case kVK_F10:
+    case kVK_F11:
+    case kVK_F12:
       return true;
     default:
       return false;
+  }
+}
+
+// Quartz can copy the previous key's Fn, NumericPad and Help bits from the
+// HID source. Derive them from the current key on both down and up instead.
+static CGEventFlags KeyClassFlags(CGKeyCode key_code) {
+  if (IsFunctionKey(key_code)) return kCGEventFlagMaskSecondaryFn;
+  switch (key_code) {
+    case kVK_LeftArrow:
+    case kVK_RightArrow:
+    case kVK_DownArrow:
+    case kVK_UpArrow:
+      return kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
+    case kVK_Help:
+      return kCGEventFlagMaskHelp | kCGEventFlagMaskSecondaryFn;
+    case kVK_F13:  // Print Screen
+    case kVK_Home:
+    case kVK_End:
+    case kVK_PageUp:
+    case kVK_PageDown:
+    case kVK_ForwardDelete:
+    case kVK_ANSI_KeypadClear:
+      return kCGEventFlagMaskSecondaryFn;
+    case kVK_ANSI_Keypad0:
+    case kVK_ANSI_Keypad1:
+    case kVK_ANSI_Keypad2:
+    case kVK_ANSI_Keypad3:
+    case kVK_ANSI_Keypad4:
+    case kVK_ANSI_Keypad5:
+    case kVK_ANSI_Keypad6:
+    case kVK_ANSI_Keypad7:
+    case kVK_ANSI_Keypad8:
+    case kVK_ANSI_Keypad9:
+    case kVK_ANSI_KeypadDecimal:
+    case kVK_ANSI_KeypadMultiply:
+    case kVK_ANSI_KeypadPlus:
+    case kVK_ANSI_KeypadDivide:
+    case kVK_ANSI_KeypadMinus:
+    case kVK_ANSI_KeypadEnter:
+      return kCGEventFlagMaskNumericPad;
+    default:
+      return 0;
   }
 }
 
@@ -705,24 +747,12 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       return -1;
     }
 
-    // Quartz classifies function, navigation and keypad keys on both edges.
-    // Keep those bits while taking shortcut modifiers from the remote session.
-    constexpr CGEventFlags key_class = kCGEventFlagMaskSecondaryFn |
-                                       kCGEventFlagMaskNumericPad |
-                                       kCGEventFlagMaskHelp;
-    CGEventFlags flags = CGEventGetFlags(event) & key_class;
-    flags |= ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+    CGEventFlags modifiers =
+        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
     if (caps_locked) {
-      flags |= kCGEventFlagMaskAlphaShift;
+      modifiers |= kCGEventFlagMaskAlphaShift;
     }
-    if (keypad_enter) flags |= kCGEventFlagMaskNumericPad;
-    // Physical arrow events carry both flags. macOS uses them to match the
-    // user's Mission Control and Spaces shortcuts in the normal event stream.
-    if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||
-        cg_key_code == kVK_DownArrow || cg_key_code == kVK_UpArrow) {
-      flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
-    }
-    CGEventSetFlags(event, flags);
+    CGEventSetFlags(event, modifiers | KeyClassFlags(cg_key_code));
     CGEventSetIntegerValueField(event, kCGEventSourceUserData,
                                kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, event);
@@ -737,6 +767,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
         LOG_ERROR("CGEventCreateKeyboardEvent failed for fn release");
         return -1;
       }
+      CGEventSetFlags(fn_release_event, modifiers);
       CGEventSetIntegerValueField(fn_release_event, kCGEventSourceUserData,
                                  kCrossDeskInjectedEvent);
       CGEventPost(kCGHIDEventTap, fn_release_event);
