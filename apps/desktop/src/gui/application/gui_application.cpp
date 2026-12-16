@@ -1020,11 +1020,7 @@ void SendDisplayResolution(gui_detail::RemoteSession& session, const DisplayReso
   if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
                                    session.control_data_label_.c_str()) != 0) {
     std::lock_guard lock(session.display_resolution_mutex_);
-    auto& state = session.display_resolution_;
-    if (state.requested.request_id == change.request_id && state.pending) {
-      state.pending = false;
-      state.failed = true;
-    }
+    session.display_resolution_.RetryableFailure(change.request_id, SDL_GetTicks());
   }
 }
 
@@ -3252,7 +3248,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         state.requested.display_key.clear();
         state.failed = !remote_resolutions_.Remember(props->device_preference_key_,
                                                      current->CurrentPreference(), follow);
-        state.last_follow_target.reset();
+        state.follow.reset();
         view.next_controller_resolution_poll = 0;
         return;
       }
@@ -5394,13 +5390,13 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           if (state.BeginFollowing(*display, target, now)) change = state.requested;
         }
       } else {
-        state.last_follow_target.reset();
+        if (!follow) state.follow.reset();
         view.next_controller_resolution_poll = 0;
       }
       enabled = !props.view_only_ && !state.pending;
-      failed = state.failed;
+      failed = state.ShowFailure();
     } else {
-      state.last_follow_target.reset();
+      state.follow.reset();
     }
   }
   if (change) SendDisplayResolution(props, *change);

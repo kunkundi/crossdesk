@@ -320,7 +320,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       std::lock_guard lock(props->display_resolution_mutex_);
       const auto confirmed = props->display_resolution_.Complete(
-          remote_action.resolution_change, std::move(remote_action.display_resolutions));
+          remote_action.resolution_change, std::move(remote_action.display_resolutions),
+          SDL_GetTicks());
       if (confirmed && !runtime->remote_resolutions_.Remember(props->device_preference_key_, *confirmed))
         LOG_WARN("Could not save remote display resolution");
     }
@@ -538,7 +539,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (is_client_mode) {
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->display_resolution_mutex_);
-        props->display_resolution_.displays = std::move(remote_action.display_resolutions);
+        props->display_resolution_.UpdateDisplays(std::move(remote_action.display_resolutions));
       }
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);
