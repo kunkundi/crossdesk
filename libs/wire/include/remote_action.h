@@ -200,6 +200,7 @@ struct CursorImage {
   int32_t hotspot_y = 0;
   float scale_factor = 1.0f;
   std::string data;  // Base64-encoded PNG.
+  std::string and_xor_mask{};  // Optional Base64-encoded monochrome cursor planes.
 };
 
 enum class HostPlatform { Unknown, Windows, MacOS, Linux, IOS, Android, HarmonyOS };

@@ -85,6 +85,7 @@ inline std::shared_ptr<const CapturedCursorImage> ReadWindowsCursorImage(
   image->scale_factor = 1.0f;
   image->rgba.resize(count * 4);
   std::vector<size_t> invert;
+  bool has_fixed_black = false;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       const size_t index = size_t(y) * width + x;
@@ -112,14 +113,36 @@ inline std::shared_ptr<const CapturedCursorImage> ReadWindowsCursorImage(
         out[2] = bgra[0];
       } else if (xor_mask) {
         out[0] = out[1] = out[2] = 255;
+      } else {
+        has_fixed_black = true;
       }
     }
   }
+  if (invert.empty()) return image;
+  if (!icon.hbmColor) {
+    // Preserve the original planes before adding an outline to the PNG.
+    // Drop the DIB row padding, including any unused bits in the last byte.
+    const size_t stride = image->MaskStride();
+    image->and_xor_mask.resize(image->MaskSize());
+    for (int y = 0; y < mask_height; ++y) {
+      auto* row = image->and_xor_mask.data() + y * stride;
+      std::copy_n(mask.data() + y * mask_stride, stride, row);
+      if (width % 8) row[stride - 1] &= 0xff << (8 - width % 8);
+    }
+  }
+
+  // Static RGBA cannot invert the background. Use white inside the fixed
+  // black border of Windows Inverted cursors. Keep pure XOR strokes black
+  // with a white outline.
+  const uint8_t fill = has_fixed_black ? 255 : 0;
   const auto outline = [&](size_t index) {
     auto* pixel = image->rgba.data() + index * 4;
-    if (pixel[3] == 0) std::fill_n(pixel, 4, uint8_t{255});
+    if (pixel[3] != 0) return;
+    std::fill_n(pixel, 3, static_cast<uint8_t>(255 - fill));
+    pixel[3] = 255;
   };
   for (size_t index : invert) {
+    std::fill_n(image->rgba.data() + index * 4, 3, fill);
     if (index % width > 0) outline(index - 1);
     if (index % width + 1 < size_t(width)) outline(index + 1);
     if (index >= size_t(width)) outline(index - width);

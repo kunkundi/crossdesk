@@ -44,27 +44,31 @@ bool CursorPngInflatesWithinBounds(const std::vector<uint8_t>& png,
   return false;
 }
 
-}  // namespace
-
-std::shared_ptr<const CapturedCursorImage> DecodeCursorImage(const CursorImage& image) {
-  const auto& data = image.data;
-  if (data.empty() || data.size() > kMaxCursorImageBase64 || data.size() % 4 != 0 ||
-      image.width == 0 || image.height == 0 ||
-      image.width > kMaxCursorImageEdge || image.height > kMaxCursorImageEdge ||
-      !std::isfinite(image.scale_factor) || image.scale_factor <= 0)
-    return {};
+std::vector<uint8_t> DecodeBase64(const std::string& data) {
+  if (data.empty() || data.size() > kMaxCursorImageBase64 || data.size() % 4 != 0) return {};
   const size_t padding = data.back() != '=' ? 0 : data[data.size() - 2] == '=' ? 2 : 1;
   const auto alphabet = [](unsigned char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
            (c >= '0' && c <= '9') || c == '+' || c == '/';
   };
   if (!std::all_of(data.begin(), data.end() - padding, alphabet)) return {};
-  std::vector<uint8_t> png(data.size() / 4 * 3);
-  const int decoded = EVP_DecodeBlock(png.data(),
+  std::vector<uint8_t> bytes(data.size() / 4 * 3);
+  const int decoded = EVP_DecodeBlock(bytes.data(),
       reinterpret_cast<const unsigned char*>(data.data()), static_cast<int>(data.size()));
   if (decoded < 0 || size_t(decoded) < padding) return {};
-  png.resize(size_t(decoded) - padding);
+  bytes.resize(size_t(decoded) - padding);
+  return bytes;
+}
 
+}  // namespace
+
+std::shared_ptr<const CapturedCursorImage> DecodeCursorImage(const CursorImage& image) {
+  if (image.width == 0 || image.height == 0 ||
+      image.width > kMaxCursorImageEdge || image.height > kMaxCursorImageEdge ||
+      !std::isfinite(image.scale_factor) || image.scale_factor <= 0)
+    return {};
+
+  const auto png = DecodeBase64(image.data);
   constexpr uint8_t signature[] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
   if (png.size() < 33 || !std::equal(std::begin(signature), std::end(signature), png.begin()))
     return {};
@@ -87,6 +91,11 @@ std::shared_ptr<const CapturedCursorImage> DecodeCursorImage(const CursorImage& 
   result->hotspot_y = std::clamp(image.hotspot_y, 0, height);
   result->scale_factor = image.scale_factor;
   result->rgba.assign(pixels.get(), pixels.get() + size_t(width) * height * 4);
+  // An absent or malformed optional mask must not discard the PNG.
+  if (image.and_xor_mask.size() == 4 * ((result->MaskSize() + 2) / 3)) {
+    auto mask = DecodeBase64(image.and_xor_mask);
+    if (mask.size() == result->MaskSize()) result->and_xor_mask = std::move(mask);
+  }
   return result;
 }
 

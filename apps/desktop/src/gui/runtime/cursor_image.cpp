@@ -8,6 +8,21 @@
 #include "thumbnail/stb_image_write.h"
 
 namespace crossdesk {
+namespace {
+
+std::string EncodeBase64(const std::vector<uint8_t>& bytes) {
+  const size_t size = 4 * ((bytes.size() + 2) / 3);
+  if (size == 0 || size > kMaxCursorImageBase64) return {};
+  std::string data(size + 1, '\0');  // EVP_EncodeBlock appends a terminator.
+  if (EVP_EncodeBlock(reinterpret_cast<unsigned char*>(data.data()), bytes.data(),
+                      static_cast<int>(bytes.size())) != static_cast<int>(size))
+    return {};
+  data.resize(size);
+  return data;
+}
+
+}  // namespace
+
 uint64_t CursorImageId(const CapturedCursorImage& image) {
   uint64_t hash = 14695981039346656037ull;
   const auto add = [&](uint8_t byte) { hash = (hash ^ byte) * 1099511628211ull; };
@@ -21,6 +36,7 @@ uint64_t CursorImageId(const CapturedCursorImage& image) {
     for (int shift = 0; shift < 32; shift += 8) add(field >> shift);
   }
   for (const auto byte : image.rgba) add(byte);
+  for (const auto byte : image.and_xor_mask) add(byte);
   return hash != 0 ? hash : 1;
 }
 
@@ -39,18 +55,12 @@ std::string EncodeCursorImage(const CapturedCursorImage& image, uint64_t id) {
   if (!stbi_write_png_to_func(write, &png, image.width, image.height, 4,
                             image.rgba.data(), image.width * 4))
     return {};
-  const size_t size = 4 * ((png.size() + 2) / 3);
-  if (size == 0 || size > kMaxCursorImageBase64) return {};
-  std::string data(size + 1, '\0');  // EVP_EncodeBlock appends a terminator.
-  if (EVP_EncodeBlock(reinterpret_cast<unsigned char*>(data.data()), png.data(),
-                      static_cast<int>(png.size())) != static_cast<int>(size))
-    return {};
-  data.resize(size);
-
   RemoteAction action{};
   action.type = ControlType::cursor_image;
   action.cursor_bitmap = {id, image.width, image.height, image.hotspot_x,
-                          image.hotspot_y, image.scale_factor, std::move(data)};
+                          image.hotspot_y, image.scale_factor, EncodeBase64(png)};
+  if (image.and_xor_mask.size() == image.MaskSize())
+    action.cursor_bitmap.and_xor_mask = EncodeBase64(image.and_xor_mask);
   return action.to_json();
 }
 

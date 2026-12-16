@@ -366,6 +366,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                      {"hotspot_x", image.hotspot_x}, {"hotspot_y", image.hotspot_y},
                      {"scale_factor", image.scale_factor}, {"encoding", "png"},
                      {"data", image.data}});
+      // Keep the PNG usable by peers with the original message size limit.
+      if (!image.and_xor_mask.empty() &&
+          image.and_xor_mask.size() <= kMaxCursorImageBase64 - image.data.size())
+        object["and_xor_mask"] = image.and_xor_mask;
       break;
     }
     case ControlType::video_codec_status:
@@ -643,6 +647,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
         image.scale_factor = object.value("scale_factor", 1.0f);
         image.data = object.at("data").get<std::string>();
         if (!ValidCursorImage(image)) return false;
+        const auto mask = object.find("and_xor_mask");
+        if (mask != object.end() && mask->is_string() &&
+            mask->get_ref<const std::string&>().size() <= kMaxCursorImageBase64 - image.data.size())
+          image.and_xor_mask = mask->get<std::string>();
         output.cursor_bitmap = std::move(image);
         break;
       }
