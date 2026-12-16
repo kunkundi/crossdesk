@@ -23,6 +23,12 @@ constexpr bool IsPrivacyScreenModeSupported(PrivacyScreenMode mode) {
 #if defined(_WIN32) && !defined(_WIN64)
   return mode == PrivacyScreenMode::display_off;
 #else
+#ifdef __APPLE__
+  if (mode == PrivacyScreenMode::display_off) {
+    if (__builtin_available(macOS 14.0, *)) return true;
+    return false;
+  }
+#endif
   for (auto supported : kPrivacyScreenModes)
     if (mode == supported) return true;
   return false;

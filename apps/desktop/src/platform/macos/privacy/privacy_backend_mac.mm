@@ -17,6 +17,7 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
+#include "privacy_screen_mode.h"
 #include "rd_log.h"
 #include "../input/mac_injected_event.h"
 
@@ -309,15 +310,8 @@ class MacPrivacyBackend final : public PrivacyBackend {
   }
   PrivacyCapabilities Query() override { return QueryForMode(false); }
   PrivacyCapabilities QueryForMode(bool display_off) override {
-    // Cover and black-screen overlays only need ScreenCaptureKit window
-    // exclusion, which works on macOS 13+. Turning physical displays off still
-    // depends on the macOS 14 virtual-display isolation path.
-    if (display_off) {
-      bool available = false;
-      if (@available(macOS 14.0, *)) available = true;
-      if (!available)
-        return {false, false, "Turning off physical displays requires macOS 14 or newer"};
-    }
+    if (display_off && !IsPrivacyScreenModeSupported(PrivacyScreenMode::display_off))
+      return {false, false, "Turning off physical displays requires macOS 14 or newer"};
     if (!CGPreflightScreenCaptureAccess())
       return {false, false, "Grant Screen Recording permission to use privacy screen"};
     if (!AXIsProcessTrusted())

@@ -338,13 +338,15 @@ int ConfigCenter::Load(LoadMode mode) {
 #endif
 #if defined(_WIN32) || defined(__APPLE__)
   // Older versions allowed both switches to be set. Display-off took precedence.
-  // Preserve the saved mode even if it is unavailable on this architecture.
-  // Switching to physical display-off requires the user's explicit selection.
+  // Never switch to display-off implicitly on Windows x86. On macOS 13, use
+  // a black cover for a profile that requests physical display isolation.
   auto privacy_mode = kPrivacyScreenModes[0];
-  if (ini_->GetBoolValue(section_, "privacy_display_off", false))
-    privacy_mode = PrivacyScreenMode::display_off;
-  else if (ini_->GetBoolValue(section_, "privacy_black_screen", false))
+  if (ini_->GetBoolValue(section_, "privacy_display_off", false)) {
+    privacy_mode = IsPrivacyScreenModeSupported(PrivacyScreenMode::display_off)
+                       ? PrivacyScreenMode::display_off : PrivacyScreenMode::black;
+  } else if (ini_->GetBoolValue(section_, "privacy_black_screen", false)) {
     privacy_mode = PrivacyScreenMode::black;
+  }
   privacy_screen_mode_.store(privacy_mode);
 #elif defined(__linux__) && !defined(__OHOS__)
   persist_config_migration |= ini_->Delete(section_, "privacy_black_screen");
