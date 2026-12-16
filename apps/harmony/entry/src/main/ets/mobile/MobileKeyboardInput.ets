@@ -106,21 +106,28 @@ export class MobileKeyboardInput {
       this.raw.has(KeyCode.KEYCODE_ALT_LEFT);
   }
 
-  private windowsTypingKey(event: KeyEvent): number {
+  private imeTypingKey(event: KeyEvent): number {
     const code = event.keyCode;
     const ch = event.unicode ?? 0;
     if (code === KeyCode.KEYCODE_SPACE) return code;
     if (ch >= 65 && ch <= 90) return KeyCode.KEYCODE_A + ch - 65;
     if (ch >= 97 && ch <= 122) return KeyCode.KEYCODE_A + ch - 97;
-    if (ch >= 48 && ch <= 57 && !event.getModifierKeyState?.(['Shift'])) return KeyCode.KEYCODE_0 + ch - 48;
-    // ArkUI can report only a key code before the IME. These keys spell pinyin,
-    // separate syllables, page through candidates and select one.
-    if (!ch && ((code >= KeyCode.KEYCODE_A && code <= KeyCode.KEYCODE_Z) ||
-        (code >= KeyCode.KEYCODE_0 && code <= KeyCode.KEYCODE_9))) return code;
-    if ((code === KeyCode.KEYCODE_APOSTROPHE && (!ch || ch === 39)) ||
-        (code === KeyCode.KEYCODE_COMMA && (!ch || ch === 44)) ||
-        (code === KeyCode.KEYCODE_PERIOD && (!ch || ch === 46))) return code;
-    return 0;
+    if (!ch && code >= KeyCode.KEYCODE_A && code <= KeyCode.KEYCODE_Z) return code;
+
+    // ArkUI can omit Unicode before the IME. When present, only forward a
+    // punctuation key if the remote key and Shift would produce that symbol.
+    const shift = this.raw.has(KeyCode.KEYCODE_SHIFT_LEFT) || this.raw.has(KeyCode.KEYCODE_SHIFT_RIGHT) ||
+      event.getModifierKeyState?.(['Shift']);
+    if (ch >= 48 && ch <= 57 && !shift) return KeyCode.KEYCODE_0 + ch - 48;
+    let expected = 0;
+    if (code >= KeyCode.KEYCODE_0 && code <= KeyCode.KEYCODE_9) {
+      expected = (shift ? ')!@#$%^&*(' : '0123456789').charCodeAt(code - KeyCode.KEYCODE_0);
+    } else if (code === KeyCode.KEYCODE_COMMA || code === KeyCode.KEYCODE_PERIOD) {
+      expected = (shift ? '<>' : ',.').charCodeAt(code - KeyCode.KEYCODE_COMMA);
+    } else if (code >= KeyCode.KEYCODE_GRAVE && code <= KeyCode.KEYCODE_SLASH) {
+      expected = (shift ? '~_+{}|:"?' : "`-=[]\\;'/").charCodeAt(code - KeyCode.KEYCODE_GRAVE);
+    }
+    return expected !== 0 && (!ch || ch === expected) ? code : 0;
   }
 
   private forwardKey(code: number, target: number, down: boolean): void {
@@ -129,7 +136,7 @@ export class MobileKeyboardInput {
     if (down || !Array.from(this.raw.values()).includes(target)) this.physical(target, down);
   }
 
-  preIme(event: KeyEvent, windowsHost: boolean): boolean {
+  preIme(event: KeyEvent, preferImeKeys: boolean): boolean {
     if (!this.enabled || event.keyCode === KeyCode.KEYCODE_BACK ||
         (event.type !== KeyType.Down && event.type !== KeyType.Up)) return false;
     const code = event.keyCode;
@@ -152,11 +159,11 @@ export class MobileKeyboardInput {
     if ((printable || editing) && !this.shortcutHeld() &&
         !event.getModifierKeyState?.(['Ctrl']) && event.metaKey !== 1 &&
         (!event.getModifierKeyState?.(['Alt']) || this.raw.has(KeyCode.KEYCODE_ALT_RIGHT))) {
-      // Let the Windows IME compose hardware pinyin. AltGr and an active local
+      // Let the remote IME compose hardware input. AltGr and an active local
       // composition still belong to the HarmonyOS input method.
-      if (down && windowsHost && !this.systemKeyboardShown && !this.preview && !this.raw.has(KeyCode.KEYCODE_ALT_RIGHT) &&
+      if (down && preferImeKeys && !this.systemKeyboardShown && !this.preview && !this.raw.has(KeyCode.KEYCODE_ALT_RIGHT) &&
           !event.getModifierKeyState?.(['Alt'])) {
-        const target = this.windowsTypingKey(event);
+        const target = this.imeTypingKey(event);
         if (target) {
           this.forwardKey(code, target, true);
           return true;

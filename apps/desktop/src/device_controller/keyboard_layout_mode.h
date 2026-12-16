@@ -11,19 +11,19 @@
 
 namespace crossdesk {
 
-// Group control uses the lowest mode requested by any peer.
-// PhysicalWithText accepts commits from typing tools but keeps ordinary keys
-// physical. ImeFallback is for hosts that cannot report their active IME.
+// Group control uses the lowest mode requested by any peer. Keep physical
+// keys first, then let a host that needs punctuation keys take precedence
+// over an older Mac that cannot report its input method.
 enum class KeyboardLayoutMode {
   Physical,
-  PhysicalWithText,
-  ImeFallback,
+  PhysicalWithText,  // Only committed text from typing tools uses the text channel.
   Ime,
+  ImeFallback,
   Text
 };
 
 inline bool TranslatesLayoutKeys(KeyboardLayoutMode mode) {
-  return mode >= KeyboardLayoutMode::ImeFallback;
+  return mode >= KeyboardLayoutMode::Ime;
 }
 
 struct TypingKey {

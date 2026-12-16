@@ -1477,7 +1477,8 @@ private struct RemoteComputerKeyboard: View {
             }
         case let .stroke(keyCode):
             inputContext.remoteFocusWillChange()
-            if session.supportsTextInput && !session.preferences.gameMode && activeModifiers.isSubset(of: [0x10]),
+            if session.supportsTextInput && !session.prefersImeKeys && !session.preferences.gameMode,
+               activeModifiers.isSubset(of: [0x10]),
                inputContext.physicalKeyboard?.shortcutHeld != true,
                let text = key.character(shift: activeModifiers.contains(0x10)) {
                 _ = session.sendSystemTextEdit(deleting: 0, inserting: text)

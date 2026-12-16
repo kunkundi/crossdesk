@@ -43,7 +43,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; capture_method?: string; }
@@ -70,6 +70,7 @@ export class MobileState {
   cursorBitmap?: CursorBitmap;
   hostCursor: HostCursor | undefined = undefined;
   supportsTextInput: boolean = false;
+  prefersImeKeys: boolean = false;
   supportsNativeTouch: boolean = false;
   supportsNativePen: boolean = false;
   supportsRelativeMouse: boolean = false;
@@ -505,6 +506,7 @@ export class MobileController {
     this.state.cursorBitmap = undefined;
     this.state.hostCursor = undefined;
     this.state.supportsTextInput = false;
+    this.state.prefersImeKeys = false;
     this.state.supportsNativeTouch = false;
     this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
@@ -1199,6 +1201,8 @@ export class MobileController {
       const textInput = info.supports_text_input === true;
       if (this.state.supportsTextInput !== textInput) this.release();
       this.state.supportsTextInput = textInput;
+      this.state.prefersImeKeys = info.platform === 'windows' ||
+        (info.platform === 'macos' && info.prefers_ime_keys !== false);
       this.state.supportsNativeTouch = info.supports_native_touch === true;
       this.state.supportsNativePen = info.supports_native_pen === true;
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;

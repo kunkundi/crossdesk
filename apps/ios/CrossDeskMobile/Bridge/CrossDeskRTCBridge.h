@@ -100,6 +100,7 @@ typedef struct {
  supportsVideoSettings:(BOOL)supportsVideoSettings
  supportsHighFrameRate:(BOOL)supportsHighFrameRate
      supportsTextInput:(BOOL)supportsTextInput
+        prefersImeKeys:(nullable NSNumber *)prefersImeKeys
  supportsRelativeMouse:(BOOL)supportsRelativeMouse
    supportsNativeTouch:(BOOL)supportsNativeTouch
      supportsNativePen:(BOOL)supportsNativePen

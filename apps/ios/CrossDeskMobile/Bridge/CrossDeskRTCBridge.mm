@@ -2285,6 +2285,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
+    NSNumber *ime_keys = action.prefers_ime_keys ? @(*action.prefers_ime_keys) : nil;
     const BOOL supports_microphone = action.i.supports_microphone;
     const BOOL supports_pen = action.i.supports_native_pen;
     const BOOL supports_touch = action.i.supports_native_touch;
@@ -2333,7 +2334,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:supportsNativePen:supportsMicrophone:lockOnDisconnect:otherControllersConnected:)]) {
+                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:
+                                  supportsTextInput:prefersImeKeys:supportsRelativeMouse:
+                                  supportsNativeTouch:supportsNativePen:supportsMicrophone:
+                                  lockOnDisconnect:otherControllersConnected:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2343,6 +2347,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
          supportsVideoSettings:supports_video_settings
          supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input
+                prefersImeKeys:ime_keys
          supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch
              supportsNativePen:supports_pen supportsMicrophone:supports_microphone
                lockOnDisconnect:lock_policy otherControllersConnected:other_controllers];

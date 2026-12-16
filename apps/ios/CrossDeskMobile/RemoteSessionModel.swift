@@ -591,6 +591,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
+    private(set) var prefersImeKeys = false
     @Published private(set) var controlStatus = ""
     let transfers: SessionTransfers
     let remoteFiles: RemoteFiles
@@ -1144,6 +1145,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         supportsNativePen = false
         supportsRelativeMouse = false
         supportsTextInput = false
+        prefersImeKeys = false
         keyboardInputStatus = ""
         remoteHostInfoReceived = false
         remoteUpdateMessage = nil
@@ -2256,7 +2258,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
-                   supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
+                   supportsTextInput: Bool, prefersImeKeys: NSNumber?,
+                   supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
                    supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
                    otherControllersConnected: Bool) {
         self.lockOnDisconnect = lockOnDisconnect?.boolValue
@@ -2275,20 +2278,26 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         } else if !previouslySupported {
             updateVideoSettings()
         }
+        let firstHostInfo = !remoteHostInfoReceived
         remoteHostInfoReceived = true
         // The initial audio request can precede host admission.
         updateAudioPlayback()
         remoteAppVersion = appVersion
         remotePlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
+        self.prefersImeKeys = remotePlatform == .windows ||
+            (remotePlatform == .macos && (prefersImeKeys?.boolValue ?? true))
         checkRemoteVersionIfNeeded()
         updateActiveConnectionHostInfo(hostName)
         let names = remoteDisplayNames.enumerated().map { index, displayName in
             let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? String(format: NSLocalizedString("显示器 %1$@", comment: ""), String(describing: index + 1)) : name
         }
-        if !names.isEmpty {
+        // A Mac also sends host information on input method changes.
+        // Keep the current video stream when the displays have not changed.
+        let sizes = remoteDisplaySizes.map(\.cgSizeValue)
+        if !names.isEmpty && (firstHostInfo || names != displays || sizes != displaySizes) {
             displays = names
-            displaySizes = remoteDisplaySizes.map(\.cgSizeValue)
+            displaySizes = sizes
             selectedDisplay = min(selectedDisplay, names.count - 1)
             bridge.switch(toDisplay: selectedDisplay)
         }

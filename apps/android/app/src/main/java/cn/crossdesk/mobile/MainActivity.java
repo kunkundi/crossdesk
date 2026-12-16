@@ -845,7 +845,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
             public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
             public void sendFile(){chooseFile();}public void saveFile(java.io.File file){saveReceivedFile(file);}public void secureAttention(){MainActivity.this.secureAttention();}
-            public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
+            public boolean layoutTextEnabled(){
+                return useLayoutText() && !session.prefersImeKeys() && !physicalKeyboard.hasShortcutModifier();
+            }
             public void releasePhysicalKeys(){ releaseKeys(); }
             public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
@@ -1949,7 +1951,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean layoutText = hardware && useLayoutText();
         if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
         final boolean forwardShortcut = shortcut;
-        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, "windows".equals(hostPlatform), code -> {
+        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, session.prefersImeKeys(), code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             return !((RemoteKeyboardInput) focus).isAcceptingInput() || forwardShortcut ||
