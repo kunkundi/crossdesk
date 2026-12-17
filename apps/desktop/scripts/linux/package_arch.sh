@@ -26,7 +26,182 @@ MAINTAINER="CrossDesk"
 DESCRIPTION="A simple cross-platform remote desktop client."
 VIRTUAL_DESCRIPTION="CrossDesk with Xfce and Xvfb for independent virtual desktops."
 
-# Runtime libraries linked or loaded by the desktop client on Arch L…1702 tokens truncated…ote control sessions
+# Runtime libraries linked or loaded by the desktop client on Arch Linux.
+BASE_DEPENDS=(
+    glibc gcc-libs libx11 libxext libxrender libxft fribidi libxrandr libxfixes
+    libxcursor libxi libxcb libxv libxtst alsa-lib sndio libpulse libdrm dbus
+    systemd-libs libglvnd at-spi2-core wayland libxkbcommon zlib
+)
+BASE_OPT_DEPENDS=(
+    "fuse3: remote file browser mounting (or fuse2)"
+    "polkit: authorization for in-app updates (pkexec)"
+    "xdg-desktop-portal: Wayland screen capture"
+    "pipewire: Wayland audio/video capture"
+    "libayatana-appindicator: system tray icon"
+    "vulkan-icd-loader: Vulkan video acceleration"
+    "nvidia-utils: NVIDIA hardware video acceleration"
+)
+VIRTUAL_DEPENDS=(
+    xorg-server-xvfb xfce4-session xfwm4 xfce4-settings xfce4-panel xfdesktop thunar
+)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+
+normalize_app_version() {
+    local input="$1"
+    local prefix=""
+    local body="$input"
+
+    if [[ "$body" == v* ]]; then
+        prefix="v"
+        body="${body#v}"
+    fi
+
+    if [[ "$body" =~ ^([0-9]+(\.[0-9]+){1,3})-([0-9]{8})-([0-9]+)$ ]]; then
+        echo "${prefix}${BASH_REMATCH[1]}-${BASH_REMATCH[4]}-${BASH_REMATCH[3]}"
+    else
+        echo "$input"
+    fi
+}
+
+APP_VERSION="$(normalize_app_version "$INPUT_VERSION")"
+APP_VERSION_BODY="${APP_VERSION#v}"
+if [[ ! "$APP_VERSION_BODY" =~ ^[0-9][0-9A-Za-z.+:~_-]*$ ]]; then
+    echo "Invalid package version: $APP_VERSION_BODY" >&2
+    exit 2
+fi
+# Arch pkgver cannot contain '-' and pkgrel is fixed at 1 for release packages.
+# Mirror the client version ordering (base, patch, date) and pad a missing
+# patch with 0, so 1.7.10.0.20261211 < 1.7.10.1.20261211 in pacman.
+if [[ "$APP_VERSION_BODY" =~ ^([0-9]+(\.[0-9]+){1,3})-([0-9]{8})(-([0-9]+))?$ ]]; then
+    if [[ -n "${BASH_REMATCH[5]:-}" ]]; then
+        PKGVER="${BASH_REMATCH[1]}.${BASH_REMATCH[5]}.${BASH_REMATCH[3]}"
+    else
+        PKGVER="${BASH_REMATCH[1]}.0.${BASH_REMATCH[3]}"
+    fi
+elif [[ "$APP_VERSION_BODY" =~ ^([0-9]+(\.[0-9]+){1,3})-([0-9]+)-([0-9]{8})$ ]]; then
+    PKGVER="${BASH_REMATCH[1]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
+else
+    PKGVER="${APP_VERSION_BODY//-/.}"
+fi
+
+BUILD_BINARY="$PROJECT_ROOT/build/linux/$XMAKE_ARCH/release/crossdesk"
+if [[ ! -x "$BUILD_BINARY" ]]; then
+    echo "Missing release binary: $BUILD_BINARY" >&2
+    echo "Build it first with: xmake f -m release -y && xmake b -vy crossdesk" >&2
+    exit 1
+fi
+
+for command_name in readelf ldd strip bsdtar zstd gzip; do
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+        echo "Required packaging command is missing: $command_name" >&2
+        exit 1
+    fi
+done
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/crossdesk-arch.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+TEMPLATE="$WORK_DIR/template"
+PRIVATE_DIR="$TEMPLATE/usr/lib/crossdesk"
+BIN_DIR="$TEMPLATE/usr/bin"
+DESKTOP_DIR="$TEMPLATE/usr/share/applications"
+ICON_BASE_DIR="$TEMPLATE/usr/share/icons/hicolor"
+
+install -d "$BIN_DIR" "$PRIVATE_DIR" "$DESKTOP_DIR"
+install -m 0755 "$BUILD_BINARY" "$PRIVATE_DIR/crossdesk-bin"
+install -m 0755 "$(dirname "$BUILD_BINARY")/crossdesk_updater" "$PRIVATE_DIR/crossdesk_updater"
+
+# PipeWire is deliberately optional. The Wayland capturer resolves PipeWire
+# with dlopen() so the package does not force a runtime version.
+if readelf -d "$BUILD_BINARY" \
+    | grep -qE 'Shared library: \[libpipewire-0\.3\.so'; then
+    echo "CrossDesk must not link directly to the optional PipeWire runtime" >&2
+    exit 1
+fi
+
+# Resolve FUSE dynamically so either runtime can satisfy the dependency.
+if readelf -d "$BUILD_BINARY" \
+    | grep -E 'Shared library: \[libfuse' >/dev/null; then
+    echo "CrossDesk must load FUSE 2 or 3 dynamically, not link to one ABI" >&2
+    exit 1
+fi
+
+# Slint is intentionally built as a shared library and stays private to CrossDesk.
+SLINT_NEEDED="$(readelf -d "$BUILD_BINARY" | sed -n \
+    's/.*Shared library: \[\(libslint_cpp[^]]*\)\].*/\1/p' | head -n 1)"
+if [[ -n "$SLINT_NEEDED" ]]; then
+    SLINT_LIBRARY="$(dirname "$BUILD_BINARY")/$SLINT_NEEDED"
+    if [[ ! -f "$SLINT_LIBRARY" ]]; then
+        echo "Missing build-matched Slint runtime: $SLINT_LIBRARY" >&2
+        echo "Build it first with: xmake b -vy crossdesk" >&2
+        exit 1
+    fi
+    install -m 0755 "$SLINT_LIBRARY" "$PRIVATE_DIR/$SLINT_NEEDED"
+    strip --strip-unneeded "$PRIVATE_DIR/$SLINT_NEEDED"
+fi
+
+# Check staged files with only their private runtime directory available.
+for executable in crossdesk-bin crossdesk_updater; do
+    dependency_report="$WORK_DIR/$executable.ldd"
+    if ! env -u LD_PRELOAD -u LD_AUDIT LD_LIBRARY_PATH="$PRIVATE_DIR" \
+        ldd -r "$PRIVATE_DIR/$executable" > "$dependency_report" 2>&1 || \
+        grep -Eq 'not found|undefined symbol:' "$dependency_report"; then
+        echo "Packaged runtime dependency check failed: $executable" >&2
+        cat "$dependency_report" >&2
+        exit 1
+    fi
+done
+if [[ -n "$SLINT_NEEDED" ]] && \
+   ! grep -Fq "$SLINT_NEEDED => $PRIVATE_DIR/$SLINT_NEEDED (" "$WORK_DIR/crossdesk-bin.ldd"; then
+    echo "Packaged executable does not load its private Slint runtime" >&2
+    cat "$WORK_DIR/crossdesk-bin.ldd" >&2
+    exit 1
+fi
+
+cat > "$BIN_DIR/crossdesk" <<'EOF'
+#!/bin/sh
+private_lib_dir="/usr/lib/crossdesk"
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    export LD_LIBRARY_PATH="$private_lib_dir:$LD_LIBRARY_PATH"
+else
+    export LD_LIBRARY_PATH="$private_lib_dir"
+fi
+# The bundled fontconfig also needs the system directory to resolve the conf.d include.
+if [ -z "${FONTCONFIG_FILE+x}" ] && [ -z "${FONTCONFIG_PATH+x}" ] && [ -r /etc/fonts/fonts.conf ]; then
+    export FONTCONFIG_FILE=/etc/fonts/fonts.conf
+    export FONTCONFIG_PATH=/etc/fonts
+fi
+exec /usr/lib/crossdesk/crossdesk-bin "$@"
+EOF
+chmod 0755 "$BIN_DIR/crossdesk"
+ln -s crossdesk "$BIN_DIR/CrossDesk"
+
+for size in 16 24 32 48 64 96 128 256; do
+    install -d "$ICON_BASE_DIR/${size}x${size}/apps"
+    install -m 0644 "$PROJECT_ROOT/apps/desktop/resources/linux/crossdesk_${size}x${size}.png" \
+        "$ICON_BASE_DIR/${size}x${size}/apps/crossdesk.png"
+done
+
+cat > "$DESKTOP_DIR/crossdesk.desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Name=CrossDesk
+Comment=$DESCRIPTION
+Exec=/usr/bin/crossdesk
+Icon=crossdesk
+StartupWMClass=crossdesk
+Terminal=false
+Type=Application
+Categories=Utility;
+EOF
+
+cat > "$DESKTOP_DIR/crossdesk-remote-control.desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Name=CrossDesk Remote Control
+Comment=Active CrossDesk remote control sessions
 Exec=/usr/bin/crossdesk
 Icon=crossdesk
 StartupWMClass=crossdesk-remote-control
