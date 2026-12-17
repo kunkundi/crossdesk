@@ -129,10 +129,9 @@ jobs:
 
     container:
       image: ${{ matrix.image }}
-      # Authenticate the pull before the job starts on shared runners.
-      credentials:
-        username: ${{ secrets.DOCKERHUB_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Keep authenticated pulls when both secrets exist. Forks without Docker
+      # Hub secrets must omit the credential fields, not pass empty strings.
+      credentials: ${{ fromJSON((secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' && format('{{"username":{0},"password":{1}}}', toJSON(secrets.DOCKERHUB_USERNAME), toJSON(secrets.DOCKERHUB_TOKEN))) || '{}') }}
       options: --user root
 
     steps:
@@ -258,6 +257,40 @@ jobs:
           # absolute paths and keeps both package filenames at the artifact root.
           path: linux-artifacts/
           if-no-files-found: error
+
+  verify-arch-install:
+    name: Verify Arch install (${{ matrix.package }})
+    needs: [prepare-version, build-linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [crossdesk, crossdesk-virtual-desktop-xfce]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: crossdesk-linux-amd64-${{ needs.prepare-version.outputs.version }}
+          path: linux-artifacts
+      - name: Install and check the built package in a clean Arch container
+        shell: bash
+        env:
+          ARCH_IMAGE: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
+          PACKAGE_NAME: ${{ matrix.package }}
+          LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
+          GITHUB_TOKEN: ''
+        run: |
+          artifact="${PACKAGE_NAME}-linux-amd64-${LEGAL_VERSION}.pkg.tar.zst"
+          test -s "linux-artifacts/${artifact}"
+          docker run --rm \
+            --mount "type=bind,source=${PWD}/linux-artifacts,target=/artifacts,readonly" \
+            --mount "type=bind,source=${PWD}/apps/desktop/scripts/linux/verify_arch_install.sh,target=/verify_arch_install.sh,readonly" \
+            "${ARCH_IMAGE}" bash /verify_arch_install.sh "${PACKAGE_NAME}" "/artifacts/${artifact}"
 
   # macOS
   build-macos:
@@ -633,7 +666,7 @@ jobs:
   release:
     name: Publish Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
+    needs: [prepare-version, build-linux, verify-arch-install, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
     concurrency:
       group: publish-release-metadata
