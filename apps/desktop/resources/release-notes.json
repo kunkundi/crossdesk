@@ -1,145 +1,171 @@
 {
   "zh-CN": [
     "1.7.13 更新内容",
+    "同时传输多个文件时，CrossDesk 会根据远控画面的带宽需求调整传输速度。改善弱网下的首屏显示、音视频流畅度和浏览器丢包后的画面恢复。",
     "桌面端和移动端新增「按键映射」。可按快捷键习惯或物理位置映射修饰键，也可逐个调整。设置按被控系统保存。",
     "手机和平板的外接键盘可直接使用远端 Mac 或 Windows 输入法。用外接键盘输入拼音时在远端选词，点按屏幕键盘时仍在本机选词。",
     "桌面游戏模式捕获鼠标后会自动收起控制栏。按 Ctrl+Alt+Enter 退出，Mac 上使用 Control+Option+Return。",
     "手机全屏会话可在系统锁定竖屏时自动旋转。要固定当前方向，请关闭会话内的「自动旋转屏幕」。Android 触控笔轻点可单击，在支持原生笔输入的电脑上绘图可保留压感。",
-    "改善弱网下的连接和首屏显示，减少丢包时的画面停顿与声音断续。",
-    "改善 Windows 隐私屏在锁屏和重连时的息屏处理。修复右键、中键、手指和触控笔点击失效，以及 5.1 声道音量突然增大的问题。",
+    "修复 Linux X11 输入符号后松开 Shift 误切换输入法，以及 Android 11 及以上设备收起系统键盘后底部留白或键盘再次弹出的问题。",
+    "修复 Windows 部分托盘菜单无法点击、隐私屏下鼠标和触控点击失效，以及 5.1 声道音量突然增大的问题。改善锁屏和重连时的息屏处理。",
     "桌面版现支持 macOS 13。修复从 Windows 切换 Caps Lock 后 Mac 输入法异常，以及 Mac 上截图无法继续粘贴的问题。",
-    "新增越南语。桌面端不再重复尝试已被拒绝的连接密码，检查更新遇到临时网络故障时会自动重试一次。"
+    "新增越南语。桌面端不再重复尝试已被拒绝的连接密码，检查更新遇到临时网络故障时会自动重试一次。",
+    "在 Windows 上升级时，若远程解锁组件正在使用，安装程序可延后更新该组件。收到重启提示后，可在方便时重启 Windows 完成更新。"
   ],
   "en-US": [
     "What’s New in 1.7.13",
+    "Concurrent file transfers slow down when remote video needs more bandwidth. On weak connections, the first frames arrive more reliably and audio and video play more smoothly. Browser sessions recover better after packet loss.",
     "Use Key mapping on desktop and mobile to keep familiar shortcuts, match physical key positions or adjust individual modifiers. CrossDesk saves your choices for each remote operating system.",
     "Use an external keyboard on a phone or tablet to type with the input method on a remote Mac or Windows PC. The on-screen keyboard still uses your local input method.",
     "The desktop toolbar collapses when game mode captures the mouse. Press Ctrl+Alt+Enter to exit, or Control+Option+Return on Mac.",
     "Full-screen phone sessions can rotate even with portrait lock on. Turn off Auto-rotate screen in the session to keep the current orientation. On Android, tap with a pen to click or draw with pressure on supported hosts.",
-    "Improved connections and first-frame delivery on slow networks, with fewer video freezes and audio dropouts during packet loss.",
-    "Improved how Windows privacy mode keeps displays asleep when locking and reconnecting. Fixed missed right-clicks, middle-clicks, touch and pen taps, and sudden volume spikes with 5.1 audio.",
+    "Fixed unintended input language changes when releasing Shift after typing symbols on Linux X11. On Android 11 and later, dismissing the keyboard no longer leaves a blank area or makes it pop back up.",
+    "Fixed unresponsive Windows tray menus, missed mouse clicks and taps in privacy mode, and sudden volume spikes with 5.1 audio. Physical displays are less likely to wake when locking or reconnecting.",
     "The desktop app now supports macOS 13. Fixed Mac input problems after toggling Caps Lock from Windows and issues pasting screenshots on Mac.",
-    "Added Vietnamese. The desktop app stops retrying rejected passwords and retries update checks once after temporary network failures."
+    "Added Vietnamese. The desktop app stops retrying rejected passwords and retries update checks once after temporary network failures.",
+    "On Windows, the installer can defer updating the remote unlock component if it is in use. If prompted, restart Windows when convenient to finish the update."
   ],
   "zh-Hant": [
     "1.7.13 更新內容",
+    "同時傳輸多個檔案時，CrossDesk 會依遠端畫面的頻寬需求調整傳輸速度。改善網路不穩時的首張畫面顯示、影音流暢度，以及瀏覽器遺失封包後的畫面恢復。",
     "桌面版與行動版新增「按鍵對應」。可依慣用快速鍵或按鍵位置對應修飾鍵，也可逐一調整。設定會依遠端作業系統儲存。",
     "手機和平板的外接鍵盤可直接使用遠端 Mac 或 Windows 的輸入法。使用外接鍵盤時在遠端選字，點按螢幕鍵盤時仍在本機選字。",
     "桌面版遊戲模式擷取滑鼠後會自動收起控制列。按 Ctrl+Alt+Enter 退出，Mac 請使用 Control+Option+Return。",
     "手機全螢幕連線時，即使系統鎖定直向也能自動旋轉。若要固定方向，請關閉連線中的「自動旋轉螢幕」。Android 觸控筆輕點即可按一下，在支援的電腦上繪圖可保留筆壓。",
-    "改善網路不穩時的連線和首張畫面顯示，減少封包遺失時的畫面停頓和聲音中斷。",
-    "改善 Windows 隱私螢幕在鎖定和重新連線時的螢幕關閉行為。修正右鍵、中鍵、觸控及觸控筆點按失效，以及 5.1 聲道音量突然增大的問題。",
+    "修正在 Linux X11 輸入符號後放開 Shift 時誤切換輸入法，以及 Android 11 以上裝置收起系統鍵盤後底部留白或鍵盤再次彈出的問題。",
+    "修正 Windows 部分系統匣選單無法點選、隱私螢幕下滑鼠和觸控點按失效，以及 5.1 聲道音量突然增大的問題。減少鎖定和重新連線時螢幕意外亮起的情況。",
     "桌面版現已支援 macOS 13。修正從 Windows 切換 Caps Lock 後 Mac 輸入法異常，以及 Mac 上無法繼續貼上螢幕截圖的問題。",
-    "新增越南語。桌面版不再重複嘗試遭拒的連線密碼，檢查更新遇到暫時性網路故障時會自動重試一次。"
+    "新增越南語。桌面版不再重複嘗試遭拒的連線密碼，檢查更新遇到暫時性網路故障時會自動重試一次。",
+    "在 Windows 上升級時，若遠端解鎖元件正在使用中，可延後更新。若安裝程式提示需要重新啟動，可在方便時重新啟動 Windows 完成更新。"
   ],
   "ru-RU": [
     "Что нового в версии 1.7.13",
+    "При одновременной передаче нескольких файлов скорость меняется с учётом потребностей видеопотока. Улучшены вывод первого кадра и плавность звука и видео при слабой связи, а также восстановление изображения в браузере при потере пакетов.",
     "На компьютерах и мобильных устройствах в разделе «Переназначение клавиш» можно сохранить привычные сочетания, учесть расположение клавиш или настроить модификаторы по отдельности. Настройки сохраняются для каждой удалённой ОС.",
     "С внешней клавиатуры телефона или планшета можно вводить текст с помощью метода ввода удалённого Mac или ПК с Windows. Экранная клавиатура по-прежнему использует местный метод ввода.",
     "В игровом режиме на компьютере панель сворачивается при захвате мыши. Для выхода нажмите Ctrl+Alt+Enter, на Mac — Control+Option+Return.",
     "На телефоне полноэкранный сеанс может поворачиваться даже при блокировке ориентации. Для фиксации отключите «Автоповорот экрана» в сеансе. На Android касание пером выполняет щелчок, а при рисовании на совместимом компьютере сохраняется сила нажатия.",
-    "Улучшено подключение и ускорен вывод первого кадра при слабой связи. При потере пакетов изображение реже замирает, а звук реже прерывается.",
-    "В режиме конфиденциальности Windows экраны надёжнее остаются выключенными при блокировке и повторном подключении. Исправлены пропуски нажатий правой и средней кнопок мыши, касаний пальцем и пером, а также скачки громкости звука 5.1.",
+    "В Linux X11 при отпускании Shift после ввода символа больше не переключается язык ввода. В Android 11 и новее после закрытия клавиатуры не остаётся пустого места, а сама клавиатура не открывается снова.",
+    "В Windows исправлены неработающие меню в области уведомлений, пропуски щелчков и касаний в режиме конфиденциальности и скачки громкости звука 5.1. При блокировке и повторном подключении экраны реже включаются самопроизвольно.",
     "Добавлена поддержка macOS 13. Исправлены проблемы с вводом на Mac после переключения Caps Lock из Windows и со вставкой снимков экрана на Mac.",
-    "Добавлен вьетнамский язык. Приложение для компьютера больше не отправляет отклонённый пароль повторно. При временном сбое сети проверка обновлений повторяется один раз."
+    "Добавлен вьетнамский язык. Приложение для компьютера больше не отправляет отклонённый пароль повторно. При временном сбое сети проверка обновлений повторяется один раз.",
+    "Если компонент удалённой разблокировки используется, установщик может отложить его обновление. При появлении соответствующего сообщения перезагрузите Windows в удобное время, чтобы завершить обновление."
   ],
   "ja": [
     "1.7.13 の更新内容",
+    "複数のファイルを同時に転送するとき、映像に必要な帯域に応じて転送速度を調整します。低速回線での最初の画面表示と映像・音声の途切れを改善し、ブラウザーでのパケット損失時に映像が復旧しやすくなりました。",
     "デスクトップ版とモバイル版の「キー割り当て」で、使い慣れたショートカットやキーの位置に合わせたり、修飾キーを個別に変更したりできます。設定は接続先の OS ごとに保存されます。",
     "スマートフォンやタブレットの外付けキーボードで、接続先の Mac や Windows の入力方式を利用できます。画面キーボードでは引き続き手元の端末で変換します。",
     "デスクトップ版のゲームモードでマウスがキャプチャされると、ツールバーが自動で閉じます。終了するには Ctrl+Alt+Enter、Mac では Control+Option+Return を押します。",
     "スマートフォンの縦向きロック中も全画面セッションは回転します。向きを固定するにはセッションの「画面の自動回転」をオフにします。Android ではペンのタップでクリックでき、対応する接続先では筆圧を保って描画できます。",
-    "低速回線での接続と最初の画面表示を改善し、パケット損失時に映像が止まったり音声が途切れたりする頻度を減らしました。",
-    "Windows のプライバシー画面でロック時や再接続時にディスプレイが点灯する問題を改善しました。右クリック、中クリック、指やペンのタップが効かない問題と、5.1 チャンネル音声の音量が急に上がる問題を修正しました。",
+    "Linux X11 で記号を入力して Shift を離すと入力言語が切り替わる問題と、Android 11 以降でキーボードを閉じても余白が残ったり、再び開いたりする問題を修正しました。",
+    "Windows で通知領域のメニューをクリックできない問題、プライバシー画面でクリックやタップが効かない問題、5.1 チャンネル音声の音量が急に上がる問題を修正しました。ロックや再接続の際に画面が意図せず点灯する現象も軽減しました。",
     "デスクトップ版が macOS 13 に対応しました。Windows から Caps Lock を切り替えた後の Mac の入力不具合と、Mac でスクリーンショットを貼り付けられなくなる問題を修正しました。",
-    "ベトナム語を追加しました。デスクトップ版は拒否されたパスワードを再送しません。更新の確認中に一時的な通信エラーが発生すると、1 回だけ再試行します。"
+    "ベトナム語を追加しました。デスクトップ版は拒否されたパスワードを再送しません。更新の確認中に一時的な通信エラーが発生すると、1 回だけ再試行します。",
+    "Windows でリモートロック解除コンポーネントが使用中の場合、更新を延期できるようになりました。再起動の案内が表示されたら、都合のよいときに Windows を再起動して更新を完了してください。"
   ],
   "ko": [
     "1.7.13 업데이트 내용",
+    "여러 파일을 동시에 전송할 때 원격 화면에 필요한 대역폭에 따라 전송 속도를 조절합니다. 느린 네트워크에서 첫 화면 표시와 영상 및 음성 재생을 개선하고 브라우저에서 패킷 손실 후 화면이 더 잘 복구되도록 했습니다.",
     "데스크톱과 모바일의 키 매핑에서 익숙한 단축키나 키의 물리적 위치에 맞추거나 보조 키를 개별적으로 조정할 수 있습니다. 원격 운영체제별로 설정이 저장됩니다.",
     "휴대폰이나 태블릿의 외장 키보드로 원격 Mac 또는 Windows의 입력기를 사용할 수 있습니다. 화면 키보드는 계속 로컬 기기의 입력기를 사용합니다.",
     "데스크톱 게임 모드에서 마우스를 캡처하면 도구 모음이 자동으로 접힙니다. 종료하려면 Ctrl+Alt+Enter를, Mac에서는 Control+Option+Return을 누르세요.",
     "휴대폰에서 세로 방향을 잠가도 전체 화면 세션은 회전할 수 있습니다. 방향을 고정하려면 세션에서 화면 자동 회전을 끄세요. Android에서는 펜으로 탭하면 클릭되고 지원되는 컴퓨터에서는 그림을 그릴 때 필압이 유지됩니다.",
-    "느린 네트워크에서 연결과 첫 화면 표시를 개선하고 패킷 손실 시 화면 멈춤과 소리 끊김을 줄였습니다.",
-    "Windows 프라이버시 화면에서 잠금과 재연결 시 모니터가 다시 켜지는 현상을 줄였습니다. 마우스 오른쪽 및 가운데 버튼 클릭, 손가락과 펜 탭이 누락되는 문제와 5.1채널 음량이 갑자기 커지는 문제를 수정했습니다.",
+    "Linux X11에서 기호 입력 후 Shift를 놓을 때 입력 언어가 바뀌는 문제와 Android 11 이상에서 키보드를 닫아도 아래에 빈 공간이 남거나 키보드가 다시 열리는 문제를 수정했습니다.",
+    "Windows에서 일부 시스템 트레이 메뉴를 클릭할 수 없는 문제, 프라이버시 화면에서 클릭과 탭이 누락되는 문제, 5.1채널 음량이 갑자기 커지는 문제를 수정했습니다. 잠금이나 재연결 시 화면이 예기치 않게 켜지는 현상도 줄였습니다.",
     "데스크톱 앱이 macOS 13을 지원합니다. Windows에서 Caps Lock을 전환한 후 Mac 입력기가 오작동하는 문제와 Mac에서 스크린샷을 붙여넣을 수 없는 문제를 수정했습니다.",
-    "베트남어를 추가했습니다. 데스크톱 앱은 거부된 암호를 다시 보내지 않으며 업데이트 확인 중 일시적인 네트워크 오류가 발생하면 한 번 재시도합니다."
+    "베트남어를 추가했습니다. 데스크톱 앱은 거부된 암호를 다시 보내지 않으며 업데이트 확인 중 일시적인 네트워크 오류가 발생하면 한 번 재시도합니다.",
+    "Windows에서 원격 잠금 해제 구성 요소가 사용 중이면 설치 프로그램이 해당 업데이트를 미룰 수 있습니다. 다시 시작하라는 안내가 표시되면 편한 시간에 Windows를 다시 시작해 업데이트를 완료하세요."
   ],
   "de": [
     "Neuerungen in 1.7.13",
+    "Bei parallelen Dateiübertragungen passt sich die Geschwindigkeit dem Bandbreitenbedarf des Videos an. Bei schwacher Verbindung erscheint das erste Bild zuverlässiger und Bild und Ton laufen flüssiger. Im Browser erholt sich das Bild nach Paketverlusten besser.",
     "Unter „Tastenbelegung“ können Sie auf dem Computer und auf Mobilgeräten gewohnte Tastenkürzel beibehalten, die Tastenpositionen übernehmen oder einzelne Zusatztasten anpassen. Die Einstellungen gelten pro entferntem Betriebssystem.",
     "Mit einer externen Tastatur am Smartphone oder Tablet können Sie die Eingabemethode des entfernten Mac oder Windows-PCs nutzen. Die Bildschirmtastatur verwendet weiterhin die lokale Eingabemethode.",
     "Im Desktop-Spielmodus klappt die Symbolleiste ein, sobald die Maus erfasst wird. Zum Beenden drücken Sie Ctrl+Alt+Enter, auf dem Mac Control+Option+Return.",
     "Vollbildsitzungen auf dem Smartphone drehen sich auch bei aktiver Ausrichtungssperre. Deaktivieren Sie „Bildschirm automatisch drehen“, um die Ausrichtung zu fixieren. Unter Android löst ein Antippen mit dem Stift einen Klick aus. Beim Zeichnen bleibt auf unterstützten Rechnern der Stiftdruck erhalten.",
-    "Bei schwacher Verbindung erscheinen die ersten Bilder zuverlässiger. Bei Paketverlust kommt es seltener zu Standbildern und Tonaussetzern.",
-    "Der Windows-Sichtschutz hält die Bildschirme beim Sperren und erneuten Verbinden zuverlässiger aus. Rechts- und Mittelklicks sowie Eingaben per Finger und Stift werden wieder erkannt. Lautstärkespitzen bei 5.1-Ton wurden behoben.",
+    "Unter Linux X11 wechselt die Eingabesprache nach der Eingabe von Sonderzeichen beim Loslassen von Shift nicht mehr ungewollt. Ab Android 11 bleibt nach dem Schließen der Tastatur kein Leerraum zurück und sie öffnet sich nicht erneut von selbst.",
+    "Unter Windows wurden Probleme mit Menüs im Infobereich, fehlenden Klicks und Berührungen im Sichtschutzmodus sowie Lautstärkespitzen bei 5.1-Ton behoben. Beim Sperren oder erneuten Verbinden schalten sich Bildschirme seltener ungewollt ein.",
     "Die Desktop-App unterstützt jetzt macOS 13. Probleme bei der Eingabe auf dem Mac nach dem Umschalten von Caps Lock unter Windows und beim Einfügen von Bildschirmfotos auf dem Mac wurden behoben.",
-    "Vietnamesisch ist verfügbar. Die Desktop-App sendet abgelehnte Passwörter nicht erneut. Bei vorübergehenden Netzwerkfehlern wiederholt sie die Updateprüfung einmal."
+    "Vietnamesisch ist verfügbar. Die Desktop-App sendet abgelehnte Passwörter nicht erneut. Bei vorübergehenden Netzwerkfehlern wiederholt sie die Updateprüfung einmal.",
+    "Ist die Komponente zur Fernentsperrung in Gebrauch, kann das Installationsprogramm die Aktualisierung verschieben. Starten Sie Windows bei entsprechender Aufforderung zu einem passenden Zeitpunkt neu, um das Update abzuschließen."
   ],
   "fr": [
     "Nouveautés de la version 1.7.13",
+    "Les transferts simultanés de fichiers adaptent leur débit aux besoins de la vidéo. Sur les réseaux instables, la première image apparaît plus facilement et le son et la vidéo sont plus fluides. Dans le navigateur, l’image se rétablit mieux après une perte de paquets.",
     "Sur ordinateur et mobile, le « Mappage des touches » permet de conserver vos raccourcis habituels, de respecter la position des touches ou de régler chaque touche de modification. Les réglages sont mémorisés pour chaque système distant.",
     "Un clavier externe connecté au téléphone ou à la tablette peut utiliser la méthode de saisie du Mac ou du PC Windows distant. Le clavier à l’écran conserve la saisie locale.",
     "En mode jeu sur ordinateur, la barre d’outils se replie dès que la souris est capturée. Pour quitter, appuyez sur Ctrl+Alt+Enter ou sur Control+Option+Return sur Mac.",
     "Sur téléphone, la session en plein écran peut pivoter même si l’orientation est verrouillée. Désactivez « Rotation automatique de l’écran » dans la session pour la fixer. Sur Android, un appui du stylet produit un clic et le dessin conserve la pression sur les ordinateurs compatibles.",
-    "La connexion et l’affichage de la première image sont plus fiables sur les réseaux lents. Les pertes de paquets provoquent moins de blocages vidéo et de coupures audio.",
-    "Sous Windows, le mode de confidentialité maintient mieux les écrans éteints au verrouillage et à la reconnexion. Correction des clics droits et du milieu et des appuis au doigt ou au stylet non détectés, ainsi que des pics de volume en 5.1.",
+    "Sous Linux X11, relâcher Maj après avoir saisi un symbole ne change plus la langue de saisie par erreur. Sous Android 11 et versions ultérieures, le clavier fermé ne laisse plus d’espace vide et ne se rouvre plus tout seul.",
+    "Sous Windows, correction des menus de la zone de notification qui ne répondaient plus, des clics et appuis ignorés en mode confidentialité et des pics de volume du son 5.1. Les écrans se rallument moins souvent par erreur au verrouillage ou à la reconnexion.",
     "L’application de bureau prend en charge macOS 13. Correction des problèmes de saisie sur Mac après activation de Caps Lock depuis Windows et des problèmes de collage de captures d’écran sur Mac.",
-    "Ajout du vietnamien. L’application de bureau cesse de renvoyer les mots de passe refusés. En cas de panne réseau temporaire, elle relance une fois la recherche de mises à jour."
+    "Ajout du vietnamien. L’application de bureau cesse de renvoyer les mots de passe refusés. En cas de panne réseau temporaire, elle relance une fois la recherche de mises à jour.",
+    "Si le composant de déverrouillage à distance est en cours d’utilisation, le programme d’installation peut reporter sa mise à jour. Si vous y êtes invité, redémarrez Windows à votre convenance pour la terminer."
   ],
   "es": [
     "Novedades de la versión 1.7.13",
+    "Las transferencias simultáneas de archivos ajustan su velocidad al ancho de banda que necesita el vídeo. Mejoran la imagen inicial y la fluidez del audio y el vídeo en redes lentas, así como la recuperación de la imagen en el navegador cuando se pierden paquetes.",
     "En «Asignación de teclas» puedes conservar los atajos habituales, usar la posición física de las teclas o ajustar cada modificador desde el ordenador o el móvil. Los ajustes se guardan por sistema operativo remoto.",
     "El teclado externo del teléfono o la tableta puede usar el método de entrada del Mac o PC con Windows remoto. El teclado en pantalla sigue usando el método local.",
     "En el modo de juego de escritorio, la barra de herramientas se repliega al capturar el ratón. Para salir, pulsa Ctrl+Alt+Enter o Control+Option+Return en Mac.",
     "Las sesiones a pantalla completa en el teléfono pueden girar aunque esté bloqueada la orientación. Desactiva «Girar pantalla automáticamente» en la sesión para fijarla. En Android, un toque con el lápiz equivale a un clic y los equipos compatibles conservan la presión al dibujar.",
-    "Se han mejorado la conexión y la visualización de la primera imagen en redes lentas. Hay menos pausas de vídeo y cortes de audio cuando se pierden paquetes.",
-    "El modo de privacidad de Windows mantiene mejor las pantallas apagadas al bloquear y reconectar. Se corrigieron los fallos de los clics derecho y central, los toques con el dedo o el lápiz y las subidas bruscas de volumen del audio 5.1.",
+    "En Linux X11, soltar Mayús tras escribir un símbolo ya no cambia el idioma de entrada por error. En Android 11 y posteriores, al cerrar el teclado ya no queda un espacio vacío ni se vuelve a abrir solo.",
+    "En Windows se corrigieron los menús de la bandeja que no respondían, los clics y toques ignorados en modo de privacidad y las subidas repentinas de volumen del audio 5.1. Las pantallas se encienden con menos frecuencia al bloquear o reconectar el equipo.",
     "La aplicación de escritorio ya admite macOS 13. Se corrigieron los problemas de escritura en Mac al cambiar Bloq Mayús desde Windows y los fallos al pegar capturas de pantalla en Mac.",
-    "Se añadió el vietnamita. La aplicación de escritorio deja de enviar las contraseñas rechazadas y vuelve a buscar actualizaciones una vez si hay un fallo temporal de red."
+    "Se añadió el vietnamita. La aplicación de escritorio deja de enviar las contraseñas rechazadas y vuelve a buscar actualizaciones una vez si hay un fallo temporal de red.",
+    "Si el componente de desbloqueo remoto está en uso, el instalador puede aplazar su actualización. Si aparece el aviso, reinicia Windows cuando te resulte conveniente para completarla."
   ],
   "pt-BR": [
     "Novidades da versão 1.7.13",
+    "As transferências simultâneas de arquivos ajustam a velocidade conforme a largura de banda necessária para o vídeo. Melhoramos a exibição da primeira imagem e a reprodução de áudio e vídeo em redes lentas, além da recuperação da imagem no navegador após perda de pacotes.",
     "No computador e no celular, use “Mapeamento de teclas” para manter os atalhos habituais, seguir a posição física das teclas ou ajustar cada modificador. As opções são salvas por sistema operacional remoto.",
     "Um teclado externo conectado ao celular ou tablet pode usar o método de entrada do Mac ou PC com Windows remoto. O teclado na tela continua usando o método de entrada local.",
     "No modo de jogo para desktop, a barra de ferramentas é recolhida assim que o mouse é capturado. Para sair, pressione Ctrl+Alt+Enter ou, no Mac, Control+Option+Return.",
     "No celular, a sessão em tela cheia pode girar mesmo com a orientação bloqueada. Desative “Girar tela automaticamente” na sessão para fixar a orientação. No Android, um toque com a caneta equivale a um clique e o desenho mantém a sensibilidade à pressão em computadores compatíveis.",
-    "Melhoramos a conexão e a exibição do primeiro quadro em redes lentas. A perda de pacotes causa menos travamentos de vídeo e cortes de áudio.",
-    "No modo de privacidade do Windows, as telas permanecem desligadas com mais frequência ao bloquear ou reconectar. Corrigimos falhas nos cliques com os botões direito e do meio, nos toques com o dedo e a caneta e picos de volume no áudio 5.1.",
+    "No Linux X11, soltar Shift após digitar um símbolo não muda mais o idioma de entrada sem querer. No Android 11 ou posterior, o teclado não deixa um espaço em branco nem volta a abrir sozinho depois de fechado.",
+    "No Windows, corrigimos falhas nos menus da bandeja do sistema, cliques e toques ignorados no modo de privacidade e picos de volume no áudio 5.1. As telas voltam a acender com menos frequência ao bloquear ou reconectar o computador.",
     "O aplicativo para desktop agora oferece suporte ao macOS 13. Corrigimos problemas de digitação no Mac após alternar o Caps Lock pelo Windows e falhas ao colar capturas de tela no Mac.",
-    "Adicionamos o vietnamita. O aplicativo para desktop não reenvia senhas rejeitadas e tenta verificar se há atualizações mais uma vez após falhas temporárias de rede."
+    "Adicionamos o vietnamita. O aplicativo para desktop não reenvia senhas rejeitadas e tenta verificar se há atualizações mais uma vez após falhas temporárias de rede.",
+    "Se o componente de desbloqueio remoto estiver em uso, o instalador poderá adiar a atualização dele. Se solicitado, reinicie o Windows quando for conveniente para concluir a atualização."
   ],
   "tr": [
     "1.7.13 sürümündeki yenilikler",
+    "Eş zamanlı dosya aktarımlarının hızı, görüntünün gerektirdiği bant genişliğine göre ayarlanır. Zayıf ağlarda ilk karenin gösterimi ve ses ile görüntünün akıcılığı iyileştirildi. Tarayıcıda paket kaybından sonra görüntü daha kolay toparlanıyor.",
     "Masaüstünde ve mobilde “Tuş eşleme” ile alışılmış kısayolları veya tuşların fiziksel konumlarını kullanabilir, değiştirici tuşları tek tek ayarlayabilirsiniz. Ayarlar her uzak işletim sistemi için ayrı kaydedilir.",
     "Telefonunuza veya tabletinize bağlı harici klavye, uzak Mac ya da Windows bilgisayarın giriş yöntemini kullanabilir. Ekran klavyesi yerel giriş yöntemini kullanmaya devam eder.",
     "Masaüstü oyun modunda fare yakalandığında araç çubuğu otomatik olarak kapanır. Çıkmak için Ctrl+Alt+Enter, Mac’te Control+Option+Return tuşlarına basın.",
     "Telefonda yön kilidi açıkken bile tam ekran oturum dönebilir. Yönü sabitlemek için oturumda “Ekranı otomatik döndür” seçeneğini kapatın. Android’de kalemle dokunmak tıklama işlevi görür. Desteklenen bilgisayarlarda çizim sırasında kalem basıncı korunur.",
-    "Yavaş ağlarda bağlantı ve ilk görüntünün iletimi iyileştirildi. Paket kaybında görüntü daha az donuyor ve ses daha az kesiliyor.",
-    "Windows gizlilik modunda kilitleme ve yeniden bağlanma sırasında ekranların açılması sorunu azaltıldı. Sağ ve orta tıklamaların, parmak ve kalem dokunuşlarının algılanmaması ve 5.1 ses düzeyindeki ani artışlar giderildi.",
+    "Linux X11’de simge yazdıktan sonra Shift tuşunu bırakınca giriş dilinin istemeden değişmesi düzeltildi. Android 11 ve sonraki sürümlerde klavye kapatılınca boşluk kalması veya klavyenin yeniden açılması sorunu giderildi.",
+    "Windows’ta bazı sistem tepsisi menülerinin yanıt vermemesi, gizlilik modunda tıklama ve dokunmaların algılanmaması ve 5.1 ses düzeyinin aniden yükselmesi düzeltildi. Kilitleme ve yeniden bağlantı sırasında ekranların istemeden açılması azaltıldı.",
     "Masaüstü uygulaması artık macOS 13’ü destekliyor. Windows üzerinden Caps Lock değiştirildiğinde Mac’te oluşan yazma sorunları ve Mac’te ekran görüntüsü yapıştırma hataları giderildi.",
-    "Vietnamca eklendi. Masaüstü uygulaması reddedilen parolayı yeniden göndermez. Geçici bir ağ hatası oluşursa güncelleme denetimini bir kez yineler."
+    "Vietnamca eklendi. Masaüstü uygulaması reddedilen parolayı yeniden göndermez. Geçici bir ağ hatası oluşursa güncelleme denetimini bir kez yineler.",
+    "Uzaktan kilit açma bileşeni kullanımdaysa yükleyici bileşenin güncellemesini erteleyebilir. Yeniden başlatma uyarısı görürseniz güncellemeyi tamamlamak için uygun olduğunuzda Windows’u yeniden başlatın."
   ],
   "he": [
     "מה חדש בגרסה 1.7.13",
+    "בהעברת כמה קבצים במקביל, המהירות מותאמת לרוחב הפס הדרוש לווידאו. ברשתות חלשות שופרו הצגת התמונה הראשונה ורציפות השמע והווידאו. בדפדפן התמונה מתאוששת טוב יותר לאחר אובדן מנות.",
     "במחשב ובנייד ניתן לבחור ב״מיפוי מקשים״ כדי לשמור על קיצורים מוכרים, להתאים את המיפוי למיקום הפיזי של המקשים או לשנות כל מקש משנה בנפרד. ההגדרות נשמרות לכל מערכת הפעלה מרוחקת.",
     "מקלדת חיצונית שמחוברת לטלפון או לטאבלט יכולה להשתמש בשיטת הקלט של מחשב ה־Mac או ה־Windows המרוחק. המקלדת שעל המסך ממשיכה להשתמש בשיטת הקלט המקומית.",
     "במצב משחק במחשב, סרגל הכלים מתקפל כשהעכבר נלכד. ליציאה לחצו על Ctrl+Alt+Enter או על Control+Option+Return ב־Mac.",
     "בטלפון, התצוגה במסך מלא יכולה להסתובב גם כשכיוון המסך נעול. כדי לקבע את הכיוון כבו את ״סיבוב מסך אוטומטי״ בחיבור. ב־Android נגיעה בעט מבצעת לחיצה, ובמחשבים תומכים נשמרת הרגישות ללחץ בעת ציור.",
-    "שופרו החיבור והצגת התמונה הראשונה ברשתות איטיות. אובדן מנות גורם לפחות קפיאות של התמונה והפסקות בשמע.",
-    "במצב הפרטיות של Windows המסכים נוטים פחות להידלק בעת נעילה וחיבור מחדש. תוקנו בעיות בזיהוי לחיצות על הכפתור הימני והאמצעי, נגיעות באצבע או בעט וקפיצות בעוצמת שמע 5.1.",
+    "ב־Linux X11 שחרור Shift אחרי הקלדת סימן כבר לא מחליף בטעות את שפת הקלט. ב־Android 11 ומעלה תוקנו בעיות שבהן סגירת המקלדת השאירה שטח ריק או שהמקלדת נפתחה שוב מעצמה.",
+    "ב־Windows תוקנו תפריטים שלא הגיבו באזור ההודעות, לחיצות ונגיעות שלא נקלטו במצב פרטיות וקפיצות בעוצמת שמע 5.1. המסכים נדלקים פחות שלא לצורך בעת נעילה וחיבור מחדש.",
     "יישום שולחן העבודה תומך כעת ב־macOS 13. תוקנו בעיות הקלדה ב־Mac לאחר שינוי מצב Caps Lock מ־Windows ובעיות בהדבקת צילומי מסך ב־Mac.",
-    "נוספה תמיכה בווייטנאמית. יישום שולחן העבודה מפסיק לשלוח מחדש סיסמאות שנדחו. במקרה של תקלה זמנית ברשת הוא מנסה לבדוק עדכונים פעם נוספת."
+    "נוספה תמיכה בווייטנאמית. יישום שולחן העבודה מפסיק לשלוח מחדש סיסמאות שנדחו. במקרה של תקלה זמנית ברשת הוא מנסה לבדוק עדכונים פעם נוספת.",
+    "אם הרכיב לביטול נעילה מרחוק נמצא בשימוש, תוכנית ההתקנה יכולה לדחות את עדכונו. אם תתבקשו להפעיל מחדש את Windows, עשו זאת בזמן שנוח לכם כדי להשלים את העדכון."
   ],
   "vi": [
     "Có gì mới trong phiên bản 1.7.13",
+    "Khi truyền nhiều tệp cùng lúc, tốc độ được điều chỉnh theo băng thông cần cho hình ảnh từ xa. Cải thiện khả năng hiển thị khung hình đầu tiên và độ mượt của âm thanh, hình ảnh trên mạng yếu. Hình ảnh trong trình duyệt phục hồi tốt hơn sau khi mất gói tin.",
     "Trên máy tính và thiết bị di động, mục “Ánh xạ phím” cho phép giữ phím tắt quen thuộc, dùng vị trí phím thực tế hoặc chỉnh từng phím bổ trợ. Cài đặt được lưu theo hệ điều hành của máy từ xa.",
     "Bàn phím ngoài của điện thoại hoặc máy tính bảng có thể dùng bộ gõ trên máy Mac hoặc Windows từ xa. Bàn phím ảo vẫn dùng bộ gõ trên thiết bị của bạn.",
     "Trong chế độ trò chơi trên máy tính, thanh công cụ tự thu gọn khi ứng dụng bắt chuột. Nhấn Ctrl+Alt+Enter để thoát, hoặc Control+Option+Return trên máy Mac.",
     "Phiên toàn màn hình trên điện thoại có thể xoay ngay cả khi hệ thống đã khóa hướng màn hình. Tắt “Tự xoay màn hình” trong phiên để giữ nguyên hướng. Trên Android, chạm bút để nhấp chuột và vẽ với lực nhấn trên máy tính có hỗ trợ.",
-    "Cải thiện khả năng kết nối và hiển thị khung hình đầu tiên trên mạng yếu. Hình ảnh ít bị đứng và âm thanh ít bị ngắt hơn khi mất gói tin.",
-    "Cải thiện khả năng giữ màn hình tắt khi khóa máy và kết nối lại trong chế độ riêng tư của Windows. Sửa lỗi không nhận nhấp chuột phải, chuột giữa, thao tác chạm bằng tay hoặc bút và lỗi âm lượng tăng đột ngột với âm thanh 5.1.",
+    "Trên Linux X11, việc thả phím Shift sau khi nhập ký hiệu không còn làm đổi ngôn ngữ nhập ngoài ý muốn. Trên Android 11 trở lên, đã sửa lỗi bàn phím để lại khoảng trống hoặc tự mở lại sau khi đóng.",
+    "Trên Windows, đã sửa lỗi một số menu ở khay hệ thống không phản hồi, thao tác nhấp và chạm bị bỏ qua trong chế độ riêng tư và âm lượng 5.1 tăng đột ngột. Màn hình ít bị bật lại ngoài ý muốn khi khóa máy hoặc kết nối lại.",
     "Ứng dụng máy tính hiện hỗ trợ macOS 13. Sửa lỗi bộ gõ trên máy Mac sau khi bật hoặc tắt Caps Lock từ Windows và lỗi không dán được ảnh chụp màn hình trên máy Mac.",
-    "Bổ sung tiếng Việt. Ứng dụng máy tính ngừng gửi lại mật khẩu đã bị từ chối và thử kiểm tra bản cập nhật thêm một lần nếu mạng gặp lỗi tạm thời."
+    "Bổ sung tiếng Việt. Ứng dụng máy tính ngừng gửi lại mật khẩu đã bị từ chối và thử kiểm tra bản cập nhật thêm một lần nếu mạng gặp lỗi tạm thời.",
+    "Nếu thành phần mở khóa từ xa đang được sử dụng, trình cài đặt có thể hoãn cập nhật thành phần này. Nếu có thông báo yêu cầu khởi động lại, hãy khởi động lại Windows khi thuận tiện để hoàn tất cập nhật."
   ]
 }
