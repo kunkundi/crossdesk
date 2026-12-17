@@ -230,7 +230,7 @@ enabled at build time) when it is unavailable.
 --CROSSDESK_PORTABLE=true/false: Build the portable variant, disabled by default
 --CROSSDESK_VERSION=xxx: Set the CrossDesk version
 --CROSSDESK_UPDATE_PUBLIC_KEY=xxx: Optional Ed25519 update verification key, 64 lowercase hex characters; empty by default, disabling in-app update installation
---MINIRTC_ENABLE_AOM=true/false: Build the optional libaom backend, disabled by default. AV1 software fallback uses SVT-AV1 and dav1d.
+--MINIRTC_ENABLE_AOM=true/false: Enable libaom AV1 SVC sending (L2T2) for native connections. Off by default. Receiving layered AV1 uses dav1d and works with this option off.
 
 # Example
 xmake f --CROSSDESK_VERSION=1.4.3 --USE_CUDA=true
