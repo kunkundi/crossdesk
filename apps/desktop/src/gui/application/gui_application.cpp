@@ -6485,8 +6485,8 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
         display.fit.Fit(display.window, *area, window_work_area::CurrentSize(native));
     }
     const bool was_visible = frame.visible.exchange(visible);
+    if (visible != was_visible) display.presenter.OnVisibilityChanged(visible);
     if (visible && !was_visible) {
-      display.presenter.Invalidate();
       display.visible_since = now;
       display.first_frame_retry = {};
     }
@@ -6708,7 +6708,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   const bool visible = view.Visible();
   const bool became_visible = visible && !view.was_visible;
-  if (became_visible) view.presenter.Invalidate();
+  if (visible != view.was_visible) view.presenter.OnVisibilityChanged(visible);
   if (attached_now || became_visible) {
     NotifyVideoFrameReady(*props);
   }

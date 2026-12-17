@@ -26,6 +26,11 @@ CudaOpenGlVideoBuffer* CreateCudaOpenGlVideoBuffer(
 int UploadCudaFrameToOpenGlBuffer(CudaOpenGlVideoBuffer* buffer,
                                  const MiniRtcNativeVideoFrame* frame);
 
+// After the GL fence signals, retire a registration without waiting on CUDA.
+// A busy or failed buffer stays owned by the caller for retry or teardown.
+enum class CudaBufferRelease { released, busy, failed };
+CudaBufferRelease TryReleaseCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer*& buffer);
+
 // Finish prior GL use before calling. Waits for CUDA work and releases retained
 // frames; the caller may then resize/delete the GL buffer. Accepts null.
 void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer* buffer);

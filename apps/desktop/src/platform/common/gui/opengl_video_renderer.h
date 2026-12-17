@@ -33,6 +33,10 @@ public:
   bool IsReady() const override;
   bool IsActive() const override;
   bool HasPendingFrame(std::string_view remote_id) const;
+  // Visibility can change without a GL callback. Limit the queue to the
+  // latest snapshot then trim completed uploads only with the context current.
+  void SetSuspended(bool suspended);
+  void TrimIdleUploads();
 
   // Only the selected stream is queued for upload. Frames for other tabs are
   // retained by GuiRuntime at a throttled rate for thumbnail/tab restoration.
