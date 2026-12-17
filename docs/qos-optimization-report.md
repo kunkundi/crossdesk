@@ -145,3 +145,26 @@ BWE 对照：v2 下 target 在启动 1–2 s 内可达 6.6–12.3 Mbps（基线 
 
 副作用：p95 帧间隔 78–105 ms（v2 为 75–124 ms）持平，未见延迟上升；`pacer_reject%` 降低。
 另试过两个候选并回滚（差异在 Wi-Fi 噪声范围内）：默认起始码率 2.5→8 Mbps；`kEnterMaxRtt` 15→20 ms。
+
+## 7. 第三轮：真机质量反馈的日志复核（2026-12-18 03:00–03:04）
+
+用户反馈「同帧率下画质与 UU 远程差距大」后，复核了 Windows 发送端 `minirtc.log` 的实际手工会话（H.265 / NVENC P1 / 4K）：
+
+- 03:02:20 `Resolution upgrade probe succeeded target=3840x2160 fps=58` 之后立刻出现
+  `BWE settled loss: lost=55 packets=446`（约 12% 丢包）→ `target_bps` 从 8.6M 在 5 秒内跌到
+  1.56M，并触发级联 `Bandwidth resolution downgrade: 3840x2160 -> 3392x1908 -> ... -> 1280x720`。
+- 03:03:59 切回「画质优先」后 `resolution=3840x2160` 但 `target_bps≈0.6–0.9M`、`qp=44`、
+  `encoded_fps=8–24`（`admission_fps` 被压到 8–15）。同级帧率下自然显得远差于 UU。
+- `LAN low-latency pacing enabled` 出现后 100 ms 被 `loss_based_decrease` 立刻关闭
+  （`wire_rtt=3, bwe_rtt=3 → wire_rtt=73`），这也是此前 `lan_direct=false` 一直为 false 的原因。
+- 结论：**这不是单纯编码器 QP 参数问题，而是 WiFi 突发丢包触发 BWE 崩塌 + 分辨率级联降档**。
+  编码器参数无法把 0.6 Mbps 的 4K 画面变成清晰画面；需要先解决 BWE 的抗突发丢包与恢复。
+
+本轮也做过参数级实验（均已回滚，未提交）：`kMotionDeltaQp 46→40`、`minQP 18/20/22→12/14/16`、
+H.265 用 P2 preset、H.265 开 AQ —— 在 4K30 的合成负载上 PSNR 没有稳定提升（±1~2 dB 处于 Wi-Fi
+噪声内），且部分组合触发 probe 过冲 → 更严重丢包，不能作为“同帧率画质”的可靠解法。
+
+下一步（待做）：针对 03:02:20 型事件——(a) 4K 高帧率/高分辨率下限制 probe 过冲，避免 8.6 Mbps
+试探把 WiFi 打爆；(b) 提高 BWE 对短时突发丢包的鲁棒性并加速丢包后的探测恢复（避免长期锁在
+0.6–0.9 Mbps）；(c) 画质优先模式下限制“分辨率不降、而是掉到 8–24 fps”的退化路径，或给低速
+恢复期更高 QP 预算（提高 `minQP` 上限预算）以保住清晰度。
