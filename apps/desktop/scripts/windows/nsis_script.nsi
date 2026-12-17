@@ -20,6 +20,7 @@ Unicode true
 !define UNLOCK_CLSID "{FBEC31A3-7425-4EB0-9A95-C0F61B79CF3A}"
 !define UNLOCK_PROVIDER "Software\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\${UNLOCK_CLSID}"
 !define UNLOCK_COM "Software\Classes\CLSID\${UNLOCK_CLSID}"
+!define UNLOCK_DLL "$SYSDIR\crossdesk_unlock.dll"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
 !define REPAIR_FILENAME "Repair-CrossDesk-Service.cmd"
 Var DriverName
@@ -62,6 +63,7 @@ UninstPage custom un.DataPage un.LeaveDataPage
 !include "FileFunc.nsh"
 Var UpdateMode
 Var DriverSetupResult
+Var UnlockSetupResult
 Var UnattendedBeforeInstall
 Var ServiceWasRunning
 Var ServiceFailure
@@ -245,18 +247,14 @@ files_installed:
 
     ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
     ; system directory even when the user chooses a custom application folder.
+    StrCpy $UnlockSetupResult 0
     !if "${TARGET_ARCH}" == "x64"
         SetRegView 64
         ${DisableX64FSRedirection}
     !else
         ${IfNot} ${RunningX64}
     !endif
-        SetOutPath "$SYSDIR"
-        File "${APP_BUILD_DIR}\crossdesk_unlock.dll"
-        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "" "$SYSDIR\crossdesk_unlock.dll"
-        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "ThreadingModel" "Apartment"
-        WriteRegStr HKLM "${UNLOCK_PROVIDER}" "" "CrossDesk"
-        SetOutPath "$INSTDIR"
+        Call InstallUnlockComponent
     !if "${TARGET_ARCH}" == "x64"
         ${EnableX64FSRedirection}
         SetRegView 32
@@ -290,6 +288,19 @@ files_installed:
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}" "NoRepair" 1
     WriteRegStr HKCU "Software\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
     Call VerifyUnattendedUpgrade
+    ; Report the optional component only after the service and uninstall entry
+    ; are in place. Keep the existing silent driver result precedence.
+    ${If} $UnlockSetupResult = 3010
+        ${If} $DriverSetupResult = 0
+            StrCpy $DriverSetupResult 3010
+        ${EndIf}
+        DetailPrint "$(UnlockPending)"
+        MessageBox MB_ICONINFORMATION|MB_OK "$(UnlockPending)" /SD IDOK
+    ${ElseIf} $UnlockSetupResult != 0
+        StrCpy $DriverSetupResult 1603
+        DetailPrint "$(UnlockFailed)"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(UnlockFailed)" /SD IDOK
+    ${EndIf}
 SectionEnd
 
 Section -AdditionalIcons
@@ -342,7 +353,9 @@ uninstallApp:
     !endif
         DeleteRegKey HKLM "${UNLOCK_PROVIDER}"
         DeleteRegKey HKLM "${UNLOCK_COM}"
-        Delete /REBOOTOK "$SYSDIR\crossdesk_unlock.dll"
+        ; Cancel the source of a queued replacement before removing the DLL.
+        Delete "${UNLOCK_DLL}.pending"
+        Delete /REBOOTOK "${UNLOCK_DLL}"
     !if "${TARGET_ARCH}" == "x64"
         ${EnableX64FSRedirection}
         SetRegView 32
@@ -392,6 +405,73 @@ uninstallApp:
 SectionEnd
 
 ; ------ Functions ------
+Function InstallUnlockComponent
+    ; Never extract over a loaded DLL. Keep both the temporary file and any
+    ; delayed replacement in the native system directory, outside $INSTDIR.
+    StrCpy $UnlockSetupResult 1603
+    ClearErrors
+    GetTempFileName $0 "$SYSDIR"
+    IfErrors done
+    SetOverwrite try
+    File "/oname=$0" "${APP_BUILD_DIR}\crossdesk_unlock.dll"
+    SetOverwrite lastused
+    IfErrors cleanup
+
+    ; A second install before restart supersedes the previous pending file.
+    ; REPLACE_EXISTING | WRITE_THROUGH, on the same volume.
+    System::Call 'kernel32::MoveFileExW(w r0, w "${UNLOCK_DLL}.pending", i 9) i .r1 ?e'
+    Pop $2
+    ${If} $1 = 0
+        DetailPrint "crossdesk_unlock.dll (stage, Win32 $2)"
+        Goto cleanup
+    ${EndIf}
+    StrCpy $0 "${UNLOCK_DLL}.pending"
+    System::Call 'kernel32::MoveFileExW(w r0, w "${UNLOCK_DLL}", i 9) i .r1 ?e'
+    Pop $2
+    ${If} $1 != 0
+        ClearErrors
+        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "" "${UNLOCK_DLL}"
+        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "ThreadingModel" "Apartment"
+        WriteRegStr HKLM "${UNLOCK_PROVIDER}" "" "CrossDesk"
+        IfErrors done
+        StrCpy $UnlockSetupResult 0
+        Return
+    ${EndIf}
+
+    DetailPrint "crossdesk_unlock.dll (replace, Win32 $2)"
+    ; A mapped image can report ACCESS_DENIED on rename. Check for a real
+    ; sharing conflict without writing, truncating or changing permissions.
+    ${If} $2 = 5
+        System::Call 'kernel32::CreateFileW(w "${UNLOCK_DLL}", i 0x40000000, i 7, p 0, i 3, i 0x200000, p 0) p .r1 ?e'
+        Pop $2
+        ${If} $1 != -1
+            System::Call 'kernel32::CloseHandle(p r1)'
+            Goto cleanup
+        ${EndIf}
+    ${EndIf}
+    ${If} $2 != 32
+    ${AndIf} $2 != 33
+    ${AndIf} $2 != 1224
+        Goto cleanup
+    ${EndIf}
+    ; Only defer an existing installation. Never register a file that setup
+    ; could not replace. Preserve the current registration until restart.
+    ReadRegStr $3 HKLM "${UNLOCK_COM}\InprocServer32" ""
+    StrCmp $3 "${UNLOCK_DLL}" 0 cleanup
+    ; REPLACE_EXISTING | DELAY_UNTIL_REBOOT
+    System::Call 'kernel32::MoveFileExW(w r0, w "${UNLOCK_DLL}", i 5) i .r1 ?e'
+    Pop $2
+    ${If} $1 != 0
+        StrCpy $UnlockSetupResult 3010
+        Return
+    ${EndIf}
+    DetailPrint "crossdesk_unlock.dll (defer, Win32 $2)"
+cleanup:
+    Delete "$0"
+done:
+    ClearErrors
+FunctionEnd
+
 !macro PrepareDriver name argument
     StrCpy $DriverName "${name}"
     DetailPrint "$(PrepareDriver)"
