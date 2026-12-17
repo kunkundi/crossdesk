@@ -420,8 +420,17 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
     }
     // Only the pool's reference remains when all asynchronous consumers are
     // done.
-    if (slot->refs_.load() != 1 || slot->output_key_->AcquireSync(0, 0) != S_OK)
-      continue;
+    if (slot->refs_.load() != 1) continue;
+    const HRESULT acquired = slot->output_key_->AcquireSync(0, 0);
+    if (acquired == WAIT_TIMEOUT) continue;
+    if (acquired != S_OK) {
+      // A failed or abandoned mutex can leave the shared surface unusable.
+      // Fall back to CPU conversion as on a failed ReleaseSync.
+      disabled_ = true;
+      LOG_WARN("DXGI: acquiring the shared NV12 surface failed ({:#x}); using CPU conversion",
+               static_cast<unsigned>(acquired));
+      return {};
+    }
     const HRESULT blt = ProcessFrame(texture, *slot.Get());
     const HRESULT released = slot->output_key_->ReleaseSync(0);
     if (FAILED(blt) || FAILED(released)) {
