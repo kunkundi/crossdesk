@@ -49,6 +49,12 @@ std::string BuildVersion();
 std::string PlatformKey(const fs::path& executable, bool portable = false);
 std::string DownloadUrl(const std::string& manifest, const std::string& platform,
                         const std::string& version);
+// Asset filename for a platform/version; throws on an unsupported platform.
+std::string PackageFilename(const std::string& platform, const std::string& version);
+// Linux platform key read from the package-name/package-format markers beside
+// the executable. Missing package-format keeps the existing DEB platform key.
+std::string LinuxPlatformKey(const fs::path& executable_directory,
+                             const std::string& architecture);
 std::string SignedDownload(const std::string& manifest, const std::string& platform);
 std::string Sha256(const std::string& value);
 void VerifyPackage(const fs::path& file, const Artifact& artifact);

@@ -43,6 +43,42 @@ std::vector<unsigned char> Unhex(const std::string& value, std::size_t size) {
   return result;
 }
 
+enum class LinuxPackageFormat { kDeb, kArch };
+
+bool ReadLinuxPackageFormat(const fs::path& directory, LinuxPackageFormat* format) {
+  std::ifstream marker(directory / "package-format");
+  if (!marker) {
+    // Existing DEB packages predate the marker.
+    *format = LinuxPackageFormat::kDeb;
+    return true;
+  }
+  std::string value;
+  if (!std::getline(marker, value)) return false;
+  if (value == "deb") {
+    *format = LinuxPackageFormat::kDeb;
+    return true;
+  }
+  if (value == "arch") {
+    *format = LinuxPackageFormat::kArch;
+    return true;
+  }
+  return false;
+}
+
+std::string LinuxPlatformKeyFor(const fs::path& directory, const std::string& architecture) {
+  if (architecture != "amd64" && architecture != "arm64") return {};
+  std::ifstream marker(directory / "package-name");
+  std::string package;
+  if (!std::getline(marker, package)) return {};
+  std::string key = "linux-" + architecture;
+  if (package == "crossdesk-virtual-desktop-xfce") key += "-virtual-desktop-xfce";
+  else if (package != "crossdesk") return {};
+  LinuxPackageFormat format;
+  if (!ReadLinuxPackageFormat(directory, &format)) return {};
+  if (format == LinuxPackageFormat::kArch) key += "-arch";
+  return key;
+}
+
 std::string ExpectedFilename(const std::string& platform, const std::string& version) {
   if (version.empty() || version.find_first_not_of("0123456789.-") != std::string::npos)
     throw std::runtime_error("Invalid release filename version");
@@ -57,12 +93,25 @@ std::string ExpectedFilename(const std::string& platform, const std::string& ver
   for (const std::string arch : {"amd64", "arm64"}) {
     if (platform == "linux-" + arch)
       return "crossdesk-linux-" + arch + "-v" + version + ".deb";
+    if (platform == "linux-" + arch + "-arch")
+      return "crossdesk-linux-" + arch + "-v" + version + ".pkg.tar.zst";
     if (platform == "linux-" + arch + "-virtual-desktop-xfce")
       return "crossdesk-virtual-desktop-xfce-linux-" + arch + "-v" + version + ".deb";
+    if (platform == "linux-" + arch + "-virtual-desktop-xfce-arch")
+      return "crossdesk-virtual-desktop-xfce-linux-" + arch + "-v" + version + ".pkg.tar.zst";
   }
   throw std::runtime_error("Unsupported update platform");
 }
 }  // namespace
+
+std::string PackageFilename(const std::string& platform, const std::string& version) {
+  return ExpectedFilename(platform, version);
+}
+
+std::string LinuxPlatformKey(const fs::path& executable_directory,
+                             const std::string& architecture) {
+  return LinuxPlatformKeyFor(executable_directory, architecture);
+}
 
 std::string PublicKey() { return CROSSDESK_UPDATE_PUBLIC_KEY; }
 std::string BuildVersion() { return CROSSDESK_VERSION; }
@@ -122,18 +171,12 @@ std::string PlatformKey(const fs::path& executable, bool portable) {
 #elif defined(__linux__) && !defined(__OHOS__)
   (void)portable;
 #if defined(__aarch64__)
-  std::string key = "linux-arm64";
+  return LinuxPlatformKeyFor(executable.parent_path(), "arm64");
 #elif defined(__x86_64__)
-  std::string key = "linux-amd64";
+  return LinuxPlatformKeyFor(executable.parent_path(), "amd64");
 #else
   return {};
 #endif
-  std::ifstream marker(executable.parent_path() / "package-name");
-  std::string package;
-  if (!std::getline(marker, package)) return {};
-  if (package == "crossdesk-virtual-desktop-xfce") key += "-virtual-desktop-xfce";
-  else if (package != "crossdesk") return {};
-  return key;
 #else
   (void)executable; (void)portable;
   return {};
