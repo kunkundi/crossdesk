@@ -68,7 +68,7 @@ bool GuiRuntime::WaitingForPrivacyDisplay() {
       const auto now = SDL_GetTicks();
       std::lock_guard lock(display_resolution_commands_mutex_);
       for (const auto& [id, initial] : initial_display_resolutions_)
-        if (!PrivacySessionPolicy::IsWebController(id) && now < initial.state.deadline)
+        if (!PrivacySessionPolicy::IsWebController(id) && now < initial.state.capture_deadline)
           return true;
     }
     return frontend_preparing_display_off_;

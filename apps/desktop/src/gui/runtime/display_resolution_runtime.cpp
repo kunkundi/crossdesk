@@ -68,6 +68,8 @@ void GuiRuntime::ReceiveDisplayResolutionStartup(
     std::vector<DisplayResolutionPreference> preferences) {
   const auto events = ControllerEvents(id);
   if (events.get() != source) return;
+  // The Windows host service owns display modes for its mirrored sessions.
+  if (UsesHostMirror(id)) preferences.clear();
   std::lock_guard lock(display_resolution_commands_mutex_);
   auto &initial = initial_display_resolutions_[id];
   if (initial.source.lock() != events) initial = {};
@@ -126,9 +128,10 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
 void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
-  handled_display_resolution_epoch_ = epoch;
-  if (display_resolution_restoration_.Empty())
+  if (display_resolution_restoration_.Empty()) {
+    handled_display_resolution_epoch_ = epoch;
     return;
+  }
   const auto now = SDL_GetTicks();
   // A disconnect boundary must survive a rapid reconnect. Otherwise retry
   // failed restoration only while idle, without disrupting an active session.
@@ -142,6 +145,7 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   if (!IsCurrentSessionUserDesktopActive())
     return;
 #endif
+  handled_display_resolution_epoch_ = epoch;
   if (display_resolution_restoration_.RestoreAll())
     LOG_INFO("Restored original display modes after remote control");
   else if (disconnected || force)
@@ -166,13 +170,19 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
 #endif
   RestoreHostDisplayResolutions(startup_recovery);
   std::vector<std::pair<std::string, InitialDisplayResolutions>> initial;
+  const auto startup_tick = SDL_GetTicks();
   {
     std::lock_guard lock(display_resolution_commands_mutex_);
-    for (auto &[id, startup] : initial_display_resolutions_) {
-      if (!startup.state.NeedsApply()) continue;
+    for (const auto &[id, startup] : initial_display_resolutions_) {
+      if (!startup.state.NeedsApply(startup_tick)) continue;
       initial.emplace_back(id, startup);
     }
   }
+#ifdef _WIN32
+  // Keep the startup preferences for the next unlocked desktop. Capture can
+  // start at its own deadline so the controller can interact with the lock screen.
+  if (!initial.empty() && !IsCurrentSessionUserDesktopActive()) initial.clear();
+#endif
   for (const auto &entry : initial) {
     const auto &id = entry.first;
     const auto &startup = entry.second;
@@ -190,19 +200,23 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     // Connected and metadata callbacks can interleave with this tick. Keep
     // early preferences pending until admission has actually been committed.
     if (!active()) continue;
+    std::vector<DisplayResolutionPreference> remaining;
+    bool applied = false;
     for (const auto &preference : startup.state.preferences) {
       RestoreHostDisplayResolutions();
       if (!active()) break;
       const auto available = QueryHostDisplayResolutions();
       const auto display = std::find_if(available.begin(), available.end(),
           [&](const auto &info) { return info.display_key == preference.display_key; });
-      if (display == available.end()) continue;
       // Resolve a fresh slot from the native identity: hotplug can reorder the
       // list, and another display must never inherit the remembered mode.
-      const DisplayResolutionChange change{display->display_id,
-          display->display_key, preference.resolution};
-      if (!ApplyHostDisplayResolution(change, preference.pixel_size))
-        LOG_INFO("Remembered display resolution is unavailable; keeping current mode");
+      if (display != available.end() &&
+          ApplyHostDisplayResolution({display->display_id, display->display_key,
+                                      preference.resolution}, preference.pixel_size)) {
+        applied = true;
+      } else {
+        remaining.push_back(preference);
+      }
     }
     RestoreHostDisplayResolutions();
     {
@@ -211,11 +225,13 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       if (found != initial_display_resolutions_.end() &&
           found->second.source.lock() == source &&
           found->second.generation == startup.generation) {
-        found->second.state.applied = true;
-        found->second.state.preferences.clear();
+        if (!remaining.empty() && startup.state.retry_deadline != 0 &&
+            startup_tick >= startup.state.retry_deadline)
+          LOG_INFO("Remembered display resolution is unavailable; keeping current mode");
+        found->second.state.RetryPending(std::move(remaining), startup_tick);
       }
     }
-    if (active() && !startup.state.preferences.empty())
+    if (applied && active())
       AnnounceHostCapabilities(id);
   }
 #ifdef _WIN32
@@ -240,6 +256,15 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     reply.type = ControlType::display_resolution_status;
     reply.resolution_change = command.change;
     reply.resolution_change.accepted = ApplyHostDisplayResolution(command.change);
+    if (reply.resolution_change.accepted) {
+      // An explicit change wins over a remembered mode still waiting to be applied.
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      for (auto &[_, startup] : initial_display_resolutions_) {
+        std::erase_if(startup.state.preferences, [&](const auto &preference) {
+          return preference.display_key == command.change.display_key;
+        });
+      }
+    }
     reply.display_resolutions = QueryHostDisplayResolutions();
     const auto message = reply.to_json();
     SendControllerData(command.remote_id, message.data(), message.size(),
