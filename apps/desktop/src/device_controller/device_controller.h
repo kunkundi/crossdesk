@@ -89,7 +89,8 @@ struct MappedTypingKeys {
     return false;
   }
   bool Matches(int key, bool ctrl, bool shift, bool alt, bool meta) const {
-    const auto mask = ctrl | (shift << 1) | (alt << 2) | (meta << 3);
+    const unsigned mask = (ctrl ? 1u : 0u) | (shift ? 2u : 0u) |
+                          (alt ? 4u : 0u) | (meta ? 8u : 0u);
     return key > 0 && key < 256 && (masks[key] & (1u << mask));
   }
 };

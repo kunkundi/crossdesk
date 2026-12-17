@@ -190,11 +190,11 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       const bool use_legacy = legacy.Target() >= 0 && !props->display_input_supported_;
       if (use_legacy && !focus_on_stream_window_ && !releasing)
         legacy.Select(props->peer_, props->selected_display_);
-      const auto send = [&] {
+      const auto send = [&mapped, &legacy, use_legacy, &session = *props] {
         const auto bytes = mapped.to_json();
-        const int result = use_legacy ? legacy.Send(props->peer_, bytes, false, false)
-            : MiniRtcSendReliableDataFrame(props->peer_, bytes.data(), bytes.size(),
-                                           props->keyboard_label_.c_str());
+        const int result = use_legacy ? legacy.Send(session.peer_, bytes, false, false)
+            : MiniRtcSendReliableDataFrame(session.peer_, bytes.data(), bytes.size(),
+                                           session.keyboard_label_.c_str());
         if (result != 0) LOG_WARN("Send remote keyboard input failed, ret={}", result);
       };
       if (action.type == ControlType::keyboard_state) send();
