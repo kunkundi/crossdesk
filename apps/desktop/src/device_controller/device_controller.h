@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -100,15 +101,19 @@ struct MappedTypingKeys {
 class KeyboardMappingSnapshot {
  public:
   void Publish(const MappedTypingKeys& keys) {
-    if (previous_ == keys) return;
-    previous_ = keys;
-    std::atomic_store(&keys_, std::make_shared<const MappedTypingKeys>(keys));
+    std::lock_guard lock(mutex_);
+    if (*keys_ == keys) return;
+    keys_ = std::make_shared<const MappedTypingKeys>(keys);
   }
-  std::shared_ptr<const MappedTypingKeys> Read() const { return std::atomic_load(&keys_); }
+  std::shared_ptr<const MappedTypingKeys> Read() const {
+    std::lock_guard lock(mutex_);
+    return keys_;
+  }
 
  private:
-  MappedTypingKeys previous_;
-  std::shared_ptr<const MappedTypingKeys> keys_ = std::make_shared<MappedTypingKeys>();
+  // Both C++17 capture and C++20 GUI targets use this same snapshot type.
+  mutable std::mutex mutex_;
+  std::shared_ptr<const MappedTypingKeys> keys_ = std::make_shared<const MappedTypingKeys>();
 };
 
 class KeyboardCapturer : public DeviceController {
