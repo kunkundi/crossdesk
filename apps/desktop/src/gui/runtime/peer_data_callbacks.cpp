@@ -884,7 +884,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
       return BuildAbsoluteMousePosition(devices_.display_info_list(), display,
                                         mouse.x, mouse.y, target);
     };
-    // A first click may activate a background VM. Avoid hit testing and
+    // A first click may activate a higher-integrity window. Avoid hit testing and
     // copying the display list on the ordinary mouse-move path.
     const bool has_target = mouse.flag != MouseFlag::move &&
                             (mouse.relative ? GetPhysicalCursorPos(&target) != FALSE
@@ -895,6 +895,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
         [&] {
           return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
                                            local_service_available_.load(),
+                                           WindowsInputKind::mouse,
                                            has_target ? &target : nullptr);
         },
         [&] {
