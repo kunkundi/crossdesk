@@ -2885,18 +2885,12 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.video-quality;
                             options: [StreamStrings.quality-low, StreamStrings.quality-medium, StreamStrings.quality-high];
                             selected: root.video-quality-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(index, root.frame-rate-index, root.adaptation-policy-index); }
+                            choose(index) => { root.change-video-settings(index, root.frame-rate-index, 2); }
                         }
                         VideoSettingRow {
                             label: StreamStrings.frame-rate; options: root.high-frame-rate-supported ? root.all-frame-rates : root.standard-frame-rates;
                             selected: root.frame-rate-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(root.video-quality-index, index, root.adaptation-policy-index); }
-                        }
-                        VideoSettingRow {
-                            label: StreamStrings.adaptation-policy;
-                            options: [StreamStrings.priority-frame-rate, StreamStrings.priority-quality, StreamStrings.priority-balanced];
-                            selected: root.adaptation-policy-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(root.video-quality-index, root.frame-rate-index, index); }
+                            choose(index) => { root.change-video-settings(root.video-quality-index, index, 2); }
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;

@@ -168,3 +168,35 @@ H.265 用 P2 preset、H.265 开 AQ —— 在 4K30 的合成负载上 PSNR 没�
 试探把 WiFi 打爆；(b) 提高 BWE 对短时突发丢包的鲁棒性并加速丢包后的探测恢复（避免长期锁在
 0.6–0.9 Mbps）；(c) 画质优先模式下限制“分辨率不降、而是掉到 8–24 fps”的退化路径，或给低速
 恢复期更高 QP 预算（提高 `minQP` 上限预算）以保住清晰度。
+
+## 8. 第四轮：参考 WebRTC，收敛为单一「自动」自适应策略
+
+反馈：「没必要分三种画质模式，远程桌面核心就是既清晰又流畅，参考 WebRTC 的实现」。
+
+### 8.1 设计判断
+- 现在的 `MaintainFrameRate / MaintainResolution / Balanced` 三种偏好，在 `ice_transport_controller.cpp`、
+  `resolution_adapter.cpp`、各家硬件编码器里共散落数十处 `video_degradation_preference` 分支；
+  同一网络状态下三种行为互相牵制（画质优先会 4K 但 8 fps，平衡会 30 fps 但掉 720p），也难回归。
+- WebRTC 的 `VideoStreamAdapter` / `QualityScaler` 对外只有一种默认的自适应：按带宽、QP、资源把
+  「分辨率 + 帧率」作为一个整体结果逐步调整（`DegradationPreference` 只是内部调试开关，不是用户选项）。
+- 因此本轮把三种模式收敛为**唯一自动策略 = Balanced 语义**：目标 30 fps 起、分辨率随带宽与 QP
+  逐级升降，不再让用户选择牺牲哪一个维度。
+
+### 8.2 改动
+- `deps/submodules/minirtc/src/transport/ice_transport_controller.cpp`：构造时与 `UpdateVideoSettings`
+  一律把 preference 归一为 `MiniRtcVideoDegradationPreferenceBalanced`（旧枚举值仅为 API/协议兼容保留）。
+- `deps/submodules/minirtc/src/transport/datachannel_transport.cpp`：Web DataChannel 路径同样归一。
+- `apps/desktop/src/gui/ui/stream_window.slint`：删除「画面偏好」三选一控件；
+  改画质/帧率时提交固定 `preference=2`（不再让用户看到 帧率优先/画质优先/平衡）。
+
+### 8.3 验证（MiniRTC `unified` 后一次采样）
+| 旧入口 | 结果 |
+|---|---|
+| mode=1（原画质优先）| 30.1 fps，1568 宽（自动档） |
+| mode=2（原平衡） | 37.3 fps，3840 宽，PSNR 42.5 |
+| H.265（mode5） | 45.3 fps，3840 宽，PSNR 42.9 |
+| 限 2 Mbps | 30.3 fps，1216 宽 |
+
+三条旧入口现在走同一条 Balanced 代码路径（差异仅为 Wi-Fi 噪声）；不再有“画质优先 4K@8fps”这类
+自相矛盾的退化形态。后续可继续把 `video_quality`（低/中/高）也收敛为固定 High，并按 WebRTC
+`QualityScaler` 的 QP 反馈阈值做升降档（当前已有 `normalized_qp_ewma`，未改阈值）。
