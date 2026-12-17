@@ -8,6 +8,7 @@
 #include "service/interactive_desktop.h"
 
 #include <windows.h>
+#include <powrprof.h>
 
 #include <cstring>
 #include <utility>
@@ -67,6 +68,15 @@ bool LockScreen() {
   if (LockWorkStation()) return true;
   LOG_WARN("LockWorkStation failed: {}", GetLastError());
   return false;
+}
+
+bool CanRequestDisplaySleep() {
+  SYSTEM_POWER_CAPABILITIES capabilities{};
+  if (!GetPwrCapabilities(&capabilities)) {
+    LOG_WARN("Cannot query Windows power capabilities: {}", GetLastError());
+    return false;
+  }
+  return !capabilities.AoAc;
 }
 
 void RequestDisplaySleep(std::shared_ptr<void> restore_hold) {

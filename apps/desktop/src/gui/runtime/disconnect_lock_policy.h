@@ -55,13 +55,14 @@ class DisconnectLockPolicy {
   bool ShouldCheckDisplaySleep(Clock::time_point now = Clock::now()) {
     if (sleep_ && now >= sleep_->deadline) sleep_.reset();
     if (!sleep_ || !controllers_.empty() || now < sleep_->next_check) return false;
-    sleep_->next_check = now + std::chrono::milliseconds(100);
+    sleep_->next_check = now + (sleep_->holding_isolation ? std::chrono::milliseconds(250)
+                                                       : std::chrono::milliseconds(100));
     return true;
   }
 
   bool TakeDisplaySleep(bool locked, bool ready, uint32_t last_input,
                         Clock::time_point now = Clock::now()) {
-    if (!sleep_ || !controllers_.empty()) return false;
+    if (!sleep_ || sleep_->holding_isolation || !controllers_.empty()) return false;
     if (now >= sleep_->deadline ||
         (sleep_->last_input && (!locked || last_input != *sleep_->last_input))) {
       sleep_.reset();
@@ -80,11 +81,27 @@ class DisconnectLockPolicy {
     return true;
   }
 
+  // The guard keeps the physical paths detached while the locked console is idle.
+  void HoldDisplayIsolation(uint32_t last_input) {
+    sleep_ = DisplaySleep{Clock::time_point::max()};
+    sleep_->last_input = last_input;
+    sleep_->holding_isolation = true;
+  }
+
+  bool HoldingDisplayIsolation() const { return sleep_ && sleep_->holding_isolation; }
+
+  bool CanKeepDisplayIsolation(bool locked, uint32_t last_input) const {
+    return HoldingDisplayIsolation() && locked && sleep_->last_input == last_input;
+  }
+
+  void CancelDisplaySleep() { sleep_.reset(); }
+
  private:
   struct DisplaySleep {
     Clock::time_point deadline, next_check{};
     std::optional<uint32_t> last_input;
     std::optional<Clock::time_point> ready_at;
+    bool holding_isolation = false;
   };
   std::unordered_set<std::string> controllers_;
   Request pending_ = Request::none;
