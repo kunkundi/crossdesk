@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"키 배열"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"익숙한 단축키"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"물리적 위치"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"업데이트 다운로드 및 설치"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"업데이트 다운로드 중…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"설치 준비 중…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"업데이트 패키지를 검증하지 못했습니다. 공식 웹사이트에서 다운로드해 설치하세요."</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk에서 출처를 알 수 없는 앱을 설치하도록 허용한 뒤 돌아와 다시 시도하세요."</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
 </resources>

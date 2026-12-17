@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"Layout das teclas"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"Atalhos habituais"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"Posição física"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"Baixar e instalar a atualização"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"Baixando a atualização…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"Preparando a instalação…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"Não foi possível verificar o pacote de atualização. Baixe-o do site oficial para instalá-lo manualmente."</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"Permita que o CrossDesk instale apps desconhecidos, depois volte e tente novamente."</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"A atualização não foi concluída. Tente novamente ou instale manualmente."</string>
 </resources>

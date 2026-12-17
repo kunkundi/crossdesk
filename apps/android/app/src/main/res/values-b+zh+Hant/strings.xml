@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"按鍵配置"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"慣用快速鍵"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"實體位置"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"下載並安裝更新"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"正在下載更新…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"正在準備安裝…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"更新套件驗證失敗。請從官網下載安裝。"</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"請允許 CrossDesk 安裝未知應用程式，然後返回重試。"</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重試或手動安裝。"</string>
 </resources>

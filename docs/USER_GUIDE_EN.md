@@ -529,6 +529,8 @@ In iOS mouse mode, pinch to zoom and drag with three fingers to pan while zoomed
 
 The Android client supports Android 8.0+ arm64 phones and tablets. Install the signed APK from the [website](https://www.crossdesk.cn/) or [GitHub Releases](https://github.com/kunkundi/crossdesk/releases). See the [Android build guide](../apps/android/README.md) (Chinese) to build it yourself.
 
+To update, go to **Settings → About CrossDesk → Check for updates**. If a new version is available, tap **Download and install update** and confirm in the Android installer. On first use, you may need to allow CrossDesk to install unknown apps in Android settings, then return and try again.
+
 1. Run CrossDesk on the computer. Enter its device ID on the phone, connect, and enter its password.
 2. Choose relative mouse (trackpad) or absolute positioning in Settings. Tap with two fingers to right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.
 3. Open the floating menu to switch displays, adjust video quality and frame rate, use the virtual mouse, send and receive files, inspect network statistics, and send clipboard text. Use the save action to export received files.

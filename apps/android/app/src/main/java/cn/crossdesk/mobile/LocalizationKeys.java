@@ -554,6 +554,12 @@ final class LocalizationKeys {
         IDS.put("映射方案", R.string.text_52abc59bf420f8ec);
         IDS.put("快捷键习惯", R.string.text_ef145fe3ff2aa710);
         IDS.put("物理位置", R.string.text_4c27174b03b8e495);
+        IDS.put("下载并安装更新", R.string.text_fe31585819ad9445);
+        IDS.put("正在下载更新…", R.string.text_b2857363096ffd5e);
+        IDS.put("正在准备安装…", R.string.text_10d4fb43153e08ea);
+        IDS.put("更新包校验失败。请从官网下载安装。", R.string.text_c25686ae83767293);
+        IDS.put("请允许 CrossDesk 安装未知应用，然后返回重试。", R.string.text_64cd6fc7a7333370);
+        IDS.put("更新未完成，可重试或手动安装。", R.string.text_d1e5056462f19dab);
     }
     private LocalizationKeys() {}
 }

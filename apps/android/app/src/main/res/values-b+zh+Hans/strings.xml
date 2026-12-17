@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"映射方案"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"快捷键习惯"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"物理位置"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"下载并安装更新"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"正在下载更新…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"正在准备安装…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"更新包校验失败。请从官网下载安装。"</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"请允许 CrossDesk 安装未知应用，然后返回重试。"</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重试或手动安装。"</string>
 </resources>

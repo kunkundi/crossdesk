@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"Disposition des touches"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"Raccourcis habituels"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"Position physique"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"Télécharger et installer la mise à jour"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"Téléchargement de la mise à jour…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"Préparation de l’installation…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"Le paquet de mise à jour n’a pas pu être vérifié. Téléchargez-le depuis le site officiel pour l’installer manuellement."</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"Autorisez CrossDesk à installer des applications inconnues, puis revenez et réessayez."</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"La mise à jour n\'a pas été effectuée. Réessayez ou installez manuellement."</string>
 </resources>

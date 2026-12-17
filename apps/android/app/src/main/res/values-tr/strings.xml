@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"Tuş düzeni"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"Alışılmış kısayollar"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"Fiziksel konum"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"Güncellemeyi indir ve yükle"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"Güncelleme indiriliyor…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"Yükleme hazırlanıyor…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"Güncelleme paketi doğrulanamadı. Elle yüklemek için resmî siteden indirin."</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin."</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"Güncelleme tamamlanmadı. Tekrar deneyebilir veya elle kurabilirsiniz."</string>
 </resources>

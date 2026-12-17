@@ -548,4 +548,10 @@
     <string name="text_52abc59bf420f8ec" formatted="false">"Tastenlayout"</string>
     <string name="text_ef145fe3ff2aa710" formatted="false">"Gewohnte Tastenkürzel"</string>
     <string name="text_4c27174b03b8e495" formatted="false">"Tastenpositionen"</string>
+    <string name="text_fe31585819ad9445" formatted="false">"Update herunterladen und installieren"</string>
+    <string name="text_b2857363096ffd5e" formatted="false">"Update wird heruntergeladen…"</string>
+    <string name="text_10d4fb43153e08ea" formatted="false">"Installation wird vorbereitet…"</string>
+    <string name="text_c25686ae83767293" formatted="false">"Das Updatepaket konnte nicht überprüft werden. Laden Sie es zur manuellen Installation von der offiziellen Website herunter."</string>
+    <string name="text_64cd6fc7a7333370" formatted="false">"Erlauben Sie CrossDesk die Installation unbekannter Apps. Kehren Sie dann zurück und versuchen Sie es erneut."</string>
+    <string name="text_d1e5056462f19dab" formatted="false">"Das Update wurde nicht abgeschlossen. Versuchen Sie es erneut oder installieren Sie es manuell."</string>
 </resources>
