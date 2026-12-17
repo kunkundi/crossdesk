@@ -23,10 +23,18 @@ esac
 [[ "$(uname -m)" == "$machine" ]]
 # No Xfce preinstall: missing desktop dependencies must be detected here.
 # Keep official repository signature checking. The local CI-built package is unsigned.
+# The hosted ARM runner rejects pacman's Landlock ruleset in Docker.
+# Disable only the download filesystem restriction for this disposable ARM test;
+# retain syscall filtering, the download user, and repository signature checks.
+pacman_cmd=(pacman)
+if [[ "$machine" == aarch64 ]]; then
+    pacman_cmd+=(--disable-sandbox-filesystem)
+fi
+
 pacman-key --init
 pacman-key --populate "$keyring"
-pacman -Syu --noconfirm
-pacman -U --noconfirm "$package"
+"${pacman_cmd[@]}" -Syu --noconfirm
+"${pacman_cmd[@]}" -U --noconfirm "$package"
 [[ "$(pacman -Q "$name")" == "$(pacman -Qp "$package")" ]]
 pacman -Qkk "$name"
 
@@ -51,7 +59,7 @@ if [[ "$name" == crossdesk-virtual-desktop-xfce ]]; then
         command -v "$executable"
     done
     # Install only the inspection tool, after checking the package dependencies.
-    pacman -S --needed --noconfirm xorg-xprop
+    "${pacman_cmd[@]}" -S --needed --noconfirm xorg-xprop
     # An isolated X session must become usable by an unprivileged user.
     # Do not launch the networked application or treat this as updater testing.
     runuser -u crossdesk-ci -- timeout 60s dbus-run-session -- bash -eu -c '
