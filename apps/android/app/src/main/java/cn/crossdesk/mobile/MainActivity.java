@@ -366,8 +366,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         view.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
             @Override public WindowInsets onProgress(WindowInsets insets,List<WindowInsetsAnimation> running){return insets;}
             @Override public void onEnd(WindowInsetsAnimation animation){
-                if((animation.getTypeMask()&WindowInsets.Type.ime())==0)return;
-                // A system-initiated hide can finish without a fresh apply-insets traversal.
+                if((animation.getTypeMask()&WindowInsets.Type.ime())==0||view!=safeArea||
+                        controls==null||pictureInPictureUi||isInPictureInPictureMode())return;
+                // Pick up a missed child dispatch now and refresh the root's cached insets next layout.
+                view.requestApplyInsets();
                 WindowInsets insets=view.getRootWindowInsets();
                 if(insets!=null)updateSessionKeyboardInsets(view,insets,insets.getInsets(
                         WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom);

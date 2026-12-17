@@ -105,7 +105,10 @@ final class RemoteKeyboard extends LinearLayout {
     }
     boolean close(){
         stopRepeat();shortcutPanel.close();if(!opened)return false;
-        opened=false;measuring=switching=imeDismissed=false;imeHeight=0;lastInsetsHeight=-1;
+        opened=false;measuring=switching=false;
+        // A late hide belongs to this opening until the next editor sees a visible IME.
+        imeVisible=imeDismissed=false;
+        imeHeight=0;lastInsetsHeight=-1;
         cancelTransition();modifiers.clear();editor.stop();
         getContext().getSystemService(InputMethodManager.class).hideSoftInputFromWindow(getWindowToken(),0);
         setVisibility(GONE);changed.run();return true;
@@ -151,6 +154,7 @@ final class RemoteKeyboard extends LinearLayout {
         changed.run();
     }
     void updateInsets(int height,boolean visible,int navigation){
+        if(!opened){navigationBottom=navigation;return;}
         int key=sizeKey();
         if(lastInsetsHeight==height&&lastInsetsKey==key&&imeVisible==visible&&navigationBottom==navigation)return;
         lastInsetsHeight=height;lastInsetsKey=key;
@@ -163,9 +167,9 @@ final class RemoteKeyboard extends LinearLayout {
         // A floating IME can be visible without occupying a bottom inset.
         if(switching&&visible!=targetComputer)finishSwitch();
         if(visible)imeDismissed=false;
-        else if(wasVisible&&opened&&!computer&&!switching)imeDismissed=true;
+        else if(wasVisible&&!computer&&!switching)imeDismissed=true;
         if(finishSystemImeDismissal())return;
-        if(opened){renderKeysIfNeeded(getMeasuredWidth());changed.run();}
+        renderKeysIfNeeded(getMeasuredWidth());changed.run();
     }
     private boolean finishSystemImeDismissal(){
         // A hidden inset may arrive before the app's controlled animation callback.
