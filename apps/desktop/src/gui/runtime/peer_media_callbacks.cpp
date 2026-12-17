@@ -50,15 +50,21 @@ void PeerEventHandler::OnReceiveVideoBuffer(
   if (!props) return;
 
   if (props->connection_established_) {
+    const auto source = src_id ? std::string_view(src_id, src_id_size) : std::string_view{};
+    const auto* received_native = GetNativeVideoFrame(video_frame);
+    const auto width = received_native ? received_native->width : video_frame->width;
+    const auto height = received_native ? received_native->height : video_frame->height;
+    if (!width || !height || width > 16384 || height > 16384 || (width & 1) || (height & 1) ||
+        (!received_native && (!video_frame->data || video_frame->size < size_t(width) * height * 3 / 2)))
+      return;
+    const int selected = props->display_windows_.Deliver(source, *video_frame);
+    if (selected < 0) return;
+    props->received_display_ = selected;
     const auto timing_now = VideoLatencyFrame::Clock::now();
     // Pair the clocks before preview conversion so its cost is included.
     const auto local_now_us = MiniRtcGetSystemTimeMicros(
-        handler->IsDirect() ? handler->DirectPeer() : props->peer_);
-    const auto* received_native = GetNativeVideoFrame(video_frame);
-    props->received_video_stats_.Record(
-        received_native ? received_native->width : video_frame->width,
-        received_native ? received_native->height : video_frame->height,
-        timing_now);
+        handler->BoundPeer(props->peer_));
+    props->received_video_stats_.Record(width, height, timing_now);
     // Convert only visible thumbnails, off the UI thread. A session retains
     // one latest RGBA image, not an unbounded queue of frames.
     const int preview_width = props->gallery_preview_width_.load();
@@ -105,6 +111,7 @@ void PeerEventHandler::OnReceiveVideoBuffer(
               props->gallery_rgba_ = std::move(rgba);
               props->gallery_width_ = dw;
               props->gallery_height_ = dh;
+              props->gallery_display_ = selected;
               props->gallery_frame_at_ = timing_now;
               props->gallery_frame_timing_ = gallery_timing;
               ++props->gallery_sequence_;
@@ -142,9 +149,8 @@ void PeerEventHandler::OnReceiveVideoBuffer(
             native->type == MiniRtcNativeVideoFrameCpuNv12) {
           const size_t frame_size =
               static_cast<size_t>(native->width) * native->height * 3U / 2U;
-          // One decode callback thread per session; keep the buffer across
-          // frames instead of a full-frame allocation per rejected frame.
-          auto& fallback = props->native_cpu_fallback_;
+          // Different display decoders may overlap while switching screens.
+          thread_local std::vector<uint8_t> fallback;
           if (fallback.size() != frame_size) fallback.resize(frame_size);
           if (native->copy_to_nv12(native->owner, fallback.data(),
                                    fallback.size()) == 0) {
@@ -281,6 +287,9 @@ void PeerEventHandler::OnReceiveAudioBuffer(
   if (!callback || !handler->DataAllowed()) return;
   GuiRuntime* runtime = &handler->owner_;
   if (src_id && std::string_view(src_id, src_id_size) == kMicrophoneStream) {
+#ifdef _WIN32
+    runtime->CountEndpointPayload(handler->ConnectionKey(user_id, user_id_size), handler->endpoint_epoch_, false, true, size);
+#endif
     runtime->ReceiveMicrophoneAudio(handler->ConnectionKey(user_id, user_id_size),
                                     handler, data, size);
     return;

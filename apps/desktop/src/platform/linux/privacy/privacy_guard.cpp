@@ -57,8 +57,6 @@ struct Output {
   unsigned width = 0, height = 0;
   Rotation rotation = 0;
   std::vector<RROutput> connectors;
-  int root_width = 0, root_height = 0, width_mm = 0, height_mm = 0;
-  bool detached = false;
   Gamma saved{nullptr, XRRFreeGamma};
 
   bool SameLayout(const Output& other) const {
@@ -98,8 +96,7 @@ class NativePrivacy {
     if (display_) XCloseDisplay(display_);
   }
 
-  void Query(bool display_off = false) {
-    reply_.display_off = display_off;
+  void Query() {
     reply_.supported = reply_.input_supported = false;
     std::string error;
     if (!Initialize(error)) {
@@ -108,7 +105,7 @@ class NativePrivacy {
     }
     std::vector<Output> outputs;
     std::vector<Device> devices;
-    if (!ReadOutputs(outputs, !display_off, error) || !ReadDevices(devices, error)) {
+    if (!ReadOutputs(outputs, true, error) || !ReadDevices(devices, error)) {
       SetText(reply_.capability_reason, error);
       return;
     }
@@ -134,7 +131,7 @@ class NativePrivacy {
 
   void SetLocalUnlockAllowed(bool allowed) { allow_local_unlock_ = allowed; }
 
-  void Enable(bool block_input, bool display_off = false) {
+  void Enable(bool block_input) {
     ++reply_.generation;
     reply_.failure[0] = '\0';
     reply_.emergency = false;
@@ -142,38 +139,21 @@ class NativePrivacy {
       Fail("Linux privacy resources are still in use");
       return;
     }
-    display_off_ = display_off;
-    Query(display_off);
+    Query();
     if (!reply_.supported || (block_input && !reply_.input_supported)) {
       Fail(reply_.capability_reason);
       return;
     }
     std::string error;
     keys_.clear();
-    if (!Acquire(error) || !ReadOutputs(outputs_, !display_off_, error) ||
+    if (!Acquire(error) || !ReadOutputs(outputs_, true, error) ||
         !ReadDevices(devices_, error) || !ProtectInput(block_input, error)) {
       Fail(error);
       return;
     }
-    if (display_off_) {
-      const auto selection = XInternAtom(display_, "_CROSSDESK_DISPLAY_OFF", False);
-      XSetSelectionOwner(display_, selection, owner_, CurrentTime);
-      if (XGetSelectionOwner(display_, selection) != owner_) {
-        Fail("Cannot claim X11 display isolation");
-        return;
-      }
-    }
-    // With all CRTCs detached, the X11 root framebuffer remains available
-    // in the same session, including its existing application windows.
     x_error = 0;
-    for (auto& output : outputs_) {
-      if (display_off_) {
-        if (!ConfigureOutput(output, false)) {
-          Fail("Cannot disable an X11 display output");
-          return;
-        }
-        output.detached = true;
-      } else if (!Blank(output.crtc, output.saved->size)) {
+    for (const auto& output : outputs_) {
+      if (!Blank(output.crtc, output.saved->size)) {
         Fail("Cannot blank Linux display");
         return;
       }
@@ -220,10 +200,6 @@ class NativePrivacy {
       const bool exists =
           std::find(resources->crtcs, resources->crtcs + resources->ncrtc,
                     it->crtc) != resources->crtcs + resources->ncrtc;
-      if (exists && it->detached && !ConfigureOutput(*it, true)) {
-        ++it;
-        continue;
-      }
       if (exists && it->saved) {
         if (!RestoreRamp(*it)) {
           ++it;
@@ -408,38 +384,6 @@ class NativePrivacy {
     return true;
   }
 
-  bool ConfigureOutput(const Output& output, bool restore) {
-    Resources resources(XRRGetScreenResources(display_, output.root), XRRFreeScreenResources);
-    if (!resources) return false;
-    std::vector<RROutput> connectors;
-    if (restore) {
-      for (const auto id : output.connectors) {
-        if (std::find(resources->outputs, resources->outputs + resources->noutput, id) ==
-            resources->outputs + resources->noutput) continue;
-        std::unique_ptr<XRROutputInfo, decltype(&XRRFreeOutputInfo)> info(
-            XRRGetOutputInfo(display_, resources.get(), id), XRRFreeOutputInfo);
-        if (!info) return false;
-        if (info->connection != RR_Disconnected) connectors.push_back(id);
-      }
-      if (connectors.empty()) return true;  // The monitor was physically removed.
-      XWindowAttributes root{};
-      if (!XGetWindowAttributes(display_, output.root, &root)) return false;
-      if (root.width < output.x + static_cast<int>(output.width) ||
-          root.height < output.y + static_cast<int>(output.height)) {
-        XRRSetScreenSize(display_, output.root, std::max(root.width, output.root_width),
-                         std::max(root.height, output.root_height), output.width_mm, output.height_mm);
-        XSync(display_, False);
-        if (x_error) return false;
-        resources.reset(XRRGetScreenResources(display_, output.root));
-        if (!resources) return false;
-      }
-    }
-    return XRRSetCrtcConfig(display_, resources.get(), output.crtc, CurrentTime,
-                            restore ? output.x : 0, restore ? output.y : 0,
-                            restore ? output.mode : None, restore ? output.rotation : RR_Rotate_0,
-                            connectors.data(), static_cast<int>(connectors.size())) == Success;
-  }
-
   bool ReadOutputs(std::vector<Output>& outputs, bool save,
                    std::string& error) {
     outputs.clear();
@@ -463,17 +407,6 @@ class NativePrivacy {
         if (!info->mode || !info->noutput) continue;
         Output output;
         output.root = root;
-        if (display_off_) {
-          XWindowAttributes bounds{};
-          if (!XGetWindowAttributes(display_, root, &bounds)) {
-            error = "Cannot read X11 framebuffer dimensions";
-            return false;
-          }
-          output.root_width = bounds.width;
-          output.root_height = bounds.height;
-          output.width_mm = std::max(1, DisplayWidthMM(display_, screen));
-          output.height_mm = std::max(1, DisplayHeightMM(display_, screen));
-        }
         output.crtc = resources->crtcs[i];
         output.mode = info->mode;
         output.x = info->x;
@@ -698,11 +631,6 @@ class NativePrivacy {
       Fail("Local input devices changed; Linux privacy has been turned off");
       return;
     }
-    if (display_off_) {
-      if (!current.empty() || XGetSelectionOwner(display_, selection_) != owner_)
-        Fail("X11 physical display isolation was lost");
-      return;
-    }
     x_error = 0;
     const auto active_before = std::count_if(outputs_.begin(), outputs_.end(),
         [](const Output& old) { return old.mode != None; });
@@ -752,7 +680,6 @@ class NativePrivacy {
   }
 
   Display* display_ = nullptr;
-  bool display_off_ = false;
   bool initialized_ = false;
   bool blocking_ = false;
   int xi_opcode_ = 0;
@@ -807,18 +734,13 @@ int RunLinuxPrivacyGuard() {
       heartbeat = Clock::now();
       switch (command) {
         case LinuxPrivacyCommand::query:
-        case LinuxPrivacyCommand::query_display_off:
-          if (!privacy.Reply().active) privacy.Query(command == LinuxPrivacyCommand::query_display_off);
+          if (!privacy.Reply().active) privacy.Query();
           break;
         case LinuxPrivacyCommand::enable:
           privacy.Enable(false);
           break;
         case LinuxPrivacyCommand::enable_blocking:
           privacy.Enable(true);
-          break;
-        case LinuxPrivacyCommand::disable_outputs:
-        case LinuxPrivacyCommand::disable_outputs_blocking:
-          privacy.Enable(command == LinuxPrivacyCommand::disable_outputs_blocking, true);
           break;
         case LinuxPrivacyCommand::recover:
           privacy.Recover();

@@ -4,7 +4,7 @@
 
 需要在 Ubuntu 20.04 / glibc 2.31 环境中自行构建时，可使用本目录的 Dockerfile。日常安装不需要 Docker，直接下载对应架构的 DEB 即可。
 
-镜像提供 GCC 10、CMake 3.31.6、Xmake 3.1.1、Rust 1.92.0 及 Linux 构建依赖。首次生成镜像需要联网下载并编译依赖，耗时和磁盘占用会较大。
+镜像提供 GCC 10、CMake 3.31.6、Xmake 3.1.1、Rust 1.95.0 及 Linux 构建依赖。首次生成镜像需要联网下载并编译依赖，耗时和磁盘占用会较大。
 
 ## 生成本地构建镜像
 
@@ -64,7 +64,7 @@ xmake b crossdesk
 全部通过后再合并为同一个 multi-arch 镜像：
 
 ```text
-crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.1.1-rust1.92.0
+crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.1.1-rust1.95.0
 ```
 
 Docker 会根据运行机器自动选择正确架构。amd64 变体以

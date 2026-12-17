@@ -71,7 +71,8 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
         tail.action->type == ControlType::touch_frame && tail.action->touch_display == action.touch_display &&
         std::equal(action.contacts.begin(), action.contacts.end(),
                    tail.action->contacts.begin(), tail.action->contacts.end(), [](const auto& a, const auto& b) {
-                     return a.id == b.id && a.phase == TouchPhase::move && b.phase == TouchPhase::move;
+                     return !a.pen && !b.pen && a.id == b.id &&
+                            a.phase == TouchPhase::move && b.phase == TouchPhase::move;
                    })) {
       tail.action = action;
       return Result::coalesced;
@@ -98,6 +99,13 @@ void RemoteInputDispatcher::Disconnect(const std::string& id) {
         {{}, std::nullopt, Clock::now(), ItemKind::reset_display});
   }
   ready_.notify_one();
+}
+
+bool RemoteInputDispatcher::CanContinueInput(const std::string& id) {
+  std::lock_guard lock(mutex_);
+  // A disconnect/overflow stays blocked until this worker runs cleanup, even
+  // if a new session with the same id connects before the current call returns.
+  return !stopping_ && connected_.count(id) && !blocked_.count(id);
 }
 
 void RemoteInputDispatcher::WaitIdle() {
@@ -138,17 +146,8 @@ bool RemoteInputDispatcher::IsMove(const RemoteAction& action) {
 }
 
 unsigned RemoteInputDispatcher::MouseUpMask(const RemoteAction& action) {
-  if (action.type != ControlType::mouse) return 0;
-  switch (action.m.flag) {
-    case MouseFlag::left_up:
-      return 1;
-    case MouseFlag::right_up:
-      return 2;
-    case MouseFlag::middle_up:
-      return 4;
-    default:
-      return 0;
-  }
+  if (action.type != ControlType::mouse || !IsMouseButtonUp(action.m.flag)) return 0;
+  return 1u << MouseButtonIndex(action.m.flag);
 }
 
 void RemoteInputDispatcher::RemoveResetsLocked() {

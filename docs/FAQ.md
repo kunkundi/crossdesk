@@ -22,6 +22,22 @@
 
 ## macOS 有连接但黑屏，或无法操作键鼠
 
+### Mac 作为控制端，工具栏正常但远程画面全黑
+
+当 Slint 无法提供可叠加视频的 Metal 图层时，CrossDesk 会自动改用 CPU 处理视频帧，在窗口内直接绘制，并在日志中记录回退。如果仍然黑屏，从菜单栏彻底退出 CrossDesk，在终端运行以下命令，让界面和视频都使用软件渲染。
+
+```bash
+SLINT_BACKEND=winit-software CROSSDESK_MACOS_VIDEO_RENDERER=software /Applications/CrossDesk.app/Contents/MacOS/CrossDesk
+```
+
+如需单独排查 VideoToolbox 原生纹理，退出后运行下面的命令。有可用的 Metal 图层时，CrossDesk 会通过 CPU 拷贝并上传 NV12 帧，再由 Metal 绘制。两条命令都只影响本次启动，正常重新打开应用即可恢复原设置。
+
+```bash
+CROSSDESK_MACOS_VIDEO_RENDERER=cpu-upload /Applications/CrossDesk.app/Contents/MacOS/CrossDesk
+```
+
+### Mac 作为被控端，无法共享屏幕或操作键鼠
+
 在“系统设置 → 隐私与安全性”中检查 CrossDesk 的屏幕录制与辅助功能权限。更换应用位置或签名、更新开发构建后，可能需要重新授权并重启应用。
 
 同一团队正式签名且应用标识与签名要求兼容的版本，正常升级通常可以沿用权限。从未签名或 ad-hoc 旧版升级后，退出旧版并启动新版，新版会在后台处理当前用户的辅助功能和录屏权限迁移，再引导重新授权。每项权限的完成状态会单独保存。
@@ -41,7 +57,7 @@ tccutil reset Accessibility cn.crossdesk.app
 
 ## 会话工具栏里没有麦克风，或被控电脑录不到声音
 
-- **没有麦克风图标。** 在控制端打开已连接的独立会话窗口，并确认两端都是支持麦克风透传的桌面版 CrossDesk。
+- **没有麦克风图标。** 在控制端打开会话工具栏或移动端悬浮菜单，确认已关闭仅观看，且被控电脑和控制端的 CrossDesk 都支持麦克风透传。
 - **有图标，但录不到声音。** 在控制端开启麦克风共享，确认系统默认麦克风有输入，并允许 CrossDesk 访问它。然后在被控端的会议或录音应用中选对应的虚拟麦克风。[各系统的输入设备名称](USER_GUIDE.md#microphone-forwarding)
 - **被控 Mac 提示虚拟麦克风不可用。** 先到 macOS **系统设置 → 声音 → 输入** 查找 `CrossDesk Microphone`。如果缺少设备，按安装状态处理。[检查被控 Mac 的虚拟麦克风](USER_GUIDE.md#macos-virtual-microphone)
 
@@ -62,6 +78,12 @@ Wayland 画面捕获依赖启用了 Wayland 支持的构建、宿主系统 PipeW
 若电脑键盘可用而手机系统输入法不可用，请用完整 Windows 安装包更新被控电脑，使客户端、服务和会话辅助程序来自同一版本。只更新手机端或替换 `CrossDesk.exe` 可能仍使用旧服务。
 
 若日志出现 `Secure desktop text injection failed: error=unknown_command`，通常表示服务与主程序版本不匹配。安装版请用完整安装包修复；自行部署构建的用户按 [Windows 服务更新步骤](USER_GUIDE.md#windows-service-development-update) 更新服务后重连。
+
+## Windows 被控端用百度输入法时，中文双引号打不出来
+
+先看会话工具栏中的隐私屏是否开启。百度输入法 6.1.13.13 在中文标点模式下会自动补齐一对 `“”`，再把光标移到中间。隐私屏的本地输入屏蔽会拦下输入法生成的这些按键，因此可能出现中文逗号正常、双引号没有上屏的情况。
+
+需要保持隐私屏时，可在被控端切换到微软拼音。桌面会话若已启用剪贴板同步，也可在控制端复制 `“”` 后粘贴到远端。如果隐私屏原本就没有开启，请在反馈中注明在哪一端切换了输入法、输入文字的应用和两端 CrossDesk 版本。
 
 ## 移动端连接后没有进入隐私屏
 
@@ -114,14 +136,16 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Server disconnected / TLS error | Network access, signaling endpoint, certificate dates, hostname, and system trust. See [self-hosting](SELF_HOSTING_EN.md). |
 | Remote device offline | Keep the host running, connect both sides to the same signaling server, and copy its current ID again. |
 | P2P connection failed | The default connection policy already allows TURN relay fallback. Enable Force Relay in Settings, save, and reconnect to troubleshoot direct connections. For self-hosting, check Coturn and relay/media firewall ports. Review [release compatibility notes](https://github.com/kunkundi/crossdesk/releases). |
-| Black screen / no input on macOS | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
-| Microphone icon missing | Open a connected session window on the controller. Both computers need a desktop version that supports microphone forwarding. |
+| Mac client shows the toolbar but the remote video is black | [Try software video rendering](#mac-client-video-rendering). |
+| Black screen / no input on a Mac host | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
+| Microphone icon missing | Open the session toolbar or the mobile floating menu and turn off view-only mode. Both the controller and the desktop host need a version that supports microphone forwarding. |
 | Host app receives no microphone audio | Enable microphone sharing on the controller and check its default input and microphone permission. Select the virtual microphone in the host app. [Device names by platform](USER_GUIDE_EN.md#microphone-forwarding) |
 | Virtual microphone unavailable on a Mac host | Look for `CrossDesk Microphone` in **System Settings → Sound → Input** on that Mac. [Check the Mac host’s virtual microphone](USER_GUIDE_EN.md#macos-virtual-microphone) |
 | No capture on Linux Wayland | Check the Wayland build option, host PipeWire 0.3, and desktop portal permission. Compare with an X11 session. See [Linux build instructions](BUILD_EN.md#linux). |
 | Linux host has no monitor or graphical session | Start CrossDesk normally to automatically discover and select your existing desktop, preserving its Dock and apps; no display number is needed. A bare Xvfb shows only CrossDesk on a black background; use an existing session or install Xfce and specify `--headless-session startxfce4`. See [Linux headless operation](HEADLESS_EN.md). |
 | Cannot control a Windows lock screen | Install/start CrossDesk Service and keep the host client running. See [service commands](../README.md#windows-service). |
 | Android can connect but cannot type a Windows login password | Locking on disconnect does not verify service availability. Check CrossDesk Service, then compare the phone IME with **Computer keyboard** in the remote keyboard panel. Include both client versions, installer/portable edition, and both keyboard results in the report. |
+| Chinese double quotes disappear with Baidu Pinyin on a Windows host | Check whether the privacy screen is on. Its local input guard blocks the keystrokes Baidu Pinyin 6.1.13.13 generates to complete paired quotes. To keep the screen private, switch to Microsoft Pinyin on the host or paste the quotes if clipboard sync is already enabled. If the privacy screen was off, report which computer switched input methods, the affected app, and both CrossDesk versions. |
 | Privacy screen does not activate for a mobile connection | Use **Privacy screen** in the native mobile floating menu. Update both clients if the entry is missing. Automatic activation also requires the host setting and a supported user desktop; older or Web controllers connected at the same time may prevent it. Locking on disconnect is separate. |
 | Mac host has no monitor attached | In a signed-in session with Screen Recording permission, **Create a virtual display when no monitor is connected** is on by default. When only the macOS placeholder or no output is available, CrossDesk creates a virtual display at 1920×1080. During a connection, select **Settings → Resolution** in the control bar to switch to 2560×1440 or 3840×2160 (4K). CrossDesk reuses existing displays, including Snug. The managed display remains available between connections and is released when idle after a monitor is attached or the setting is disabled. |
 | Windows host has no monitor attached | CrossDesk automatically selects a capture method and tries the bundled virtual display. Check that CrossDesk Service is installed and running. Unattended mode prefers a saved resolution, otherwise 1920×1080. If the driver is unavailable, resolution and frame rate may be limited. Reconnect after attaching a physical monitor to check recovery. |
@@ -132,6 +156,20 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Main window closed but app still running | Closing hides the window. Use the tray/menu-bar exit command to quit. |
 | Windows build without CUDA | Build with `--USE_CUDA=false`, or follow the [CUDA build instructions](BUILD_EN.md). Use `$env:CUDA_PATH` in PowerShell. |
 | iOS artifact cannot be installed directly | Install from the [App Store](https://apps.apple.com/app/id6828859211), or sign the unsigned build yourself. See [iOS installation](../apps/ios/README.md). |
+
+### Mac client video rendering
+
+If Slint has no compatible Metal layer, CrossDesk draws video in the window using CPU pixel buffers and logs the fallback. If the video stays black, quit CrossDesk from the menu bar and run this command in Terminal to use software rendering for both the interface and the video.
+
+```bash
+SLINT_BACKEND=winit-software CROSSDESK_MACOS_VIDEO_RENDERER=software /Applications/CrossDesk.app/Contents/MacOS/CrossDesk
+```
+
+To isolate native VideoToolbox texture handling, quit the app and try the command below. When a compatible Metal layer is available, CrossDesk copies NV12 frames through the CPU and uploads them to Metal for drawing. Both commands apply to one launch. Reopen the app normally to restore your usual settings.
+
+```bash
+CROSSDESK_MACOS_VIDEO_RENDERER=cpu-upload /Applications/CrossDesk.app/Contents/MacOS/CrossDesk
+```
 
 ### Repair macOS permissions
 

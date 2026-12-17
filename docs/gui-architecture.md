@@ -175,7 +175,7 @@ MainWindow::connect_requested
   → GuiRuntime::ConnectTo
   → 在线状态探测
   → 创建或复用 RemoteSession
-  → MiniRtcJoinConnection
+  → MiniRtcStartTrackedJoin
   → PeerEventHandler 接收连接状态
   → SyncStreamWindows 为该会话创建控制窗口和视频渲染器
 ```

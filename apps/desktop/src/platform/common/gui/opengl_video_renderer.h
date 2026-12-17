@@ -16,7 +16,8 @@ namespace crossdesk {
 // MiniRTC submits cross-platform native NV12 descriptors or tightly packed CPU
 // fallback frames from its decode callback thread. CUDA frames rotate through
 // fenced OpenGL upload resources; CPU descriptors expose their planes without
-// an intermediate queue copy. The UI thread always consumes the newest frame.
+// an intermediate queue copy. Windows can draw a fresh pair in order.
+// A backlog is always reduced to the newest frame.
 class OpenGlVideoRenderer final : public VideoRenderer {
 public:
   OpenGlVideoRenderer();
@@ -31,6 +32,7 @@ public:
   void Teardown();
   bool IsReady() const override;
   bool IsActive() const override;
+  bool HasPendingFrame(std::string_view remote_id) const;
 
   // Only the selected stream is queued for upload. Frames for other tabs are
   // retained by GuiRuntime at a throttled rate for thumbnail/tab restoration.
@@ -53,7 +55,7 @@ public:
   // underlay to Slint's custom rounded window surface.
   RenderOutcome RenderLatest(std::string_view remote_id, int target_width,
                              int target_height, int top_inset_pixels,
-                             int corner_radius_pixels);
+                             int corner_radius_pixels, bool transparent_top_inset = false);
 
   // Used during disconnect cleanup so thumbnail generation does not require a
   // second per-frame CPU copy during normal playback.
@@ -64,7 +66,7 @@ public:
 private:
   SubmitResult SubmitNv12Internal(std::string_view remote_id,
                                   const uint8_t *data, size_t size, int width,
-                                  int height, bool replace_pending,
+                                  int height, bool live,
                                   VideoLatencyFrame timing);
 
   struct Impl;

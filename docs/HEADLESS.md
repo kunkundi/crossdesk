@@ -41,6 +41,8 @@ crossdesk --headless-display :10  # 示例编号，以实际会话为准
 
 ## 命令行控制台
 
+脚本可直接在 shell 中运行 `crossdesk --device-status` 或 `crossdesk --device-help`。设备管理命令和 Windows 共用 [参数、JSON 输出和退出码](COMMAND_LINE.md#windows-和-linux-被控端设备管理)。使用与无头进程相同的用户和可执行文件，在另一个终端运行。
+
 无头模式下，终端只显示设备 ID、连接密码、在线状态和操作结果，常规日志写入文件。在 SSH / 无图形环境下普通启动会自动进入此模式；也可显式启用：
 
 ```bash
@@ -63,14 +65,16 @@ xmake r crossdesk --headless
 
 设置菜单与 GUI 共用 `config.ini`，每项修改校验通过后立即保存，无需另执行保存命令。输入 `cancel` 放弃正在编辑的值。控制台状态、菜单、密码提示和帮助使用所选界面语言，所有语言共用相同的命令名称。
 
-默认的 `h264/h265` 模式在双方支持硬件 HEVC 时优先使用 H.265，否则使用 H.264。旧命令中的 `h264` 和 `h265` 都会选择该模式。H.264 优先使用硬件编解码，不可用或初始化失败时回退到软件。在启用 CUDA 的 Linux x86-64 构建中，AV1 分别探测 NVENC 编码和 NVDEC 解码能力，缺少对应硬件时使用 SVT-AV1 编码或 dav1d 解码。硬件加速不再提供独立开关，旧配置中的 `hardware_video_codec` 会自动清理。
+可选择 `h264`、`h265` 或 `av1`。默认的 `h265` 在双方支持硬件 HEVC 时优先使用 H.265，否则回退到 H.264。选择 `h264` 可固定使用 H.264。升级时，原有的 H.264/H.265 设置会迁移为 `h265`，AV1 保持不变。旧命令中的 `h264/h265` 仍作为 `h265` 的别名。H.264 优先使用硬件编解码，不可用或初始化失败时回退到软件。在启用 CUDA 的 Linux x86-64 构建中，AV1 分别探测 NVENC 编码和 NVDEC 解码能力，缺少对应硬件时使用 SVT-AV1 编码或 dav1d 解码。硬件加速不再提供独立开关，旧配置中的 `hardware_video_codec` 会自动清理。
 
 | 设置名称 | 可选值 / 格式 | 生效方式 |
 | --- | --- | --- |
-| `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | 立即切换控制台和 GUI 语言，下次启动保留 |
-| `codec` | `h264/h265` / `av1` | 保存后重新连接 |
-| `turn` | `off` / `auto` / `udp` / `tcp` | 保存后重新连接；`udp` / `tcp` 表示强制中继 |
-| `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 自托管未启用时保存备用，已启用时重连 |
+| `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` / `vi` | 立即切换控制台和 GUI 语言，下次启动保留 |
+| `codec` | `h264` / `h265` / `av1` | 保存后重新连接 |
+| `turn` | `off` / `auto` / `udp` / `tcp` / `relay` | 下次远程连接生效。`udp` 和 `tcp` 分别强制用指定协议中继，`relay` 仅使用服务端提供的中继 |
+| `network_proxy` | `http://proxy:8080`、`socks5://proxy:1080`、`system` 或 `off` | 通过固定代理连接 ID 服务，并使用经代理的 TCP 中继传输远控数据 |
+| `signaling_proxy` | HTTP 代理，例如 `proxy.example:8080`，或 `off` 直连 | 保存后通过所选路径重新连接 ID 服务器 |
+| `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 使用公共服务时可分步填写。自建服务之间请用 `server use` 一次指定完整地址 |
 | `server_port` | `1`–`65535` | 同上 |
 | `self_hosted` | `on` / `off` | 先配置地址、端口，再开启；保存后重连 |
 | `privacy` | `on` / `off` | 默认关闭。开启后，后续远程连接会自动启用隐私屏 |
@@ -78,6 +82,7 @@ xmake r crossdesk --headless
 | `file_path` | 已存在且可写的绝对目录；`default` 恢复默认 | 后续接收的文件；路径可含空格，无需额外引号 |
 | `autostart` | `on` / `off` | 下次图形桌面登录时启动；不等于系统服务开机启动 |
 | `daemon` | `on` / `off` | 普通模式下次启动生效；无头控制台仍保持前台 |
+| `keep_awake` | `off` / `ac` / `always` | 无人连接时防止系统因空闲进入睡眠。默认关闭，`ac` 仅在接通电源时生效，`always` 也适用于电池供电。屏幕仍可自动关闭 |
 
 例如，在运行中的控制台输入：
 
@@ -89,6 +94,8 @@ back
 settings set codec av1
 settings set file_path /home/user/Received Files
 ```
+
+输入 `server list` 列出已保存的服务器，使用 `server use rd.example.com:443/team` 保存并切换，或用 `server use public` 切回公共服务。`server status` 显示切换状态，不输出密码。使用 `server cancel` 取消切换。升级后按提示核对旧 ID 与端点，详见[身份确认](SELF_HOSTING.md#从旧版本升级)。
 
 存在远程会话（含正在连接的会话）或尚未完成的密码修改时，连接相关设置会被拒绝，避免中断会话。修改服务器地址和端口前，应先结束远程会话。切换自托管可能切换到该服务器对应的 ID 和密码，以重新连接后的 `status` 为准。画质和帧率由控制端管理，Linux 无头模式采用 X11 采集，这些不提供额外的全局修改入口。
 

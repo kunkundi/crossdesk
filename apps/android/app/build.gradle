@@ -2,7 +2,9 @@ plugins { id 'com.android.application' }
 
 android {
     namespace = 'cn.crossdesk.mobile'
-    compileSdk = 36
+    compileSdk {
+        version = release(36) { minorApiLevel = 1 }
+    }
     ndkVersion = '28.2.13676358'
     defaultConfig {
         applicationId = 'cn.crossdesk.mobile'
@@ -13,11 +15,13 @@ android {
         ndk { abiFilters 'arm64-v8a' }
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('native')]
+    sourceSets.main.res.srcDirs += [layout.buildDirectory.dir('generated/cursors/res')]
     sourceSets.main.assets.srcDirs += [layout.buildDirectory.dir('generated/notices')]
     sourceSets.androidTest.java.srcDirs = ['../test/android/java']
     sourceSets.androidTest.assets.srcDirs = ['../test/android/assets']
@@ -41,3 +45,12 @@ tasks.register('generateNotices', Exec) {
     commandLine 'python3', 'scripts/generate_notices.py'
 }
 tasks.named('preBuild').configure { dependsOn 'generateNotices' }
+
+def cursorGenerator = rootProject.file('../../scripts/generate_mobile_cursors.py')
+def cursorResources = layout.buildDirectory.dir('generated/cursors/res')
+tasks.register('generateCursorResources', Exec) {
+    inputs.file(cursorGenerator)
+    outputs.dir(cursorResources)
+    commandLine 'python3', cursorGenerator, 'android', cursorResources.get().asFile
+}
+tasks.named('preBuild').configure { dependsOn 'generateCursorResources' }

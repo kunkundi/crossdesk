@@ -120,7 +120,7 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
     std::shared_lock lock(connection_status_mutex_);
     return std::any_of(connection_status_.begin(), connection_status_.end(),
                        [](const auto &entry) {
-                         return entry.second == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+                         return entry.second == MiniRtcConnectionConnected;
                        });
   }();
   if (!has_connected_remote) {
@@ -221,6 +221,8 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
       privacy_.CaptureChanged(mirror.value("capture", false));
       privacy_.ResumeAfterDesktopRecovery();
     } else {
+      // A locked console can still deliver frames through the session helper.
+      if (mirror.value("capture", false)) privacy_.CaptureChanged(true);
       privacy_.SuspendForDesktop();
     }
   }
@@ -308,7 +310,7 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
       BuildWindowsServiceStatusAction(broadcast_status);
   std::string msg = remote_action.to_json();
   for (const auto& id : ConnectedControllers()) {
-    if (managed_host_frontend_ && id.rfind("lan/", 0) != 0) continue;
+    if (UsesHostMirror(id)) continue;
     const int ret = SendControllerData(id, msg.data(), msg.size(),
                                        control_data_label_.c_str());
     if (ret != 0) LOG_WARN("Windows service status send failed, ret={}", ret);

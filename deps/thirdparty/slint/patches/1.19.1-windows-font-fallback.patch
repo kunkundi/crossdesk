@@ -1,0 +1,139 @@
+diff --git a/api/cpp/include/slint.h b/api/cpp/include/slint.h
+index 7b8ef53..1df159b 100644
+--- a/api/cpp/include/slint.h
++++ b/api/cpp/include/slint.h
+@@ -13,6 +13,7 @@
+ #include "private/slint_keys.h"
+ #include "private/slint_data_transfer.h"
+ 
++#include <initializer_list>
+ #include <vector>
+ #include <charconv>
+ #include <chrono>
+@@ -908,6 +909,14 @@ inline void select_backend(const BackendRequirements &requirements = {})
+                                            version.minor);
+ }
+ 
++/// Use the first installed family after the requested and system UI fonts.
++inline void set_extra_font_fallback(std::initializer_list<SharedString> candidates)
++{
++    private_api::assert_main_thread();
++    cbindgen_private::slint_set_extra_font_fallback(
++            private_api::make_slice(candidates.begin(), candidates.size()));
++}
++
+ /// Sets the application id for use on Wayland or X11 with
+ /// [xdg](https://specifications.freedesktop.org/desktop-entry-spec/latest/) compliant window
+ /// managers. This must be set before the window is shown.
+diff --git a/api/cpp/lib.rs b/api/cpp/lib.rs
+index cbe678c..8f3f4a6 100644
+--- a/api/cpp/lib.rs
++++ b/api/cpp/lib.rs
+@@ -285,6 +285,15 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
+ #[cfg(feature = "esp-backtrace")]
+ use esp_backtrace as _;
+ 
++#[unsafe(no_mangle)]
++pub extern "C" fn slint_set_extra_font_fallback(candidates: Slice<SharedString>) {
++    #[cfg(feature = "i-slint-backend-selector")]
++    i_slint_backend_selector::with_global_context(|ctx| {
++        ctx.set_extra_font_fallback(candidates.as_slice())
++    })
++    .unwrap();
++}
++
+ #[unsafe(no_mangle)]
+ pub extern "C" fn slint_set_xdg_app_id(_app_id: &SharedString) {
+     #[cfg(feature = "i-slint-backend-selector")]
+diff --git a/internal/core/context.rs b/internal/core/context.rs
+index a84f519..721a41b 100644
+--- a/internal/core/context.rs
++++ b/internal/core/context.rs
+@@ -169,6 +169,8 @@ pub(crate) struct SlintContextInner {
+     external_translator: core::cell::RefCell<Option<Box<dyn tr::Translator>>>,
+     #[pin]
+     pub(crate) locale_decimal_separator: Property<char>,
++    #[pin]
++    extra_font_fallback: Property<crate::SharedString>,
+ 
+     pub(crate) log_message_handler: RefCell<Option<crate::debug_log::LogMessageHandler>>,
+     #[cfg(feature = "shared-parley")]
+@@ -243,6 +245,7 @@ impl SlintContext {
+                 "SlintContext::locale_decimal_separator",
+             ),
+ 
++            extra_font_fallback: Property::new_named(Default::default(), "SlintContext::extra_font_fallback"),
+             log_message_handler: Default::default(),
+             #[cfg(feature = "shared-parley")]
+             font_context: {
+@@ -301,6 +304,24 @@ impl SlintContext {
+         &self.0.font_context
+     }
+ 
++    /// Select by installed family name without reading any font files.
++    pub fn set_extra_font_fallback(&self, candidates: &[crate::SharedString]) {
++        #[cfg(feature = "shared-parley")]
++        {
++            let mut fonts = self.font_context().borrow_mut();
++            let family = candidates.iter().find(|name| fonts.collection.family_id(name).is_some());
++            self.0
++                .as_ref()
++                .project_ref()
++                .extra_font_fallback
++                .set(family.cloned().unwrap_or_default());
++        }
++    }
++
++    pub(crate) fn extra_font_fallback(&self) -> crate::SharedString {
++        self.0.as_ref().project_ref().extra_font_fallback.get()
++    }
++
+     /// Return a reference to the swash scale context
+     #[cfg(feature = "shared-swash")]
+     pub fn swash_scale_context(&self) -> &core::cell::RefCell<swash::scale::ScaleContext> {
+diff --git a/internal/core/textlayout/sharedparley/shaping.rs b/internal/core/textlayout/sharedparley/shaping.rs
+index 21c3320..46d91d6 100644
+--- a/internal/core/textlayout/sharedparley/shaping.rs
++++ b/internal/core/textlayout/sharedparley/shaping.rs
+@@ -90,29 +90,19 @@ impl LayoutWithoutLineBreaksBuilder {
+         }
+ 
+         if let Some(ref font_request) = self.font_request {
+-            let mut fallback_family_iter = sharedfontique::FALLBACK_FAMILIES
+-                .into_iter()
+-                .map(parley::style::FontFamilyName::Generic);
+-
+-            let font_families: &[parley::style::FontFamilyName] = if let Some(family) =
+-                &font_request.family
+-            {
+-                let mut iter =
+-                    core::iter::once(parley::style::FontFamilyName::named(family.as_str()))
+-                        .chain(fallback_family_iter);
+-                &core::array::from_fn::<
+-                    _,
+-                    { sharedfontique::FALLBACK_FAMILIES.as_slice().len() + 1 },
+-                    _,
+-                >(|_| iter.next().unwrap())
+-            } else {
+-                &core::array::from_fn::<_, { sharedfontique::FALLBACK_FAMILIES.as_slice().len() }, _>(
+-                    |_| fallback_family_iter.next().unwrap(),
+-                )
+-            };
+-
++            use parley::style::FontFamilyName;
++            let extra = crate::SlintContext::current().map(|ctx| ctx.extra_font_fallback()).unwrap_or_default();
++            let [sans, system] = sharedfontique::FALLBACK_FAMILIES.map(FontFamilyName::Generic);
++            let families = [
++                FontFamilyName::named(font_request.family.as_deref().unwrap_or("")),
++                sans,
++                system,
++                FontFamilyName::named(extra.as_str()),
++            ];
++            let start = usize::from(font_request.family.is_none());
++            let end = families.len() - usize::from(extra.is_empty());
+             builder.push_default(parley::style::FontFamily::List(std::borrow::Cow::Borrowed(
+-                font_families,
++                &families[start..end],
+             )));
+ 
+             if let Some(weight) = font_request.weight {

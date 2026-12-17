@@ -11,6 +11,37 @@
 
 namespace crossdesk::updater {
 namespace {
+bool VerifiedInstallation(const fs::path& application, const std::string& name,
+                          const std::string& version) {
+  std::string status;
+  const char* format = "--showformat=${db:Status-Status} ${db:Status-Eflag} ${Version}";
+  if (Run("/usr/bin/dpkg-query", {"--show", format, name}, &status) != 0 ||
+      status != "installed ok " + version) return false;
+
+  // dpkg --verify reports differences on stdout even when it returns zero.
+  // Require checksum coverage, including the exact private Slint runtime,
+  // since older dpkg versions can skip missing files.
+  std::string sums, differences;
+  if (Run("/usr/bin/dpkg-query", {"--control-show", name, "md5sums"}, &sums) != 0 ||
+      Run("/usr/bin/dpkg", {"--verify", name}, &differences) != 0 || !differences.empty())
+    return false;
+  for (const auto& path : {fs::path("/usr/bin/crossdesk"), application, HelperPath(application)}) {
+    if (sums.find("  " + path.relative_path().string() + "\n") == std::string::npos ||
+        !InstalledExecutable(path)) return false;
+  }
+  std::istringstream files(sums);
+  std::string checksum, relative;
+  while (files >> checksum >> relative) {
+    if (relative.rfind("usr/lib/crossdesk/libslint_cpp", 0) != 0) continue;
+    const auto library = fs::path("/") / relative;
+    const auto info = fs::symlink_status(library);
+    return library.parent_path() == application.parent_path() && fs::is_regular_file(info) &&
+           (info.permissions() & fs::perms::others_read) != fs::perms::none &&
+           fs::file_size(library) > 0;
+  }
+  return false;
+}
+
 std::vector<std::string> HeadlessArguments(const std::vector<std::string>& arguments) {
   std::vector<std::string> result;
   for (std::size_t i = 0; i < arguments.size(); ++i) {
@@ -64,13 +95,29 @@ void WaitForApplicationExit(const fs::path& application) {
   } while (std::chrono::steady_clock::now() < deadline);
   throw std::runtime_error("CrossDesk is still running; stop other sessions or its supervisor and retry");
 }
-void InstallPackage(const fs::path& package, const fs::path&) {
+InstallResult InstallPackage(const fs::path& package, const fs::path& application,
+                             const Artifact& artifact) {
+  if (PlatformKey(application) != artifact.platform) return InstallResult::kRepairRequired;
+  const auto name = artifact.platform.find("-virtual-desktop-xfce") != std::string::npos
+      ? "crossdesk-virtual-desktop-xfce" : "crossdesk";
   // No shell and no automatic dependency removal. apt owns dpkg locking and
   // dependency resolution; a busy/broken package manager is reported as failure.
   setenv("DEBIAN_FRONTEND", "noninteractive", 1);
-  if (Run("/usr/bin/apt-get", {"install", "--yes", "--no-remove",
-                              "-o", "Dpkg::Options::=--force-confold", package.string()}) != 0)
-    throw std::runtime_error("The package manager could not install the update");
+  const int code = Run("/usr/bin/apt-get", {"install", "--yes", "--no-remove",
+                         "-o", "Dpkg::Options::=--force-confold", package.string()});
+  if (PlatformKey(application) != artifact.platform) return InstallResult::kRepairRequired;
+  if (VerifiedInstallation(application, name, artifact.version))
+    return code == 0 ? InstallResult::kInstalled : InstallResult::kVerifiedAfterFailure;
+  auto previous = BuildVersion();
+  if (!previous.empty() && previous.front() == 'v') previous.erase(0, 1);
+  return VerifiedInstallation(application, name, previous)
+      ? InstallResult::kVerifiedAfterFailure : InstallResult::kRepairRequired;
+}
+void NotifyRepairRequired(const std::string& message) {
+  if (access("/usr/bin/zenity", X_OK) == 0)
+    Launch("/usr/bin/zenity", {"--error", "--title=CrossDesk", "--text", message});
+  else if (access("/usr/bin/notify-send", X_OK) == 0)
+    Launch("/usr/bin/notify-send", {"--urgency=critical", "CrossDesk", message});
 }
 std::vector<std::string> RestartArguments() {
   // The built-in headless supervisor forks the GUI without exec, so procfs

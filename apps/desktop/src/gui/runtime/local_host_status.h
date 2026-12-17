@@ -8,6 +8,7 @@
 #define _LOCAL_HOST_STATUS_H_
 
 #include <nlohmann/json.hpp>
+#include <string>
 
 namespace crossdesk {
 
@@ -15,6 +16,8 @@ namespace crossdesk {
 // Clear each flag only after its section has been applied successfully.
 struct LocalHostStatus {
   nlohmann::json values = nlohmann::json::object();
+  // Retain the last advertised paths across detach so a host crash can be diagnosed.
+  std::string diagnostic_log_directory, diagnostic_component_directory;
   bool config_dirty = true;
   bool identity_dirty = true;
   bool controllers_dirty = true;
@@ -26,12 +29,16 @@ struct LocalHostStatus {
   }
 
   void Merge(const nlohmann::json& update) {
+    if (update.contains("diagnostic_log_directory")) {
+      diagnostic_log_directory = update.value("diagnostic_log_directory", "");
+      diagnostic_component_directory = update.value("diagnostic_component_log_directory", "");
+    }
     const auto changed = [&](const char* field) {
       return update.contains(field) &&
           (!values.contains(field) || update.at(field) != values.at(field));
     };
     config_dirty |= changed("config");
-    identity_dirty |= changed("identity") || changed("self_hosted");
+    identity_dirty |= changed("identity") || changed("self_hosted") || changed("server_key");
     controllers_dirty |= changed("controllers");
     trusted_dirty |= changed("trusted");
     values.update(update);

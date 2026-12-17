@@ -26,9 +26,9 @@ bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request,
   return true;
 }
 
-void WindowFullscreenShortcut::SetDeskHubCapsLockHandler(
+void WindowFullscreenShortcut::SetCapsLockHandler(
     std::function<bool(HWND, bool, bool)> handler) {
-  deskhub_caps_lock_ = std::move(handler);
+  caps_lock_ = std::move(handler);
 }
 
 LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPARAM data) {
@@ -44,6 +44,10 @@ LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPAR
 }
 
 bool WindowFullscreenShortcut::Consume(const MSG& message) {
+  if (!message.hwnd && message.message == kWindowsKeyboardInputReady) {
+    if (keyboard_wakeup_) keyboard_wakeup_();
+    return true;
+  }
   const bool down = message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN;
   if (!down && message.message != WM_KEYUP && message.message != WM_SYSKEYUP) return false;
   if (static_cast<ULONG_PTR>(GetMessageExtraInfo()) == kInjectedKeyboardInputMarker) return false;
@@ -53,8 +57,7 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
   const WORD flags = HIWORD(message.lParam);
   const bool repeat = down && (flags & KF_REPEAT);
   // Slint's winit backend omits Caps Lock from its key events.
-  if (key == VK_CAPITAL && deskhub_caps_lock_ &&
-      deskhub_caps_lock_(message.hwnd, down, repeat)) return true;
+  if (key == VK_CAPITAL && caps_lock_ && caps_lock_(message.hwnd, down, repeat)) return true;
   if (key == VK_CONTROL) key = (flags & KF_EXTENDED) ? VK_RCONTROL : VK_LCONTROL;
   if (key == VK_MENU) key = (flags & KF_EXTENDED) ? VK_RMENU : VK_LMENU;
   if (target_ != message.hwnd || (key == 'F' && down && !repeat && shortcut_.InProgress())) {

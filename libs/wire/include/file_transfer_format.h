@@ -11,12 +11,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "stream_names.h"
 
 namespace crossdesk {
 
 inline constexpr uint32_t kFileChunkMagic = 0x4A4E544D;  // 'JNTM'
 inline constexpr uint32_t kFileAckMagic = 0x4A4E5443;    // 'JNTC'
+// Optional, separate acknowledgement advertising room for a larger sender window.
+inline constexpr uint32_t kFileLargeWindowAck = 0x04;
 inline constexpr uint8_t kFileCancelFlag = 0x04;
 
 #pragma pack(push, 1)
@@ -43,6 +48,12 @@ static_assert(sizeof(FileChunkHeader) == 31,
               "FileChunkHeader wire layout must remain stable");
 static_assert(sizeof(FileTransferAck) == 28,
               "FileTransferAck wire layout must remain stable");
+
+inline bool IsFilePayload(std::string_view stream, const char* data, size_t size) {
+  return (stream == kFileStream && size > sizeof(FileChunkHeader)) ||
+         (stream == kClipboardFilesStream && size > 5 && data &&
+          static_cast<unsigned char>(data[0]) == kClipboardFileChunk);
+}
 
 struct FileChunkView {
   FileChunkHeader header{};

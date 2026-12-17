@@ -50,6 +50,13 @@ inline std::string VideoSettingsMessage(int quality, int frame_rate, int prefere
   return action.to_json();
 }
 
+inline std::string DisconnectLockMessage(uint32_t request_id) {
+  if (!request_id) return {};
+  RemoteAction action{};
+  action.type = disconnect_lock_request;
+  action.lock_request_id = request_id;
+  return action.to_json();
+}
 inline std::string DisplayResolutionMessage(int display_id, const std::string& display_key,
                                             int width, int height, uint32_t request_id) {
   RemoteAction action{};
@@ -63,6 +70,7 @@ inline nlohmann::json NetworkReport(const MiniRtcNetTrafficStats& stats, MiniRtc
     return nlohmann::json{{"inbound", in.bitrate}, {"outbound", out.bitrate}, {"loss", in.loss_rate}};
   };
   return {{"rtt", stats.rtt_ms}, {"mode", mode}, {"srtp", stats.srtp_active},
+    {"relayProtocol", stats.relay_protocol},
     {"localEndpoint", stats.local_endpoint}, {"remoteEndpoint", stats.remote_endpoint},
     {"decoder", std::string(stats.video_decoder, strnlen(stats.video_decoder, sizeof(stats.video_decoder)))},
     {"video", traffic(stats.video_inbound_stats, stats.video_outbound_stats)},

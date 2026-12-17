@@ -82,7 +82,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
       }
       // The plugin has its own globals. Bridge only this callback's metadata
       // into the executable before the wrapper accepts/publishes the frame.
-      CapturedCursorFrameScope cursor_scope(embedded);
+      CapturedFrameScope frame_scope({embedded, frame_repeat_fn_ && frame_repeat_fn_(), "WGC"});
       cb(data, size, width, height, stream_id, native_frame);
     });
   }
@@ -93,6 +93,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
     }
     return impl_->Start(show_cursor);
   }
+  bool ReportsIdleFrames() const { return frame_repeat_fn_ != nullptr; }
   bool SetPointerRefresh(bool enabled) {
     if (!pointer_refresh_fn_) return false;
     pointer_refresh_fn_(impl_, enabled);
@@ -114,11 +115,16 @@ class WgcPluginCapturer final : public ScreenCapturer {
   std::vector<DisplayInfo> GetDisplayInfoList() override {
     return impl_->GetDisplayInfoList();
   }
+  int GetCurrentMonitorIndex() const override { return monitor_index_.load(); }
   int SwitchTo(int monitor_index) override {
-    return impl_->SwitchTo(monitor_index);
+    const int result = impl_->SwitchTo(monitor_index);
+    if (result == 0) monitor_index_ = monitor_index;
+    return result;
   }
   int ResetToInitialMonitor() override {
-    return impl_->ResetToInitialMonitor();
+    const int result = impl_->ResetToInitialMonitor();
+    if (result == 0) monitor_index_ = 0;
+    return result;
   }
 
  private:
@@ -128,6 +134,8 @@ class WgcPluginCapturer final : public ScreenCapturer {
         GetProcAddress(module, "CrossDeskSetWgcCursorCapture"));
     frame_cursor_fn_ = reinterpret_cast<FrameCursorFn>(
         GetProcAddress(module, "CrossDeskWgcFrameCapturesCursor"));
+    frame_repeat_fn_ = reinterpret_cast<decltype(frame_repeat_fn_)>(
+        GetProcAddress(module, "CrossDeskWgcFrameIsRepeat"));
     pointer_refresh_fn_ = reinterpret_cast<decltype(pointer_refresh_fn_)>(
         GetProcAddress(module, "CrossDeskSetWgcPointerRefresh"));
     // Use the legacy restart path unless both parts of the extension exist.
@@ -139,9 +147,13 @@ class WgcPluginCapturer final : public ScreenCapturer {
   ScreenCapturer* impl_;
   DestroyFn destroy_fn_;
   decltype(&CrossDeskSetWgcPointerRefresh) pointer_refresh_fn_ = nullptr;
+  decltype(&CrossDeskWgcFrameIsRepeat) frame_repeat_fn_ = nullptr;
   SetCursorFn set_cursor_fn_ = nullptr;
   FrameCursorFn frame_cursor_fn_ = nullptr;
   std::atomic<bool> legacy_capture_cursor_{false};
+  // WGC starts on slot zero. Track successful switches here so a topology
+  // refresh can preserve the selection even with older plugin vtables.
+  std::atomic<int> monitor_index_{0};
 };
 
 }  // namespace crossdesk

@@ -39,7 +39,8 @@ function setup_platform_settings()
     end
 
     if is_os("windows") then
-        add_requires("libyuv", "miniaudio 0.11.21")
+        add_requires("libyuv")
+        add_requires("crossdesk_miniaudio 0.11.21", {alias = "miniaudio", system = false})
         add_defines("NOMINMAX")
         add_links("Shell32", "dwmapi", "User32", "kernel32",
             "gdi32", "winmm", "setupapi", "version",
@@ -87,6 +88,7 @@ function setup_platform_settings()
 
         if is_config("USE_WAYLAND", true) then
             add_defines("CROSSDESK_HAS_WAYLAND_CAPTURER=1")
+            add_links("wayland-client")
             add_existing_include_dirs({
                 "/usr/include/pipewire-0.3",
                 "/usr/local/include/pipewire-0.3",

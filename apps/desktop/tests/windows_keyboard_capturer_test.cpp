@@ -59,6 +59,7 @@ BOOL Remove(HHOOK) {
   return TRUE;
 }
 LRESULT NextHook(HHOOK, int, WPARAM, LPARAM) { return 0; }
+UINT SendInputs(UINT count, INPUT*, int) { return count; }
 UINT Registrations(PRAWINPUTDEVICE devices, PUINT count, UINT) {
   if (!devices) {
     *count = raw_registered ? 1 : 0;
@@ -131,6 +132,7 @@ void Reset(int key, const std::string& name) {
 #define SetWindowsHookExW mock::Install
 #define UnhookWindowsHookEx mock::Remove
 #define CallNextHookEx mock::NextHook
+#define SendInput mock::SendInputs
 #define GetRegisteredRawInputDevices mock::Registrations
 #define RegisterRawInputDevices mock::Register
 #define PeekMessageW mock::Peek

@@ -1,1 +1,3 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk nutzt das lokale Netzwerk, um native P2P-Fernsteuerungsverbindungen zu erkennen und aufzubauen.";
+"NSMicrophoneUsageDescription" = "Wenn du die Freigabe aktivierst, überträgt CrossDesk den Ton dieses Mikrofons an den verbundenen Computer.";
+"NSMotionUsageDescription" = "Bei aktivierter automatischer Drehung erkennt CrossDesk mit dem Beschleunigungssensor des Smartphones dessen Ausrichtung und dreht den Remotebildschirm entsprechend.";

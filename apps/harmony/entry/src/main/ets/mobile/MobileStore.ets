@@ -9,8 +9,10 @@ import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
-  relative: boolean; virtualMouseVisible: boolean; mouseBarFollowsPointer?: boolean; fixedPicture: boolean;
-  gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean;
+  swapMacCtrlCmd?: boolean;
+  relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
+  fixedPicture: boolean;
+  gameMode: boolean; gameMouseVisible?: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {
@@ -24,8 +26,11 @@ export class MobileStore {
   readonly directory: string;
   readonly previewDirectory: string;
   private previewEpoch: number = 0;
+  static preferences(context: common.UIAbilityContext): preferences.Preferences {
+    return preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+  }
   constructor(context: common.UIAbilityContext) {
-    this.data = preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+    this.data = MobileStore.preferences(context);
     this.directory = `${context.filesDir}/mobile`;
     this.previewDirectory = `${context.cacheDir}/mobile-previews`;
     try { fs.mkdirSync(this.previewDirectory, true); } catch {}
@@ -35,6 +40,16 @@ export class MobileStore {
   }
   text(key: string, fallback: string = ''): string { const value = this.data.getSync(key, fallback); return typeof value === 'string' ? value : fallback; }
   flag(key: string, fallback: boolean = false): boolean { const value = this.data.getSync(key, fallback); return typeof value === 'boolean' ? value : fallback; }
+  remove(key: string): void { this.data.deleteSync(key); this.data.flushSync(); }
+  has(key: string): boolean { return this.data.hasSync(key); }
+  setRotation(autoRotate: boolean, lockedLandscape: boolean): void {
+    this.data.putSync('lockedLandscape', lockedLandscape);
+    this.put('autoRotate', autoRotate);
+  }
+  setMouseBarMode(pinned: boolean, follows: boolean): void {
+    this.data.putSync('fixedMousePointer', pinned);
+    this.put('mouseBarFollowsPointer', follows);
+  }
   number(key: string, fallback: number): number { const value = this.data.getSync(key, fallback); return typeof value === 'number' ? value : fallback; }
   put(key: string, value: string | number | boolean): void { this.data.putSync(key, value); this.data.flushSync(); }
   static scope(server: string, port: number): string { return `${server.trim().toLowerCase().replace(/\.$/, '')}:${port}`; }
@@ -107,6 +122,49 @@ export class MobileStore {
     const key = scope + '/' + id, next = (this.mutations.get(key) ?? 0) + 1;
     this.mutations.set(key, next); return next;
   }
+  static windowsKey(scope: string, id: string): string { return 'windows-unlock-v1:' + scope + '/' + id; }
+  static readonly pendingUnlock: string = 'pending:';
+  static supportsWindowsUnlock(platform: string): boolean {
+    return !platform || platform === 'unknown' || platform === 'windows';
+  }
+  static validUnlockPassword(password: string, blank: boolean): boolean {
+    return blank === (password === '') && !password.includes('\0') &&
+      new util.TextEncoder().encodeInto(password).length <= 1024;
+  }
+  async editPassword(scope: string, id: string, lock: boolean, password: string, blank: boolean): Promise<string> {
+    const device = this.recent(scope).find((d: RecentDevice) => d.id === id);
+    if (!device) return tr("保存失败，请重试");
+    if (lock) {
+      if (!MobileStore.supportsWindowsUnlock(device.platform) || (blank && device.platform !== 'windows') ||
+        !MobileStore.validUnlockPassword(password, blank)) return tr("无法提交 Windows 密码。");
+      const key = MobileStore.windowsKey(scope, id);
+      const previous = await this.secret(key);
+      const target = previous.substring(0, previous.indexOf(':'));
+      // Never bind an offline edit to an account that has not been confirmed.
+      const prefix = !blank && /^CrossDesk\/WindowsUnlock\/viewer\/[0-9a-f]{64}$/.test(target) ?
+        target + ':' : MobileStore.pendingUnlock;
+      await this.saveSecret(key, prefix + (blank ? 'B' : 'P' + password));
+      return '';
+    }
+    const direct = id.includes(':');
+    if (direct && !/^[A-Za-z0-9]{6}$/.test(password)) return tr("访问密码必须为 6 位英文字母或数字，区分大小写。");
+    if (blank || !/^[A-Za-z0-9]{1,6}$/.test(password)) return tr("请输入 1–6 位英文字母或数字密码");
+    if (direct && bridge.mobileDirectEndpoint(id, true)) {
+      if (!device.credentialRef || !device.fingerprint || !/^[0-9a-f]{64}$/.test(device.fingerprint))
+        return tr("请先通过此域名连接并勾选「保存密码」，以确认设备身份。");
+      await this.saveSecret('domain-v1:' + scope + ':' + id + ':' + device.credentialRef, device.fingerprint + ':' + password);
+    } else {
+      await this.saveSecret('password:' + scope + ':' + id, password);
+    }
+    if (!device.remember) {
+      const entries = this.recent(scope);
+      const updated = entries.find((d: RecentDevice) => d.id === id);
+      if (!updated) return tr("保存失败，请重试");
+      updated.remember = true;
+      this.put('recent:' + scope, JSON.stringify(entries));
+    }
+    return '';
+  }
   async saveRecent(scope: string, device: RecentDevice, password: string, fingerprint: string = ''): Promise<void> {
     const revision = this.revision(scope, device.id);
     const domain = device.id.includes(':') && !!bridge.mobileDirectEndpoint(device.id, true);
@@ -136,8 +194,10 @@ export class MobileStore {
       if (device.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`);
       throw error as Error;
     }
+    if (!device.remember) await this.removeSecret(MobileStore.windowsKey(scope, device.id));
     if (previous?.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${previous.credentialRef}`);
     for (const dropped of old.filter((d: RecentDevice) => !next.some((n: RecentDevice) => n.id === d.id))) {
+      await this.removeSecret(MobileStore.windowsKey(scope, dropped.id));
       if (dropped.credentialRef) await this.removeSecret(`domain-v1:${scope}:${dropped.id}:${dropped.credentialRef}`);
       await this.removeSecret(`password:${scope}:${dropped.id}`); this.removePreview(dropped.preview);
     }
@@ -179,6 +239,7 @@ export class MobileStore {
     this.revision(scope, id);
     const old = this.recent(scope), ref = old.find((d: RecentDevice) => d.id === id)?.credentialRef;
     this.put(`recent:${scope}`, JSON.stringify(old.filter((d: RecentDevice) => d.id !== id)));
+    await this.removeSecret(MobileStore.windowsKey(scope, id));
     if (ref) await this.removeSecret(`domain-v1:${scope}:${id}:${ref}`);
     await this.removeSecret(`password:${scope}:${id}`);
     this.removePreview(old.find((d: RecentDevice) => d.id === id)?.preview ?? '');
@@ -201,26 +262,40 @@ export class MobileStore {
     if (!path.startsWith(`${this.directory}/outgoing/`) || path.substring(this.directory.length + 10).includes('/')) return;
     try { fs.unlinkSync(path); } catch { /* Already removed. */ }
   }
-  async savePreview(scope: string, id: string, raw: string): Promise<void> {
-    if (!raw.startsWith(`${this.previewDirectory}/preview-`) || !/^preview-[0-9]+-[0-9]+\.rgba$/.test(raw.substring(this.previewDirectory.length + 1))) return;
+  async savePreview(scope: string, id: string, raw: string, surface?: string, valid: () => boolean = () => true): Promise<boolean> {
+    if (!raw.startsWith(`${this.previewDirectory}/preview-`) || !/^preview-[0-9]+-[0-9]+\.rgba$/.test(raw.substring(this.previewDirectory.length + 1))) return false;
     const epoch = this.previewEpoch;
     let pixel: image.PixelMap | undefined;
     const packer = image.createImagePacker();
     let output: fs.File | undefined;
     let temporary = '';
     try {
-      if (!this.flag('previews') || !this.flag('consent') || !this.recent(scope).some((d: RecentDevice) => d.id === id)) return;
-      const file = fs.openSync(raw, fs.OpenMode.READ_ONLY); const bytes = new ArrayBuffer(640 * 360 * 4);
-      try { if (fs.readSync(file.fd, bytes) !== bytes.byteLength) return; } finally { fs.closeSync(file); }
-      pixel = await image.createPixelMap(bytes, { size: { width: 640, height: 360 }, pixelFormat: image.PixelMapFormat.RGBA_8888 });
+      if (!this.flag('previews') || !this.flag('consent') || !this.recent(scope).some((d: RecentDevice) => d.id === id)) return false;
+      if (surface) {
+        if (!valid()) return false;
+        const frame = await image.createPixelMapFromSurface(surface);
+        try {
+          const size = (await frame.getImageInfo()).size;
+          const factor = Math.max(640 / size.width, 360 / size.height);
+          pixel = await frame.createScaledPixelMap(factor, factor);
+          const scaled = (await pixel.getImageInfo()).size;
+          await pixel.crop({ x: Math.floor((scaled.width - 640) / 2), y: Math.floor((scaled.height - 360) / 2),
+            size: { width: 640, height: 360 } });
+        } finally { frame.release(); }
+      } else {
+        const file = fs.openSync(raw, fs.OpenMode.READ_ONLY); const bytes = new ArrayBuffer(640 * 360 * 4);
+        try { if (fs.readSync(file.fd, bytes) !== bytes.byteLength) return false; } finally { fs.closeSync(file); }
+        pixel = await image.createPixelMap(bytes, { size: { width: 640, height: 360 }, pixelFormat: image.PixelMapFormat.RGBA_8888 });
+      }
       const destination = `${this.previewDirectory}/${await MobileStore.hash(`${scope}:${id}`)}.jpg`;
-      temporary = `${destination}.tmp`;
+      temporary = `${raw}.tmp`;
       output = fs.openSync(temporary, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       await packer.packToFile(pixel, output.fd, { format: 'image/jpeg', quality: 82 }); fs.closeSync(output); output = undefined;
-      if (epoch !== this.previewEpoch || !this.flag('previews') || !this.flag('consent')) return;
-      const entries = this.recent(scope), target = entries.find((d: RecentDevice) => d.id === id); if (!target) return;
+      if (!valid() || epoch !== this.previewEpoch || !this.flag('previews') || !this.flag('consent')) return false;
+      const entries = this.recent(scope), target = entries.find((d: RecentDevice) => d.id === id); if (!target) return false;
       fs.renameSync(temporary, destination); temporary = ''; target.preview = destination;
       this.put(`recent:${scope}`, JSON.stringify(entries));
+      return true;
     } finally {
       if (output) fs.closeSync(output); if (pixel) pixel.release(); packer.release();
       try { fs.unlinkSync(raw); } catch { /* Revocation may already have removed it. */ }

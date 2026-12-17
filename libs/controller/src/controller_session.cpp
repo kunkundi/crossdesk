@@ -68,8 +68,9 @@ void ControllerSession::Video(const MiniRtcVideoFrame *f, const char *, size_t,
   try {
     std::lock_guard lock(s.mutex_);
     if (!s.stopping_ && f && stream && n < 64 &&
-        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_))
-      s.frames_.Submit(*f, s.callback_generation_);
+        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_) &&
+        s.frames_.Submit(*f, s.callback_generation_))
+      s.first_frame_received_ = true;
   } catch (...) {
   }
 }
@@ -91,15 +92,17 @@ MiniRtcParams ControllerSession::Parameters() {
                 options_.log_directory.c_str());
   p.signal_server_port = options_.port;
   p.hardware_acceleration = options_.hardware_acceleration;
+#if !defined(__OHOS__)
   p.native_video_output = true;
+#endif
   p.av1_encoding = false;
-  p.turn_mode = MiniRtcTurnAutoUdpTcp;
+  p.turn_mode = options_.force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
-  p.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  p.video_content_type = MiniRtcVideoContentTypeScreenContent;
   p.video_quality = MiniRtcVideoQualityLow;
   p.video_frame_rate = 30;
   p.video_degradation_preference =
-      MiniRtcVideoDegradationPreference::MaintainResolution;
+      MiniRtcVideoDegradationPreferenceMaintainResolution;
   p.on_signal_status = Signal;
   p.on_connection_status = Connection;
   p.on_net_status_report = Network;
@@ -119,12 +122,9 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
-  if (options.host.empty() || options.host.size() >= 256 || options.port < 1 ||
-      options.port > 65535 || options.log_directory.empty() ||
-      options.log_directory.size() >= 256 || options.display < 0 ||
-      options.display > 63)
-    throw std::invalid_argument(
-        "invalid server, log directory or display index");
+  if (options.log_directory.empty() || options.log_directory.size() >= 256 ||
+      options.display < 0 || options.display > 63)
+    throw std::invalid_argument("invalid log directory or display index");
   options_ = std::move(options);
   device_ = std::move(device);
   password_ = std::move(password);
@@ -148,32 +148,65 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     stopping_ = false;
     overflow_ = false;
     events_.clear();
-    network_ = {};
+    network_ = MiniRtcEmptyNetTrafficStats();
     traversal_ = MiniRtcTraversalUnknown;
     callback_generation_ = ++generation_;
     callback_display_ = options_.display;
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
     frames_.Reset(generation_);
   }
   // The server assigns a temporary controller identity on this connection.
   // Never register a desktop identity or persist local credentials.
   client_id_.clear();
-  InitializeControllerDiagnostics(options_.log_directory);
+  if (const char *reason = InitializeControllerDiagnostics(options_.log_directory))
+    return Fail(reason);
   WriteControllerDiagnostic("Session registering");
+  MiniRtcSignalServerAddress address{};
+  if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
+      options_.port < 1 || options_.port > 65535 ||
+      MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
+    return Fail("invalid_signaling_address");
+  if (options_.network_proxy.empty() &&
+      (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
+    return Fail("invalid_network_proxy");
+
+  // Capture the synchronous result before cleanup. Do not log endpoints,
+  // proxy credentials or exception text.
+  const auto fail_startup = [this](const char *step) {
+    const auto error = MiniRtcGetLastStartupError();
+    WriteControllerDiagnostic(std::string("Startup failed: step=") + step +
+                              " system_error=" + std::to_string(error.system_error));
+    switch (error.kind) {
+    case MiniRtcStartupInvalidProxy: return Fail("invalid_network_proxy");
+    case MiniRtcStartupResourceExhausted: return Fail("resource_exhausted");
+    case MiniRtcStartupSignalingFailed: return Fail("signaling_initialization_failed");
+    default: return Fail("peer_creation_failed");
+    }
+  };
   auto p = Parameters();
-  peer_ = MiniRtcCreatePeer(&p);
-  if (!peer_) {
-    Fail("media_initialization_failed");
-    return;
+  if (options_.network_proxy.empty()) {
+    peer_ = MiniRtcCreatePeer(&p);
+  } else {
+    MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, options_.network_proxy.c_str(),
+        options_.proxy_username.c_str(), options_.proxy_password.c_str()};
+    peer_ = MiniRtcCreatePeerWithNetworkProxy(&p, nullptr, MiniRtcVideoCodecH264, &proxy);
   }
-  MiniRtcAddAudioStream(peer_, kAudioStream);
-  MiniRtcAddDataStream(peer_, kDataStream, false);
-  for (auto stream : {kMouseStream, kKeyboardStream, kControlStream})
-    MiniRtcAddDataStream(peer_, stream, true);
-  MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
-  MiniRtcAddDataStream(peer_, kFileStream, true);
-  MiniRtcAddDataStream(peer_, kFileFeedbackStream, true);
+  if (!peer_)
+    return fail_startup("create_peer");
+  if (!options_.diagnostic_directory.empty())
+    MiniRtcSetDiagnosticDirectory(peer_, options_.diagnostic_directory.c_str());
+  if (!options_.cache_directory.empty())
+    MiniRtcSetIcePathCacheDirectory(peer_, options_.cache_directory.c_str());
+  if (MiniRtcAddAudioStream(peer_, kAudioStream) != 0 ||
+      MiniRtcAddDataStream(peer_, kDataStream, false) != 0)
+    return fail_startup("register_streams");
+  for (auto stream : {kMouseStream, kKeyboardStream, kControlStream,
+                      web_clipboard::kStream, kFileStream, kFileFeedbackStream})
+    if (MiniRtcAddDataStream(peer_, stream, true) != 0)
+      return fail_startup("register_streams");
   if (MiniRtcInit(peer_) != 0)
-    Fail("media_initialization_failed");
+    fail_startup("init_signaling");
 }
 void ControllerSession::Tick() {
   std::deque<Event> pending;
@@ -208,13 +241,14 @@ void ControllerSession::Tick() {
       }
       // The initial signaling transport can recover before a remote join is
       // sent. Keep its backoff worker alive within the original deadline.
-      if (e.code == MiniRtcSignalReconnecting && state_ == "registering") {
+      const bool server_restart = e.code == MiniRtcSignalServerRestarting;
+      if ((e.code == MiniRtcSignalReconnecting || server_restart) && state_ == "registering") {
         WriteControllerDiagnostic("Initial signaling retry within connection deadline");
         continue;
       }
       if (e.code == MiniRtcSignalClosed || e.code == MiniRtcSignalServerClosed ||
-          e.code == MiniRtcSignalReconnecting) {
-        Fail("signaling_disconnected");
+          e.code == MiniRtcSignalReconnecting || server_restart) {
+        Fail(server_restart ? "server_restarting" : "signaling_disconnected");
         break;
       }
       if (e.code != MiniRtcSignalConnected)
@@ -251,6 +285,8 @@ void ControllerSession::Tick() {
         Fail("device_not_found");
       else if (e.code == MiniRtcConnectionRemoteUnavailable)
         Fail("device_offline_or_unavailable");
+      else if (e.code == MiniRtcConnectionProxyRelayUnavailable)
+        Fail("proxy_relay_unavailable");
       else if (e.code == MiniRtcConnectionFailed)
         Fail(Connected() ? "connection_lost" : "connection_failed");
       else if (e.code == MiniRtcConnectionClosed || e.code == MiniRtcConnectionDisconnected)
@@ -280,7 +316,7 @@ void ControllerSession::Tick() {
       if (!j.is_object())
         continue;
       if (j.value("type", json{}) == "file_browser") {
-        if (files_) files_->Message(std::move(j));
+        if (files_) files_->Message(std::move(j), host_platform_);
         continue;
       }
       if (j.value("type", json{}) == "automation_result" &&
@@ -337,6 +373,17 @@ void ControllerSession::Tick() {
       FreeRemoteAction(a);
     }
   }
+  if (Connected() && options_.fps > 0) {
+    bool waiting;
+    {
+      std::lock_guard lock(mutex_);
+      waiting = !first_frame_received_ || (video_output_ && video_wait_key_);
+    }
+    if (first_frame_retry_.Due(waiting, std::chrono::steady_clock::now())) {
+      const auto stream = MakeDisplayStreamId(options_.display);
+      MiniRtcRequestRemoteVideoKeyFrame(peer_, device_.data(), device_.size(), stream.c_str());
+    }
+  }
   if (files_) files_->Tick();
 }
 bool ControllerSession::Send(const char *stream, const std::string &payload) {
@@ -390,6 +437,8 @@ bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
   {
     std::lock_guard lock(mutex_);
     callback_display_ = index;
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
     callback_generation_ = ++generation_;
     frames_.Reset(generation_);
   }
@@ -412,6 +461,11 @@ void ControllerSession::SetPreview(int fps, int w, int h, int quality,
       options_.preview_height == h && options_.quality == quality &&
       options_.max_bitrate_bps == bitrate)
     return;
+  if (options_.fps == 0 && fps > 0) {
+    std::lock_guard lock(mutex_);
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
+  }
   options_.fps = fps;
   options_.preview_width = w;
   options_.preview_height = h;
@@ -436,7 +490,7 @@ void ControllerSession::Preview() {
   if (options_.fps > 60 && high_frame_rate_) s.frame_rate = options_.fps;
   // Preserve desktop text detail at every cadence, including 30 FPS previews.
   s.preference =
-      static_cast<int>(MiniRtcVideoDegradationPreference::MaintainResolution);
+      static_cast<int>(MiniRtcVideoDegradationPreferenceMaintainResolution);
   s.audio = audio_enabled_;
   s.quality = options_.quality;
   if (resolution_) {
@@ -573,6 +627,7 @@ json ControllerSession::Status() const {
            {{"video_bps", network_.video_inbound_stats.bitrate},
             {"rtt_ms", network_.rtt_ms},
             {"srtp", network_.srtp_active},
-            {"traversal", int(traversal_)}}}};
+            {"traversal", int(traversal_)},
+            {"relay_protocol", network_.relay_protocol}}}};
 }
 } // namespace crossdesk

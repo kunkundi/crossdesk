@@ -1,0 +1,12 @@
+--- a/miniaudio.h
++++ b/miniaudio.h
+@@ -53691,8 +53691,8 @@
+                     t += pFramesInS16[iFrame*pConverter->channelsIn + iChannel];
+                 }
+ 
+-                pFramesOutS16[iFrame] = (ma_int16)(t / pConverter->channelsIn);
++                pFramesOutS16[iFrame] = (ma_int16)(t / (ma_int32)pConverter->channelsIn);
+             }
+         } break;
+ 
+         case ma_format_s24:

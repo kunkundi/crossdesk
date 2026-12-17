@@ -11,6 +11,8 @@
 
 namespace crossdesk {
 
+inline constexpr char kCrossDeskVirtualDisplayName[] = "CrossDesk Virtual Display";
+
 class DisplayInfo {
  public:
   DisplayInfo(std::string name, int left, int top, int right, int bottom)

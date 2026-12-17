@@ -3,7 +3,21 @@ import { emitKeypressEvents } from "node:readline";
 import { Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { Failure, failure, type Data } from "./common.js";
+import { localText as t, prompt } from "./local-text.js";
 import { TerminalClient } from "./terminal.js";
+
+function statusLine(status: Data, message: string, columns: number) {
+  const label = status.human_paused ? t.paused : status.control ? t.controlling : t.observing;
+  const code = /^[A-Z][A-Z0-9_]*$/.test(message) ? ` | ${message}` : "";
+  const bar = `${label} | ${t.shortcuts}${code}`;
+  // Han and full-width kana in the local labels occupy two terminal cells.
+  let width = 0;
+  for (let i = 0; i < bar.length; i++) {
+    width += /[\p{Script=Han}\u3040-\u30ff]/u.test(bar[i]!) ? 2 : 1;
+    if (width > columns) return bar.slice(0, i);
+  }
+  return bar;
+}
 
 async function connect(client: TerminalClient) {
   let hidden = false;
@@ -12,30 +26,31 @@ async function connect(client: TerminalClient) {
     done();
   } });
   const rl = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 });
-  const ask = async (label: string) => (await rl.question(label)).trim();
+  const ask = async (label: string, preset?: string | number) =>
+    (await rl.question(prompt(label, preset))).trim();
   try {
     const { devices, defaults } = await client.call("devices");
     const status = await client.call("status");
-    process.stdout.write("CrossDesk MCP · 终端画面\n");
+    process.stdout.write(`CrossDesk MCP · ${t.viewer}\n`);
     for (const d of devices)
       process.stdout.write(`${d.device_alias} (${d.device_id})\n`);
-    const selected = (await ask(`设备别名或 9 位 ID${status.device_alias ? ` [${status.device_alias}]` : ""}：`)) || status.device_alias;
+    const selected = (await ask(t.device, status.device_alias ?? undefined)) || status.device_alias;
     const device = devices.find((d: Data) => d.device_alias === selected);
     const args: Data = device ? { device_alias: selected } : {
       device_id: selected,
-      server: (await ask(`服务器 [${defaults.server}]：`)) || defaults.server,
-      port: Number((await ask(`端口 [${defaults.port}]：`)) || defaults.port),
+      server: (await ask(t.server, defaults.server)) || defaults.server,
+      port: Number((await ask(t.port, defaults.port)) || defaults.port),
     };
-    args.mode = (await ask("允许 Agent 操作？[y/N]：")).toLowerCase() === "y" ? "control" : "observe";
-    args.display_index = Number((await ask("显示器索引 [0]：")) || "0");
+    args.mode = (await ask(t.control)).toLowerCase() === "y" ? "control" : "observe";
+    args.display_index = Number((await ask(t.display, 0)) || "0");
     const saved = device?.credential_provider !== "none" && !!device;
-    if (!saved || (await ask("使用已保存凭据？[Y/n]：")).toLowerCase() === "n") {
-      process.stdout.write("访问密码（隐藏输入，可为空）：");
+    if (!saved || (await ask(t.useSaved)).toLowerCase() === "n") {
+      process.stdout.write(prompt(t.accessPassword));
       hidden = true;
       try { args.password = await rl.question(""); }
       finally { hidden = false; process.stdout.write("\n"); }
     }
-    process.stdout.write("正在连接…\n");
+    process.stdout.write(`${t.connecting}\n`);
     try { await client.call("connect", args); }
     finally { args.password = undefined; }
   } finally { rl.close(); }
@@ -52,7 +67,7 @@ async function unlock(client: TerminalClient, requestId: string, device: string)
   rl.once("SIGINT", () => controller.abort());
   const args: Data = { request_id: requestId };
   try {
-    process.stdout.write("Agent 请求解锁远程系统。请确认远端系统密码框已聚焦。\n系统锁屏密码（隐藏输入，留空取消）：");
+    process.stdout.write(`${t.unlockRequest}\n${prompt(t.unlockPassword)}`);
     hidden = true;
     try { args.password = await rl.question("", { signal: controller.signal }); }
     finally { hidden = false; process.stdout.write("\n"); }
@@ -60,7 +75,7 @@ async function unlock(client: TerminalClient, requestId: string, device: string)
     else {
       const { devices } = await client.call("devices");
       if (devices.some((entry: Data) => entry.device_alias === device))
-        args.remember_password = (await rl.question("保存到系统凭据库并允许以后自动解锁？[y/N]：", { signal: controller.signal })).trim().toLowerCase() === "y";
+        args.remember_password = (await rl.question(prompt(t.saveUnlock), { signal: controller.signal })).trim().toLowerCase() === "y";
     }
     return await client.call("unlock", args);
   } catch (error) {
@@ -152,10 +167,8 @@ export async function terminalView(directory: string, view: string, cellAspect =
       } catch (error) {
         if (!["NOT_READY", "BUSY", "FRAME_TIMEOUT", "STALE_OBSERVATION"].includes(failure(error).code)) throw error;
       }
-      const label = status.human_paused ? "PAUSED" : status.control ? "AGENT CONTROL" : "OBSERVE";
-      const bar = `${label} | p pause / r resume / d disconnect / q close view${message ? ` | ${message}` : ""}`;
       // No remote strings or credentials are interpolated into terminal control output.
-      screen += `\x1b[${rows + 1};1H\x1b[0m${bar.replace(/[^\x20-\x7e]/g, "").slice(0, columns)}\x1b[K`;
+      screen += `\x1b[${rows + 1};1H\x1b[0m${statusLine(status, message, columns)}\x1b[K`;
       await write(screen);
       await delay(Math.max(0, 125 - (Date.now() - started)));
     }

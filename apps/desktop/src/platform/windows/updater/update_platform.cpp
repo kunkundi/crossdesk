@@ -232,12 +232,17 @@ void WaitForApplicationExit(const fs::path& application) {
       if (_wcsicmp(entry.szExeFile, application.filename().c_str()) != 0) continue;
       HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                                    FALSE, entry.th32ProcessID);
-      if (!process) { running = true; continue; }
-      wchar_t image[32768];
-      DWORD size = 32768;
-      if (!QueryFullProcessImageNameW(process, 0, image, &size)) running = true;
-      else if (Normalized(fs::path(std::wstring(image, size))) == expected &&
-               WaitForSingleObject(process, 0) == WAIT_TIMEOUT) running = true;
+      if (!process) {
+        // Toolhelp can retain a zero-thread entry after the process exits.
+        if (entry.cntThreads != 0) running = true;
+        continue;
+      }
+      if (WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
+        wchar_t image[32768];
+        DWORD size = 32768;
+        if (!QueryFullProcessImageNameW(process, 0, image, &size) ||
+            Normalized(fs::path(std::wstring(image, size))) == expected) running = true;
+      }
       CloseHandle(process);
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
@@ -262,6 +267,9 @@ void InstallPackage(const fs::path& package, const fs::path& application) {
   GetExitCodeProcess(process.hProcess, &code);
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
+  if (code == FileInstallFailure::install_failed || code == FileInstallFailure::restore_failed)
+    throw FileInstallFailure(static_cast<int>(code));
+  if (code == ServiceUpgradeIncomplete::exit_code) throw ServiceUpgradeIncomplete(application);
   if (code != 0) throw std::runtime_error("CrossDesk installer failed: " + std::to_string(code));
 }
 

@@ -271,12 +271,18 @@ bool PrivacyBandGuard::Healthy(std::string& error) {
     GetExitCodeProcess(process_, &exit_code);
     return Failed("High-band window process exited", error, exit_code);
   }
-  if (!InterlockedCompareExchange(&shared_->active, 0, 0) ||
-      GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(
-                             &shared_->heartbeat, 0, 0)) >
-          1500)
+  const bool active = InterlockedCompareExchange(&shared_->active, 0, 0) != 0;
+  const auto now = GetTickCount64();
+  const auto heartbeat = static_cast<ULONGLONG>(
+      InterlockedCompareExchange64(&shared_->heartbeat, 0, 0));
+  // The broker can publish a fresh heartbeat after the clock sample.
+  const auto age_ms = now >= heartbeat ? now - heartbeat : 0;
+  if (!active || age_ms > 1500) {
+    LOG_WARN("Privacy high-band health check failed: heartbeat_age_ms={}, active={}",
+             age_ms, active);
     return Failed("High-band window thread stopped responding", error,
                   ERROR_TIMEOUT);
+  }
   return true;
 }
 

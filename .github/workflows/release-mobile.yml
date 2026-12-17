@@ -120,7 +120,7 @@ jobs:
         run: |
           if [[ "${PLATFORM}" == "ios" ]]; then
             PLATFORM_NAME="iOS"
-            SIGNING_NOTE="The arm64 ZIP contains an unsigned app, source metadata, third-party sources and any generated dSYM. Sign the app before device installation."
+            SIGNING_NOTE="Sign the unsigned arm64 IPA with your own development identity before installing it on a device. The ZIP includes the app, source metadata, third-party source catalog and debug symbols."
           else
             PLATFORM_NAME="Android"
             SIGNING_NOTE="The arm64 Release APK is signed with the CrossDesk publishing key and can be installed directly. It includes source metadata, license documents and native build recipes."
@@ -138,8 +138,8 @@ jobs:
       - name: Upload mobile artifact to download server
         uses: burnett01/rsync-deployments@5.2
         with:
-          switches: -avzr --progress
-          path: release/*
+          switches: -avzr --progress --exclude=*.ipa
+          path: release/
           remote_path: /var/www/html/downloads/
           remote_host: ${{ secrets.SERVER_HOST }}
           remote_user: ${{ secrets.SERVER_USER }}

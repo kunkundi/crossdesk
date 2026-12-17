@@ -13,6 +13,8 @@
 #include <cmath>
 #include <optional>
 
+#include "application/window_geometry.h"
+
 namespace crossdesk::gallery {
 
 struct WindowState {
@@ -20,7 +22,22 @@ struct WindowState {
   bool wall_maximized = false;
   // Store client dimensions in logical pixels, independent of the display DPI.
   std::optional<slint::LogicalSize> wall_size;
-  std::optional<slint::PhysicalPosition> wall_position, connection_position;
+  std::optional<slint::LogicalPosition> wall_position, connection_position;
+
+  // Legacy profiles did not record the scale used for logical coordinates.
+  float position_scale = 0;
+  window_geometry::PreferredSizeKeeper preferred;
+
+  void RememberPosition(bool wall, slint::PhysicalPosition position, float scale) {
+    scale = std::max(scale, 1.0f);
+#if defined(__APPLE__)
+    position_scale = 1;  // AppKit stores global coordinates in points.
+#else
+    position_scale = scale;
+#endif
+    (wall ? wall_position : connection_position) =
+        slint::LogicalPosition({position.x / scale, position.y / scale});
+  }
 
   void Observe(bool wall, slint::PhysicalPosition position,
                slint::PhysicalSize size, float scale, bool fullscreen,
@@ -29,7 +46,7 @@ struct WindowState {
     if (Restoring())
       return;
     if (!wall) {
-      connection_position = position;
+      RememberPosition(false, position, scale);
       return;
     }
     if (!fullscreen && !maximized &&
@@ -39,9 +56,10 @@ struct WindowState {
     wall_fullscreen = fullscreen;
     wall_maximized = !fullscreen && maximized;
     if (!fullscreen && !maximized) {
-      wall_size = slint::LogicalSize(
-          slint::Size<float>{size.width / scale, size.height / scale});
-      wall_position = position;
+      const window_geometry::Size observed{size.width / scale, size.height / scale};
+      if (!preferred.KeepPreferred(observed))
+        wall_size = slint::LogicalSize({observed.width, observed.height});
+      RememberPosition(true, position, scale);
     }
   }
 
@@ -65,11 +83,11 @@ struct WindowState {
     if (!mismatch)
       return false;
     if (wall) {
-      wall_position = position;
+      RememberPosition(true, position, scale);
       wall_fullscreen = false;
       wall_maximized = false;
     } else {
-      connection_position = position;
+      RememberPosition(false, position, scale);
     }
     // Keep the last valid logical size; only the current anchor is captured.
     BeginRestore();
@@ -100,7 +118,7 @@ struct WindowState {
 
   void PrepareForShow(slint::Window &window, bool wall,
                       slint::PhysicalSize size,
-                      std::optional<slint::PhysicalPosition> position,
+                      std::optional<slint::LogicalPosition> position,
                       float initial_y_offset = 0) {
     const float scale = std::max(window.scale_factor(), 1.0f);
     // The actual display scale is resolved when the native window is created.
@@ -110,7 +128,7 @@ struct WindowState {
     if (position) {
       (wall ? wall_position : connection_position) = position;
       window.set_position(slint::LogicalPosition(slint::Point<float>{
-          position->x / scale, position->y / scale + initial_y_offset}));
+          position->x, position->y + initial_y_offset}));
     }
   }
   bool Restoring() const { return phase_ != Phase::Idle; }

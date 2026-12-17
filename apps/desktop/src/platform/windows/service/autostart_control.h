@@ -18,6 +18,8 @@ namespace crossdesk {
 // carry the application's CROSSDESK_PORTABLE define.
 bool SupportsServiceAutostart();
 bool IsServiceAutostartEnabled();
+// Stop this installation for the current run, preserving its boot and logon entries.
+bool StopInstalledServiceForTrayExit();
 // True when the registration already matches `enabled`, so saving settings
 // does not stop, reinstall or re-register anything.
 bool ServiceAutostartMatches(bool enabled);

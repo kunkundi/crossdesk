@@ -7,12 +7,20 @@
 #ifndef _DEVICE_CONTROLLER_H_
 #define _DEVICE_CONTROLLER_H_
 
+#include <array>
+#include <atomic>
+#include <bitset>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <utility>
 #include <vector>
 
+#include <keyboard_mapper.h>
 #include <remote_action.h>
 
 #include "display_info.h"
+#include "keyboard_layout_mode.h"
 
 namespace crossdesk {
 
@@ -30,17 +38,76 @@ class MouseController : public DeviceController {
 
   virtual int Init(std::vector<DisplayInfo> display_info_list) = 0;
   virtual int Destroy() = 0;
-  virtual int SendMouseCommand(RemoteAction remote_action,
-                               int display_index) = 0;
+  // Native modifier flags from the sending session, for backends that set them per event.
+  virtual int SendMouseCommand(RemoteAction remote_action, int display_index,
+                               uint64_t modifier_flags = 0) = 0;
   virtual bool SupportsNativeTouch() const { return false; }
   virtual bool UsesWaylandPointer() const { return false; }
   // Complete frame for one device. Unchanged contacts have phase stationary.
   virtual bool InjectTouch(const std::vector<TouchContact>&, const DisplayInfo&) { return false; }
-  // Bits 0/1/2 are left/right/middle. Return the subset confirmed released,
+  virtual void ClearTouchTapHistory() {}
+  // Bits follow MouseButtonIndex. Return the subset confirmed released,
   // including buttons already up. Must not require valid display geometry.
-  virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;
+  virtual unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) = 0;
   virtual void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>&) {}
+};
+
+// Hooks for multi-event text injection, called synchronously by the input worker.
+struct TextInputContext {
+  std::function<bool()> can_continue;
+  // Keep the native release operation so retries use the same input backend.
+  std::function<void(int, std::function<bool()>)> defer_release;
+};
+
+// The capture thread must decide before converting a hardware key to text.
+// A shared mask is enough even for group control: a matching peer needs VKs.
+struct MappedTypingKeys {
+  std::array<uint16_t, 256> masks{};
+  std::bitset<256> shortcut_keys;
+  bool operator==(const MappedTypingKeys& other) const {
+    return shortcut_keys == other.shortcut_keys && masks == other.masks;
+  }
+
+  void Include(const KeyboardProfile& profile) {
+    for (const auto& rule : profile.rules) {
+      masks[rule.from.key] |= rule.from.modifiers ? 1u << rule.from.modifiers : 0xffffu;
+      if (rule.StartsShortcut()) {
+        shortcut_keys.set(rule.from.key);
+        if (rule.from.key == 0x12) {
+          shortcut_keys.set(0xA4);
+          shortcut_keys.set(0xA5);
+        }
+      }
+    }
+  }
+  template <class Held>
+  bool ShortcutHeld(Held held) const {
+    if (shortcut_keys.none()) return false;
+    for (size_t vk = 0; vk < shortcut_keys.size(); ++vk)
+      if (shortcut_keys[vk] && held(vk)) return true;
+    return false;
+  }
+  bool Matches(int key, bool ctrl, bool shift, bool alt, bool meta) const {
+    const auto mask = ctrl | (shift << 1) | (alt << 2) | (meta << 3);
+    return key > 0 && key < 256 && (masks[key] & (1u << mask));
+  }
+};
+
+// Windows can detach its capture thread during shutdown. Keep its immutable
+// snapshot available without retaining the GUI or reading session state.
+class KeyboardMappingSnapshot {
+ public:
+  void Publish(const MappedTypingKeys& keys) {
+    if (previous_ == keys) return;
+    previous_ = keys;
+    std::atomic_store(&keys_, std::make_shared<const MappedTypingKeys>(keys));
+  }
+  std::shared_ptr<const MappedTypingKeys> Read() const { return std::atomic_load(&keys_); }
+
+ private:
+  MappedTypingKeys previous_;
+  std::shared_ptr<const MappedTypingKeys> keys_ = std::make_shared<MappedTypingKeys>();
 };
 
 class KeyboardCapturer : public DeviceController {
@@ -49,6 +116,16 @@ class KeyboardCapturer : public DeviceController {
 
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr) = 0;
   virtual int Unhook() = 0;
+  // Configured before Hook(), while the native capture thread is stopped.
+  void SetTextCallback(std::function<void(std::string)> callback) {
+    on_text_ = std::move(callback);
+  }
+  void SetMappedKeys(const MappedTypingKeys& keys) { mapped_keys_->Publish(keys); }
+  virtual void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
+  void SetCaptureFilter(std::function<bool()> filter) {
+    capture_filter_ = std::move(filter);
+  }
+  bool CaptureAllowed() const { return !capture_filter_ || capture_filter_(); }
   using OnLocalFullscreen = void (*)(void*);
   void SetLocalFullscreenCallback(OnLocalFullscreen callback) {
     on_local_fullscreen_ = callback;
@@ -66,11 +143,19 @@ class KeyboardCapturer : public DeviceController {
   virtual bool ShouldRetryHook() const { return true; }
   virtual bool SupportsTextInput() const { return false; }
   virtual int SendTextCommand(const std::string&) { return -1; }
+  virtual int SendTextCommand(const std::string& text, const TextInputContext&) {
+    return SendTextCommand(text);
+  }
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false) = 0;
 
- private:
+ protected:
+  std::function<void(std::string)> on_text_;
+  std::shared_ptr<KeyboardMappingSnapshot> mapped_keys_ = std::make_shared<KeyboardMappingSnapshot>();
+  std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
+
+  std::function<bool()> capture_filter_;
   OnLocalFullscreen on_local_fullscreen_ = nullptr;
 };
 

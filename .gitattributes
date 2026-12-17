@@ -1,4 +1,6 @@
 *.h   linguist-language=C++
 *.cpp linguist-language=C++
 *.lua linguist-language=Xmake
+deps/thirdparty/miniaudio/patches/*.patch text eol=lf whitespace=-blank-at-eol
 deps/thirdparty/slint/patches/*.patch text eol=lf whitespace=-blank-at-eol
+apps/harmony/desktop-port/*.patch text eol=lf whitespace=-blank-at-eol

@@ -1,0 +1,25 @@
+diff --git a/internal/common/key_codes.rs b/internal/common/key_codes.rs
+index ad166b5..4653dce 100644
+--- a/internal/common/key_codes.rs
++++ b/internal/common/key_codes.rs
+@@ -39,6 +39,8 @@ macro_rules! for_each_keys {
+ // The modifier key codes comes from https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/keyCode.
+ '\u{0010}'  # Shift       # =>             # Qt_Key_Key_Shift        # Shift(Left)|Shift(Standard)      # Shift_L    ;
+ '\u{0011}'  # Control     # =>             # Qt_Key_Key_Control      # Control(Left)|Control(Standard)  # Control_L  ;
++// Match right Alt before the generic Alt fallback.
++'\u{F749}'  # AltR        # =>             #                         # Alt(Right)                       #            ;
+ '\u{0012}'  # Alt         # =>             # Qt_Key_Key_Alt          # Alt                              # Alt_L      ;
+ '\u{0013}'  # AltGr       # =>             # Qt_Key_Key_AltGr        # AltGraph                         # Mode_switch;
+ '\u{0014}'  # CapsLock    # =>             # Qt_Key_Key_CapsLock     # CapsLock                         # Caps_Lock  ;
+diff --git a/internal/core/input.rs b/internal/core/input.rs
+index 8b08ed1..f794f06 100644
+--- a/internal/core/input.rs
++++ b/internal/core/input.rs
+@@ -448,6 +448,7 @@ impl InternalKeyboardModifierState {
+         if let Some(key_code) = text.chars().next() {
+             match key_code {
+                 key_codes::Alt => self.left_alt = pressed,
++                key_codes::AltR => self.right_alt = pressed,
+                 key_codes::AltGr => self.altgr = pressed,
+                 key_codes::Control => self.left_control = pressed,
+                 key_codes::ControlR => self.right_control = pressed,

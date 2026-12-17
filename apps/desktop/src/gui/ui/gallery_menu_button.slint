@@ -1,8 +1,11 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { CompactButton, FontAwesomeIcons, ControlStyle } from "common.slint";
+import { DeviceCardBadge } from "device_card_actions.slint";
+import { WorkbenchTooltip } from "workbench_controls.slint";
 
-export struct GalleryMenuItem { label: string, enabled: bool }
+export struct GalleryMenuItem { label: string, enabled: bool, disabled-reason: string }
 
 export component GalleryMenuButton inherits Rectangle {
     in property <string> text;
@@ -32,6 +35,7 @@ export component GalleryMenuButton inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
+    accessible-action-expand => { if !popup.is-open { root.open-menu(); } }
     accessible-action-default => { root.open-menu(); }
     changed enabled => { if !root.enabled { popup.close(); } }
     changed visible => { if !root.visible { popup.close(); } }
@@ -78,7 +82,7 @@ export component GalleryMenuButton inherits Rectangle {
         button-label := Text {
             visible: !root.compact-trigger;
             x: root.horizontal-padding; width: parent.width - root.horizontal-padding * 2 - 18px; height: parent.height;
-            text: root.text; color: root.enabled ? #24272d : #8e9298;
+            text: root.text; color: root.enabled ? UiTheme.primary-text(#24272d) : UiTheme.inactive-text(#8e9298);
             font-size: 11px; overflow: elide; horizontal-alignment: center; vertical-alignment: center;
         }
         Text {
@@ -86,21 +90,22 @@ export component GalleryMenuButton inherits Rectangle {
             x: parent.width - root.horizontal-padding - 12px; width: 12px; height: parent.height;
             text: root.opens-up ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down;
             font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 9px;
-            color: root.enabled ? #62666d : #8e9298;
+            color: root.enabled ? UiTheme.muted-text : UiTheme.inactive-text(#8e9298);
             horizontal-alignment: center; vertical-alignment: center;
         }
-        if root.compact-trigger: FlatSurface {
-            background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : white;
-            border-radius: UiRadius.menu;
-            outline-color: trigger-focus.has-focus ? UiSurface.focus : UiSurface.edge;
+        if root.compact-trigger: DeviceCardBadge {
+            hovered: more-touch.has-hover;
+            pressed: more-touch.pressed || popup.is-open;
+            focused: trigger-focus.has-focus;
             animate background, outline-color { duration: 120ms; }
             for dot in 3: Rectangle {
                 x: parent.width / 2 - 6px + dot * 5px;
                 y: (parent.height - self.height) / 2;
                 width: 2px; height: 2px; border-radius: 1px;
-                background: #35445e;
+                background: UiTheme.pick(#35445e, ControlStyle.icon);
             }
             more-touch := TouchArea {
+                y: -2px; height: parent.height + 4px;
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => { trigger-focus.focus(); root.open-menu(); }
@@ -118,7 +123,7 @@ export component GalleryMenuButton inherits Rectangle {
         popup-focus := FocusScope {
             key-pressed(event) => { return root.handle-key(event); }
             FlatSurface {
-                background: white; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
+                background: UiTheme.surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
                 clip: true;
                 if root.destructive-index > 0: SurfaceSeparator {
                     x: 10px; y: root.menu-padding + root.destructive-index * root.row-height + (root.divider-spacing - 1px) / 2;
@@ -127,16 +132,17 @@ export component GalleryMenuButton inherits Rectangle {
                 for item[index] in root.items: Rectangle {
                     private property <bool> destructive: index == root.destructive-index;
                     private property <bool> has-icon: index < root.item-icons.length && root.item-icons[index] != "";
-                    private property <color> foreground: !item.enabled ? #92979f : self.destructive ? #c43c43 : #30343b;
+                    private property <color> foreground: !item.enabled ? UiTheme.inactive-text(#92979f) : self.destructive ? UiTheme.error-text(#c43c43) : UiTheme.text;
                     x: root.menu-padding;
                     y: root.menu-padding + index * root.row-height
                         + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
                     width: parent.width - root.menu-padding * 2; height: root.row-height;
                     border-radius: UiRadius.control;
                     background: item.enabled && index == root.current-index
-                        ? (self.destructive ? (item-touch.pressed ? #f6babb : #fbe0e0)
+                        ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#f6babb, #63383f) : UiTheme.error-fill(#fbe0e0))
                             : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
                     accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
+                    accessible-description: item.enabled ? "" : item.disabled-reason;
                     accessible-action-default => { root.choose(index); }
                     if self.has-icon: Text {
                         x: root.compact-menu ? 8px : 10px;
@@ -152,10 +158,16 @@ export component GalleryMenuButton inherits Rectangle {
                         font-size: root.compact-menu ? 11px : 12px; vertical-alignment: center;
                     }
                     item-touch := TouchArea {
-                        enabled: item.enabled;
-                        mouse-cursor: pointer;
+                        enabled: item.enabled || item.disabled-reason != "";
+                        mouse-cursor: item.enabled ? pointer : default;
                         changed has-hover => { if self.has-hover { root.current-index = index; } }
                         clicked => { root.choose(index); }
+                    }
+                    if item-touch.has-hover && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
+                        x: 0px;
+                        y: parent.y >= self.height + self.anchor-gap ? -self.height - self.anchor-gap : parent.height + self.anchor-gap;
+                        width-limit: parent.width;
+                        text: item.disabled-reason;
                     }
                 }
             }

@@ -10,14 +10,17 @@ namespace crossdesk {
 // left-mouse-down event. Returns false when no suitable native event exists.
 bool StartNativeWindowDrag();
 
-// Gives a titled AppKit window an opaque white backing, preserving its resize
+enum class ThemePreference;
+void SetMacApplicationTheme(ThemePreference preference);
+
+// Gives a titled AppKit window an opaque backing, preserving its resize
 // and fullscreen behavior. Returns false until its native window is ready.
-bool ConfigureWhiteWindowChrome(void* slint_view);
+bool ConfigureOpaqueWindowChrome(void* slint_view);
 // Centers the complete AppKit window frame in its screen's usable area.
 // Returns false until its native window and screen are ready.
 bool CenterNativeWindowOnScreen(void* slint_view);
 
-// Configures the connection or DeskHub window with a white native titlebar.
+// Configures the connection or DeskHub window with a native titlebar.
 // Only DeskHub is resizable. |slint_view| is its AppKit NSView*.
 // Returns false while the native window or its titlebar controls are not ready.
 bool ConfigureMainWindowChrome(void* slint_view, bool gallery = false);
@@ -32,17 +35,24 @@ bool IsGalleryWindowActive();
 bool MaximizeGalleryWindowWithoutAnimation();
 bool IsGalleryWindowMaximized();
 
-// Configures live resize and allows the control window to occupy its own
-// native macOS fullscreen Space. Reports when AppKit starts or finishes the
-// transition for this window. The callback returns whether video uses a native
-// surface that can resize independently of Slint. |slint_view| is its NSView*.
+// AppKit chooses the presentation when entering a fullscreen Space. The setter
+// affects subsequent entries, and the getter reports the mode for this window.
+void SetMacStreamImmersiveFullscreen(bool enabled);
+bool IsMacStreamImmersiveFullscreen(void* slint_view);
+// Called before hiding/destroying the owning stream window, even if AppKit
+// does not emit NSWindowWillCloseNotification.
+void ReleaseMacStreamFullscreenPresentation(void* slint_view);
+
+// Configures live resize, the local fullscreen shortcut, and fullscreen Space
+// transitions. The callback returns whether the video surface can resize
+// independently of Slint. |slint_view| is the control window's NSView*.
 bool ConfigureStreamWindowLiveResize(void* slint_view,
                                      std::function<bool(bool)> transition_changed,
                                      std::function<bool()> request_fullscreen);
 bool IsStreamWindowFullscreenTransitioning(void* slint_view);
 bool IsStreamWindowFullscreenKeyDown(void* slint_view);
 bool IsStreamWindowFullscreen(void* slint_view);
-// Leave the native fullscreen Space to minimize, then restore it on Dock activation.
+// Minimize the stream window and restore its fullscreen mode on Dock activation.
 void MinimizeMacStreamWindow(void* slint_view);
 // Signed top inset for an aspect-fit video in the moving control window.
 float StreamWindowVideoTransitionInset(void* view, float content_width, float content_height,
@@ -51,8 +61,11 @@ float StreamWindowVideoTransitionInset(void* view, float content_width, float co
 // Returns whether the configured stream window is currently the active AppKit
 // key window.
 bool IsStreamWindowActive(void* slint_view);
+bool IsMacStreamKeyboardTarget(void* slint_view);
+bool IsMacCrossDeskKeyboardEvent();
 // Zero until the window first becomes key. Newer activations have larger values.
 std::uint64_t StreamWindowActivationOrder(void* slint_view);
+bool MacFileDragScreenPoint(void* slint_view, float x, float y, int& screen_x, int& screen_y);
 bool MacFileDropPosition(void* slint_view, float& x, float& y);
 // Coordinates are in logical points relative to the stream view.
 bool PlaceMacStreamControlPointer(void* slint_view, float x, float y);

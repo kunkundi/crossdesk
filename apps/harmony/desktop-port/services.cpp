@@ -1,4 +1,5 @@
 #include "bridge.h"
+#include "clipboard.h"
 #include "displays.h"
 #include "SDL3/SDL.h"
 #include "audio.h"
@@ -6,6 +7,7 @@
 #include "platform/autostart_backend.h"
 #include "platform/harmony/harmony_autostart.h"
 #include "platform.h"
+#include <database/pasteboard/oh_pasteboard.h>
 #include <multimodalinput/oh_input_manager.h>
 #include <chrono>
 #include <atomic>
@@ -162,6 +164,16 @@ const char* tinyfd_openFileDialog(const char* title, const char*, int, const cha
   return result.empty() ? nullptr : result.c_str();
 }
 namespace crossdesk {
+// Only metadata is needed on the transport thread. Do not ask the ArkTS
+// thread to read clipboard data or wait for its queued update notification.
+uint64_t Clipboard::ChangeCount() {
+  auto* board = OH_Pasteboard_Create();
+  if (!board) return 0;
+  const auto count = OH_Pasteboard_GetChangeCount(board);
+  OH_Pasteboard_Destroy(board);
+  return count;
+}
+
 HarmonyAutostartStatus GetHarmonyAutostartStatus() { return autostart_status.load(); }
 void SetHarmonyAutostartStatus(HarmonyAutostartStatus status) { autostart_status = status; }
 void RefreshHarmonyAutostartStatus() {

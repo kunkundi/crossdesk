@@ -13,8 +13,8 @@
 namespace crossdesk {
 
 // Coalesces decoded-frame notifications onto the AppKit main thread. There is
-// at most one queued wakeup, carrying no pixels or session identity. The native
-// compositor keeps its existing latest-frame slot and display synchronization.
+// at most one queued wakeup, carrying no pixels or session identity. The Metal
+// compositor selects pending frames and synchronizes them to the display.
 class MacVideoFrameScheduler {
  public:
   MacVideoFrameScheduler();

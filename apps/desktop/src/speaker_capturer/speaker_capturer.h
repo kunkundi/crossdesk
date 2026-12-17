@@ -30,17 +30,22 @@ class SpeakerCapturer {
   }
   // Configured by the capture worker before Init, never during capture.
   void SetMuteLocalOutput(bool mute) { mute_local_output_ = mute; }
+  void SetCaptureAllOutputs(bool enabled) { capture_all_outputs_ = enabled; }
 
  public:
   virtual int Init(speaker_data_cb cb) = 0;
   virtual int Destroy() = 0;
   virtual int Start() = 0;
   virtual int Stop() = 0;
+  // Periodic maintenance on the control worker, outside the queue lock.
+  // Backends may reopen a changed device here before reporting its health.
+  virtual bool RefreshCapture() { return IsRunning(); }
   // Called on the same control worker as Init/Start/Stop. Must not block.
   virtual bool IsRunning() const = 0;
 
  protected:
   bool mute_local_output_ = false;
+  bool capture_all_outputs_ = false;
 };
 }  // namespace crossdesk
 #endif

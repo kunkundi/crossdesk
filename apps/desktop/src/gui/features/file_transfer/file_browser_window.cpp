@@ -8,9 +8,8 @@
 extern unsigned char fa_solid_900_ttf[];
 extern unsigned int fa_solid_900_ttf_len;
 #include "ui/model_update.h"
+#include "ui/ui_theme.h"
 #include "localization.h"
-#include "application/window_geometry.h"
-#include "application/window_presentation.h"
 #if defined(__APPLE__)
 #include "platform/window_drag.h"
 #elif defined(_WIN32)
@@ -18,8 +17,7 @@ extern unsigned int fa_solid_900_ttf_len;
 #define NOMINMAX
 #endif
 #include <windows.h>
-#else
-#include <SDL3/SDL.h>
+#include "platform/windows/gui/stream_titlebar.h"
 #endif
 
 namespace crossdesk {
@@ -197,6 +195,13 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   });
   Navigate(false, ""); Navigate(true, "");
 }
+void FileBrowserWindow::SetTheme(ThemePreference preference) {
+  ui_theme::Apply(window_, preference);
+#if defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
+#endif
+}
+
 void FileBrowserWindow::SetPeerName(const std::string& name) {
   const auto text = S(name.empty() ? Tr("远端设备", "Remote device") : name);
   if (window_->get_peer_name() != text) window_->set_peer_name(text);
@@ -217,48 +222,6 @@ bool FileBrowserWindow::PresentsResult(uint32_t id,
   return task != history_.end() && task->second.status == status &&
       (window_->get_tasks_expanded() || dismissed_.count(id));
 }
-bool FileBrowserWindow::CenterOnScreen() {
-  auto& window = window_->window();
-  if (window.is_fullscreen() || window.is_maximized()) return true;
-#if defined(__APPLE__)
-  return CenterNativeWindowOnScreen(window.appkit_view());
-#elif defined(_WIN32)
-  const HWND hwnd = window.win32_hwnd();
-  if (!hwnd) return false;
-  MONITORINFO monitor{sizeof(MONITORINFO)};
-  RECT frame{};
-  if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor) ||
-      !GetWindowRect(hwnd, &frame)) return false;
-  const auto& bounds = monitor.rcWork;
-  const auto target = window_geometry::CenteredPosition(
-      {static_cast<int>(bounds.left), static_cast<int>(bounds.top),
-       static_cast<int>(bounds.right - bounds.left),
-       static_cast<int>(bounds.bottom - bounds.top)},
-      {static_cast<int>(frame.right - frame.left),
-       static_cast<int>(frame.bottom - frame.top)});
-  return SetWindowPos(hwnd, nullptr, target.x, target.y, 0, 0,
-      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != 0;
-#else
-#if defined(__linux__) && !defined(__OHOS__)
-  // Native Wayland placement belongs to the compositor.
-  if (window.wayland_surface()) return true;
-#endif
-  const auto position = window.position();
-  const auto size = window.size();
-  if (!size.width || !size.height) return false;
-  const SDL_Point center{position.x + static_cast<int>(size.width / 2),
-                         position.y + static_cast<int>(size.height / 2)};
-  SDL_DisplayID display = SDL_GetDisplayForPoint(&center);
-  if (!display) display = SDL_GetPrimaryDisplay();
-  SDL_Rect bounds{};
-  if (!display || !SDL_GetDisplayUsableBounds(display, &bounds)) return false;
-  const auto target = window_geometry::CenteredPosition(
-      {bounds.x, bounds.y, bounds.w, bounds.h},
-      {static_cast<int>(size.width), static_cast<int>(size.height)});
-  window.set_position(slint::PhysicalPosition({target.x, target.y}));
-  return true;
-#endif
-}
 void FileBrowserWindow::Show(bool expand_tasks) {
   if (expand_tasks) window_->set_tasks_expanded(true);
   if (!Tick()) return;
@@ -273,9 +236,20 @@ void FileBrowserWindow::Show(bool expand_tasks) {
 void FileBrowserWindow::ShowWhenReady() {
   if (!show_pending_ || !NativeWindowReady(window_->window())) return;
 #if defined(__APPLE__)
-  if (!ConfigureWhiteWindowChrome(window_->window().appkit_view())) return;
+  if (!ConfigureOpaqueWindowChrome(window_->window().appkit_view())) return;
+#elif defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
 #endif
-  if (!CenterOnScreen()) return;
+  auto& window = window_->window();
+  if (!window.is_fullscreen() && !window.is_maximized()) {
+    const auto display = window_work_area::DisplayOf(window);
+    if (const auto area = window_work_area::Query(display, window.scale_factor())) {
+      auto size = window_work_area::CurrentSize(window);
+      if (size.width <= 0 || size.height <= 0) size = {900, 620};
+      fit_.Remember(display, *area);
+      fit_.Fit(window_, *area, size, &window);
+    }
+  }
   show_pending_ = false;
   window_->show();
 }
@@ -489,6 +463,8 @@ std::string FileBrowserWindow::Error(const std::string& code) const {
   if (code == "pagination_unsupported") return Tr("远端版本无法完整读取此目录，请更新远端后重试。", "Update the remote app to load every item in this folder.");
   if (code == "invalid_listing" || code == "listing_expired") return Tr("目录列表未能完整加载，请刷新重试。", "The folder listing could not be fully loaded. Refresh to retry.");
   if (code == "directory_not_writable") return Tr("目标目录不可写，请选择其他目录。", "Cannot write to the destination. Choose another folder.");
+  if (code == "incompatible_directory_name") return Tr("Windows 文件夹名不能包含反斜杠，请先重命名再发送。", "Windows folder names cannot contain a backslash. Rename the folder and retry.");
+  if (code == "unknown_directory_separator") return Tr("无法识别发送端的目录分隔符，请更新发送端后重试。", "Cannot identify the sender's folder separator. Update the sender and retry.");
   if (code == "symbolic_link") return Tr("所选内容包含符号链接，请选择实际文件或目录。", "Selection contains a symbolic link. Select the original files or folders.");
   if (code == "too_many_files") return Tr("单次最多传输 4096 个文件与目录，请分批选择。", "Select at most 4096 files and folders per transfer.");
   if (code == "file_unreadable") return Tr("文件无法读取，可能已移动或无访问权限。", "Cannot read a file. It may have moved or access was denied.");
@@ -585,6 +561,11 @@ bool FileBrowserWindow::Tick() {
   const auto now = std::chrono::steady_clock::now();
   if (now < next_sync_) return true;
   next_sync_ = now + std::chrono::milliseconds(150);
+  auto& window = window_->window();
+  if (Visible() && !window.is_fullscreen() && !window.is_maximized()) {
+    if (const auto area = fit_.Changed(window))
+      fit_.Fit(window_, *area, window_work_area::CurrentSize(window));
+  }
   for (auto& event : transfers_.browser().TakeEvents(remote_)) {
     if (!event.id) {
       const bool ok = event.result.value("ok", false);

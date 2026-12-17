@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { SettingsDialog, SettingsButton } from "settings_controls.slint";
 import { AboutNavigationGroup, AboutNavigationRow, AboutRowSeparator } from "about_panel.slint";
@@ -7,6 +8,10 @@ import { WorkbenchStyle } from "workbench_controls.slint";
 
 export global FeedbackStrings {
     in-out property <string> title: "Feedback & suggestions";
+    in-out property <string> copy-current;
+    in-out property <string> copy-failure;
+    in-out property <string> copied;
+    in-out property <string> copy-failed;
     in-out property <string> github: "Give feedback on GitHub";
     in-out property <string> github-hint: "Report a problem or suggest an improvement.";
     in-out property <string> export: "Export diagnostic logs";
@@ -31,8 +36,8 @@ export component FeedbackPanel inherits SettingsDialog {
         x: 24px; y: root.content-top;
         width: parent.width - 48px + 22px;
         height: footer.y - self.y - 16px;
-        viewport-width: self.visible-width;
-        viewport-height: content.preferred-height;
+        content-width: self.visible-width;
+        content-height: content.preferred-height;
         horizontal-scrollbar-policy: always-off;
         vertical-scrollbar-policy: as-needed;
         content := VerticalLayout {
@@ -62,14 +67,14 @@ export component FeedbackPanel inherits SettingsDialog {
             }
             if root.status != "": Rectangle {
                 height: result.preferred-height + 24px;
-                background: root.succeeded ? #e9f6ef : #fef2f2;
+                background: root.succeeded ? UiTheme.success-fill(#e9f6ef) : UiTheme.error-fill(#fef2f2);
                 border-radius: UiRadius.control;
                 result := VerticalLayout {
                     x: 12px; y: 12px; width: parent.width - 24px;
                     height: self.preferred-height; padding: 0px; spacing: 6px;
                     Text {
                         text: root.status;
-                        color: root.succeeded ? WorkbenchStyle.success : #b3261e;
+                        color: root.succeeded ? WorkbenchStyle.success : UiTheme.error-text(#b3261e);
                         font-size: 12px; wrap: word-wrap;
                         accessible-role: text;
                     }

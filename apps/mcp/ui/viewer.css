@@ -63,9 +63,11 @@ input:disabled, select:disabled { background: #f0f2f5; color: #98a2b3; }
 input::placeholder { color: #566a84; }
 #device-id, #session-device-id { font-variant-numeric: tabular-nums; }
 #device-id { font-size: 15px; letter-spacing: .6px; }
-.password-field { position: relative; }
-.password-field input { padding-right: 48px; }
-.password-field button { position: absolute; right: 3px; top: 3px; height: 30px; min-height: 30px; padding: 0 7px; border: 0; background: transparent; color: #52657f; }
+.password-field { display: flex; align-items: center; padding-right: 3px; border-radius: var(--radius-control); background: var(--field); }
+.password-field:has(input:focus) { outline: 2px solid var(--accent); background: #e5ecf5; }
+#password { flex: 1; padding-right: 4px; background: transparent; border-color: transparent; outline: none; }
+.password-field button { height: 30px; min-height: 30px; padding: 0 7px; border: 0; background: transparent; color: #52657f; }
+.field-hint:empty { display: none; }
 .field-hint, .privacy, .session-note { color: var(--muted); font-size: 11px; line-height: 1.65; margin: 7px 0 0; }
 .preferences { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
 details { font-size: 12px; }
@@ -146,7 +148,7 @@ button.soft:not(:disabled):hover, button.soft[aria-pressed="true"]:not(:disabled
 .audio-volume { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 10px 0 36px; font-size: 11px; font-weight: 400; }
 input[type="range"] { display: block; width: 132px; max-width: 100%; height: 24px; padding: 0; margin: 0; accent-color: var(--accent); cursor: pointer; }
 input[type="range"]:disabled { opacity: .45; cursor: default; }
-#audio-play[aria-pressed="true"] { color: var(--accent); background: #edf2ff; }
+#audio-play[aria-pressed="true"], #invert-wheel[aria-pressed="true"] { color: var(--accent); background: #edf2ff; }
 .attention { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; background: #fff8e9; border-bottom: 1px solid #f1dfb9; color: #886023; font-size: 12px; }
 .attention button { min-height: 28px; padding: 4px 8px; color: #886023; border-color: #dec997; }
 .danger:not(:disabled) { color: #b42318; border-color: #edc5c0; }
@@ -246,6 +248,7 @@ input[type="range"]:disabled { opacity: .45; cursor: default; }
   .viewer-controls .icon-button { padding: 0; }
   #pause .icon, #return-agent .icon { display: none; }
   aside { padding: 20px; }
+  #password::placeholder { font-size: 12px; }
   .telemetry { padding: 7px 10px; gap: 6px 12px; }
 }
 @media (max-height: 460px) {

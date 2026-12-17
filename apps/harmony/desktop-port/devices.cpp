@@ -171,8 +171,10 @@ std::vector<DisplayInfo> Displays() {
   return result;
 }
 class HarmonyScreen final : public ScreenCapturer {
+  const char* CaptureMethod() const override { return capture_active ? "AVScreenCapture" : ""; }
   cb_desktop_data callback_;
-  harmony::Capture capture_;
+  // The negotiated DisplayN stream already identifies the screen to share.
+  harmony::Capture capture_{harmony::Capture::PickerMode::SpecifiedDisplay};
   mutable std::mutex mutex_;
   std::vector<DisplayInfo> displays_;
   DisplayInfo current_{"", 0, 0, 0, 0};
@@ -305,7 +307,7 @@ class HarmonyMouse final : public MouseController {
     return true;
   }
  public:
-  unsigned ReleasePressedButtons(unsigned mask = 7) override {
+  unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override {
     std::lock_guard lock(input_mutex);
     return input.ReleaseMouseButtons(mask);
   }
@@ -334,7 +336,7 @@ class HarmonyMouse final : public MouseController {
     std::lock_guard lock(input_mutex);
     return touch_device.InjectAuthorized(frame, display);
   }
-  int SendMouseCommand(RemoteAction action, int index) override {
+  int SendMouseCommand(RemoteAction action, int index, uint64_t) override {
     std::lock_guard lock(input_mutex);
     if (action.m.relative) return 0;
     if (index < 0 || index >= int(displays_.size()) || displays_[index].width <= 0 || displays_[index].height <= 0 || !InjectionAuthorized()) return -1;

@@ -37,6 +37,7 @@ export class VideoPlayer {
   private pumping = false;
   private keyRequested = 0;
   private firstFrame?: ReturnType<typeof setTimeout>;
+  private keyRetry?: ReturnType<typeof setTimeout>;
   private latest?: VideoFrame;
   private drawing = 0;
   private count = 0;
@@ -101,7 +102,16 @@ export class VideoPlayer {
     socket.onerror = socket.onclose = () => {
       if (!this.stopped) this.socketError ??= setTimeout(() => this.fail(new Error("VIDEO_UNAVAILABLE")), 0);
     };
-    this.firstFrame = setTimeout(() => this.fail(new Error("VIDEO_UNAVAILABLE")), 10000);
+    this.firstFrame = setTimeout(() => this.fail(new Error("VIDEO_FIRST_FRAME_TIMEOUT")), 10000);
+    if (!this.raw) {
+      const retry = (delay: number) => {
+        this.keyRetry = setTimeout(() => {
+          this.requestKey();
+          retry(delay * 2);
+        }, delay);
+      };
+      retry(1000);
+    }
     socket.onmessage = (event) => {
       if (this.stopped) return;
       if (typeof event.data === "string") {
@@ -236,6 +246,10 @@ export class VideoPlayer {
     } finally { this.pumping = false; }
   }
   private present(frame: VideoFrame) {
+    if (this.keyRetry !== undefined) {
+      clearTimeout(this.keyRetry);
+      this.keyRetry = undefined;
+    }
     this.latest?.close();
     this.latest = frame;
     if (!this.drawing) this.drawing = requestAnimationFrame(() => this.draw());
@@ -382,6 +396,7 @@ export class VideoPlayer {
     this.resize?.disconnect();
     this.drawCursor();
     clearTimeout(this.firstFrame);
+    clearTimeout(this.keyRetry);
     clearTimeout(this.socketError);
     if (this.policyListener) document.removeEventListener("securitypolicyviolation", this.policyListener);
     this.socket?.close();

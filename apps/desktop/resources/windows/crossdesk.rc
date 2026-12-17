@@ -1,5 +1,6 @@
 // Application icon resource; load by the resource name IDI_ICON1.
 IDI_ICON1 ICON "crossdesk.ico"
+VBCABLE_INSTALL RCDATA "install_vb_cable.ps1"
 
 #define CREATEPROCESS_MANIFEST_RESOURCE_ID 1
 #define RT_MANIFEST 24

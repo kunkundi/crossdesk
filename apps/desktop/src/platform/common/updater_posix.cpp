@@ -7,6 +7,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <dirent.h>
+#include <charconv>
+#endif
+
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -35,6 +40,32 @@ std::vector<char*> Argv(std::vector<std::string>& args) {
   values.push_back(nullptr);
   return values;
 }
+
+#ifdef __linux__
+// Drop the GUI's LAN listeners even if another thread opened one during Launch.
+// getdents64 walks the child's table without allocating or taking libc locks.
+bool CloseLaunchDescriptors(int error_pipe) {
+  const int directory = open("/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (directory < 0) return false;
+  alignas(dirent64) char entries[4096];
+  for (;;) {
+    const auto size = getdents64(directory, entries, sizeof(entries));
+    if (size < 0 && errno == EINTR) continue;
+    if (size <= 0) {
+      close(directory);
+      return size == 0;
+    }
+    for (ssize_t offset = 0; offset < size;) {
+      const auto* entry = reinterpret_cast<const dirent64*>(entries + offset);
+      offset += entry->d_reclen;
+      int fd = 0;
+      const auto parsed = std::from_chars(entry->d_name, entries + offset, fd);
+      if (parsed.ec == std::errc{} && fd > STDERR_FILENO && fd != error_pipe &&
+          fd != directory) close(fd);
+    }
+  }
+}
+#endif
 }  // namespace
 
 bool IsPrivileged() { return geteuid() == 0; }
@@ -54,23 +85,59 @@ fs::path HelperPath(const fs::path& application) {
   return application.parent_path() / "crossdesk_updater";
 }
 std::shared_ptr<void> PinHelper(const fs::path&) { return {}; }
-void RestoreServices() {}
 
-int Run(const fs::path& executable, const std::vector<std::string>& arguments, bool elevate) {
-  // Platform-specific elevation builds a fixed argv and calls this with false.
-  if (elevate) throw std::runtime_error("Use platform elevation entry point");
+bool InstalledExecutable(const fs::path& path) {
+  // The helper runs as root, but the installed program must run as a desktop user.
+  constexpr auto required = fs::perms::others_read | fs::perms::others_exec;
+  const auto status = fs::symlink_status(path);
+  return fs::is_regular_file(status) && (status.permissions() & required) == required &&
+         fs::file_size(path) > 0 && access(path.c_str(), X_OK) == 0;
+}
+
+int Run(const fs::path& executable, const std::vector<std::string>& arguments, std::string* output) {
   std::vector<std::string> args{executable.string()};
   args.insert(args.end(), arguments.begin(), arguments.end());
   auto argv = Argv(args);
+  int descriptors[2] = {-1, -1};
+  if (output && pipe(descriptors)) throw std::runtime_error("Cannot read installer output");
+  ScopedFd reader(descriptors[0]), writer(descriptors[1]);
   const pid_t pid = fork();
   if (pid < 0) throw std::runtime_error("Cannot start installer");
   if (pid == 0) {
+    if (output) {
+      close(reader.value);
+      if (dup2(writer.value, STDOUT_FILENO) < 0) _exit(127);
+      if (writer.value != STDOUT_FILENO) close(writer.value);
+    }
     execv(executable.c_str(), argv.data());
     _exit(127);
+  }
+  // Only short status records are expected. Drain extra output before waitpid
+  // so a verbose child cannot block, but never accept a truncated record.
+  char record[4096], discard[1024];
+  std::size_t used = 0;
+  bool valid = true;
+  if (output) {
+    close(writer.release());
+    for (;;) {
+      const auto n = used < sizeof(record)
+          ? read(reader.value, record + used, sizeof(record) - used)
+          : read(reader.value, discard, sizeof(discard));
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) {
+        if (n < 0) valid = false;
+        break;
+      }
+      if (used == sizeof(record)) valid = false;
+      else used += static_cast<std::size_t>(n);
+    }
+    close(reader.release());
   }
   int status = 0;
   pid_t result;
   do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+  if (!valid) throw std::runtime_error("Invalid installer output");
+  if (output) output->assign(record, used);
   return result == pid && WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
@@ -79,21 +146,33 @@ void Launch(const fs::path& executable, const std::vector<std::string>& argument
   args.insert(args.end(), arguments.begin(), arguments.end());
   auto argv = Argv(args);
   int errors[2];
+#ifdef __linux__
+  if (pipe2(errors, O_CLOEXEC)) throw std::runtime_error("Cannot create launch pipe");
+#else
   if (pipe(errors)) throw std::runtime_error("Cannot create launch pipe");
   fcntl(errors[0], F_SETFD, FD_CLOEXEC);
   fcntl(errors[1], F_SETFD, FD_CLOEXEC);
+#endif
   const pid_t child = fork();
   if (child == 0) {
     close(errors[0]);
+    if (errors[1] <= STDERR_FILENO) {
+      const int writer = fcntl(errors[1], F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+      if (writer < 0) _exit(127);
+      close(errors[1]);
+      errors[1] = writer;
+    }
+    const int null = open("/dev/null", O_RDWR);
+    if (null < 0 || dup2(null, STDIN_FILENO) < 0 || dup2(null, STDOUT_FILENO) < 0 ||
+        dup2(null, STDERR_FILENO) < 0) _exit(127);
+    if (null > STDERR_FILENO) close(null);
+#ifdef __linux__
+    if (!CloseLaunchDescriptors(errors[1])) _exit(127);
+#endif
     if (setsid() < 0) _exit(127);
     const pid_t detached = fork();
     if (detached < 0) _exit(127);
     if (detached > 0) _exit(0);
-    const int null = open("/dev/null", O_RDWR);
-    if (null >= 0) {
-      dup2(null, STDIN_FILENO); dup2(null, STDOUT_FILENO); dup2(null, STDERR_FILENO);
-      if (null > STDERR_FILENO) close(null);
-    }
     execv(executable.c_str(), argv.data());
     const int error = errno;
     // This small blocking pipe write is atomic. Retry signal interruptions so

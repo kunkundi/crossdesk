@@ -18,6 +18,7 @@ import { Failure, token, equal, failure, type BrowserLaunch, type Data } from ".
 import { Sessions, type View } from "./sessions.js";
 import { uiAction } from "./ui-actions.js";
 import { displayEnvironment } from "./environment.js";
+import { locale, localText } from "./local-text.js";
 import { browserNextStep, type BrowserHost } from "./browser-host.js";
 
 const uiFile = fileURLToPath(new URL("./viewer-browser.html", import.meta.url));
@@ -110,7 +111,7 @@ export class BrowserPanel {
         grant.directory = await mkdtemp(join(tmpdir(), "crossdesk-mcp-launch-"));
         const path = join(grant.directory, "open.html");
         await writeFile(path,
-          `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'"><meta http-equiv="refresh" content="0;url=${url}"><title>CrossDesk MCP</title></head><body><p>正在打开 CrossDesk…</p><a href="${url}" rel="noreferrer">打开画面</a></body></html>`,
+          `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'"><meta http-equiv="refresh" content="0;url=${url}"><title>CrossDesk MCP</title></head><body><p>${localText.opening}</p><a href="${url}" rel="noreferrer">${localText.openViewer}</a></body></html>`,
           { mode: 0o600, flag: "wx" });
         if (this.closed || this.grants.get(key) !== grant) throw new Failure("PANEL_CLOSED");
         launcher = pathToFileURL(path).href;
@@ -328,7 +329,7 @@ export class BrowserPanel {
       if (typeof body.view_id !== "string" || !client.views.has(body.view_id))
         throw new Failure("VIEW_UNAUTHORIZED");
       const name = req.url?.match(
-        /^\/api\/(ready|devices|status|connect|video_open|control|unlock|recovery|input|audio)$/,
+        /^\/api\/(ready|devices|status|connect|video_open|control|unlock|recovery|input|wheel|audio)$/,
       )?.[1];
       if (!name) throw new Failure("UNKNOWN_ACTION");
       const { view_id, ...args } = body;

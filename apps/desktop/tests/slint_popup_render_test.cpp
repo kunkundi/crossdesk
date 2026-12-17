@@ -31,8 +31,6 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   auto& screen = *platform.adapter;
   stream->window().set_size(slint::LogicalSize({1280, 720}));
   stream->set_video_settings_enabled(true);
-  // Exercise the Windows toolbar, including shortcuts and privacy controls.
-  stream->set_secure_attention_supported(true);
   stream->set_privacy_visible(true);
   stream->show();
   const int top = int(stream->get_video_area_top());
@@ -60,8 +58,6 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   stream->on_scroll_input([&](float, float, float, float) { ++remote_scrolls; });
   int selected_display = -1;
   stream->on_switch_display([&](int index) { selected_display = index; });
-  std::string shortcut;
-  stream->on_send_shortcut([&](slint::SharedString text) { shortcut = text; });
   int video_changes = 0;
   stream->on_change_video_settings([&](int quality, int rate, int policy) {
     stream->set_video_quality_index(quality);
@@ -80,18 +76,10 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   // New sessions start with only the logo. Reveal the toolbar through its
   // normal gesture before testing the buttons to the right of the logo.
   screen.Click(19, top + 19);
-  constexpr int display_x = 43, shortcut_x = 75, file_x = 203, video_x = 267;
+  constexpr int file_x = 139, video_x = 203;
   for (int repeat = 0; repeat < 2; ++repeat) {
-    screen.Click(display_x + 14, top + 19);
-    if (!Check(screen.Light(display_x + 5, top + 128), "Display menu must fully open without pointer movement")) return false;
-    screen.Click(display_x + 53, top + 94, 4);
-    if (!Check(selected_display == 1 && screen.Black(display_x + 5, top + 128),
-               "Display selection must survive live refresh and close the menu")) return false;
-    screen.Click(shortcut_x + 14, top + 19);
-    if (!Check(screen.Light(shortcut_x + 5, top + 102), "Shortcut menu must open without pointer movement")) return false;
-    screen.Click(shortcut_x + 31, top + 94, 4);
-    if (!Check(shortcut == "Win+L" && screen.Black(shortcut_x + 5, top + 102),
-               "Shortcut selection must close the menu immediately")) return false;
+    screen.Click(124, top / 2, 4);
+    if (!Check(selected_display == 1, "Title bar display selection must survive live refresh")) return false;
     screen.Click(video_x + 14, top + 19);
     if (!Check(stream->get_video_menu_open() && screen.Light(video_x + 4, top + 210),
                "Video settings menu must fully open without pointer movement")) return false;
@@ -172,16 +160,22 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   // The first row uses the same CompactComboBox as codec/capture settings.
   const int combo_x = int(width / 2 + 100);
   const int combo_y = int(settings_y + 150);
-  const int popup_y = int(settings_y + 164);
-  const auto combo_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
+  const int popup_anchor_y = combo_y + 14 + 4;
+  const auto combo_closed = screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60);
   screen.Click(combo_x, combo_y);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) != combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60) != combo_closed,
              "Settings dropdown must animate open without pointer movement")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) == combo_closed,
+  if (!Check(screen.Region(combo_x - 35, popup_anchor_y + 2, 60, 60) == combo_closed,
              "Escape must dismiss the settings dropdown")) return false;
   screen.Click(combo_x, combo_y);
-  screen.Click(combo_x, popup_y + 34, 4);
+  // Slint moves a tall CompactComboBox popup up to fit the window.
+  constexpr int row_height = 23;
+  constexpr int padding = 4;
+  const int rows = int(main->get_language_options()->row_count());
+  const int popup_height = rows * row_height + 2 * padding;
+  const int popup_y = std::min(popup_anchor_y, int(height) - popup_height);
+  screen.Click(combo_x, popup_y + padding + 1.5f * row_height, 4);
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
   // A session starting while a codec menu is open disables the setting.
   // Existing popup rows must not remain actionable after that transition.

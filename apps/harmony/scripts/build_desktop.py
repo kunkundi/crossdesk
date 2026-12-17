@@ -17,10 +17,11 @@ APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
 PORT = APP / 'desktop-port'
 CACHE = APP / '.native/slint-poc'
-SOURCE = CACHE / 'slint-1.17.1'
+SLINT_VERSION = '1.19.1'
+SOURCE = CACHE / f'slint-{SLINT_VERSION}'
 PROJECT = CACHE / 'desktop-project'
 TARGET = 'aarch64-unknown-linux-ohos'
-SHA256 = '68222567f8c70ff677cd4a98cd94fb4765ac0f797eb8f8608a646911c908dc2a'
+SHA256 = '9c921f375de12fcf8647ddf076cf13af579b5cff61db5800e378cbedea9bff19'
 
 
 def run(args, *, cwd=ROOT, env=None):
@@ -65,11 +66,11 @@ def write_about_resources(output, version):
          'sourceURL': 'https://github.com/kunkundi/minirtc' + (f'/tree/{mini}' if mini else ''),
          'documents': [{'title': 'GNU LGPL v3',
                         'text': (ROOT / 'deps/submodules/minirtc/LICENSE').read_text()}, gpl]},
-        {'id': 'slint', 'name': 'Slint', 'version': '1.17.1', 'license': 'GPL-3.0-only',
-         'sourceURL': 'https://github.com/slint-ui/slint/tree/v1.17.1',
+        {'id': 'slint', 'name': 'Slint', 'version': SLINT_VERSION, 'license': 'GPL-3.0-only',
+         'sourceURL': f'https://github.com/slint-ui/slint/tree/v{SLINT_VERSION}',
          'documents': [{'title': 'Slint license', 'text': (SOURCE / 'LICENSE.md').read_text()}, gpl]},
-        {'id': 'cpp-httplib', 'name': 'cpp-httplib', 'version': 'v0.26.0', 'license': 'MIT',
-         'sourceURL': 'https://github.com/yhirose/cpp-httplib/tree/v0.26.0', 'documents': []}]
+        {'id': 'libcurl', 'name': 'libcurl', 'version': '8.21.0', 'license': 'curl',
+         'sourceURL': 'https://curl.se/download/curl-8.21.0.tar.bz2', 'documents': []}]
     shared = json.loads((ROOT / 'apps/ios/CrossDeskMobile/Resources/ThirdPartyLicenses.json').read_text())['components']
     shared += json.loads((ROOT / 'apps/android/licenses/additional-notices.json').read_text())
     seen = {item['id'] for item in components}
@@ -83,6 +84,7 @@ def write_about_resources(output, version):
             seen.add(name)
     components.sort(key=lambda item: (item['id'] != 'crossdesk', item['name'].lower()))
     data = json.dumps({'components': components, 'revision': revision[:12],
+                       'releaseNotes': json.loads((ROOT / 'apps/desktop/resources/release-notes.json').read_text()),
                        'sourceURL': source,
                        'buildURL': f'{repository}/blob/{revision or "main"}/apps/harmony/README.md'},
                       ensure_ascii=False, sort_keys=True).encode()
@@ -95,8 +97,16 @@ def write_about_resources(output, version):
           'inline constexpr unsigned char kAboutResources[] = {\n' + body + '\n};\n\n#endif\n')
 
 
+def desktop_app_scope():
+    """Share the mobile project's version and resources, but retain the registered PC identity."""
+    scope = json.loads((APP / 'AppScope/app.json5').read_text())
+    scope['app']['bundleName'] = 'com.chunkdash.crossdesk'
+    return scope
+
+
 def main():
-    bundle = json.loads((APP / 'AppScope/app.json5').read_text())['app']['bundleName']
+    app_scope = desktop_app_scope()
+    bundle = app_scope['app']['bundleName']
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse-runtime', action='store_true', help='Skip an already completed Rust runtime build')
     parser.add_argument('--install', action='store_true', help='Install/start the desktop app')
@@ -114,7 +124,7 @@ def main():
     parser.add_argument('--signing-config', type=Path,
                         help='Private JSON file containing one DevEco signingConfigs entry; use absolute material paths')
     parser.add_argument('--bundle-name', choices=[bundle],
-                        help='Compatibility option; PC and mobile use the shared AppScope bundle name (requires --signing-config)')
+                        help='Compatibility option; only the registered PC bundle name is accepted (requires --signing-config)')
     args = parser.parse_args()
     if sys.version_info < (3, 12):
         parser.error('Use Python >= 3.12 (for example /opt/homebrew/bin/python3).')
@@ -138,23 +148,24 @@ def main():
     if not args.hap_only:
         native_build.build_native(native, xmake, env)
     compiler = Path(args.slint_compiler) if args.slint_compiler else next(
-        (Path.home() / '.xmake/packages/s/slint/1.17.1').glob('*/bin/slint-compiler'), None)
+        (Path.home() / '.xmake/packages/s/slint' / SLINT_VERSION).glob('*/bin/slint-compiler'), None)
     if not compiler or not compiler.is_file():
-        raise SystemExit('Set SLINT_COMPILER to a host slint-compiler 1.17.1 executable.')
+        raise SystemExit(f'Set SLINT_COMPILER to a host slint-compiler {SLINT_VERSION} executable.')
     version = subprocess.check_output([compiler, '--version'], text=True).strip()
-    if version != 'slint-compiler 1.17.1':
-        raise SystemExit(f'Expected slint-compiler 1.17.1, got {version}')
+    if version != f'slint-compiler {SLINT_VERSION}':
+        raise SystemExit(f'Expected slint-compiler {SLINT_VERSION}, got {version}')
     CACHE.mkdir(parents=True, exist_ok=True)
-    archive = CACHE / 'slint-1.17.1.tar.gz'
+    archive = CACHE / f'{SOURCE.name}.tar.gz'
     if not archive.exists():
-        urllib.request.urlretrieve('https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v1.17.1', archive)
+        urllib.request.urlretrieve(f'https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v{SLINT_VERSION}', archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
         raise SystemExit('Slint source checksum mismatch')
     if not SOURCE.exists():
         with tarfile.open(archive) as tar:
             tar.extractall(CACHE, filter='data')
     patches = [PORT / name for name in ['font-discovery.patch', 'os-services.patch', 'window-properties.patch']]
-    patches.append(ROOT / 'deps/thirdparty/slint/patches/1.17.1-mouse-button-grab.patch')
+    patches.extend(ROOT / f'deps/thirdparty/slint/patches/{SLINT_VERSION}-{name}.patch'
+                   for name in ['mouse-button-grab', 'timer-destruction'])
     # A changed patch cannot reverse its older installed version. Restore only
     # our patch targets from the verified archive before applying the full set.
     targets = {line[6:] for patch in patches for line in patch.read_text().splitlines()
@@ -163,17 +174,20 @@ def main():
         for relative in targets:
             if Path(relative).is_absolute() or '..' in Path(relative).parts:
                 raise SystemExit('Invalid runtime patch path')
-            with tar.extractfile(f'slint-1.17.1/{relative}') as original:
+            with tar.extractfile(f'{SOURCE.name}/{relative}') as original:
                 (SOURCE / relative).write_bytes(original.read())
+    # The unpacked archive sits below the CrossDesk checkout. Keep git from
+    # discovering its parent repository and silently skipping archive-relative paths.
+    patch_env = dict(env, GIT_CEILING_DIRECTORIES=str(SOURCE.parent.resolve()))
     for patch in patches:
-        run(['git', 'apply', patch], cwd=SOURCE)
+        run(['git', 'apply', patch], cwd=SOURCE, env=patch_env)
     linker = CACHE / 'linker.sh'
     write(linker, '#!/bin/sh\nexec "${OHOS_NATIVE}/llvm/bin/clang" --target=aarch64-linux-ohos --sysroot="${OHOS_NATIVE}/sysroot" "$@"\n')
     linker.chmod(0o755)
     env.update(CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=str(linker),
                CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS='-C link-arg=-Wl,-soname,libslint_cpp.so',
                SLINT_GENERATED_INCLUDE_DIR=str(CACHE / 'include'))
-    runtime_signature = hashlib.sha256(b''.join(path.read_bytes() for path in patches)).hexdigest()
+    runtime_signature = hashlib.sha256(SHA256.encode() + b''.join(path.read_bytes() for path in patches)).hexdigest()
     runtime_stamp = CACHE / 'runtime.sha256'
     if not args.reuse_runtime or not runtime_stamp.exists() or runtime_stamp.read_text() != runtime_signature:
         run(['rustup', 'target', 'add', TARGET], env=env)
@@ -187,7 +201,7 @@ def main():
     generated.mkdir(exist_ok=True)
     cpp_files = [generated / f'crossdesk_ui_{index}.cpp' for index in range(4)]
     command = [compiler, ROOT / 'apps/desktop/src/gui/ui/crossdesk_ui.slint', '-f', 'cpp',
-               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent-light',
+               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent',
                '--embed-resources=embed-files', '--cpp-namespace', 'crossdesk::ui']
     for path in cpp_files:
         command += ['--cpp-file', path]
@@ -203,13 +217,6 @@ def main():
     if not stamp.exists() or stamp.read_text() != signature or not all(path.exists() for path in [generated / 'crossdesk_ui.h', *cpp_files]):
         run(command, env=env)
         write(stamp, signature)
-    deps = CACHE / 'desktop-deps'
-    deps.mkdir(exist_ok=True)
-    header = deps / 'httplib.h'
-    if not header.exists():
-        urllib.request.urlretrieve('https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.26.0/httplib.h', header)
-    if hashlib.sha256(header.read_bytes()).hexdigest() != '4a42da28ce477d06f53942c172197d3b83b4fe42b7e37b8af78c70e063c06da7':
-        raise SystemExit('cpp-httplib source checksum mismatch')
     write_about_resources(generated / 'about_resources.h', args.version)
     legacy_types = PROJECT / 'entry/src/main/cpp/types/libslint_probe'
     if legacy_types.exists():
@@ -219,8 +226,9 @@ def main():
     for name in ['build-profile.json5', 'hvigorfile.ts', 'hvigor/hvigor-config.json5', 'entry/hvigorfile.ts',
                  'entry/src/main/resources/base/profile/main_pages.json',
                  'entry/src/main/resources/base/element/color.json', 'AppScope/resources/base/media/app_icon.png',
-                 'AppScope/app.json5', 'AppScope/resources/base/element/string.json']:
+                 'AppScope/resources/base/element/string.json']:
         copy(APP / name, PROJECT / name)
+    write_json(PROJECT / 'AppScope/app.json5', app_scope)
     profile = json.loads((APP / 'build-profile.json5').read_text())
     # The PC project contains only its own Index page.
     write_json(PROJECT / 'entry/src/main/resources/base/profile/main_pages.json', {'src': ['pages/Index']})
@@ -285,6 +293,16 @@ def main():
     copy(SOURCE / f'target/{TARGET}/release/libslint_cpp.so', runtime)
     def quote(path):
         return '"' + str(path).replace('\\', '/') + '"'
+    # Only use the package builds selected by this Xmake project. Other
+    # revisions of the same headers and archives can coexist in the cache.
+    packages = json.loads(subprocess.check_output([
+        xmake, 'lua', '-c', 'import("core.cache.localcache"); import("core.base.json"); '
+        'print(json.encode(localcache.get("references", "packages") or {}))'
+    ], cwd=APP / 'native', env=env, text=True))
+    manifests = sorted(Path(package) / 'manifest.txt' for package in packages
+                       if (Path(package) / 'manifest.txt').is_file())
+    if not any(path.parents[2].name == 'crossdesk-harmony-curl' for path in manifests):
+        raise SystemExit('Build the PC dependencies with apps/harmony/scripts/build.py --native-only first.')
     cmake = f'''cmake_minimum_required(VERSION 3.16)
 project(crossdesk_slint_desktop LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -300,8 +318,9 @@ target_include_directories(slint_desktop PRIVATE
   {quote(ROOT / 'apps/desktop/src/gui/assets/localization')}
   {quote(ROOT / 'apps/desktop/src/gui/assets/fonts')})
 target_link_libraries(slint_desktop PRIVATE slint_cpp ace_napi.z hilog_ndk.z EGL GLESv3 native_window)
+set(PACKAGE_MANIFESTS {' '.join(map(quote, manifests))})
 '''
-    cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(SLINT_DESKTOP_DEPS {quote(deps)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
+    cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
     write(PROJECT / 'entry/src/main/cpp/CMakeLists.txt', cmake)
     run([studio / 'tools/ohpm/bin/ohpm', 'install'], cwd=PROJECT, env=env)
     run([studio / 'tools/hvigor/bin/hvigorw', '--mode', 'module', '-p', 'product=default',

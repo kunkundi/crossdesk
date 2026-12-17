@@ -4,10 +4,12 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/Xfixes.h>
 #include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_video.h>
 
 #include <chrono>
 #include <climits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -166,7 +168,66 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
   return std::vector<std::string>{};
 }
 
-uint64_t Clipboard::ChangeCount() { return 0; }
+namespace {
+
+// SDL can pump the selection event after a newer network packet or miss it
+// altogether. Keep an independent X11 connection for metadata only. Unlike
+// comparing owner window IDs, XFixes also sees a second copy by the same app.
+class SelectionChanges {
+ public:
+  SelectionChanges() {
+    const auto* driver = SDL_GetCurrentVideoDriver();
+    if (!driver || std::string_view(driver) != "x11") return;
+    display_.reset(XOpenDisplay(nullptr));
+    auto* display = display_.get();
+    int error_base, major = 1, minor = 0;
+    if (!display || !XFixesQueryExtension(display, &event_base_, &error_base) ||
+        !XFixesQueryVersion(display, &major, &minor) || major < 1) {
+      display_.reset();
+      return;
+    }
+    XFixesSelectSelectionInput(display, DefaultRootWindow(display),
+        XInternAtom(display, "CLIPBOARD", False), XFixesSetSelectionOwnerNotifyMask |
+        XFixesSelectionWindowDestroyNotifyMask | XFixesSelectionClientCloseNotifyMask);
+  }
+
+  uint64_t Count() {
+    auto* display = display_.get();
+    if (!display) return 0;
+    std::lock_guard lock(mutex_);
+    // Include all ownership changes the server processed before this sample.
+    XSync(display, False);
+    while (XEventsQueued(display, QueuedAlready)) {
+      XEvent event;
+      XNextEvent(display, &event);
+      if (event.type == event_base_ + XFixesSelectionNotify) ++sequence_;
+    }
+    return sequence_;
+  }
+
+ private:
+  std::unique_ptr<Display, decltype(&XCloseDisplay)> display_{nullptr, XCloseDisplay};
+  std::mutex mutex_;
+  int event_base_ = 0;
+  uint64_t sequence_ = 1;  // Zero means no native counter.
+};
+
+}  // namespace
+
+uint64_t Clipboard::ChangeCount() {
+  // The controller initializes this on the UI thread before enabling callbacks.
+  static SelectionChanges changes;
+  return changes.Count();
+}
+
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t&, const std::vector<std::string>& files) {
+  if (!files.empty() || !SDL_HasClipboardData("image/png") || SDL_HasClipboardText())
+    return ClipboardImage{};
+  size_t size = 0;
+  std::unique_ptr<void, decltype(&SDL_free)> data(SDL_GetClipboardData("image/png", &size), SDL_free);
+  if (!data) return std::nullopt;
+  return ClipboardImage::FromPng(data.get(), size);
+}
 
 bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
   if (paths.empty()) return false;

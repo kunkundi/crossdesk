@@ -1,22 +1,62 @@
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ControlStyle, ButtonStyle } from "common.slint";
-// Colors and spacing for the connection workbench; shapes are shared app-wide.
+import { UiTheme } from "ui_theme.slint";
+
 export global WorkbenchStyle {
-    out property <color> canvas: #edf2f8;
-    out property <color> surface: #ffffff;
-    out property <color> field-surface: #f5f7fb;
+    out property <color> canvas: UiTheme.pick(#edf2f8, #18191b);
+    out property <color> surface: UiTheme.surface;
+    out property <color> field-surface: UiTheme.pick(#f5f7fb, #1e1f22);
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
-    out property <color> separator: #e1e7ef;
-    out property <color> text: #1c2940;
-    out property <color> muted: #69788e;
-    out property <color> accent: #3564e3;
-    out property <color> success: #18835a;
+    out property <color> separator: UiSurface.separator;
+    out property <color> text: UiTheme.primary-text(#1c2940);
+    out property <color> muted: UiTheme.pick(#69788e, #9da1aa);
+    out property <color> muted-text: UiTheme.secondary-text(#5f6b7a);
+    out property <color> accent: UiSurface.focus;
+    out property <color> success: UiTheme.pick(#18835a, #68d69e);
+}
+
+// Instantiate while the anchor is hovered or keyboard-focused.
+export component WorkbenchTooltip inherits Rectangle {
+    in property <string> text;
+    in property <length> width-limit: 260px;
+    out property <length> anchor-gap: 6px;
+    private property <bool> ready: false;
+    visible: root.ready;
+    width: min(root.width-limit, tip.preferred-width + 20px);
+    height: max(28px, tip.preferred-height + 12px);
+    background: #24324a;
+    border-radius: UiRadius.control;
+    z: 20;
+    Timer {
+        interval: 450ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+    tip := Text {
+        x: 10px; y: 6px;
+        width: parent.width - 20px;
+        height: parent.height - 12px;
+        text: root.text;
+        font-size: 12px;
+        color: white;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }
 
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
+    in property <length> label-padding: 10px;
+    in property <length> vertical-hit-padding: 0px;
+    out property <length> content-width: label.preferred-width + icon-width + icon-gap
+        + (root.text == "" ? 0px : 2 * root.label-padding);
+    in property <length> icon-size: root.soft ? 12px : 14px;
+    private property <length> icon-width: root.icon-image.width > 0 ? root.icon-size
+        : root.icon == "" ? 0px : glyph.preferred-width;
+    in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
     in property <length> text-size: 13px;
     in property <color> text-color: root.destructive || root.primary ? white : WorkbenchStyle.text;
     in property <color> normal-outline-color: ButtonStyle.border;
@@ -24,6 +64,7 @@ export component WorkbenchButton inherits FlatSurface {
     in property <color> hover-background: ButtonStyle.hover;
     in property <color> pressed-background: ButtonStyle.pressed;
     in property <string> icon;
+    in property <image> icon-image;
     in property <string> tooltip;
     in property <bool> tooltip-above: false;
     in property <bool> tooltip-align-left: false;
@@ -40,11 +81,13 @@ export component WorkbenchButton inherits FlatSurface {
     out property <bool> has-focus: button-focus.has-focus;
     private property <bool> keyboard-focus: false;
     private property <bool> show-focus: button-focus.has-focus && root.keyboard-focus;
-    private property <bool> tooltip-active: root.enabled && root.tooltip != ""
-        && !root.tooltip-suppressed && !touch.pressed
-        && (touch.has-hover || root.show-focus);
-    private property <bool> tooltip-visible: false;
-    changed tooltip-active => { root.tooltip-visible = false; }
+    private property <string> hover-label: root.tooltip != "" ? root.tooltip
+        : label.preferred-width > label.width ? root.text : "";
+    // Check hover-label last. Measuring a clipped label also measures the icon
+    // and can cache a fallback glyph before the window registers Font Awesome.
+    private property <bool> tooltip-active: root.enabled && !root.tooltip-suppressed
+        && !touch.pressed && (touch.has-hover || root.show-focus)
+        && root.hover-label != "";
     callback clicked;
     width: 112px;
     height: 36px;
@@ -59,10 +102,11 @@ export component WorkbenchButton inherits FlatSurface {
         ? (touch.pressed ? #912018 : touch.has-hover ? #b42318 : #d92d20)
         : root.soft
         ? (root.primary
-            ? (touch.pressed ? #254cc0 : touch.has-hover || root.show-focus ? WorkbenchStyle.accent : #dce7ff)
-            : (touch.pressed ? ButtonStyle.pressed : touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface))
+            ? (touch.pressed ? ButtonStyle.selected-pressed
+                : touch.has-hover || root.show-focus ? ButtonStyle.selected : UiTheme.pick(#dce7ff, #243655))
+            : (touch.pressed ? root.pressed-background : touch.has-hover ? root.hover-background : root.normal-background))
         : root.primary
-        ? (touch.pressed ? #254cc0 : touch.has-hover ? #4574f0 : WorkbenchStyle.accent)
+        ? (touch.pressed ? ButtonStyle.selected-pressed : touch.has-hover ? ButtonStyle.selected-hover : ButtonStyle.selected)
         : (touch.pressed ? root.pressed-background : touch.has-hover ? root.hover-background : root.quiet ? transparent : root.normal-background);
     opacity: root.enabled ? 1 : 0.45;
     animate background, outline-color { duration: 120ms; }
@@ -72,26 +116,32 @@ export component WorkbenchButton inherits FlatSurface {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
-    HorizontalLayout {
-        padding-left: root.text == "" ? 0px : 10px;
-        padding-right: root.text == "" ? 0px : 10px;
-        spacing: 8px;
-        alignment: center;
-        if root.icon != "": Text {
-            text: root.icon;
-            font-family: "Font Awesome 6 Free";
-            font-weight: 900;
-            font-size: root.soft ? 12px : 14px;
-            color: root.icon-color;
-            vertical-alignment: center;
+    // Bound only the content. The tooltip can still extend beyond the button.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: min(parent.width, root.content-width); height: parent.height;
+        clip: true;
+        glyph := Text {
+            x: root.text == "" ? (parent.width - self.width) / 2 : root.label-padding;
+            width: root.icon-width; height: parent.height;
+            text: root.icon-image.width > 0 ? "" : root.icon;
+            font-family: "Font Awesome 6 Free"; font-weight: 900;
+            font-size: root.icon-size; color: root.icon-color;
+            horizontal-alignment: center; vertical-alignment: center;
             accessible-role: none;
         }
-        if root.text != "": Text {
-            text: root.text;
-            font-size: root.text-size;
-            font-weight: root.primary ? 600 : 500;
-            color: root.text-color;
-            vertical-alignment: center;
+        if root.icon-image.width > 0: Image {
+            x: glyph.x; y: (parent.height - self.height) / 2;
+            width: root.icon-size; height: root.icon-size;
+            source: root.icon-image; image-fit: contain; colorize: root.icon-color;
+            accessible-role: none;
+        }
+        label := Text {
+            x: root.label-padding + root.icon-width + root.icon-gap;
+            width: max(0px, parent.width - self.x - root.label-padding); height: parent.height;
+            text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 500;
+            color: root.text-color; overflow: elide;
+            horizontal-alignment: center; vertical-alignment: center;
             accessible-role: none;
         }
     }
@@ -101,6 +151,8 @@ export component WorkbenchButton inherits FlatSurface {
         border-width: 1px; border-color: white;
     }
     button-focus := FocusScope {
+        y: -root.vertical-hit-padding;
+        height: root.height + 2 * root.vertical-hit-padding;
         enabled: root.enabled;
         focus-gained(reason) => {
             root.keyboard-focus = reason == FocusReason.tab-navigation;
@@ -127,30 +179,10 @@ export component WorkbenchButton inherits FlatSurface {
             clicked => { button-focus.focus(); root.keyboard-focus = false; root.clicked(); }
         }
     }
-    tooltip-timer := Timer {
-        interval: 450ms;
-        running: root.tooltip-active && !root.tooltip-visible;
-        triggered => { root.tooltip-visible = true; }
-    }
-    if root.tooltip-active && root.tooltip-visible: Rectangle {
+    if root.tooltip-active: WorkbenchTooltip {
         x: root.tooltip-align-left ? 0px : min(0px, root.width - self.width);
-        y: root.tooltip-above ? -self.height - 6px : root.height + 6px;
-        width: min(260px, tip.preferred-width + 20px);
-        height: max(28px, tip.preferred-height + 12px);
-        background: #24324a;
-        border-radius: UiRadius.control;
-        z: 20;
-        tip := Text {
-            x: 10px; y: 6px;
-            width: parent.width - 20px;
-            height: parent.height - 12px;
-            text: root.tooltip;
-            font-size: 12px;
-            color: white;
-            wrap: word-wrap;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+        y: root.tooltip-above ? -self.height - self.anchor-gap : root.height + self.anchor-gap;
+        text: root.hover-label;
     }
 }
 
@@ -160,10 +192,10 @@ export component WorkbenchNotice inherits FlatSurface {
     in property <string> icon;
     in property <bool> error: false;
     in property <length> width-limit: 360px;
-    private property <color> foreground: root.error ? #b42318 : #146c49;
+    private property <color> foreground: root.error ? UiTheme.danger-text : UiTheme.success-text(#146c49);
     width: min(root.width-limit, max(280px, message.preferred-width + 64px));
     height: 64px;
-    background: root.error ? #fff1f0 : #e9f6ef;
+    background: root.error ? UiTheme.pick(#fff1f0, #43262b) : UiTheme.pick(#e9f6ef, #233e33);
     outline-color: root.error ? UiSurface.error : UiSurface.edge;
     border-radius: UiRadius.surface;
     accessible-role: AccessibleRole.text;

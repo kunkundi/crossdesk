@@ -14,19 +14,29 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <memory>
 #include <thread>
 #include <vector>
 
 namespace crossdesk::harmony {
 class Renderer {
  public:
-  using Presented = std::function<void(const uint8_t*, int, int, uint64_t, uint64_t, uint64_t)>;
+  using Presented = std::function<void(const uint8_t*, int, int, uint64_t, uint64_t, uint64_t, uint64_t)>;
   explicit Renderer(Presented presented = {});
   ~Renderer();
-  void Surface(uint64_t id);
-  void Video(const MiniRtcVideoFrame& frame, uint64_t generation = 0);
-  void Clear();
+  void Surface(uint64_t id, uint64_t generation);
+  void Video(const MiniRtcVideoFrame& frame, uint64_t generation);
+  void Clear(uint64_t generation);
  private:
+  struct CodecPicture {
+    std::shared_ptr<void> owner;
+    int (*render)(void*, void*) = nullptr;
+    const void* decoder = nullptr;
+    void Detach() {
+      if (owner) render(owner.get(), nullptr);
+      owner.reset();
+    }
+  };
   void Run();
   std::mutex mutex_;
   std::condition_variable ready_;
@@ -34,6 +44,8 @@ class Renderer {
   bool changed_ = false, stop_ = false;
   int width_ = 0, height_ = 0;
   std::vector<uint8_t> latest_;
+  CodecPicture latest_codec_;
+  uint64_t revision_ = 0;
   uint64_t captured_ = 0, received_ = 0, generation_ = 0;
   Presented presented_;
   std::atomic<uint64_t> rendered_{0};

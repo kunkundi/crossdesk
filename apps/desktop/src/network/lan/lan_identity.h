@@ -9,6 +9,7 @@
 
 #include <openssl/x509.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -74,6 +75,10 @@ std::vector<Interface> SelectedIpInterfaces(const std::vector<Adapter>& adapters
 std::vector<Interface> ListenerIpInterfaces(const ListenerPolicy& policy);
 std::string RandomHex(size_t bytes);
 bool ValidPassword(const std::string& password);
+// The desktop can share its authenticated UTC bounds. LAN never initiates
+// network time requests. With no provider, use the local system clock.
+using CertificateClock = bool (*)(int64_t* earliest, int64_t* latest);
+void SetCertificateClock(CertificateClock clock);
 bool VerifyLanCertificate(X509* cert);
 
 // Files are separate from cloud settings and thumbnail credentials. A corrupt
@@ -81,7 +86,10 @@ bool VerifyLanCertificate(X509* cert);
 class Identity {
  public:
   explicit Identity(std::filesystem::path directory);
+  static bool ReadListenAll(const std::filesystem::path& directory);
+  static ListenerPolicy ReadListenerPolicy(const std::filesystem::path& directory);
   void Load();
+  const std::filesystem::path& directory() const { return directory_; }
   static std::pair<std::string, nlohmann::json> GeneratePassword();
   void SetPassword(const std::string& password, const nlohmann::json& verifier);
   std::string ReadPassword() const;

@@ -33,6 +33,13 @@ class CaptureFramePacer {
   CaptureFramePacer(const CaptureFramePacer&) = delete;
   CaptureFramePacer& operator=(const CaptureFramePacer&) = delete;
 
+  void Reset() { deadline_ = Clock::time_point{}; }
+
+  void WaitUntil(Clock::time_point target) {
+    deadline_ = Clock::time_point{};
+    SleepUntil(target);
+  }
+
   void Wait(Clock::time_point frame_started, int fps) {
     const auto now = Clock::now();
     // Keep fractional frame periods and compensate for small scheduler delays.
@@ -46,16 +53,21 @@ class CaptureFramePacer {
       deadline_ = now;
       return;
     }
-    LARGE_INTEGER due{};
-    const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                           deadline_ - now).count() / 100;
-    due.QuadPart = -(ticks > 0 ? ticks : 1);
-    if (timer_ && SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE) &&
-        WaitForSingleObject(timer_, INFINITE) == WAIT_OBJECT_0) return;
-    std::this_thread::sleep_until(deadline_);
+    SleepUntil(deadline_);
   }
 
  private:
+  void SleepUntil(Clock::time_point target) {
+    const auto now = Clock::now();
+    if (target <= now) return;
+    LARGE_INTEGER due{};
+    const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           target - now).count() / 100;
+    due.QuadPart = -(ticks > 0 ? ticks : 1);
+    if (timer_ && SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE) &&
+        WaitForSingleObject(timer_, INFINITE) == WAIT_OBJECT_0) return;
+    std::this_thread::sleep_until(target);
+  }
   HANDLE timer_ = nullptr;
   Clock::time_point deadline_{};
 };

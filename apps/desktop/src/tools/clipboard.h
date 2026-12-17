@@ -8,6 +8,7 @@
 #define _CLIPBOARD_H_
 
 #include "clipboard_file_promise.h"
+#include "clipboard_image.h"
 
 #include <functional>
 #include <cstdint>
@@ -25,16 +26,38 @@ class Clipboard {
   ~Clipboard() = default;
 
   static std::string GetText();
+#ifdef _WIN32
+  // An empty string means there is no text. A failed snapshot can be retried.
+  static std::optional<std::string> TryGetText();
+  enum class TextWriteResult { Written, Busy, Superseded, Failed };
+  // On retry, replace the clipboard only if no newer copy has taken its place.
+  static TextWriteResult TrySetText(const std::string& text,
+                                    std::optional<uint64_t> expected_change,
+                                    uint64_t* written_sequence = nullptr);
+#endif
 
   static bool SetText(const std::string& text);
 
   static bool HasText();
 
+  // Metadata only. May be sampled by a transport callback after UI initialization.
+  // Zero indicates that a native change counter is unavailable.
+  static uint64_t ChangeCount();
+
   // Main/UI thread only. File paths are UTF-8; a nonempty list takes precedence
   // over a file manager's accompanying text representation. No move/delete.
+#ifdef _WIN32
+  // If supplied, verify the expected sequence under the clipboard lock and
+  // return the sequence after rendering CF_HDROP.
+  static std::optional<std::vector<std::string>> GetFiles(uint64_t* sequence = nullptr);
+#else
   static std::optional<std::vector<std::string>> GetFiles();
+#endif
+  // Inspect native pixels alongside the file list from the same copy.
+  // An empty image preserves the files. Retry a busy clipboard on nullopt.
+  static std::optional<ClipboardImage> GetImage(uint64_t& sequence,
+                                                const std::vector<std::string>& files);
   static bool SetFiles(const std::vector<std::string>& paths);
-  static uint64_t ChangeCount();
   // Publish metadata only. File contents are requested by an actual OS paste.
   // Keep enumerators distinct from X11 macros, including None and Success.
   enum class FileOfferError { NoError, UnavailableRuntime, MountFailed, PublishFailed };

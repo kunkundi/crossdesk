@@ -7,6 +7,8 @@
 #ifndef _FILE_BROWSER_WINDOW_H_
 #define _FILE_BROWSER_WINDOW_H_
 
+#include "application/window_work_area.h"
+#include "config_center/theme_preference.h"
 #include "crossdesk_ui.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include <optional>
@@ -20,6 +22,7 @@ class FileBrowserWindow {
                     bool controller, int language);
   void Show(bool expand_tasks = false);
   void SetPeerName(const std::string& name);
+  void SetTheme(ThemePreference preference);
   void UpdateActionLabels(int language);
   // False means this connection ended; the UI owner should discard the window.
   bool Tick();
@@ -60,7 +63,6 @@ class FileBrowserWindow {
   };
   void Navigate(bool remote, const std::string& path, bool tree = false);
   void OpenDirectory(bool remote, const std::string& path);
-  bool CenterOnScreen();
   void ShowWhenReady();
   void UpdatePane(bool remote);
   void SortEntries(Pane& pane);
@@ -87,6 +89,7 @@ class FileBrowserWindow {
   bool chinese_;
   bool disconnected_ = false;
   bool show_pending_ = false;
+  window_work_area::WindowFit fit_;
   slint::ComponentHandle<ui::FileBrowserWindow> window_ = ui::FileBrowserWindow::create();
   Pane panes_[2];
   std::shared_ptr<int> drag_owner_ = std::make_shared<int>(0);

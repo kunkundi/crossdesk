@@ -42,7 +42,7 @@ bool UpdateChecker::Poll(TimePoint now) {
     return false;
   }
 
-  std::optional<VersionInfo> result;
+  UpdateCheckResult result = UpdateCheckError::Failed;
   try {
     result = pending_.get();
   } catch (const std::exception& error) {
@@ -50,20 +50,21 @@ bool UpdateChecker::Poll(TimePoint now) {
   } catch (...) {
     LOG_WARN("Update check failed with an unknown error");
   }
-  if (!result) {
-    ScheduleRetry(now);
+  if (const auto* error = std::get_if<UpdateCheckError>(&result)) {
+    ScheduleRetry(now, *error);
     return true;
   }
+  auto& info = std::get<VersionInfo>(result);
   // Branch names followed by a date are not application versions. Comparing
   // their first digit sequence would incorrectly treat the date as a major
   // version and report "up to date" for every ordinary release.
-  if (!IsValidAppVersion(current_version_) || !IsValidAppVersion(result->version)) {
+  if (!IsValidAppVersion(current_version_) || !IsValidAppVersion(info.version)) {
     LOG_WARN("Cannot compare invalid application versions: current={}, latest={}",
-             current_version_, result->version);
+             current_version_, info.version);
     ScheduleRetry(now);
     return true;
   }
-  latest_ = std::move(result);
+  latest_ = std::move(info);
   update_available_ =
       IsNewerVersionWithMetadata(current_version_, latest_->version,
                                  latest_->release_date, latest_->patch);
@@ -73,11 +74,12 @@ bool UpdateChecker::Poll(TimePoint now) {
   return true;
 }
 
-void UpdateChecker::ScheduleRetry(TimePoint now) {
+void UpdateChecker::ScheduleRetry(TimePoint now, UpdateCheckError error) {
   constexpr std::chrono::minutes delays[] = {5min, 30min, 60min};
   next_check_ = now + delays[std::min(failures_, 2u)];
   failures_ = std::min(failures_ + 1, 3u);
-  status_ = Status::Failed;
+  status_ = error == UpdateCheckError::CertificateVerification
+                ? Status::CertificateError : Status::Failed;
 }
 
 void UpdateChecker::Stop() {

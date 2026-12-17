@@ -24,12 +24,16 @@ struct PrivacyCapabilities {
   bool overlay = false;
   bool block_input = false;
   std::string reason;
+  // A sleeping lock screen may need the isolated output before it can
+  // produce its first frame. Activation still requires frame confirmation.
+  bool prepare_before_capture = false;
 };
 
 struct PrivacyHealth {
   std::string failure;
   bool emergency_exit = false;
   bool ready = true;
+  bool verification_pending = false;  // Report uncertainty while keeping an active cover.
 };
 
 // Lifecycle, message pumping and native resource operations run on the
@@ -57,7 +61,7 @@ class PrivacyBackend {
 
 #ifdef _WIN32
 std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend();
-bool IsWindowsPrivacyDesktopAvailable();
+bool IsWindowsPrivacyDesktopAvailable(bool display_off = false, bool* locked = nullptr);
 #endif
 #ifdef __APPLE__
 std::unique_ptr<PrivacyBackend> CreateMacPrivacyBackend();

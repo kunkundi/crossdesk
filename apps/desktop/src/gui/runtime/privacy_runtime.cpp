@@ -26,7 +26,7 @@ bool GuiRuntime::IsAuthorizedController(const std::string& remote_id) {
   std::shared_lock lock(connection_status_mutex_);
   const auto found = connection_status_.find(remote_id);
   return found != connection_status_.end() &&
-         found->second == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+         found->second == MiniRtcConnectionConnected;
 }
 
 void GuiRuntime::SetControllerPrivacySupport(const std::string& remote_id,
@@ -34,9 +34,9 @@ void GuiRuntime::SetControllerPrivacySupport(const std::string& remote_id,
   std::unique_lock lock(connection_status_mutex_);
   const auto found = connection_status_.find(remote_id);
   if (found == connection_status_.end()) return;
-  if (found->second != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-    if (found->second == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
-        found->second == MiniRtcConnectionStatus::MiniRtcConnectionGathering) {
+  if (found->second != MiniRtcConnectionConnected) {
+    if (found->second == MiniRtcConnectionConnecting ||
+        found->second == MiniRtcConnectionGathering) {
       privacy_sessions_.RememberSupport(remote_id, supported);
       LOG_INFO("Privacy: retained early controller capability, supported={}",
                supported);
@@ -58,13 +58,46 @@ void GuiRuntime::ApplyPrivacyAdmission(bool automatic_enable) {
   }
 }
 
+#ifdef _WIN32
+bool GuiRuntime::WaitingForPrivacyDisplay() {
+  if (unattended_host_) {
+    if (!local_gui_ready_) return false;
+    // The frontend owns the guard. Allow its mirrored admission to catch up
+    // within the existing hello deadline, even if the host got metadata early.
+    if (frontend_auto_display_off_) {
+      const auto now = SDL_GetTicks();
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      for (const auto& [id, initial] : initial_display_resolutions_)
+        if (!PrivacySessionPolicy::IsWebController(id) && now < initial.state.deadline)
+          return true;
+    }
+    return frontend_preparing_display_off_;
+  }
+  // A controller's privacy capability can arrive after Connected. Reuse the
+  // bounded display handshake for legacy peers that never send a hello.
+  if (config_center_->IsEnablePrivacyScreen() &&
+      config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off &&
+      !DisplayResolutionsReadyForCapture())
+    return true;
+  return privacy_.PreparingDisplayOff();
+}
+
+bool GuiRuntime::DeferDisplayPublication() {
+  if (display_publication_pending_.load()) return true;
+  if (!WaitingForPrivacyDisplay()) return false;
+  if (!display_publication_pending_.exchange(true))
+    LOG_INFO("Privacy: deferring desktop video and display geometry");
+  return true;
+}
+#endif
+
 void GuiRuntime::QueuePrivacyCommand(const std::string& remote_id,
                                      const PrivacyCommand& command) {
   if (!TrustedControllerAllowed(remote_id)) return;
   std::shared_lock session_lock(connection_status_mutex_);
   const auto found = connection_status_.find(remote_id);
   if (found == connection_status_.end() ||
-      found->second != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
+      found->second != MiniRtcConnectionConnected ||
       !privacy_sessions_.Supports(remote_id)) return;
   std::lock_guard lock(privacy_commands_mutex_);
   if (privacy_commands_.size() >= 32) return;
@@ -98,7 +131,7 @@ void GuiRuntime::HandlePrivacy() {
     std::shared_lock lock(connection_status_mutex_);
     const auto found = connection_status_.find(remote_id);
     if (found == connection_status_.end() ||
-        found->second != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
+        found->second != MiniRtcConnectionConnected ||
         !privacy_sessions_.Supports(remote_id)) continue;
     if (command.flag == PrivacyCommandFlag::enable) {
       if (privacy_sessions_.CanEnable())
@@ -128,7 +161,7 @@ void GuiRuntime::HandlePrivacy() {
       privacy_.CancelAutomaticResume();
     status = privacy_.Snapshot();
     for (const auto& [id, state] : connection_status_)
-      if (state == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      if (state == MiniRtcConnectionConnected &&
           privacy_sessions_.Supports(id))
         controllers.push_back(id);
     if (!privacy_sessions_.CanEnable()) {

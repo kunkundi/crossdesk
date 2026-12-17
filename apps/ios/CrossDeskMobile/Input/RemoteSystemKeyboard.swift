@@ -21,6 +21,7 @@ struct RemoteSystemKeyboard: View {
             controller: keyboard,
             edit: session.sendSystemTextEdit,
             inputContext: inputContext,
+            preferImeKeys: session.prefersImeKeys,
             geometry: geometry,
             animatePresentation: animatePresentation,
             didPresent: didPresent,
@@ -46,6 +47,7 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
     let controller: RemoteKeyboardController
     let edit: (Int, String) -> Bool
     let inputContext: RemoteKeyboardInputContext?
+    let preferImeKeys: Bool
     let geometry: RemoteKeyboardGeometry?
     let animatePresentation: Bool
     let didPresent: () -> Void
@@ -72,6 +74,8 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
     private func update(_ controller: RemoteKeyboardController) {
         controller.editor.applyEdit = edit
         inputContext?.editor = controller.editor
+        controller.editor.inputContext = inputContext
+        controller.editor.preferImeKeys = preferImeKeys
         controller.geometry = geometry
         geometry?.systemInputBar = controller.inputBar
         controller.animatePresentation = animatePresentation
@@ -118,7 +122,7 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
 }
 
 final class RemoteKeyboardController: UIViewController, ObservableObject {
-    let editor: RemoteTextInputView
+    let editor = RemoteTextInputView()
     let inputBar: RemoteKeyboardInputBar
     var geometry: RemoteKeyboardGeometry?
     var animatePresentation = true
@@ -128,9 +132,6 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     private var animationsEnabledBeforePresentation: Bool?
 
     init() {
-        let editor = RemoteTextInputView()
-        editor.automaticallyFocus = false
-        self.editor = editor
         self.inputBar = RemoteKeyboardInputBar()
         super.init(nibName: nil, bundle: nil)
     }
@@ -171,6 +172,15 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
             backdrop.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             backdrop.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ])
+        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
+                                                   name: name, object: nil)
+        }
+    }
+
+    @objc private func keyboardFrameChanged() {
+        // Sample the toolbar and layout guide together on the next layout pass.
+        view.setNeedsLayout()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -217,6 +227,7 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         rememberKeyboardHeight()
+        geometry?.refreshCoveredFrames()
     }
 
     func rememberKeyboardHeight() {
@@ -234,6 +245,11 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     func stop() {
         guard acceptingInput else { return }
         acceptingInput = false
+        NotificationCenter.default.removeObserver(self)
+        if geometry?.systemInputBar === inputBar {
+            geometry?.systemInputBar = nil
+            geometry?.refreshCoveredFrames()
+        }
         finishKeyboardPresentation()
         editor.stop()
         inputBar.switchKeyboard = nil
@@ -241,7 +257,7 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
         inputBar.sendShortcut = nil
         inputBar.dismiss = nil
         let dismiss = {
-            self.editor.resignFirstResponder()
+            _ = self.editor.resignFirstResponder()
             self.editor.removeFromSuperview()
         }
         if animateDismissal {
@@ -258,6 +274,35 @@ final class RemoteKeyboardGeometry: ObservableObject {
     private var heights: [String: CGFloat] = [:]
     weak var systemInputBar: UIView?
     weak var computerPanel: UIView?
+    weak var inputSurface: UIView? {
+        didSet { refreshCoveredFrames() }
+    }
+    @Published private(set) var coveredFrames: [CGRect] = []
+    private var frameUpdatePending = false
+
+    private func frames(in surface: UIView) -> [CGRect] {
+        guard let window = surface.window else { return [] }
+        var frames = [systemInputBar, computerPanel].compactMap { panel -> CGRect? in
+            guard let panel, panel.window === window else { return nil }
+            return panel.convert(panel.bounds, to: surface)
+        }
+        if systemInputBar?.window === window {
+            frames.append(surface.keyboardLayoutGuide.layoutFrame)
+        }
+        return frames.map { $0.intersection(surface.bounds) }.filter { !$0.isEmpty }
+    }
+
+    func refreshCoveredFrames() {
+        guard !frameUpdatePending, (inputSurface.map(frames(in:)) ?? []) != coveredFrames else { return }
+        frameUpdatePending = true
+        // UIKit and SwiftUI can lay out the keyboard and video in either order.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.frameUpdatePending = false
+            let frames = self.inputSurface.map(self.frames(in:)) ?? []
+            if frames != self.coveredFrames { self.coveredFrames = frames }
+        }
+    }
 
     func visibleHeight(in surface: UIView, at point: CGPoint? = nil) -> CGFloat {
         guard let window = surface.window else { return surface.bounds.height }
@@ -535,6 +580,7 @@ final class RemoteKeyboardInputBar: UIView {
 /// the insertion point. Nothing typed at the old location may be rewritten there.
 final class RemoteKeyboardInputContext: ObservableObject {
     weak var editor: RemoteTextInputView?
+    weak var physicalKeyboard: RemotePhysicalKeyboard?
 
     func remoteFocusWillChange() {
         editor?.finishInputContext()
@@ -542,10 +588,11 @@ final class RemoteKeyboardInputContext: ObservableObject {
 }
 
 final class RemoteTextInputView: UITextField, UITextFieldDelegate {
+    weak var inputContext: RemoteKeyboardInputContext?
+    var preferImeKeys = false
     var applyEdit: ((Int, String) -> Bool)?
     var key: ((UInt) -> Void)?
     private(set) var acceptingInput = true
-    var automaticallyFocus = true
     private var sentText = ""
     private var committedText = ""
     private var changeScheduled = false
@@ -576,15 +623,46 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil && acceptingInput && automaticallyFocus { becomeFirstResponder() }
-    }
-
     override func caretRect(for position: UITextPosition) -> CGRect { .zero }
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
 
     func textFieldDidChangeSelection(_ textField: UITextField) { scheduleTextChange() }
+
+    private func unhandledPresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        guard acceptingInput, isFirstResponder, window?.isKeyWindow == true,
+              let keyboard = inputContext?.physicalKeyboard else { return presses }
+        return keyboard.unhandledPresses(presses, down: down) { usage in
+            // Let UIKit finish marked text. Only hardware presses reach this path,
+            // so software keyboard commits and dictation still use insertText.
+            guard markedTextRange == nil else { return false }
+            let shortcut = keyboard.shortcutHeld || usage == .keyboardLeftControl || usage == .keyboardRightControl
+                || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
+            guard preferImeKeys || shortcut || keyboard.mapped(usage) else { return false }
+            return (!hasText && sentText.isEmpty) || prepareShortcut()
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: true)
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = unhandledPresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ownedKeyboard = isFirstResponder
+        let resigned = super.resignFirstResponder()
+        if ownedKeyboard && resigned { inputContext?.physicalKeyboard?.releaseAll() }
+        return resigned
+    }
 
     override func insertText(_ text: String) {
         guard acceptingInput else { return }

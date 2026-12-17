@@ -9,12 +9,14 @@
 
 #include <stream_names.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <thread>
@@ -46,7 +48,7 @@ struct InfrastructureState {
   ConfigCenter::LANGUAGE localization_language_ =
       ConfigCenter::LANGUAGE::CHINESE;
   std::unique_ptr<PathManager> path_manager_;
-  std::string exec_log_path_;
+  std::filesystem::path exec_log_path_;
   std::string dll_log_path_;
   std::string cache_path_;
 #ifdef _WIN32
@@ -60,6 +62,7 @@ struct InfrastructureState {
 
 struct RecentConnectionsState {
   std::shared_ptr<Thumbnail> thumbnail_;
+  std::atomic<bool> password_save_warning_{false};
   std::vector<std::pair<std::string, Thumbnail::RecentConnection>>
       recent_connections_;
   std::vector<std::string> recent_connection_ids_;
@@ -72,7 +75,8 @@ struct RecentConnectionsState {
 };
 
 struct PeerState {
-  MiniRtcSignalStatus signal_status_ = MiniRtcSignalStatus::MiniRtcSignalClosed;
+  std::atomic<MiniRtcSignalStatus> signal_status_{MiniRtcSignalClosed};
+  std::chrono::steady_clock::time_point signal_retry_at_{};
   std::string signal_status_str_;
   std::atomic<bool> signal_connected_{false};
   MiniRtcPeerPtr *peer_ = nullptr;
@@ -89,7 +93,7 @@ struct PeerState {
   std::string file_feedback_label_ = kFileFeedbackStream;
   std::string clipboard_label_ = kClipboardStream;
   MiniRtcParams params_{};
-  MiniRtcVideoCodec preferred_video_codec_ = MiniRtcVideoCodec::H265;
+  MiniRtcVideoCodec preferred_video_codec_ = MiniRtcVideoCodecH265;
 };
 
 // OS-specific service and permission state is kept separate from transport
@@ -205,16 +209,56 @@ struct ConnectionState {
   struct PendingReconnect {
     std::string password;
     bool remember_password = false;
-    bool background = false;
+    RemoteSession::StartMode mode;
+    std::chrono::steady_clock::time_point deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
   };
   std::unordered_map<std::string, PendingReconnect> pending_reconnects_;
+  struct ReconnectError {
+    const char* message;
+    RemoteSession::StartMode mode;
+  };
+  std::unordered_map<std::string, ReconnectError> reconnect_errors_;
 
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;
   std::unordered_map<std::string, uint64_t> controller_connection_epochs_;
   uint64_t next_controller_connection_epoch_ = 0;
+  // One entry per connected controller. Closing its detached windows must
+  // leave the main view and the default target for input intact.
+  struct ControllerDisplays {
+    int main_slot = 0;
+    bool separate_main_cursor = true;
+    std::vector<int> windows;
+    bool separate_window_cursor = false;
+
+    bool Wants(int slot) const {
+      return main_slot == slot || std::binary_search(windows.begin(), windows.end(), slot);
+    }
+    bool SeparateCursor(int slot) const {
+      return main_slot == slot ? separate_main_cursor : separate_window_cursor;
+    }
+  };
+  std::unordered_map<std::string, ControllerDisplays> controller_displays_;
   std::unordered_set<std::string> cursor_image_controllers_;
-  std::unordered_map<std::string, std::string> connection_host_names_;
+  struct ControllerHost {
+    std::string name;
+    HostPlatform platform = HostPlatform::Unknown;
+#ifdef __APPLE__
+    std::optional<bool> advertised_key_events;
+    std::chrono::steady_clock::time_point keyboard_retry_at{};
+    bool NeedsLegacyImeHint() const {
+      return platform == HostPlatform::Windows || platform == HostPlatform::Linux;
+    }
+    std::optional<bool> PrefersImeKeys(bool prefer_key_events) const {
+      if (NeedsLegacyImeHint() || platform == HostPlatform::Android ||
+          platform == HostPlatform::IOS || platform == HostPlatform::HarmonyOS)
+        return prefer_key_events;
+      return std::nullopt;
+    }
+#endif
+  };
+  std::unordered_map<std::string, ControllerHost> controller_hosts_;
   struct IncomingHistory {
     std::shared_ptr<Thumbnail> store;
     Thumbnail::RecentConnection record;
@@ -241,6 +285,7 @@ struct ConnectionState {
   std::string pending_presence_remote_id_;
   std::string pending_presence_password_;
   bool pending_presence_remember_password_ = false;
+  RemoteSession::StartMode pending_presence_mode_;
 };
 
 struct RuntimeState : InfrastructureState,

@@ -1,8 +1,24 @@
 #include <napi/native_api.h>
 #include "mobile_session.h"
+#include <cstring>
 #include <string>
 
 namespace {
+napi_value NormalizeProxy(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  bool full = false;
+  size_t count = 2, size = 0;
+  napi_get_undefined(env, &result);
+  if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) != napi_ok || count < 1 ||
+      (count == 2 && napi_get_value_bool(env, args[1], &full) != napi_ok) ||
+      napi_get_value_string_utf8(env, args[0], nullptr, 0, &size) != napi_ok) return result;
+  std::string input(size + 1, '\0');
+  if (napi_get_value_string_utf8(env, args[0], input.data(), input.size(), &size) != napi_ok) return result;
+  input.resize(size);
+  const auto url = crossdesk::harmony::MobileNormalizeProxy(input, full);
+  if (url) napi_create_string_utf8(env, url->data(), url->size(), &result);
+  return result;
+}
 napi_value DirectEndpoint(napi_env env, napi_callback_info info) {
   napi_value args[2], result;
   size_t count = 2, size = 0;
@@ -56,38 +72,58 @@ napi_value TrustInfo(napi_env env, napi_callback_info info) {
     napi_throw_error(env, nullptr, "Device signing identity unavailable"); return nullptr;
   }
 }
-napi_value ReadCommand(napi_env env, napi_callback_info info, bool layout) {
+using StringQuery = std::string (*)(const std::string&);
+napi_value ReadCommand(napi_env env, napi_callback_info info, StringQuery query) {
   size_t count = 1; napi_value argument;
   if (napi_get_cb_info(env, info, &count, &argument, nullptr, nullptr) != napi_ok || count != 1) {
     napi_throw_type_error(env, nullptr, "Expected a JSON command string"); return nullptr;
   }
   size_t size = 0;
-  if (napi_get_value_string_utf8(env, argument, nullptr, 0, &size) != napi_ok || size > 1024 * 1024) {
+  // Local layout edits carry the entire profile library, even on a resize.
+  if (napi_get_value_string_utf8(env, argument, nullptr, 0, &size) != napi_ok ||
+      (query != crossdesk::harmony::MobileGameLayout && size > 1024 * 1024)) {
     napi_throw_type_error(env, nullptr, "Invalid command"); return nullptr;
   }
   std::string value(size + 1, '\0');
   napi_get_value_string_utf8(env, argument, value.data(), value.size(), &size); value.resize(size);
-  if (layout) {
-    const auto scene = crossdesk::harmony::MobileGameLayout(value);
+  if (query) {
+    const auto scene = query(value);
     napi_value result; napi_create_string_utf8(env, scene.data(), scene.size(), &result); return result;
   }
   crossdesk::harmony::MobileCommand(value);
   napi_value result; napi_get_undefined(env, &result); return result;
 }
-napi_value Command(napi_env env, napi_callback_info info) { return ReadCommand(env, info, false); }
-napi_value GameLayout(napi_env env, napi_callback_info info) { return ReadCommand(env, info, true); }
+napi_value Command(napi_env env, napi_callback_info info) { return ReadCommand(env, info, nullptr); }
+napi_value GameLayout(napi_env env, napi_callback_info info) { return ReadCommand(env, info, crossdesk::harmony::MobileGameLayout); }
+napi_value KeyboardMapping(napi_env env, napi_callback_info info) { return ReadCommand(env, info, crossdesk::harmony::MobileKeyboardMapping); }
+napi_value DiagnosticReport(napi_env env, napi_callback_info info) { return ReadCommand(env, info, crossdesk::harmony::MobileDiagnosticReport); }
 napi_value Poll(napi_env env, napi_callback_info) {
   const std::string data = crossdesk::harmony::MobilePoll();
   napi_value result;
   napi_create_string_utf8(env, data.data(), data.size(), &result); return result;
 }
+napi_value CursorPixels(napi_env env, napi_callback_info) {
+  napi_value result;
+  const auto pixels = crossdesk::harmony::MobileCursorPixels();
+  void* destination = nullptr;
+  if (pixels && napi_create_arraybuffer(env, pixels->size(), &destination, &result) == napi_ok) {
+    std::memcpy(destination, pixels->data(), pixels->size());
+    return result;
+  }
+  napi_get_undefined(env, &result);
+  return result;
+}
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
+    {"mobileNormalizeProxy", nullptr, NormalizeProxy, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileDirectEndpoint", nullptr, DirectEndpoint, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileGenerateTrustKey", nullptr, TrustKey, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileTrustInfo", nullptr, TrustInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileDiagnosticReport", nullptr, DiagnosticReport, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileGameLayout", nullptr, GameLayout, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileKeyboardMapping", nullptr, KeyboardMapping, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileCommand", nullptr, Command, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileCursorPixels", nullptr, CursorPixels, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobilePoll", nullptr, Poll, nullptr, nullptr, nullptr, napi_default, nullptr}};
   napi_define_properties(env, exports, sizeof(properties) / sizeof(properties[0]), properties);
   napi_add_env_cleanup_hook(env, [](void*) {

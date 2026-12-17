@@ -1,4 +1,13 @@
 import { statSync } from "node:fs";
+import { resolveLocale } from "./locale.js";
+
+export function systemLocale(env = process.env) {
+  // Match the desktop client's handling of POSIX message preferences.
+  const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG;
+  if (locale === "C" || locale === "POSIX") return "en";
+  const preferred = env.LANGUAGE?.split(":") ?? [];
+  return resolveLocale([...preferred, locale || Intl.DateTimeFormat().resolvedOptions().locale]);
+}
 
 // MCP stdio is normally piped even when its host is an interactive terminal.
 // Detect the desktop independently, without opening or taking over /dev/tty.

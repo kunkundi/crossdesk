@@ -11,11 +11,10 @@ namespace crossdesk {
 
 enum class PrivacyScreenMode { cover, black, display_off };
 
+#if defined(_WIN32) || defined(__APPLE__)
 // Display order in settings. Unavailable modes can still appear in older profiles.
 inline constexpr PrivacyScreenMode kPrivacyScreenModes[] = {
-#if defined(_WIN32) || defined(__APPLE__)
     PrivacyScreenMode::cover,
-#endif
     PrivacyScreenMode::black,
     PrivacyScreenMode::display_off,
 };
@@ -24,6 +23,12 @@ constexpr bool IsPrivacyScreenModeSupported(PrivacyScreenMode mode) {
 #if defined(_WIN32) && !defined(_WIN64)
   return mode == PrivacyScreenMode::display_off;
 #else
+#ifdef __APPLE__
+  if (mode == PrivacyScreenMode::display_off) {
+    if (__builtin_available(macOS 14.0, *)) return true;
+    return false;
+  }
+#endif
   for (auto supported : kPrivacyScreenModes)
     if (mode == supported) return true;
   return false;
@@ -33,6 +38,7 @@ constexpr bool IsPrivacyScreenModeSupported(PrivacyScreenMode mode) {
 inline constexpr auto kDefaultPrivacyScreenMode =
     IsPrivacyScreenModeSupported(kPrivacyScreenModes[0])
         ? kPrivacyScreenModes[0] : PrivacyScreenMode::display_off;
+#endif
 
 }  // namespace crossdesk
 

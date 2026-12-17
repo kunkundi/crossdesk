@@ -1,7 +1,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <regex>
 #include <sstream>
 #include <string>
 
@@ -76,8 +75,6 @@ int main() {
     return 1;
   }
 
-  const std::string gui_application =
-      ReadFile(repo_root / "apps/desktop/src/gui/application/gui_application.cpp");
   const std::string windows_service_runtime =
       ReadFile(repo_root / "apps/desktop/src/platform/windows/gui/runtime/windows_service_runtime.cpp");
   const std::string runtime_state_h =
@@ -93,11 +90,6 @@ int main() {
   ok &= ExpectTrue(
       "secure desktop input routing",
       crossdesk::IsSecureDesktopInteractionRequired("secure-desktop"));
-  // slint_ui_smoke_test exercises both menu items. Check their command mapping.
-  ok &= ExpectTrue(
-      "Ctrl+Alt+Del maps to SAS and the alternate shortcut to lock",
-      std::regex_search(gui_application, std::regex(
-          R"(==\s*"Ctrl\+Alt\+Del"\s*\?\s*ServiceCommandFlag::send_sas\s*:\s*ServiceCommandFlag::lock_workstation\b)")));
   ok &= ExpectNotContains("windows_service_runtime.cpp",
                           windows_service_runtime, "sas_requires_lock_screen");
   ok &= ExpectContains("runtime_state.h", runtime_state_h,

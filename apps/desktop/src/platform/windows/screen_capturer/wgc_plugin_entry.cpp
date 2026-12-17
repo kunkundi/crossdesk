@@ -12,7 +12,7 @@ void InitializePluginLogger() {
   static std::once_flag once;
   std::call_once(once, []() {
     crossdesk::PathManager path_manager("CrossDesk");
-    crossdesk::InitLogger(path_manager.GetLogPath().string(), "crossdesk-wgc");
+    crossdesk::InitLogger(path_manager.GetLogPath(), "crossdesk-wgc");
   });
 }
 
@@ -42,7 +42,11 @@ void CrossDeskSetWgcPointerRefresh(crossdesk::ScreenCapturer* capturer, bool ena
   static_cast<crossdesk::ScreenCapturerWgc*>(capturer)->SetPointerRefresh(enabled);
 }
 
+bool CrossDeskWgcFrameIsRepeat() {
+  return crossdesk::current_capture_frame.repeated;
+}
+
 bool CrossDeskWgcFrameCapturesCursor() {
-  return crossdesk::current_frame_has_cursor;
+  return crossdesk::current_capture_frame.cursor_embedded;
 }
 }

@@ -1,0 +1,123 @@
+import { FontAwesomeIcons } from "common.slint";
+import { SettingsButton, SettingsDialog, SettingsSelect } from "settings_controls.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { UiTheme } from "ui_theme.slint";
+import { FlatSurface, SurfaceSeparator } from "ui_surface.slint";
+import { UiRadius } from "ui_radius.slint";
+
+export global MappingStrings {
+    in-out property <string> title;
+    in-out property <string> source;
+    in-out property <string> target;
+    in-out property <string> scheme;
+    in-out property <string> plain;
+    in-out property <string> shortcuts;
+    in-out property <string> physical;
+    in-out property <string> custom;
+    in-out property <string> reset;
+    in-out property <string> save;
+    in-out property <string> cancel;
+    in-out property <string> device;
+    in-out property <string> notice;
+}
+
+component Caption inherits Text {
+    font-size: 11px; font-weight: 500; color: WorkbenchStyle.muted-text;
+    vertical-alignment: center; horizontal-alignment: center; overflow: elide;
+}
+
+export component KeyboardMappingDialog inherits SettingsDialog {
+    in property <string> platform;
+    in property <string> error;
+    in property <[string]> sources;
+    in property <[string]> targets;
+    in property <[int]> selections;
+    in property <int> preset;
+    in property <bool> cross;
+    in property <bool> device;
+    callback command(string, int);
+    out property <length> natural-height: 304px + (root.cross ? 44px : 0px);
+    private property <bool> compact: root.height < root.natural-height;
+    title: MappingStrings.title;
+    show-close-button: false;
+    header-badge: root.platform;
+
+    if root.cross: HorizontalLayout {
+        x: 24px; y: root.content-top; width: root.width - 48px; height: 28px; spacing: 12px;
+        Text {
+            text: MappingStrings.scheme; font-size: 12px; color: WorkbenchStyle.text;
+            vertical-alignment: center; overflow: elide;
+        }
+        SettingsSelect {
+            width: (root.width - 48px) * 0.62;
+            model: [MappingStrings.plain, MappingStrings.shortcuts, MappingStrings.physical, MappingStrings.custom];
+            accessible-label: MappingStrings.scheme;
+            controlled-selection: true; current-index: root.preset;
+            selected(i) => { root.command("preset", i); }
+        }
+    }
+    table := FlatSurface {
+        x: 24px; y: root.content-top + (!root.cross ? 0px : root.compact ? 36px : 44px);
+        width: parent.width - 48px;
+        height: root.height - self.y - (root.compact ? 76px : 84px);
+        background: UiTheme.surface; border-radius: UiRadius.surface;
+        property <length> head: root.compact ? 26px : 30px;
+        property <length> field: (self.width - 68px) / 2;
+        Caption { x: 16px; y: 0px; width: table.field; height: table.head; text: MappingStrings.source; }
+        Caption { x: table.width - table.field - 16px; y: 0px; width: table.field; height: table.head; text: MappingStrings.target; }
+        SurfaceSeparator { x: 1px; y: table.head; width: table.width - 2px; }
+        for key[n] in root.sources: Rectangle {
+            height: (table.height - table.head) / 3; y: table.head + n * self.height;
+            FlatSurface {
+                x: 16px + (table.field - self.width) / 2;
+                y: (parent.height - self.height) / 2; height: 24px;
+                width: max(50px, name.preferred-width + 20px);
+                background: WorkbenchStyle.field-surface; border-radius: UiRadius.control;
+                name := Text {
+                    text: key; color: WorkbenchStyle.text; font-size: 12px; font-weight: 500;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            Text {
+                text: FontAwesomeIcons.arrow-right-long; font-family: "Font Awesome 6 Free";
+                font-weight: 900; font-size: 12px; color: WorkbenchStyle.muted;
+                vertical-alignment: center; horizontal-alignment: center; accessible-role: none;
+            }
+            SettingsSelect {
+                x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2; width: table.field;
+                accessible-label: key + " → " + MappingStrings.target;
+                model: root.selections[n] == 3
+                    ? [root.targets[0], root.targets[1], root.targets[2], MappingStrings.custom] : root.targets;
+                current-index: root.selections[n]; controlled-selection: true;
+                selected(i) => { if i < 3 { root.command(n == 0 ? "first" : n == 1 ? "second" : "third", i); } }
+            }
+            if n < 2: SurfaceSeparator { x: 14px; y: parent.height - 1px; width: parent.width - 28px; }
+        }
+    }
+    Text {
+        x: 24px; y: footer.y - (root.compact ? 26px : 30px); width: parent.width - 48px; height: 22px;
+        text: root.error != "" ? root.error : root.device ? MappingStrings.device : MappingStrings.notice;
+        color: root.error == "" ? WorkbenchStyle.muted : UiTheme.failure-text;
+        vertical-alignment: center; wrap: word-wrap; font-size: 11px;
+    }
+    footer := FocusScope {
+        x: 24px; width: parent.width - 48px; height: 32px; y: parent.height - (root.compact ? 46px : 50px);
+        key-released(event) => {
+            if event.text == Key.Escape { root.close(); return accept; }
+            return reject;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            WorkbenchButton {
+                height: 32px; width: clamp(self.content-width, 88px, 170px);
+                icon: FontAwesomeIcons.rotate-left; icon-size: 12px; icon-gap: 6px;
+                text: MappingStrings.reset; text-size: 12px;
+                text-color: UiTheme.primary-text(#3c4d63);
+                clicked => { root.command("reset", 0); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            SettingsButton { text: MappingStrings.cancel; clicked => { root.close(); } }
+            SettingsButton { text: MappingStrings.save; primary: true; clicked => { root.command("save", 0); } }
+        }
+    }
+}

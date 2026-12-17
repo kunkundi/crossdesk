@@ -33,7 +33,6 @@ rule("crossdesk.about_resources")
             slint = {"Slint", "https://github.com/slint-ui/slint/tree/v"},
             libsdl3 = {"SDL", "https://github.com/libsdl-org/SDL/tree/release-"},
             tinyfiledialogs = {"tinyfiledialogs", "https://sourceforge.net/projects/tinyfiledialogs/"},
-            ["cpp-httplib"] = {"cpp-httplib", "https://github.com/yhirose/cpp-httplib/tree/v"},
             openh264 = {"OpenH264", "https://github.com/cisco/openh264/tree/v"},
             miniaudio = {"miniaudio", "https://github.com/mackron/miniaudio/tree/"},
             aom = {"libaom", "https://aomedia.googlesource.com/aom/+/v"}
@@ -48,6 +47,28 @@ rule("crossdesk.about_resources")
             documents = {{title = "GNU LGPL v3", text = read("deps/submodules/minirtc/LICENSE")},
                          {title = "GNU GPL v3", text = read("LICENSE")}}
         }}
+        if target:is_plat("windows") then
+            table.insert(components, {
+                id = "vb-cable", name = "VB-CABLE (VB-Audio)", version = "Pack46", license = "Donationware",
+                sourceURL = "https://vb-audio.com/Cable/",
+                documents = {{title = "VB-Audio", text = "VB-CABLE is donationware from VB-Audio. " ..
+                    "Donations and license purchases are welcome at https://vb-audio.com/Cable/."}}
+            })
+        end
+        local amf_sdk = config.get("AMD_AMF_SDK_DIR")
+        if target:is_plat("windows") and target:is_arch("x64") and amf_sdk and amf_sdk ~= "" then
+            local header = assert(io.readfile(path.join(amf_sdk, "amf/public/include/core/Version.h")))
+            local license_path = path.join(amf_sdk, "LICENSE.txt")
+            local major, minor, release = header:match(
+                "AMF_VERSION_MAJOR%s+(%d+).-AMF_VERSION_MINOR%s+(%d+).-AMF_VERSION_RELEASE%s+(%d+)")
+            table.insert(components, {
+                id = "amf", name = "AMD Advanced Media Framework",
+                version = major and table.concat({major, minor, release}, ".") or "",
+                license = "MIT", sourceURL = "https://github.com/GPUOpen-LibrariesAndSDKs/AMF",
+                documents = {{title = "MIT", text = os.isfile(license_path) and io.readfile(license_path)
+                    or read("apps/desktop/resources/windows/AMF-LICENSE.txt")}}
+            })
+        end
         if target:is_plat("macosx") then
             table.insert(components, {
                 id = "snug", name = "Snug (virtual display)", version = "2.8.0",

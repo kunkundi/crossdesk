@@ -22,6 +22,7 @@ struct SlintBackendSelection {
 };
 
 inline constexpr char kSlintRendererProbeArgument[] = "--slint-renderer-probe";
+inline constexpr int kSlintProbeNoFrame = 2;
 inline constexpr int kSlintProbeWindows10Radeon = 649;
 
 // Call before creating any Slint components. The executable's main() must

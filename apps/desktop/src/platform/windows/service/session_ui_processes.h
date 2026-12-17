@@ -18,6 +18,7 @@ struct SessionUiProcesses {
   bool logon = false;
   bool consent = false;
   bool lock_app = false;
+  bool complete = false;
 };
 
 inline SessionUiProcesses QuerySessionUiProcesses(DWORD session_id) {
@@ -28,18 +29,24 @@ inline SessionUiProcesses QuerySessionUiProcesses(DWORD session_id) {
 
   PROCESSENTRY32W entry{};
   entry.dwSize = sizeof(entry);
-  for (BOOL more = Process32FirstW(snapshot, &entry); more;
-       more = Process32NextW(snapshot, &entry)) {
+  result.complete = true;
+  BOOL more = Process32FirstW(snapshot, &entry);
+  for (; more; more = Process32NextW(snapshot, &entry)) {
     bool* found;
     if (_wcsicmp(entry.szExeFile, L"LogonUI.exe") == 0) found = &result.logon;
     else if (_wcsicmp(entry.szExeFile, L"Consent.exe") == 0) found = &result.consent;
     else if (_wcsicmp(entry.szExeFile, L"LockApp.exe") == 0) found = &result.lock_app;
     else continue;
     DWORD session = 0;
-    if (ProcessIdToSessionId(entry.th32ProcessID, &session) && session == session_id)
+    if (!ProcessIdToSessionId(entry.th32ProcessID, &session)) {
+      // The user-session helper may not be able to inspect a SYSTEM process.
+      result.complete = false;
+    } else if (session == session_id) {
       *found = true;
+    }
     if (result.logon && result.consent && result.lock_app) break;
   }
+  if (!more && GetLastError() != ERROR_NO_MORE_FILES) result.complete = false;
   CloseHandle(snapshot);
   return result;
 }

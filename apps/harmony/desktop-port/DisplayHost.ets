@@ -23,25 +23,53 @@ export class DisplayHost {
     return display.getDisplayByIdSync(target.getWindowProperties().displayId ?? display.getDefaultDisplaySync().id);
   }
 
+  // A foldable can enumerate a separate panel that has no position on the
+  // desktop. Only the primary and extended displays share global coordinates.
+  private static origin(screen: display.Display, primary: number): display.Position | undefined {
+    if (screen.id === primary) return { x: 0, y: 0 };
+    const mode = screen.sourceMode;
+    if (mode !== undefined && mode !== display.DisplaySourceMode.MAIN &&
+      mode !== display.DisplaySourceMode.EXTEND) return undefined;
+    try {
+      return display.convertRelativeToGlobalCoordinate({ displayId: screen.id, position: { x: 0, y: 0 } });
+    } catch (error) {
+      // The display may have changed mode or disconnected during enumeration.
+      console.warn(`Slint skipping display ${screen.id}: ${error.message}`);
+      return undefined;
+    }
+  }
+
   static global(target: window.Window): display.Position {
-    const properties = target.getWindowProperties();
-    return display.convertRelativeToGlobalCoordinate({
-      displayId: properties.displayId ?? display.getDefaultDisplaySync().id,
-      position: { x: properties.windowRect.left, y: properties.windowRect.top }
-    });
+    const rect = target.getWindowProperties().windowRect;
+    const origin = DisplayHost.origin(DisplayHost.screen(target), display.getDefaultDisplaySync().id);
+    return { x: rect.left + (origin?.x ?? 0), y: rect.top + (origin?.y ?? 0) };
   }
 
   static async move(target: window.Window, x: number, y: number): Promise<void> {
-    const point = display.convertGlobalToRelativeCoordinate({ x: Math.round(x), y: Math.round(y) });
+    const position: display.Position = { x: Math.round(x), y: Math.round(y) };
+    let point: display.RelativePosition;
+    try { point = display.convertGlobalToRelativeCoordinate(position); }
+    catch (error) {
+      console.warn(`Slint using local window coordinates: ${error.message}`);
+      await target.moveWindowToAsync(position.x, position.y);
+      return;
+    }
     await target.moveWindowToAsync(point.position.x, point.position.y, { displayId: point.displayId });
   }
 
   static async snapshot(): Promise<DesktopDisplay[]> {
-    const primary = display.getDefaultDisplaySync().id;
-    const screens = await display.getAllDisplays();
+    const main = display.getDefaultDisplaySync();
+    const primary = main.id;
+    const screens: display.Display[] = [main];
+    try {
+      for (const screen of await display.getAllDisplays()) {
+        if (screen.id !== primary) screens.push(screen);
+      }
+    } catch (error) { console.warn(`Slint using primary display only: ${error.message}`); }
     const result: DesktopDisplay[] = [];
     for (const screen of screens) {
-      const origin = display.convertRelativeToGlobalCoordinate({ displayId: screen.id, position: { x: 0, y: 0 } });
+      const origin = DisplayHost.origin(screen, primary);
+      if (!origin) continue;
       let area: display.Rect = { left: 0, top: 0, width: screen.width, height: screen.height };
       try { area = await screen.getAvailableArea(); }
       catch (error) { console.warn(`Slint available display area: ${error.message}`); }

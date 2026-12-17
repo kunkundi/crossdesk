@@ -48,6 +48,8 @@ The output queue is bounded to 64 messages and 8 MiB; a blocked output pipe term
 
 During initial `registering`, `MiniRtcSignalReconnecting` keeps the existing signaling peer and its backoff worker alive within the original 30-second connection deadline. Expiry in that phase reports `signaling_timeout`; expiry after submitting a device join reports `connection_timeout`. Certificate validation and login rejection terminate the attempt immediately. A signaling interruption after join submission also terminates the attempt. Explicit cancellation closes the peer and its retry worker. The MCP adapter forwards recognized status errors as an optional `error.reason` alongside its public error category.
 
+Synchronous startup failures during `registering` report `invalid_signaling_address`, `invalid_network_proxy`, `diagnostics_initialization_failed`, `peer_creation_failed`, `signaling_initialization_failed` or `resource_exhausted`. MCP retains `CONNECTION_FAILED` and passes through the reason, including `media_initialization_failed` from older native clients. For MiniRTC startup failures, `transport.log` records the failed step and a numeric system error when available. No device join has been submitted at this point.
+
 ## Live video
 
 `doctor --json` advertises `automation_video_transport: "loopback-websocket/1"`, `automation_video_protocols: ["h264-annexb/1", "nv12/1"]`, and `automation_video_decoders: ["auto", "software"]`. `hello` repeats these without the `automation_` prefix. The MCP adapter requires the transport capability, so an old pipe-only CLI is rejected. Node spawns only stdin, stdout, stderr, and the credential pipe; live video never enters Node.
@@ -159,6 +161,8 @@ With `wait_after_frame_supported: true` in `hello`/status, `wait_frame` also acc
 `files` supports `list`, `list_result`, `list_cancel`, `upload`, `download`, `status`, and `cancel`. Listing requests return a numeric `request_id`. Transfer requests require an `operation_id`, absolute `paths`, and an existing absolute `destination` directory. Progress and listing pages use `offset` and return `next_offset` with at most 256 entries.
 
 The desktop and CLI share `FileBrowser` and the existing file transfer engine. Preparation and completion messages carry a transfer identifier to bind incoming files to the requested destination. A cancelled transfer cleans unfinished staging files. The capability handshake advertises `files` on compatible hosts. Queries and cancellation of existing tasks remain available during human pause.
+
+Folder uploads and downloads preserve each selected folder and its descendants, including empty directories. In a `prepare` message, `directory_separator` is `/` and each item's `directory` is relative to the destination. An empty string places an individually selected file directly in the destination. Absolute source and destination paths retain their native format. Older senders omit `directory_separator`, so the receiver uses their reported platform to interpret backslashes. If the platform is unknown and a backslash is present, the transfer reports an error.
 
 ## System control
 

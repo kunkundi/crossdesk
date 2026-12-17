@@ -19,7 +19,8 @@ export class RemoteShortcuts {
   private prefix: string = 'remote_shortcuts_v1:';
   constructor(store: MobileStore) { this.store = store; }
   static platform(value: string): string { return RemoteShortcuts.platforms.includes(value) ? value : 'unknown'; }
-  static platformName(value: string): string { return value === 'windows' ? 'Windows' : value === 'macos' ? 'macOS' : value === 'linux' ? 'Linux' : tr('未知'); }
+  static platformName(value: string): string { return value === 'windows' ? 'Windows' : value === 'macos' ? 'macOS' : value === 'linux' ? 'Linux' :
+    value === 'harmonyos' ? 'HarmonyOS' : value === 'ios' ? 'iOS' : value === 'android' ? 'Android' : tr('未知'); }
   static modifierName(key: number, platform: string): string {
     return key === 17 ? 'Ctrl' : key === 16 ? 'Shift' : key === 18 ? (platform === 'macos' ? 'Option' : 'Alt') : key === 91 ? (platform === 'macos' ? 'Cmd' : platform === 'linux' ? 'Super' : 'Win') : '';
   }

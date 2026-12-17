@@ -1,0 +1,106 @@
+diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
+index e5a6c97..1a30edf 100644
+--- a/api/cpp/cbindgen.rs
++++ b/api/cpp/cbindgen.rs
+@@ -853,6 +853,7 @@ fn gen_corelib(
+             "slint_windowrc_position",
+             "slint_windowrc_set_logical_position",
+             "slint_windowrc_set_physical_position",
++            "slint_windowrc_on_file_dropped",
+             "slint_windowrc_size",
+             "slint_windowrc_set_logical_size",
+             "slint_windowrc_set_physical_size",
+diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
+index 91cce41..4cb3550 100644
+--- a/api/cpp/include/private/slint_window.h
++++ b/api/cpp/include/private/slint_window.h
+@@ -431,6 +431,17 @@ public:
+         return inner.set_rendering_notifier(std::forward<F>(callback));
+     }
+ 
++    /// Called once per file dropped by the operating system onto this window.
++    template<std::invocable<const SharedString &> F>
++    void on_file_dropped(F callback) const
++    {
++        private_api::assert_main_thread();
++        cbindgen_private::slint_windowrc_on_file_dropped(
++                &inner.handle(),
++                [](void *data, const SharedString *path) { (*static_cast<F *>(data))(*path); },
++                [](void *data) { delete static_cast<F *>(data); }, new F(std::move(callback)));
++    }
++
+     /// This function allows registering a callback that's invoked when the user tries to close
+     /// a window.
+     /// The callback has to return a CloseRequestResponse.
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index 9e01e35..f2575b4 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -1534,6 +1534,11 @@ impl WinitWindowAdapter {
+ 
+                 resized?;
+             }
++            WinitWindowEvent::DroppedFile(path) => {
++                if let Some(path) = path.to_str() {
++                    runtime_window.file_dropped.call(&(path.into(),));
++                }
++            }
+             WinitWindowEvent::CloseRequested => {
+                 self.window()
+                     .dispatch_event_with_result(corelib::platform::WindowEvent::CloseRequested)?;
+diff --git a/internal/core/window.rs b/internal/core/window.rs
+index 41ca642..38ae18d 100644
+--- a/internal/core/window.rs
++++ b/internal/core/window.rs
+@@ -733,6 +733,8 @@ pub struct WindowInner {
+     had_popup_on_press: Cell<bool>,
+     /// Bit mask of the buttons whose press an open menu blocked, indexed by `PointerEventButton as u8`.
+     buttons_blocked_by_menu: Cell<u8>,
++    /// Receives each native file dropped onto this window.
++    pub file_dropped: Callback<(SharedString,)>,
+     close_requested: Callback<(), CloseRequestResponse>,
+     click_state: ClickState,
+     ctx: core::cell::OnceCell<crate::SlintContext>,
+@@ -811,6 +813,7 @@ impl WindowInner {
+             overlays: Default::default(),
+             had_popup_on_press: Default::default(),
+             buttons_blocked_by_menu: Default::default(),
++            file_dropped: Default::default(),
+             close_requested: Default::default(),
+             click_state: ClickState::default(),
+             prevent_focus_change: Default::default(),
+@@ -2890,6 +2893,12 @@ pub mod ffi {
+         }
+     }
+ 
++    impl WithUserData<extern "C" fn(user_data: *mut c_void, path: &SharedString)> {
++        fn call(&self, path: &SharedString) {
++            (self.callback)(self.user_data, path)
++        }
++    }
++
+     impl WithUserData<extern "C" fn(user_data: *mut c_void, is_open: bool)> {
+         fn call(&self, is_open: bool) {
+             (self.callback)(self.user_data, is_open)
+@@ -3187,6 +3196,21 @@ pub mod ffi {
+         }
+     }
+ 
++    /// Registers a per-window native file drop handler.
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_on_file_dropped(
++        handle: *const WindowAdapterRcOpaque,
++        callback: extern "C" fn(user_data: *mut c_void, path: &SharedString),
++        drop_user_data: extern "C" fn(user_data: *mut c_void),
++        user_data: *mut c_void,
++    ) {
++        let handler = WithUserData { callback, drop_user_data, user_data };
++        let adapter = unsafe { &*(handle as *const Rc<dyn WindowAdapter>) };
++        WindowInner::from_pub(adapter.window()).file_dropped.set_handler(move |(path,)| {
++            handler.call(path);
++        });
++    }
++
+     /// C binding to the on_close_requested() API of Window
+     #[unsafe(no_mangle)]
+     pub unsafe extern "C" fn slint_windowrc_on_close_requested(

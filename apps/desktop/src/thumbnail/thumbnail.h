@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -34,6 +35,7 @@ class Thumbnail {
   static std::string LanRecordId(const std::string& address, unsigned port);
   static std::string IncomingCloudControllerId(const std::string& wire_id);
   static std::string IncomingRecordId(const std::string& controller_id, bool lan);
+  uint64_t PasswordRevision(const std::string& id);
   uint64_t RecordGeneration(const std::string& id);
   uint64_t ClaimRecordGeneration(const std::string& id);
   uint64_t ClaimRecordGeneration(const std::string& id, uint64_t expected);
@@ -54,17 +56,21 @@ class Thumbnail {
   Thumbnail(std::string save_path);
   explicit Thumbnail(std::string save_path, unsigned char* aes128_key,
                      unsigned char* aes128_iv);
+  bool Available() const { return available_; }
 
   // Serialized with writes so disabling also clears any in-flight preview.
   int SetSavePreviews(bool enabled);
 
   // Also records metadata without an image. Empty password means do not store
   // credentials (and clears any remembered password from a previous session).
+  // Saving the device can succeed even if its password could not be verified.
   int SaveToThumbnail(const char* nv12, int width, int height,
                       const std::string& remote_id,
                       const std::string& host_name, const std::string& password,
                       HostPlatform platform = HostPlatform::Unknown,
-                      const LanTarget* lan = nullptr, uint64_t generation = 0);
+                      const LanTarget* lan = nullptr, uint64_t generation = 0,
+                      uint64_t password_revision = 0, bool preserve_password = false,
+                      bool* password_failed = nullptr);
 
   // Merge late controller information without moving its connection time or
   // changing the outgoing credentials and preview for the same device.
@@ -75,6 +81,19 @@ class Thumbnail {
       std::vector<std::pair<std::string, Thumbnail::RecentConnection>>&
           recent_connections);
 
+#ifdef __APPLE__
+  bool PrepareMacKeychain(const std::string& cache_directory,
+                          const std::vector<std::string>& remembered_ids) const;
+#endif
+  enum class ConnectionOrigin { Foreground, Background };
+  std::string LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
+                                     const std::string& expected_fingerprint = {});
+  void RejectSavedPassword(const std::string& id, uint64_t generation, uint64_t revision);
+
+  // Read the pre-server history without changing its credentials. Keys are
+  // source filenames so the caller can remove each only after importing it.
+  bool LoadForImport(std::vector<std::pair<std::string, RecentConnection>>& records);
+
   // An existing destination wins when importing a legacy record or retrying.
   bool ImportRecord(const RecentConnection& record, std::filesystem::file_time_type modified);
 
@@ -84,6 +103,10 @@ class Thumbnail {
                    int target_width, int target_height,
                    std::vector<unsigned char>* rgba, int* width,
                    int* height) const;
+
+  enum class PasswordEditResult { Saved, MissingFingerprint, Failed };
+  PasswordEditResult EditConnectionPassword(const std::string& id, const std::string& password);
+  std::string UnlockHistoryKey(const std::string& id) const;
 
   int DeleteThumbnail(const std::string& filename_keyword);
 
@@ -108,30 +131,34 @@ class Thumbnail {
  private:
   int LoadThumbnailLocked(
       std::vector<std::pair<std::string, RecentConnection>>& connections);
-  bool WriteRecord(const RecentConnection& connection);
-  bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection);
+  enum class ReadMode { Load, List, Metadata, Edit, Import };
+  enum class WriteMode { Import, NewCredential, System, Pending, PreserveExisting };
+  bool WriteRecord(const RecentConnection& connection,
+                   std::optional<std::filesystem::file_time_type> modified = {},
+                   WriteMode mode = WriteMode::Import, bool* password_failed = nullptr);
+  bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection,
+                  ReadMode mode = ReadMode::Load, WriteMode* next_write = nullptr);
+  bool ReadLegacyFilename(const std::string& name, RecentConnection& connection);
+  std::string CredentialTarget(const std::string& id) const;
+  bool DeleteMetadata(const std::filesystem::path& path, bool legacy_password);
 
   std::vector<std::filesystem::path> FindThumbnailPath(
       const std::filesystem::path& directory);
 
-  std::string AES_encrypt(const std::string& plaintext, unsigned char* key,
-                          unsigned char* iv);
-
-  std::string AES_decrypt(const std::string& ciphertext, unsigned char* key,
-                          unsigned char* iv);
+  std::string DecryptLegacyPassword(const std::string& hex) const;
 
  private:
   mutable std::mutex mutex_;
   // Admission callbacks claim a session without waiting for filesystem I/O.
   std::mutex generation_mutex_;
   std::unordered_map<std::string, uint64_t> generations_;
+  std::unordered_map<std::string, uint64_t> password_revisions_;
   bool save_previews_ = true;
-  std::string save_path_ = "thumbnails/";
+  const std::string save_path_;
+  const bool available_;
 
   unsigned char aes128_key_[16];
   unsigned char aes128_iv_[16];
-  unsigned char ciphertext_[64];
-  unsigned char decryptedtext_[64];
 };
 }  // namespace crossdesk
 #endif

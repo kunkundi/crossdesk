@@ -24,6 +24,13 @@ inline auto GetSignalServerSettings(const ConfigCenter& config) {
                   : config.GetDefaultSignalServerPort());
 }
 
+// Proxy and verification clock changes require a new connection to the same ID namespace.
+inline auto GetSignalingRoute(const ConfigCenter& config) {
+  return std::make_pair(std::tuple_cat(GetSignalServerSettings(config),
+                                       std::make_tuple(config.IsRoughtimeEnabled())),
+                        config.GetProxySettings());
+}
+
 }  // namespace crossdesk
 
 #endif

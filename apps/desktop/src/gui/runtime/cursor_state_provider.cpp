@@ -134,6 +134,22 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
     if (bitmap) *bitmap = shared.bitmap;
     state->render_mode = shared.render_mode;
     state->hidden_reason = shared.hidden_reason;
+    // The portal's native stream can occupy a different slot after a
+    // backend switch. Its coordinates are already local to that stream.
+    if (shared.position.display_handle) {
+      for (size_t i = 0; i < displays.size(); ++i) {
+        const auto& display = displays[i];
+        if (display.handle != shared.position.display_handle ||
+            display.width <= 0 || display.height <= 0) {
+          continue;
+        }
+        state->display_id = static_cast<int>(i);
+        state->x = shared.position.x;
+        state->y = shared.position.y;
+        state->position_valid = true;
+        break;
+      }
+    }
     if (state->render_mode == CursorRenderMode::hidden &&
         impl_->pointer_presence.NoPointingDevice(nullptr, true)) {
       state->hidden_reason = CursorHiddenReason::no_pointing_device;

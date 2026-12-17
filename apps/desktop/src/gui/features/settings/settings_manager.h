@@ -10,6 +10,7 @@
 
 #include "thumbnail.h"
 #include "common/credential_cache.h"
+#include "common/server_identities.h"
 
 namespace crossdesk {
 
@@ -23,10 +24,13 @@ public:
 
   int Save();
   int Load();
+#if CROSSDESK_HAS_DEVICE_CLI
+  bool LoadDeviceStatus();
+#endif
   std::string ActiveIdentity() const;
   bool ApplyHostIdentity(const std::string& identity, bool self_hosted);
 
-  bool UpgradeHistory();
+  void UpgradeHistory();
   bool SelectHistoryServer();
   void ApplyPreviewPreference();
   const std::filesystem::path& HistoryDirectory() const { return history_directory_; }
@@ -44,7 +48,12 @@ public:
   // This must run when switching away from a self-hosted server so signal
   // callbacks are matched against the identity used by the replacement peer.
   bool ActivateCachedPublicIdentity();
-  void PersistSelfHostedIdentity(const char *client_id);
+  std::string ServerIdentity(const std::string& key) const;
+  std::string UnassignedIdentity() const;
+  bool HasPendingPasswordChange() const;
+  bool CheckServerStorage() const;
+  bool StoreAuthenticated(const std::string& key, const std::string& identity,
+                          bool reuse_legacy, bool publish);
 
   // Password rotation is deliberately persisted in two phases. The active
   // credential remains usable while the pending credential records the value
@@ -63,6 +72,8 @@ public:
   bool ClearPendingPasswordChange();
 
 private:
+  void LoadPreferences();
+
   using Aliases = std::unordered_map<std::string, std::string>;
   static int WriteAliases(const std::filesystem::path& path, const Aliases& aliases);
   static int ReadAliases(const std::filesystem::path& path, Aliases& aliases);
@@ -73,7 +84,11 @@ private:
   using CacheV2 = credential_cache::CacheV2;
   using CacheV3 = credential_cache::CacheV3;
 
-  int SaveLocked();
+  int SaveLocked(bool publish = true);
+  void LoadIdentitiesLocked(bool read_only = false);
+  bool BindLocked(const std::string& key, const std::string& identity, bool reuse);
+  std::string IdentityLocked(const std::string& key) const;
+  ServerIdentities identities_;
   bool ReadV3Locked();
   bool ReadV2Locked();
   void ActivateIdentity(const char *identity, bool self_hosted);
@@ -84,6 +99,7 @@ private:
   CacheV3 cache_v3_{};
   mutable std::mutex cache_mutex_;
   std::shared_ptr<Thumbnail> legacy_history_;
+  bool history_owner_recorded_ = false;
   std::filesystem::path history_directory_;
   std::map<std::filesystem::path, std::shared_ptr<Thumbnail>> history_stores_;
   std::optional<bool> save_previews_;

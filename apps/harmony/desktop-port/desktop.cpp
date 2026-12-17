@@ -134,7 +134,15 @@ void DesktopWindow::SetDensity(float value) {
   dirty = true;
 }
 slint::PointerEventButton PointerButton(int button) {
-  return button == 1 ? slint::PointerEventButton::Right : button == 2 ? slint::PointerEventButton::Middle : slint::PointerEventButton::Left;
+  using Button = slint::PointerEventButton;
+  switch (button) {
+    case 0: return Button::Left;
+    case 1: return Button::Right;
+    case 2: return Button::Middle;
+    case 3: return Button::Back;
+    case 4: return Button::Forward;
+    default: return Button::Other;
+  }
 }
 void DesktopWindow::ReleaseInput() {
   pointer.Cancel([this](int button, float x, float y) {
@@ -173,11 +181,15 @@ void Key(DesktopWindow& adapter, const Json& command) {
   else adapter.window().dispatch_key_release_event(slint::SharedString(key));
 }
 void Dispatch(const Json& command) {
-  if (command.value("op", "") == "tray") { HarmonyTray::Dispatch(command.value("text", "")); return; }
+  const auto op = command.value("op", "");
+  if (op == "tray") { HarmonyTray::Dispatch(command.value("text", "")); return; }
+  if (op == "colorMode") {
+    slint::cbindgen_private::crossdesk_slint_set_system_dark(command.at("dark").get<bool>());
+    return;
+  }
   const auto found = windows.find(command.value("id", 0));
   if (found == windows.end()) return;
   auto& adapter = *found->second;
-  const auto op = command.value("op", "");
   // ArkUI can finish a callback after Slint has focused another editor in the
   // same window. Window identity alone is not an input-session identity.
   if (command.contains("imeSession") && command.value("imeSession", uint64_t{0}) != adapter.ime_session) return;
@@ -322,6 +334,7 @@ napi_value Start(napi_env env, napi_callback_info info) {
       setenv("SSL_CERT_DIR", certificates.c_str(), 1);
       slint::cbindgen_private::crossdesk_slint_set_os_callback(OsRequest);
       slint::platform::set_platform(std::make_unique<DesktopPlatform>());
+      slint::cbindgen_private::crossdesk_slint_set_system_dark(Environment().value("dark", false));
       // GuiRuntime constructs worker controllers before Run(). They may log
       // immediately, so select an app-writable directory before construction.
       crossdesk::InitLogger(crossdesk::platform::GetLogPath("CrossDesk").string());

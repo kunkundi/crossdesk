@@ -188,6 +188,28 @@ void NoIngressTest() {
   Expect(!manager.listening() && !manager.ListeningOn("192.0.2.17"),
          "removing the last selected adapter must leave no incoming listener");
 }
+void ReadPolicyTest() {
+  Profile profile;
+  Expect(Identity::ReadListenerPolicy(profile.path) == ListenerPolicy{},
+         "an unprovisioned profile reads as the legacy wildcard");
+  Expect(Identity::ReadListenAll(profile.path),
+         "settings can read the legacy listen mode without an identity");
+  Expect(!fs::exists(profile.path),
+         "reading the listener preference must not provision an identity");
+  Identity identity(profile.path);
+  identity.Load();
+  const ListenerPolicy manual{false, AdapterIds{"tailscale0"}};
+  identity.SaveListenerPolicy(manual, {});
+  Expect(Identity::ReadListenerPolicy(profile.path) == manual,
+         "settings can read a saved manual selection without loading TLS");
+  Expect(!Identity::ReadListenAll(profile.path),
+         "the static reader keeps reporting non-wildcard mode");
+  auto state = json::parse(Read(profile.path / "identity.json"));
+  state["settings"]["listener_adapters"] = json::array({7});
+  Write(profile.path / "identity.json", state.dump());
+  ExpectFailure([&] { (void)Identity::ReadListenerPolicy(profile.path); },
+                "a malformed saved selection must fail closed before settings apply");
+}
 }  // namespace
 
 int main() {
@@ -199,6 +221,7 @@ int main() {
     AdapterMembershipTest();
     PersistenceTest();
     NoIngressTest();
+    ReadPolicyTest();
     std::cout << "LAN listener policy tests passed\n";
     return 0;
   } catch (const std::exception& error) {

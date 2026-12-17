@@ -43,7 +43,7 @@ struct LockedMouseMotion {
     const POINT point{
         std::lround(std::clamp(mouse.x, 0.f, 1.f) * (display.width - 1)),
         std::lround(std::clamp(mouse.y, 0.f, 1.f) * (display.height - 1))};
-    Mouse result{0, 0, mouse.s, mouse.flag, true, 0, 0};
+    Mouse result{0, 0, mouse.s, mouse.flag, true, 0, 0, mouse.wheel_delta};
     if (mouse.flag == MouseFlag::move && window == foreground &&
         EqualRect(&bounds, &current_bounds)) {
       result.dx = static_cast<float>(point.x - previous.x);

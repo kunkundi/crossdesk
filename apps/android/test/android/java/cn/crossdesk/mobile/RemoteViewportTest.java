@@ -66,6 +66,21 @@ public class RemoteViewportTest {
         assertEquals(281,viewport.offsetY(),EPSILON);
     }
 
+    @Test public void endingFixedPointerPanRestoresOrdinaryPanLimitsOnlyAfterADrag() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1000, 600, 1000, 600);
+        viewport.zoomBy(2, 750, 350);
+        assertFalse(viewport.endFixedPointerPan());
+        assertEquals(-250, viewport.offsetX(), EPSILON);
+        assertEquals(-50, viewport.offsetY(), EPSILON);
+
+        viewport.panDesktop(1000, 800, 900, 500);
+        assertTrue(viewport.endFixedPointerPan());
+        viewport.panBy(10000, -10000);
+        assertEquals(500, viewport.offsetX(), EPSILON);
+        assertEquals(-300, viewport.offsetY(), EPSILON);
+    }
+
     @Test public void scaleMatchesIosLimitsAndFinishingNearOneRestoresFit() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(1000,600,1000,600);
@@ -98,6 +113,37 @@ public class RemoteViewportTest {
         assertEquals(1,viewport.scale(),EPSILON);
         assertEquals(0,viewport.offsetX(),EPSILON);
         assertEquals(0,viewport.offsetY(),EPSILON);
+    }
+
+    @Test public void zoomedAbsolutePointerRevealsTheRightAndBottomEdgesWithoutAKeyboard() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1000, 600, 1000, 600);
+        assertFalse(viewport.panForAbsolutePointer(990, 590, 18));
+        viewport.zoomBy(2, 500, 300);
+        assertTrue(viewport.panForAbsolutePointer(990, 590, 18));
+        assertEquals(-8, viewport.offsetX(), EPSILON);
+        assertEquals(-8, viewport.offsetY(), EPSILON);
+
+        viewport.setFixedPicture(true);
+        assertFalse(viewport.panForAbsolutePointer(990, 590, 18));
+        assertEquals(-8, viewport.offsetX(), EPSILON);
+        assertEquals(-8, viewport.offsetY(), EPSILON);
+    }
+
+    @Test public void rotatingClampsTheMouseTipWithoutShiftingTheFittedVideo() {
+        RemoteViewport viewport = new RemoteViewport();
+        assertFalse(viewport.fit(900, 1600, 1920, 1080));
+        assertTrue(viewport.fit(1600, 900, 1920, 1080));
+        float x = viewport.clampMouseBarX(1, 1400);
+        float y = viewport.clampMouseBarY(1, 800);
+
+        assertEquals(1400f / 1600, x, EPSILON);
+        assertEquals(800f / 900, y, EPSILON);
+        assertEquals(.5f, viewport.clampMouseBarY(.5f, 800), EPSILON);
+        viewport.fitMouseBar(x, y, 1400, 800);
+        assertEquals(0, viewport.offsetX(), EPSILON);
+        assertEquals(0, viewport.offsetY(), EPSILON);
+        assertFalse(viewport.fit(1600, 900, 1280, 720));
     }
 
     @Test public void oddMarginsShareTheActualSurfaceCenterAtMaximumZoom() {

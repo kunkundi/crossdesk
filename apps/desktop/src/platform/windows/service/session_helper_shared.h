@@ -21,10 +21,20 @@ inline constexpr wchar_t kCrossDeskSessionHelperPipePrefix[] =
 inline constexpr wchar_t kCrossDeskSecureInputHelperPipePrefix[] =
     L"\\\\.\\pipe\\CrossDeskSecureInputHelper-";
 inline constexpr char kCrossDeskSessionHelperStatusCommand[] = "status";
+inline constexpr DWORD kActiveSessionPollMs = 250;
 inline constexpr char kCrossDeskSecureInputKeyboardCommandPrefix[] =
     "keyboard:";
 inline constexpr char kCrossDeskSecureInputMouseCommandPrefix[] = "mouse:";
 inline constexpr char kCrossDeskRelativeMouseCommandPrefix[] = "relative-mouse:";
+// Local IPC flags following legacy mouse flags 0..8. Older helpers reject these
+// instead of interpreting a high-resolution delta as a number of notches.
+inline constexpr int kServicePreciseWheelVertical = 9;
+inline constexpr int kServicePreciseWheelHorizontal = 10;
+// IPC 9/10 predate side buttons. Keep them distinct from the wire enum.
+inline constexpr int kServiceBackDown = 11;
+inline constexpr int kServiceBackUp = 12;
+inline constexpr int kServiceForwardDown = 13;
+inline constexpr int kServiceForwardUp = 14;
 inline constexpr char kCrossDeskSecureInputCaptureCommandPrefix[] = "capture:";
 inline constexpr char kCrossDeskSecureInputCaptureStartCommandPrefix[] =
     "capture-start:";

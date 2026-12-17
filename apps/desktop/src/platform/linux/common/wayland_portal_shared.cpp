@@ -1,6 +1,9 @@
 #include "wayland_portal_shared.h"
 
 #include <chrono>
+#include <cmath>
+#include <cstring>
+#include <memory>
 #include <mutex>
 
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
@@ -49,97 +52,210 @@ void LogCloseDbusError(const char* action, DBusError* error) {
   }
 }
 
-struct SessionClosedState {
-  std::string session_handle;
-  bool received = false;
-};
-
-DBusHandlerResult HandleSessionClosedSignal(DBusConnection* connection,
-                                            DBusMessage* message,
-                                            void* user_data) {
-  (void)connection;
-  auto* state = static_cast<SessionClosedState*>(user_data);
-  if (!state || !message) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  if (!dbus_message_is_signal(message, kPortalSessionInterface, "Closed")) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  const char* path = dbus_message_get_path(message);
-  if (!path || state->session_handle != path) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  state->received = true;
-  return DBUS_HANDLER_RESULT_HANDLED;
-}
-
-bool BeginSessionClosedWatch(DBusConnection* connection,
-                             const std::string& session_handle,
-                             SessionClosedState* state,
-                             std::string* match_rule_out) {
-  if (!connection || session_handle.empty() || !state || !match_rule_out) {
-    return false;
-  }
-
-  state->session_handle = session_handle;
-  state->received = false;
-  DBusError error;
-  dbus_error_init(&error);
-  const std::string match_rule =
-      "type='signal',interface='" + std::string(kPortalSessionInterface) +
-      "',member='Closed',path='" + session_handle + "'";
-  dbus_bus_add_match(connection, match_rule.c_str(), &error);
-  if (dbus_error_is_set(&error)) {
-    LogCloseDbusError("dbus_bus_add_match(Session.Closed)", &error);
-    dbus_error_free(&error);
-    return false;
-  }
-
-  dbus_connection_add_filter(connection, HandleSessionClosedSignal, state,
-                             nullptr);
-  *match_rule_out = match_rule;
+bool ReadStreamInteger(DBusMessageIter* iter, int* value) {
+  const int type = dbus_message_iter_get_arg_type(iter);
+  if (type != DBUS_TYPE_INT32 && type != DBUS_TYPE_UINT32) return false;
+  dbus_message_iter_get_basic(iter, value);
   return true;
 }
 
-void EndSessionClosedWatch(DBusConnection* connection, SessionClosedState* state,
-                           const std::string& match_rule) {
-  if (!connection || !state || match_rule.empty()) {
+// The portal forwards absolute coordinates to Mutter in stream pixels. Its
+// published monitor position and bounds, however, come from the logical layout.
+double MutterAbsoluteScale(DBusConnection* connection,
+                           const std::string& session, int x, int y) {
+  using Message = std::unique_ptr<DBusMessage, decltype(&dbus_message_unref)>;
+  // A Mutter desktop can also run other portal implementations. Only apply
+  // its legacy coordinate conversion to a session exported by the GNOME
+  // backend.
+  Message probe(dbus_message_new_method_call(
+                    "org.freedesktop.impl.portal.desktop.gnome",
+                    session.c_str(), DBUS_INTERFACE_PROPERTIES, "Get"),
+                dbus_message_unref);
+  if (!probe) return 1.0;
+  dbus_message_set_auto_start(probe.get(), false);
+  const char* interface = "org.freedesktop.impl.portal.Session";
+  const char* property = "version";
+  dbus_message_append_args(probe.get(), DBUS_TYPE_STRING, &interface,
+                           DBUS_TYPE_STRING, &property, DBUS_TYPE_INVALID);
+  Message version(dbus_connection_send_with_reply_and_block(
+                      connection, probe.get(), 1000, nullptr),
+                  dbus_message_unref);
+  if (!version || !dbus_message_has_signature(version.get(), "v")) return 1.0;
+
+  constexpr char service[] = "org.gnome.Mutter.DisplayConfig";
+  Message request(
+      dbus_message_new_method_call(service, "/org/gnome/Mutter/DisplayConfig",
+                                   service, "GetCurrentState"),
+      dbus_message_unref);
+  if (!request) return 1.0;
+  dbus_message_set_auto_start(request.get(), false);
+  Message reply(dbus_connection_send_with_reply_and_block(
+                    connection, request.get(), 1000, nullptr),
+                dbus_message_unref);
+  if (!reply || !dbus_message_has_signature(
+                    reply.get(),
+                    "ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv}"))
+    return 1.0;
+
+  DBusMessageIter args, monitors, props;
+  dbus_message_iter_init(reply.get(), &args);
+  dbus_message_iter_next(&args);  // Skip the serial and physical monitor list.
+  dbus_message_iter_next(&args);
+  dbus_message_iter_recurse(&args, &monitors);
+  dbus_message_iter_next(&args);
+  dbus_message_iter_recurse(&args, &props);
+  while (dbus_message_iter_get_arg_type(&props) == DBUS_TYPE_DICT_ENTRY) {
+    DBusMessageIter entry, value;
+    const char* key = nullptr;
+    dbus_message_iter_recurse(&props, &entry);
+    dbus_message_iter_get_basic(&entry, &key);
+    if (std::strcmp(key, "layout-mode") == 0) {
+      dbus_message_iter_next(&entry);
+      dbus_message_iter_recurse(&entry, &value);
+      uint32_t mode = 0;
+      if (dbus_message_iter_get_arg_type(&value) != DBUS_TYPE_UINT32)
+        return 1.0;
+      dbus_message_iter_get_basic(&value, &mode);
+      if (mode != 1)
+        return 1.0;  // Physical layout uses unscaled absolute motion.
+      break;
+    }
+    dbus_message_iter_next(&props);
+  }
+  while (dbus_message_iter_get_arg_type(&monitors) == DBUS_TYPE_STRUCT) {
+    DBusMessageIter monitor;
+    dbus_message_iter_recurse(&monitors, &monitor);
+    int32_t left, top;
+    dbus_message_iter_get_basic(&monitor, &left);
+    dbus_message_iter_next(&monitor);
+    dbus_message_iter_get_basic(&monitor, &top);
+    if (left == x && top == y) {
+      double scale;
+      dbus_message_iter_next(&monitor);
+      dbus_message_iter_get_basic(&monitor, &scale);
+      return std::isfinite(scale) && scale > 0 ? scale : 1.0;
+    }
+    dbus_message_iter_next(&monitors);
+  }
+  return 1.0;
+}
+
+#endif
+}  // namespace
+
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+WaylandPortalStream ReadWaylandPortalStream(DBusConnection* connection,
+                                            const std::string& session,
+                                            DBusMessageIter* streams) {
+  WaylandPortalStream result;
+  DBusMessageIter items, stream, props;
+  if (dbus_message_iter_get_arg_type(streams) != DBUS_TYPE_ARRAY) return result;
+  dbus_message_iter_recurse(streams, &items);
+  if (dbus_message_iter_get_arg_type(&items) != DBUS_TYPE_STRUCT) return result;
+  dbus_message_iter_recurse(&items, &stream);
+  if (dbus_message_iter_get_arg_type(&stream) != DBUS_TYPE_UINT32)
+    return result;
+  dbus_message_iter_get_basic(&stream, &result.id);
+  if (!dbus_message_iter_next(&stream) ||
+      dbus_message_iter_get_arg_type(&stream) != DBUS_TYPE_ARRAY)
+    return result;
+  dbus_message_iter_recurse(&stream, &props);
+
+  int logical_width = 0, logical_height = 0;
+  int x = 0, y = 0;
+  bool has_position = false;
+  while (dbus_message_iter_get_arg_type(&props) == DBUS_TYPE_DICT_ENTRY) {
+    DBusMessageIter entry, value, pair;
+    const char* key = nullptr;
+    dbus_message_iter_recurse(&props, &entry);
+    if (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_STRING) break;
+    dbus_message_iter_get_basic(&entry, &key);
+    if (!dbus_message_iter_next(&entry) ||
+        dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_VARIANT)
+      break;
+    dbus_message_iter_recurse(&entry, &value);
+    if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_STRUCT) {
+      dbus_message_iter_recurse(&value, &pair);
+      int first, second;
+      if (ReadStreamInteger(&pair, &first) && dbus_message_iter_next(&pair) &&
+          ReadStreamInteger(&pair, &second)) {
+        if (std::strcmp(key, "position") == 0) {
+          x = first;
+          y = second;
+          has_position = true;
+        } else if (std::strcmp(key, "logical_size") == 0) {
+          logical_width = first;
+          logical_height = second;
+        } else if (std::strcmp(key, "size") == 0) {
+          result.width = first;
+          result.height = second;
+        }
+      }
+    }
+    dbus_message_iter_next(&props);
+  }
+  if (logical_width > 0 && logical_height > 0) {
+    result.width = logical_width;
+    result.height = logical_height;
+  } else if (has_position && result.width > 0 && result.height > 0) {
+    result.absolute_scale = MutterAbsoluteScale(connection, session, x, y);
+  }
+  return result;
+}
+
+struct WaylandPortalClosedWatch::Filter {
+  static DBusHandlerResult OnSignal(DBusConnection*, DBusMessage* message, void* data) {
+    auto& watch = *static_cast<WaylandPortalClosedWatch*>(data);
+    if (dbus_message_is_signal(message, kPortalSessionInterface, "Closed") &&
+        dbus_message_has_path(message, watch.session_.c_str())) {
+      watch.closed_ = true;
+      return DBUS_HANDLER_RESULT_HANDLED;
+    }
+    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+  }
+};
+
+WaylandPortalClosedWatch::WaylandPortalClosedWatch(DBusConnection* connection,
+                                                   const std::string& session)
+    : connection_(connection), session_(session) {
+  const auto rule = "type='signal',sender='org.freedesktop.portal.Desktop',"
+                    "interface='org.freedesktop.portal.Session',member='Closed',path='" + session + "'";
+  DBusError error = DBUS_ERROR_INIT;
+  dbus_bus_add_match(connection_, rule.c_str(), &error);
+  if (dbus_error_is_set(&error)) {
+    LogCloseDbusError("dbus_bus_add_match(Session.Closed)", &error);
+    dbus_error_free(&error);
     return;
   }
-
-  dbus_connection_remove_filter(connection, HandleSessionClosedSignal, state);
-
-  DBusError remove_error;
-  dbus_error_init(&remove_error);
-  dbus_bus_remove_match(connection, match_rule.c_str(), &remove_error);
-  if (dbus_error_is_set(&remove_error)) {
-    dbus_error_free(&remove_error);
+  match_rule_ = rule;
+  if (!dbus_connection_add_filter(connection_, Filter::OnSignal, this, nullptr)) {
+    dbus_bus_remove_match(connection_, rule.c_str(), nullptr);
+    match_rule_.clear();
   }
 }
 
-void WaitForSessionClosed(DBusConnection* connection, SessionClosedState* state,
-                          int timeout_ms = kPortalCloseWaitMs) {
-  if (!connection || !state) {
-    return;
-  }
+WaylandPortalClosedWatch::~WaylandPortalClosedWatch() {
+  if (match_rule_.empty()) return;
+  dbus_connection_remove_filter(connection_, Filter::OnSignal, this);
+  dbus_bus_remove_match(connection_, match_rule_.c_str(), nullptr);
+}
 
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-  while (!state->received && std::chrono::steady_clock::now() < deadline) {
-    dbus_connection_read_write(connection, 100);
-    while (dbus_connection_dispatch(connection) == DBUS_DISPATCH_DATA_REMAINS) {
-    }
-  }
+bool WaylandPortalClosedWatch::Poll(int timeout_ms) {
+  if (match_rule_.empty() || closed_) return true;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+  do {
+    if (!dbus_connection_read_write(connection_, timeout_ms)) return true;
+    while (dbus_connection_dispatch(connection_) == DBUS_DISPATCH_DATA_REMAINS) {}
+    if (closed_) return true;
+    timeout_ms = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now()).count());
+  } while (timeout_ms > 0);
+  return false;
 }
 #endif
 
-}  // namespace
-
-uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
-  uint32_t devices = 2;  // Preserve pointer-only requests on older portals.
+std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
+  std::optional<uint32_t> devices;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   auto* request = dbus_message_new_method_call(kPortalBusName, "/org/freedesktop/portal/desktop",
       "org.freedesktop.DBus.Properties", "Get");
@@ -156,7 +272,7 @@ uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
       if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
         uint32_t available = 0;
         dbus_message_iter_get_basic(&value, &available);
-        devices |= available & 4u;  // TOUCHSCREEN
+        devices = available;
       }
     }
     dbus_message_unref(reply);
@@ -165,9 +281,14 @@ uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
   return devices;
 }
 
+uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
+  // Preserve pointer-only requests on older portals and add touch when supported.
+  return 2u | (AvailableWaylandDeviceTypes(connection).value_or(0) & 4u);
+}
+
 bool PublishSharedWaylandPortalSession(
     const SharedWaylandPortalSessionInfo& info) {
-  if (!info.connection || info.session_handle.empty() || info.stream_id == 0) {
+  if (!info.connection || info.session_handle.empty() || info.stream.id == 0) {
     return false;
   }
 
@@ -256,11 +377,7 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
   }
 
   if (!session_handle.empty()) {
-    SessionClosedState close_state;
-    std::string close_match_rule;
-    const bool watching_closed = BeginSessionClosedWatch(
-        connection, session_handle, &close_state, &close_match_rule);
-
+    WaylandPortalClosedWatch closed(connection, session_handle);
     DBusMessage* message = dbus_message_new_method_call(
         kPortalBusName, session_handle.c_str(), kPortalSessionInterface,
         "Close");
@@ -279,19 +396,8 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
       dbus_message_unref(message);
     }
 
-    if (watching_closed) {
-      WaitForSessionClosed(connection, &close_state);
-      if (!close_state.received) {
-        LOG_WARN("Timed out waiting for portal session to close: {}",
-                 session_handle);
-        LOG_WARN("Forcing local teardown without waiting for Session.Closed: {}",
-                 session_handle);
-        EndSessionClosedWatch(connection, &close_state, close_match_rule);
-      } else {
-        EndSessionClosedWatch(connection, &close_state, close_match_rule);
-        LOG_INFO("Portal session closed: {}", session_handle);
-      }
-    }
+    if (!closed.Poll(kPortalCloseWaitMs))
+      LOG_WARN("Timed out waiting for portal session to close: {}", session_handle);
   }
 
   dbus_connection_close(connection);
