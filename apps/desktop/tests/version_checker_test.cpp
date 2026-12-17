@@ -1,6 +1,6 @@
 #include "version_checker.h"
 #include "linux_update_download.h"
-#include "updater/update_core.h"
+#include "updater/update_package_names.h"
 
 #include <nlohmann/json.hpp>
 #include <chrono>

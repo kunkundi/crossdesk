@@ -2,7 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "updater/update_core.h"
+#include "updater/update_package_names.h"
 
 namespace crossdesk {
 

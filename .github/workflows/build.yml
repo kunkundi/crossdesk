@@ -681,7 +681,7 @@ jobs:
           Choose one package for your distribution and architecture; every package contains the complete CrossDesk application:
           - Debian/Ubuntu standard (recommended): crossdesk-linux-ARCH-VERSION.deb, for existing desktops.
           - Debian/Ubuntu virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.deb, which additionally installs Xfce, Xvfb and D-Bus session tools through APT.
-          - Arch Linux standard (recommended): crossdesk-linux-ARCH-VERSION.pkg.tar.zst, for existing desktops. Install with `sudo pacman -U`.
+          - Arch Linux standard (recommended): crossdesk-linux-ARCH-VERSION.pkg.tar.zst, for existing desktops. Install with \`sudo pacman -U\`.
           - Arch Linux virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.pkg.tar.zst, which additionally requires Xvfb, Xfce and D-Bus session tools.
           The packages replace each other and preserve user settings. Installation does not switch your default desktop or start a virtual session.
           In-app updates use APT for DEB packages and pacman for Arch packages; both require polkit (pkexec) authorization.
