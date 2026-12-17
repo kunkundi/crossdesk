@@ -11,12 +11,35 @@
 #include <utility>
 
 #include "desktop_transition_policy.h"
+#include "display_info.h"
 #include "interactive_desktop.h"
 #include "rd_log.h"
+#include "screen_capturer/display_label.h"
 #include "unattended_security.h"
+#include "windows_thread_dpi.h"
 
 namespace crossdesk {
 namespace {
+
+struct InputDisplayLookup {
+  const std::string& name;
+  std::optional<RECT> bounds;
+
+  bool Read(HMONITOR monitor) {
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(monitor, &info) || IsRectEmpty(&info.rcMonitor) ||
+        GetDisplayLabel(info.szDevice) != name)
+      return false;
+    bounds = info.rcMonitor;
+    return true;
+  }
+
+  static BOOL CALLBACK Visit(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
+    auto& lookup = *reinterpret_cast<InputDisplayLookup*>(context);
+    return lookup.Read(monitor) ? FALSE : TRUE;
+  }
+};
 
 bool IsVMwareWindow(HWND window) {
   wchar_t name[64]{};
@@ -163,6 +186,18 @@ class UserDesktopInputWorker {
 };
 
 }  // namespace
+
+std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display) {
+  if (display.width <= 0 || display.height <= 0 || display.name.empty()) return {};
+  ScopedWindowsPhysicalCoordinates coordinates;
+  InputDisplayLookup lookup{display.name, std::nullopt};
+  // Capture can still hold an old handle when Windows replaces it during a
+  // mode switch. Find the same output instead of following the primary display.
+  if (!display.handle || !lookup.Read(static_cast<HMONITOR>(display.handle)))
+    EnumDisplayMonitors(nullptr, nullptr, InputDisplayLookup::Visit,
+                        reinterpret_cast<LPARAM>(&lookup));
+  return lookup.bounds;
+}
 
 bool ShouldTryUserDesktopInput(bool consent, bool service_available,
                                WindowsInputKind kind,

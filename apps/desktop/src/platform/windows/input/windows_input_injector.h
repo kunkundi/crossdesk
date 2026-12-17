@@ -9,7 +9,14 @@
 
 #include <Windows.h>
 
+#include <optional>
+
 namespace crossdesk {
+
+class DisplayInfo;
+
+// Resolve the negotiated display against the current physical desktop bounds.
+std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display);
 
 // Opt in only on the remote input worker. UI/hook callers keep using the
 // fallback worker. Desktop attachment is still checked for each injection.
