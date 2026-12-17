@@ -67,7 +67,7 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   feed(c,{type:'data',connection:connect.connection,message:{type:3,host_info:{host_name:'Desktop',platform:'windows',app_version:'1.6.1',supports_video_settings:true,displays:[{name:'Display1'}]}}});
   assert(c.video.supported);assert(commands.some(c=>c.op==='videoSettings'));assert.equal(c.state.displays.length,1);
   c.updateVideo(1,60);const settings=commands.filter(c=>c.op==='videoSettings').at(-1);
-  feed(c,{type:'data',connection:connect.connection,message:{type:12,video_settings:{quality:settings.quality,frame_rate:60,preference:settings.preference,request_id:settings.request,accepted:false}}});
+  feed(c,{type:'data',connection:connect.connection,message:{type:12,video_settings:{quality:settings.quality,frame_rate:60,preference:2,request_id:settings.request,accepted:false}}});
   assert.equal(c.state.videoRate,30);assert(c.video.failed);
   c.background();await flush();assert(c.state.ready);assert(!commands.slice(-2).some(c=>c.op==='disconnect'));assert(commands.some(c=>c.op==='release'));
   c.resume();await flush();c.end('');await c.requestConnection('987654321');

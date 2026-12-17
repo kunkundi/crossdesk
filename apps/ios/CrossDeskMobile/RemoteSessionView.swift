@@ -2617,12 +2617,6 @@ private struct FloatingVideoSettings: View {
                         get: { session.videoSettings.selection.frameRate },
                         set: { session.updateVideoSettings(frameRate: $0) }
                        ))
-            settingRow(NSLocalizedString("画面偏好", comment: ""), options: VideoAdaptationPolicy.allCases.map(\.title),
-                       values: VideoAdaptationPolicy.allCases.map { $0.bridgeValue.rawValue },
-                       selection: Binding(
-                        get: { session.videoSettings.selection.preference },
-                        set: { session.updateVideoSettings(preference: $0) }
-                       ))
         }
         .padding(.vertical, 2)
         .sheet(isPresented: $showingResolutions) {

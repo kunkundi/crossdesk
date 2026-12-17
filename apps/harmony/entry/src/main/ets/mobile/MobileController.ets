@@ -119,7 +119,6 @@ export class MobileState {
   devicePreferencesEnabled: boolean = false;
   muted: boolean = false;
   previews: boolean = false;
-  videoPreference: number = 1;
   autoRotate: boolean = true;
   lockedLandscape: boolean = false;
   autoPictureInPicture: boolean = true;
@@ -151,7 +150,6 @@ export class MobileState {
   clipboardStatus: string = '';
   videoQuality: number = 1;
   videoRate: number = 30;
-  videoSelectedPreference: number = 1;
   videoSupported: boolean = false;
   highFrameRate: boolean = false;
   videoFeedback: string = '';
@@ -668,12 +666,11 @@ export class MobileController {
     this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
     this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
     this.state.nativeTouch = custom?.nativeTouch ?? this.store.flag('nativeTouch');
-    this.state.videoPreference = custom?.videoPreference ?? this.store.number('videoPreference', 1);
     this.state.defaultQuality = custom?.defaultQuality ?? this.store.number('defaultVideoQuality', -1);
     this.state.defaultRate = custom?.defaultRate ?? this.store.number('defaultVideoRate', 30);
     let edge = 1920;
     try { const screen = display.getDefaultDisplaySync(); edge = Math.max(screen.width, screen.height); } catch {}
-    const settings = new VideoSettings(this.state.videoPreference, edge, this.state.defaultQuality, this.state.defaultRate);
+    const settings = new VideoSettings(edge, this.state.defaultQuality, this.state.defaultRate);
     this.state.recommendedQuality = settings.recommended;
     return settings;
   }
@@ -683,7 +680,7 @@ export class MobileController {
       fixedMousePointer: s.fixedMousePointer, mouseBarFollowsPointer: s.mouseBarFollowsPointer, invertWheel: s.invertWheel,
       swapMacCtrlCmd: s.swapMacCtrlCmd,
       fixedPicture: s.fixedPicture, autoRotate: s.autoRotate, lockedLandscape: s.lockedLandscape,
-      gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
+      gameMode: s.gameMode, nativeTouch: s.nativeTouch,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }
   setDevicePreferencesEnabled(enabled: boolean): void {
@@ -703,9 +700,10 @@ export class MobileController {
   setDefaultRate(value: number): void { this.state.defaultRate = value; this.saveSetting('defaultVideoRate', value); }
   setFixedPicture(value: boolean): void { this.state.fixedPicture = value; this.saveSetting('fixedPicture', value); }
   updateVideo(field: number, value: number): void {
+    if (field !== 0 && field !== 1) return;
     const old = this.video.selection;
-    const next: VideoValues = { quality: field === 0 ? value : old.quality, frameRate: field === 1 ? value : old.frameRate, preference: field === 2 ? value : old.preference };
-    this.sendVideo(next, field === 0 ? VideoSettings.SAVE_QUALITY : field === 1 ? VideoSettings.SAVE_RATE : VideoSettings.SAVE_PREFERENCE);
+    const next: VideoValues = { quality: field === 0 ? value : old.quality, frameRate: field === 1 ? value : old.frameRate };
+    this.sendVideo(next, field === 0 ? VideoSettings.SAVE_QUALITY : VideoSettings.SAVE_RATE);
   }
   retryVideo(): void {
     if (this.video.failed) this.sendVideo(this.video.lastRequested, this.video.lastSaveFields);
@@ -713,7 +711,7 @@ export class MobileController {
   private sendVideo(next: VideoValues, fields: number): void {
     if (!this.state.ready || !this.state.consent) return;
     const id = this.video.begin(next, fields); if (id < 0) return;
-    this.send({ op: 'videoSettings', quality: next.quality, frameRate: next.frameRate, preference: next.preference, request: id });
+    this.send({ op: 'videoSettings', quality: next.quality, frameRate: next.frameRate, request: id });
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout);
     this.settingsTimeout = setTimeout(() => { this.video.expire(id); this.syncVideo(); }, 5000); this.syncVideo();
   }
@@ -747,7 +745,6 @@ export class MobileController {
     this.state.resolutionFeedback = this.resolutions.feedback();
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
-  setPreference(value: number): void { this.state.videoPreference = value; this.saveSetting('videoPreference', value); }
   setForceRelay(value: boolean): void {
     this.store.put('forceRelay', value);
     this.state.forceRelay = value;
@@ -921,7 +918,7 @@ export class MobileController {
   }
   private syncVideo(): void {
     this.state.videoQuality = this.video.selection.quality; this.state.videoRate = this.video.selection.frameRate;
-    this.state.videoSelectedPreference = this.video.selection.preference; this.state.videoSupported = this.video.supported;
+    this.state.videoSupported = this.video.supported;
     this.state.highFrameRate = this.video.highFrameRate;
     this.state.videoFeedback = this.video.feedback();
     this.state.showVideoSelection = this.video.pending || this.video.appliedRequestId >= 0;
@@ -1205,10 +1202,10 @@ export class MobileController {
     }
     if (message.type === 12 && message.video_settings) {
       const v = message.video_settings;
-      const fields = this.video.receive({ quality: v.quality, frameRate: v.frame_rate, preference: v.preference }, v.request_id, v.accepted === true);
+      if (!Number.isInteger(v.preference) || v.preference < 0 || v.preference > 2) return;
+      const fields = this.video.receive({ quality: v.quality, frameRate: v.frame_rate }, v.request_id, v.accepted === true);
       if ((fields & VideoSettings.SAVE_QUALITY) !== 0) this.setDefaultQuality(v.quality);
       if ((fields & VideoSettings.SAVE_RATE) !== 0) this.setDefaultRate(v.frame_rate);
-      if ((fields & VideoSettings.SAVE_PREFERENCE) !== 0) this.setPreference(v.preference);
       if (!this.video.pending && this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.syncVideo(); return;
     }
     if (message.type === 16 && message.display_resolution && message.display_resolutions) {

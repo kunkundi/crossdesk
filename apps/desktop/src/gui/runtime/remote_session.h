@@ -302,7 +302,7 @@ struct RemoteSession {
   std::mutex video_settings_mutex_;
   ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
-  static constexpr VideoSettings kDefaultVideoSettings{2, 60, 1};
+  static constexpr VideoSettings kDefaultVideoSettings{2, 60, kAutomaticVideoPreference};
   VideoSettings video_settings_ = kDefaultVideoSettings;
   // The initial capability negotiation is automatic. Only later requests
   // come from the user's video settings menu.

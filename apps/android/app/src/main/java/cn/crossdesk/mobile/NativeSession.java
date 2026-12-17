@@ -666,7 +666,7 @@ final class NativeSession implements AutoCloseable {
     }
     void videoSettings(RemoteVideoSettings.Values settings,long requestId){
         if(!settings.valid()||requestId<0||requestId>0xffffffffL)return;
-        execute(()->{if(connected&&!nVideoSettings(handle,settings.quality,settings.frameRate,settings.preference,requestId))ui(()->listener.data(settings.status(requestId,false)));});
+        execute(()->{if(connected&&!nVideoSettings(handle,settings.quality,settings.frameRate,requestId))ui(()->listener.data(settings.status(requestId,false)));});
     }
     void displayResolution(RemoteDisplayResolutions.Request request){
         execute(()->{if(viewOnly||!connected||!nDisplayResolution(handle,request.displayId,request.displayKey,request.mode.width,request.mode.height,request.id))ui(()->listener.displayResolutionFailed(request.id));});
@@ -873,7 +873,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nControl(long handle, int type, int value);
     private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
-    private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
+    private static native boolean nVideoSettings(long handle,int quality,int frameRate,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);
     private static native boolean nPresenceRequest(long handle,byte[] data);
     private static native boolean nClipboard(long handle, byte[] data);

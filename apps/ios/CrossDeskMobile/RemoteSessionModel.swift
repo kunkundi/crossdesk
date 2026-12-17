@@ -48,55 +48,6 @@ enum MouseControlMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
-    case frameRatePriority
-    case qualityPriority
-    case balanced
-
-    private static let defaultsKey = "crossdesk.mobile.video-adaptation-policy"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .frameRatePriority: return NSLocalizedString("帧率优先", comment: "")
-        case .qualityPriority: return NSLocalizedString("画质优先", comment: "")
-        case .balanced: return NSLocalizedString("平衡", comment: "")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .frameRatePriority:
-            return NSLocalizedString("优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。", comment: "")
-        case .qualityPriority:
-            return NSLocalizedString("始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。", comment: "")
-        case .balanced:
-            return NSLocalizedString("兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。", comment: "")
-        }
-    }
-
-    var bridgeValue: CrossDeskVideoAdaptationPolicy {
-        switch self {
-        case .frameRatePriority: return .frameRatePriority
-        case .qualityPriority: return .qualityPriority
-        case .balanced: return .balanced
-        }
-    }
-
-    static var saved: VideoAdaptationPolicy {
-        guard let rawValue = UserDefaults.standard.string(forKey: defaultsKey),
-              let policy = VideoAdaptationPolicy(rawValue: rawValue) else {
-            return .qualityPriority
-        }
-        return policy
-    }
-
-    func save() {
-        UserDefaults.standard.set(rawValue, forKey: Self.defaultsKey)
-    }
-}
-
 struct MobileSessionPreferences: Codable {
     struct OrbPlacement: Codable {
         let dockedLeading: Bool
@@ -168,7 +119,6 @@ struct MobileSessionPreferences: Codable {
     var fixedPicture = false
     var gameMode = false
     var nativeTouch = false
-    var videoAdaptationPolicy = VideoAdaptationPolicy.qualityPriority
     var savedVideoQuality = -1
     var savedVideoRate = 30
 
@@ -197,7 +147,6 @@ struct MobileSessionPreferences: Codable {
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
-                    videoAdaptationPolicy: .saved,
                     savedVideoQuality: defaults.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1,
                     savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30)
     }
@@ -206,7 +155,6 @@ struct MobileSessionPreferences: Codable {
         let defaults = UserDefaults.standard
         let encoder = JSONEncoder()
         mouseControlMode.save()
-        videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(gameMouseVisible, forKey: "crossdesk.mobile.game-mouse-visible")
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
@@ -941,7 +889,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         } else if signalConnected {
             signalStatus = NSLocalizedString("已连接服务器", comment: ""); signalHasError = false
         }
-        bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
                          signalPort: configuration.signalPort, proxy: signalingProxy, full: proxyRemoteSession)
         return true
@@ -998,7 +945,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         let device = devicePreferences(for: key)
         activeProfileKey = device == nil ? nil : key
         preferences = device ?? .global
-        bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         resetVideoSettings()
         cancelPresenceProbe()
         activeHistory = history
@@ -1714,16 +1660,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         return ""
     }
 
-    func updateVideoSettings(quality: Int? = nil, frameRate: Int? = nil,
-                             preference: Int? = nil) {
+    func updateVideoSettings(quality: Int? = nil, frameRate: Int? = nil) {
         var settings = videoSettings.selection
         if let quality { settings.quality = quality }
         if let frameRate { settings.frameRate = frameRate }
-        if let preference { settings.preference = preference }
         var fields: VideoDefaultFields = []
         if quality != nil { fields.insert(.quality) }
         if frameRate != nil { fields.insert(.frameRate) }
-        if preference != nil { fields.insert(.preference) }
         sendVideoSettings(settings, saving: fields)
     }
 
@@ -1738,7 +1681,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         videoSettingsTimeoutTask?.cancel()
         bridge.sendVideoSettings(quality: settings.quality,
                                  frameRate: settings.frameRate,
-                                 preference: settings.preference,
                                  requestID: requestID)
         videoSettingsTimeoutTask = Task { @MainActor [weak self] in
             do {
@@ -1794,25 +1736,21 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         videoSettingsTimeoutTask?.cancel()
         videoSettingsTimeoutTask = nil
         videoSettings = RemoteVideoSettingsState(
-            preference: preferences.videoAdaptationPolicy.bridgeValue.rawValue, recommended: recommendedVideoQuality,
+            recommended: recommendedVideoQuality,
             savedQuality: preferences.savedVideoQuality, savedRate: preferences.savedVideoRate)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
                    didReceiveVideoSettingsQuality quality: Int,
-                   frameRate: Int, preference: Int,
+                   frameRate: Int,
                    requestID: UInt32, accepted: Bool) {
         guard hasNetworkConsent, isConnected else { return }
-        let confirmed = RemoteVideoSettings(quality: quality, frameRate: frameRate, preference: preference)
+        let confirmed = RemoteVideoSettings(quality: quality, frameRate: frameRate)
         let fields = videoSettings.receive(confirmed, requestID: requestID, accepted: accepted)
         if !fields.isEmpty {
             editSessionPreferences { value in
                 if fields.contains(.quality) { value.savedVideoQuality = quality }
                 if fields.contains(.frameRate) { value.savedVideoRate = frameRate }
-                if fields.contains(.preference),
-                   let policy = VideoAdaptationPolicy.allCases.first(where: { $0.bridgeValue.rawValue == preference }) {
-                    value.videoAdaptationPolicy = policy
-                }
             }
         }
         if !videoSettings.pending {

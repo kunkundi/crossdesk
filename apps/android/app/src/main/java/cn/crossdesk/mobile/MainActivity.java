@@ -138,7 +138,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // 每次选择使用独立请求号，防止旧会话的迟到结果覆盖当前正在选择的文件。
     private int documentRequest,nextDocumentRequest=1000;
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
-    private RemoteVideoSettings videoSettings=new RemoteVideoSettings(1);
+    private RemoteVideoSettings videoSettings=new RemoteVideoSettings();
     private SharedPreferences sessionDefaults;
     private final android.os.Handler mainHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable videoSettingsTimeout;
@@ -922,12 +922,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
             public void videoSettings(int field, int value) {
+                if (field != 0 && field != 1) return;
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
                 RemoteVideoSettings.Values requested = new RemoteVideoSettings.Values(
-                        field == 0 ? value : old.quality, field == 1 ? value : old.frameRate,
-                        field == 2 ? value : old.preference);
-                int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY
-                        : field == 1 ? RemoteVideoSettings.SAVE_FRAME_RATE : RemoteVideoSettings.SAVE_PREFERENCE;
+                        field == 0 ? value : old.quality, field == 1 ? value : old.frameRate);
+                int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY : RemoteVideoSettings.SAVE_FRAME_RATE;
                 updateVideoSettings(requested, saveFields);
             }
             public void retryVideoSettings() {
@@ -1074,7 +1073,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
-                for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
+                for (String key : new String[]{RemoteVideoSettings.DEFAULT_QUALITY,
                         RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
                     if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
                 }
@@ -1131,10 +1130,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 index -> defaults.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();
         panning.addView(edgeMode);
-        LinearLayout picture=section(content,L10n.tr("画面偏好"),MobileUi.SETTINGS_CARD_RADIUS);picture.setPadding(dp(12),dp(12),dp(12),dp(12));int preference=Math.max(0,Math.min(2,defaults.getInt("videoPreference",1)));
-        picture.addView(text(L10n.tr("偏好模式"),14,false));
-        picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->defaults.edit().putInt("videoPreference",index).apply()));
-        ui.gap(picture, 12);
+        LinearLayout picture = section(content, L10n.tr("画面设置"), MobileUi.SETTINGS_CARD_RADIUS);
+        picture.setPadding(dp(12), dp(12), dp(12), dp(12));
         picture.addView(text(L10n.tr("画面质量"), 14, false));
         RemoteVideoSettings videoDefaults = loadVideoDefaults(defaults);
         String[] qualities = {L10n.tr("低"), L10n.tr("中"), L10n.tr("高")};

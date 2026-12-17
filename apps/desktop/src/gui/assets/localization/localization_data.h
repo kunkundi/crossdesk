@@ -189,9 +189,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"已连接设备 ", {"已连接设备 ", "Connected devices ", "Подключённые устройства ", "已連線裝置 ", "接続機器 ", "연결된 장치 ", "Angeschlossene Geräte ", "Appareils connectés ", "Dispositivos conectados ", "Dispositivos conectados ", "Bağlı cihazlar: ", "מכשירים מחוברים: ", "Thiết bị đã kết nối "}},
   {"已选 ", {"已选 ", "Selected ", "Выбрано ", "已選 ", "選択済み ", "선택됨 ", "Ausgewählt ", "Sélectionné ", "Seleccionado ", "Selecionado ", "Seçilen: ", "נבחרו: ", "Đã chọn "}},
   {"帧率", {"帧率", "Frame rate", "Частота кадров", "幀率", "フレームレート", "프레임 속도", "Bildrate", "Fréquence d'images", "Velocidad de fotogramas", "Taxa de quadros", "Kare hızı", "קצב פריימים", "Tốc độ khung hình"}},
-  {"帧率优先", {"帧率优先", "Smooth", "Плавность", "影格率優先", "滑らかさ", "부드러움", "Flüssig", "Fluidité", "Fluidez", "Fluidez", "Akıcılık öncelikli", "עדיפות לחלקות", "Mượt"}},
   {"常规", {"常规", "General", "Общие", "常規", "一般", "일반", "Allgemein", "Général", "Generalidades", "Geral", "Genel", "כללי", "Chung"}},
-  {"平衡", {"平衡", "Balanced", "Баланс", "平衡", "バランス", "균형", "Balance", "Équilibré", "Equilibrado", "Equilibrado", "Dengeli", "מאוזן", "Cân bằng"}},
   {"建立连接后，网络和画面信息将在此显示", {"建立连接后，网络和画面信息将在此显示", "Network and video details appear here once connected", "После подключения здесь появятся данные сети и видео", "建立連線後，網路和畫面資訊將在此顯示", "接続すると、ネットワークとビデオの詳細がここに表示されます", "연결되면 여기에 네트워크 및 비디오 세부정보가 표시됩니다.", "Sobald die Verbindung hergestellt ist, werden hier Netzwerk- und Videodetails angezeigt", "Les détails du réseau et de la vidéo apparaissent ici une fois connectés", "Los detalles de red y video aparecen aquí una vez conectado", "Os detalhes da rede e do vídeo aparecem aqui quando conectado", "Bağlantı kurulduğunda ağ ve görüntü bilgileri burada görünür", "פרטי הרשת והווידאו יוצגו כאן לאחר החיבור", "Thông tin mạng và hình ảnh sẽ hiển thị ở đây sau khi kết nối"}},
   {"建议使用 X11（Xorg）", {"建议使用 X11（Xorg）", "X11 (Xorg) is recommended", "Рекомендуем X11 (Xorg)", "建議使用 X11（Xorg）", "X11(Xorg)を推奨", "X11(Xorg)을 권장합니다.", "X11 (Xorg) wird empfohlen", "X11 (Xorg) est recommandé", "Se recomienda X11 (Xorg)", "X11 (Xorg) é recomendado", "X11 (Xorg) önerilir", "מומלץ להשתמש ב-X11 (Xorg)", "Nên dùng X11 (Xorg)"}},
   {"建议升级被控端", {"建议升级被控端", "Remote update recommended", "Рекомендуем обновить удалённое устройство", "建議升級被控端", "リモートアップデートを推奨", "원격 업데이트 권장", "Remote-Update empfohlen", "Mise à jour à distance recommandée", "Se recomienda actualización remota", "Atualização remota recomendada", "Uzak cihazın güncellenmesi önerilir", "מומלץ לעדכן את המכשיר המרוחק", "Nên cập nhật thiết bị được điều khiển"}},
@@ -340,10 +338,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"爱发电", {"爱发电", "AFDIAN", "AFDIAN", "愛發電", "AFDIAN", "아디안", "AFDIAN", "AFDIEN", "AFDIANO", "AFDIAN", "AFDIAN", "AFDIAN", "AFDIAN"}},
   {"版本", {"版本", "Version", "Версия", "版本", "バージョン", "버전", "Version", "Version", "Versión", "Versão", "Sürüm", "גרסה", "Phiên bản"}},
   {"状态", {"状态", "Status", "Состояние", "狀態", "ステータス", "상태", "Status", "Statut", "Estado", "Estado", "Durum", "מצב", "Trạng thái"}},
-  {"画质优先", {"画质优先", "Quality", "Качество", "畫質優先", "画質", "화질", "Qualität", "Qualité", "Calidad", "Qualidade", "Görüntü kalitesi öncelikli", "עדיפות לאיכות", "Ưu tiên chất lượng"}},
   {"画面", {"画面", "Video", "Видео", "畫面", "ビデオ", "영상", "Video", "Vidéo", "Vídeo", "Vídeo", "Görüntü", "וידאו", "Hình ảnh"}},
   {"画面传输", {"画面传输", "Video transmission", "Передача видео", "畫面傳輸", "ビデオ送信", "영상 전송", "Videoübertragung", "Transmission vidéo", "Transmisión de vídeo", "Transmissão de vídeo", "Görüntü aktarımı", "העברת וידאו", "Truyền hình ảnh"}},
-  {"画面偏好", {"画面偏好", "Video Preference", "Режим видео", "畫面偏好", "ビデオ設定", "영상 선호도", "Videopräferenz", "Préférence vidéo", "Preferencia de vídeo", "Preferência de vídeo", "Görüntü tercihi", "העדפות וידאו", "Tùy chọn hình ảnh"}},
   {"画面已停留", {"画面已停留", "Frame stale", "Кадр устарел", "畫面已停留", "フレームが古い", "프레임 부실", "Rahmen veraltet", "Cadre obsolète", "Marco obsoleto", "Quadro obsoleto", "Görüntü dondu", "התמונה קפואה", "Khung hình ngừng cập nhật"}},
   {"画面接收中...", {"画面接收中...", "Receiving screen...", "Получение изображения...", "畫面接收中...", "受信画面…", "수신화면...", "Empfangsbildschirm...", "Écran de réception...", "Pantalla de recepción...", "Recebendo tela...", "Ekran görüntüsü alınıyor…", "מקבל את המסך...", "Đang nhận hình ảnh màn hình..."}},
   {"远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。", {"远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。", "H.265 hardware encoding timed out on the remote device. Switch it to AV1 and reconnect.", "На удалённом устройстве истекло время ожидания аппаратного кодировщика H.265. Выберите AV1 на этом устройстве и подключитесь снова.", "遠端 H.265 硬體編碼逾時。請在被控端切換為 AV1 後重新連線。", "リモート端末の H.265 ハードウェアエンコードがタイムアウトしました。リモート端末で AV1 に切り替えて再接続してください。", "원격 기기의 H.265 하드웨어 인코딩 시간이 초과되었습니다. 원격 기기에서 AV1으로 전환한 후 다시 연결하세요.", "Zeitüberschreitung bei der H.265-Hardwarekodierung auf dem entfernten Gerät. Stellen Sie dort auf AV1 um und verbinden Sie sich erneut.", "Le délai d’encodage matériel H.265 a expiré sur l’appareil distant. Sélectionnez AV1 sur cet appareil et reconnectez-vous.", "Se agotó el tiempo de espera de la codificación H.265 por hardware en el dispositivo remoto. Cambie a AV1 en ese dispositivo y vuelva a conectarse.", "O tempo de espera da codificação H.265 por hardware no dispositivo remoto expirou. Selecione AV1 nesse dispositivo e reconecte-se.", "Uzak cihazda H.265 donanım kodlaması zaman aşımına uğradı. Uzak cihazda AV1’e geçip yeniden bağlanın.", "תם הזמן הקצוב לקידוד H.265 בחומרה במכשיר המרוחק. יש לבחור AV1 במכשיר המרוחק ולהתחבר מחדש.", "Mã hóa phần cứng H.265 trên thiết bị từ xa đã quá thời gian chờ. Hãy chuyển sang AV1 trên thiết bị được điều khiển rồi kết nối lại."}},
@@ -992,10 +988,6 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"video_settings_unavailable", "连接建立后可调整，需被控端支持。"},
   {"video_quality", "画面质量"},
   {"video_frame_rate", "画面采集帧率"},
-  {"video_adaptation_policy", "画面偏好"},
-  {"video_priority_frame_rate", "帧率优先"},
-  {"video_priority_quality", "画质优先"},
-  {"video_priority_balanced", "平衡"},
   {"video_quality_high", "高"},
   {"video_quality_medium", "中"},
   {"video_quality_low", "低"},
@@ -1704,10 +1696,6 @@ inline constexpr const char* kSlintLiterals[] = {
   X(video_settings_unavailable) \
   X(video_quality) \
   X(video_frame_rate) \
-  X(video_adaptation_policy) \
-  X(video_priority_frame_rate) \
-  X(video_priority_quality) \
-  X(video_priority_balanced) \
   X(video_quality_high) \
   X(video_quality_medium) \
   X(video_quality_low) \

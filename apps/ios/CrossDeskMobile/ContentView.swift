@@ -1387,16 +1387,7 @@ private struct ServerSettingsView: View {
             Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
         }
         .listRowBackground(MobileTheme.surface)
-        Section(NSLocalizedString("画面偏好", comment: "")) {
-            VStack(alignment: .leading) {
-                Text(NSLocalizedString("偏好模式", comment: "")).font(.subheadline)
-                Picker(NSLocalizedString("偏好模式", comment: ""), selection: profile.videoAdaptationPolicy) {
-                    ForEach(VideoAdaptationPolicy.allCases) { policy in
-                        Text(policy.title).tag(policy)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
+        Section(NSLocalizedString("画面设置", comment: "")) {
             VStack(alignment: .leading) {
                 Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
                 let recommended = session.recommendedVideoQuality
