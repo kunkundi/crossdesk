@@ -40,6 +40,16 @@ constexpr uint32_t kReleaseRetryIntervalMs = 250;
 constexpr int kVkReturn = 0x0D;
 constexpr int kVkCapsLock = 0x14;
 
+#if defined(__linux__) && !defined(__OHOS__)
+bool IsSingleLayoutCharacter(const std::string& text) {
+  const char* next = text.data();
+  size_t remaining = text.size();
+  const auto ch = SDL_StepUTF8(&next, &remaining);
+  // Keep Space, Tab, Return and multi-character commits free of modifiers.
+  return remaining == 0 && ch > 0x20 && (ch < 0x7f || ch >= 0xa0);
+}
+#endif
+
 int NormalizeWindowsModifierVk(int key_code, uint32_t scan_code,
                                bool extended) {
 #if _WIN32
@@ -843,7 +853,8 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
 #endif
   if (!owner_.devices_.SupportsTextInput()) return InputOutcome::failed;
 #if defined(__linux__) && !defined(__OHOS__)
-  if (IsWaylandSession() && LinuxUnicodeHexInputEnabled()) {
+  const bool wayland = IsWaylandSession();
+  if (wayland && LinuxUnicodeHexInputEnabled()) {
     // The shortcut must not run with a key held by any remote peer.
     if (!pending_key_releases_.Empty()) return InputOutcome::failed;
     for (const auto& peer : remote_states_) {
@@ -870,6 +881,12 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
   bool ready = true;
   for (const auto& [id, key] : state.pressed_keys) {
     if (!IsKeyboardModifier(key.key_code)) continue;
+#if defined(__linux__) && !defined(__OHOS__)
+    // X11 resolves the character with the active XKB modifiers. Releasing
+    // and restoring Shift here turns one chord into two Shift taps for IMEs.
+    if (!wayland && KeyChord::Family(key.key_code) == 0x10 &&
+        IsSingleLayoutCharacter(text)) continue;
+#endif
     if (!InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) {
       ready = false;
       break;
