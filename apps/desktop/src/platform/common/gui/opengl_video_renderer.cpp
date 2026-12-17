@@ -1893,8 +1893,7 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
       (source_width > video_width || source_height > video_height) &&
       impl_->ScaleVideo(displayed_y_texture, displayed_uv_texture, source_width,
                         source_height, video_width, video_height);
-  // DWM composites its caption buttons through the transparent top rows.
-  // Keep both the video matte and the error clear inside the content area.
+  // Leave the top inset to Slint, including when clearing a failed video draw.
   if (transparent_top_inset && content_y > 0) {
     glEnable(GL_SCISSOR_TEST);
     glScissor(0, 0, target_width, content_height);

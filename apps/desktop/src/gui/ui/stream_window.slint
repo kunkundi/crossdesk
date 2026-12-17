@@ -441,7 +441,6 @@ component VideoSettingRow inherits StreamSettingRow {
 struct NativeCursorFrame { x: length, y: length, width: length, height: length }
 
 export global WindowsTitlebarTheme {
-    in property <bool> native-buttons;
     in-out property <color> active-background: UiTheme.surface;
     in-out property <color> active-text: UiTheme.primary-text(black);
     in-out property <color> inactive-background: UiTheme.surface;
@@ -655,7 +654,6 @@ component WindowsCaptionButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    // Windows 10 lacks the rounded Segoe Fluent Icons used by Windows 11.
     Rectangle {
         width: 10px; height: 10px;
         x: (parent.width - self.width) / 2;
@@ -689,14 +687,14 @@ component StreamTitlebar inherits Rectangle {
     callback activate-display-tab(int, bool);
     callback toggle-fullscreen();
 
-    // Paint the whole caption, leaving only native caption buttons to DWM.
+    // Paint the full caption over the video surface, including the button area.
     if root.windows-titlebar: Rectangle {
         x: 0px;
-        width: max(0px, parent.width - (WindowsTitlebarTheme.native-buttons ? root.caption-controls-width : 0px));
+        width: parent.width;
         height: parent.height;
         background: title-tabs.background;
     }
-    if root.windows-titlebar && !WindowsTitlebarTheme.native-buttons: HorizontalLayout {
+    if root.windows-titlebar: HorizontalLayout {
         x: parent.width - self.width;
         width: root.caption-controls-width;
         height: parent.height;
@@ -920,7 +918,7 @@ export component DisplayWindow inherits Window {
     preferred-height: min(540px + root.titlebar-height, root.work-area-height);
     min-width: min(240px, root.work-area-width);
     min-height: min(135px + root.titlebar-height, root.work-area-height);
-    no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
+    no-frame: root.custom-titlebar;
     background: root.native-video-enabled || root.custom-titlebar || root.windows-titlebar ? transparent : black;
     Rectangle {
         width: root.width; height: root.height;
@@ -1021,7 +1019,7 @@ export component StreamWindow inherits Window {
     preferred-height: min(720px + root.titlebar-height, root.work-area-height);
     min-width: min(640px, root.work-area-width);
     min-height: min(360px + root.titlebar-height, root.work-area-height);
-    no-frame: root.custom-titlebar || (root.windows-titlebar && WindowsTitlebarTheme.native-buttons);
+    no-frame: root.custom-titlebar;
     background: root.native-video-enabled || root.draws-caption ? transparent : black;
     default-font-size: ImGuiFontStyle.base;
 
