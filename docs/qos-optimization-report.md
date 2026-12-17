@@ -119,10 +119,29 @@ BWE 对照：v2 下 target 在启动 1–2 s 内可达 6.6–12.3 Mbps（基线 
    它是内容需求预算，不应成为“网络能力”的硬天花板（1080p60 只有 25 Mbps）。
 2. **彻底移除 `host_direct_path` 的地址启发式**（`ice_transport.cpp:650-658`、`lan_low_latency_policy.h:147-162`）：
    按 RTT/丢包/排队实测驱动快通道；需要在审计所有 `host_direct_path_state_` 用法后做（本轮已评估但不冒险合入）。
-3. **自适应队列准入**：`80/100 ms` 阈值随 `pacing_rate/关键帧` 动态缩放，或 `healthy_direct` 恢复 `drain_large_queues`。
+3. **自适应队列准入**：v3 已把 `80/100 ms` 放宽为 `120/150 ms`；进一步可按 `pacing_rate/关键帧` 动态缩放，或 `healthy_direct` 恢复 `drain_large_queues`。
 4. **默认 `direct_start_bitrate_bps` 2.5→8–10 Mbps、配置上限 20→125 Mbps**（`config_center.h:278-281`、`bitrate_limits.h:19-31`）。
 5. **删掉 `startup_pacing_limit_` 的遗留死代码**（`congestion_control.cpp:173-202,744-759`），并补充 `probe_controller`/`delivery_rate_limiter` 单测。
 6. 用真 GUI 会话做最终体验回归（本轮为可重复合成桌面；此前 `docs/transport-qos-optimization.md` 的评审方案仍适用）。
 
 ---
 附：`docs/transport-qos-optimization.md` 为阶段一评审方案（行号基于改动前），本文为实施与实测结果，两文对照阅读。
+
+
+## 6. 第二轮补充（v3）：放宽桌面帧队列准入阈值
+
+在 v2（`2e9827e1`）基础上，MiniRTC `b10fed20` 只改两个常量：
+`kDesktopFrameAdmissionQueueMs 80 → 120`、`kDesktopPacerQueueLimitMs 100 → 150`
+（`src/transport/ice_transport_controller.cpp:38-39`）。
+
+重复 3 次采样：
+
+| 场景 | v2（`2e9827e1`） | v3（`b10fed20`） |
+|---|---:|---:|
+| 画质优先，不限速 | 24.4–28.4 fps，均 26.4 | **25.4–31.2 fps，均 28.5** |
+| 画质优先，限 2 Mbps | 19.1–20.2 fps，均 19.7 | **21.7–28.3 fps，均 25.0** |
+| 平衡，不限速 | 28.6–28.7 fps | 29.8–31.6 fps（曾到 3840 宽） |
+| 平衡，限 4 Mbps | 29.6–29.8 fps | 29.7–29.8 fps |
+
+副作用：p95 帧间隔 78–105 ms（v2 为 75–124 ms）持平，未见延迟上升；`pacer_reject%` 降低。
+另试过两个候选并回滚（差异在 Wi-Fi 噪声范围内）：默认起始码率 2.5→8 Mbps；`kEnterMaxRtt` 15→20 ms。
