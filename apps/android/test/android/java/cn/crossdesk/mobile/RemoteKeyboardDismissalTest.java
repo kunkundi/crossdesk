@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.FutureTask;
@@ -161,10 +162,12 @@ public class RemoteKeyboardDismissalTest {
         public void mute() { }
         public void mouse() { }
         public void virtualMouse() { }
+        public boolean autoRotate() { return false; }
+        public void setAutoRotate(boolean enabled) { }
         public void videoSettings(int field, int value) { }
         public void retryVideoSettings() { }
         public void sendFile() { }
-        public void saveFile() { }
+        public void saveFile(File file) { }
         public void secureAttention() { }
     }
 }
