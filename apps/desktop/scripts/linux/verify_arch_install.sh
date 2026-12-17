@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
-# Run once per package in a clean Arch x86_64 container. Never install on the runner host.
+# Run once per package in a clean native Arch container. Never install on the runner host.
 set -euo pipefail
 export LC_ALL=C
 
-if [[ $# != 2 ]]; then
-    echo "Usage: $0 <crossdesk|crossdesk-virtual-desktop-xfce> <package-file>" >&2
+if [[ $# != 4 ]]; then
+    echo "Usage: $0 <crossdesk|crossdesk-virtual-desktop-xfce> <package-file> <x86_64|aarch64> <keyring>" >&2
     exit 2
 fi
 name=$1
 package=$2
+machine=$3
+keyring=$4
+case "$machine:$keyring" in
+    x86_64:archlinux|aarch64:archlinuxarm) ;;
+    *) echo "Unsupported architecture/keyring: $machine:$keyring" >&2; exit 2 ;;
+esac
 case "$name" in
     crossdesk|crossdesk-virtual-desktop-xfce) ;;
     *) echo "Unknown CrossDesk package: $name" >&2; exit 2 ;;
 esac
 [[ -r "$package" && -s "$package" ]]
-[[ "$(uname -m)" == x86_64 ]]
+[[ "$(uname -m)" == "$machine" ]]
 # No Xfce preinstall: missing desktop dependencies must be detected here.
 # Keep official repository signature checking. The local CI-built package is unsigned.
 pacman-key --init
-pacman-key --populate archlinux
+pacman-key --populate "$keyring"
 pacman -Syu --noconfirm
 pacman -U --noconfirm "$package"
 [[ "$(pacman -Q "$name")" == "$(pacman -Qp "$package")" ]]
