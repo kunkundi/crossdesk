@@ -18,6 +18,13 @@ final class HuaweiHonorInputCompat {
         return "Huawei".equalsIgnoreCase(name) || "Honor".equalsIgnoreCase(name);
     }
 
+    // MatePad's keyboard reports two-finger scrolling as a buttonless, single-finger
+    // mouse stroke. Normal motion is hover; pressing the pad reports a mouse button.
+    static boolean isTouchpadFinger(MotionEvent event) {
+        return event.isFromSource(InputDevice.SOURCE_MOUSE) && event.getPointerCount() == 1 &&
+                event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && event.getButtonState() == 0;
+    }
+
     static void updateHoverButton(RemoteMouseInput input, MotionEvent event, boolean inside) {
         if (!event.isFromSource(InputDevice.SOURCE_MOUSE) ||
                 event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) return;
