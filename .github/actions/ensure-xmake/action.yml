@@ -9,6 +9,11 @@ inputs:
     description: Host environment identity, including the image when running in a container.
     default: host
 
+outputs:
+  version:
+    description: Installed Xmake version after verification.
+    value: ${{ steps.verify.outputs.detected-version }}
+
 runs:
   using: composite
   steps:
@@ -34,6 +39,7 @@ runs:
         actions-cache-key: crossdesk-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-environment.outputs.image }}-${{ inputs.cache-key }}
 
     - name: Verify Xmake meets the minimum version
+      id: verify
       shell: bash
       env:
         XMAKE_MIN_VERSION: ${{ inputs.minimum-version }}

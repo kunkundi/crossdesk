@@ -32,6 +32,11 @@ on:
         type: boolean
         default: false
 
+# Supersede older pushes to the same branch. Keep tag, manual and other runs independent.
+concurrency:
+  group: client-build-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
 permissions:
   actions: read
   contents: write
@@ -112,6 +117,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
+      # Cache only the costly additions to the published image, excluding its toolchains.
+      DESKTOP_PACKAGE_PATHS: |
+        /data/.xmake/packages/s/slint/1.19.1
+        /data/.xmake/packages/p/python/3.12.*
+        /data/.xmake/packages/l/libdatachannel/v0.24.5
+        /data/.xmake/packages/o/openssl/3.3.2
+      CUDA_PATH: /usr/local/cuda
+      XMAKE_GLOBALDIR: /data
     strategy:
       fail-fast: false
       matrix:
@@ -142,18 +155,22 @@ jobs:
           submodules: recursive
 
       - name: Ensure minimum Xmake version
+        id: xmake
         uses: ./.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
           cache-key: ${{ matrix.image }}
 
       - name: Verify Linux build image
+        id: toolchain
         shell: bash
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
           BUILD_IMAGE: ${{ matrix.image }}
         # Check the toolchain supplied by the image. Xmake installs Slint's pinned Rust separately.
-        run: EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
+        run: |
+          EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
+          echo "identity=linux-${EXPECTED_ARCH}-${BUILD_IMAGE}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure Linux desktop build dependencies
         shell: bash
@@ -174,16 +191,48 @@ jobs:
           test -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h
           test -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h
 
-      - name: Build CrossDesk
+      # All desktop jobs restore after checking out MiniRTC. Only dependency declarations
+      # can fall back to older packages within the same toolchain and local recipes.
+      - &desktop-dependency-key
+        name: Set desktop dependency cache key
+        id: dependency-key
+        shell: bash
         env:
-          CUDA_PATH: /usr/local/cuda
-          XMAKE_GLOBALDIR: /data
+          TOOLCHAIN: ${{ steps.toolchain.outputs.identity }}
+          XMAKE_VERSION: ${{ steps.xmake.outputs.version }}
+          RECIPE_HASH: ${{ hashFiles('deps/thirdparty/**', 'deps/submodules/minirtc/thirdparty/**') }}
+          DEPENDENCY_HASH: ${{ hashFiles('xmake.lua', 'apps/desktop/xmake/options.lua', 'apps/desktop/xmake/platform.lua', 'deps/submodules/xmake.lua', 'deps/submodules/minirtc/xmake.lua') }}
+        run: |
+          prefix="desktop-deps-v2-${TOOLCHAIN:?}-xmake${XMAKE_VERSION:?}-${RECIPE_HASH:?}-"
+          printf 'prefix=%s\nkey=%s%s\n' "$prefix" "$prefix" "${DEPENDENCY_HASH:?}" >> "$GITHUB_OUTPUT"
+
+      - &restore-desktop-packages
+        name: Restore Xmake dependencies
+        id: packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.DESKTOP_PACKAGE_PATHS }}
+          key: ${{ steps.dependency-key.outputs.key }}
+          restore-keys: ${{ steps.dependency-key.outputs.prefix }}
+
+      - name: Configure Linux build
         run: |
           # Verbose mode serializes dependency installs in Xmake 3.1.1, avoiding
           # meson/meson~host self-test directory races and preserving full errors.
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
-          xmake b -vy --root crossdesk
+
+      # Save once after configuration, even if a later compilation or packaging step fails.
+      - &save-desktop-packages
+        name: Save Xmake dependencies
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.DESKTOP_PACKAGE_PATHS }}
+          key: ${{ steps.dependency-key.outputs.key }}
+
+      - name: Build CrossDesk
+        run: xmake b -vy --root crossdesk
 
       - name: Install Linux headless runtime dependencies
         run: |
@@ -241,6 +290,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       VERSION_NUM: ${{ needs.prepare-version.outputs.version }}
+      DESKTOP_PACKAGE_PATHS: ~/.xmake/packages
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       EXPECTED_MACOS_SDK: "26.5"
       MACOS_SIGNING_REQUIRED: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.sign_macos) }}
@@ -284,6 +334,7 @@ jobs:
           exit "$missing"
 
       - name: Select Xcode 26.6
+        id: toolchain
         shell: bash
         run: |
           sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
@@ -293,14 +344,7 @@ jobs:
             echo "Unexpected macOS SDK: expected ${EXPECTED_MACOS_SDK}, got ${SDK_VERSION}" >&2
             exit 1
           fi
-
-      - name: Cache xmake dependencies
-        uses: actions/cache@v5
-        with:
-          path: ~/.xmake/packages
-          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache-key }}-${{ github.run_id }}"
-          restore-keys: |
-            ${{ runner.os }}-xmake-deps-${{ matrix.cache-key }}-
+          echo "identity=${{ matrix.cache-key }}-sdk${SDK_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout code
         uses: actions/checkout@v5
@@ -309,17 +353,40 @@ jobs:
         run: git submodule update --init --recursive
 
       - name: Ensure minimum Xmake version
+        id: xmake
         uses: ./.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
+      - *desktop-dependency-key
+      - *restore-desktop-packages
+
       - name: Update xmake repositories
         run: xmake repo -u
 
-      - name: Build CrossDesk
+      - name: Configure macOS build
         run: |
           xmake f --target_minver=${MACOSX_DEPLOYMENT_TARGET} --CROSSDESK_VERSION=${VERSION_NUM} --USE_CUDA=false -vyD
-          xmake b -vy crossdesk
+
+      - *save-desktop-packages
+
+      # Seed one immutable snapshot per dependency key. Xmake checks each compilation
+      # against its preprocessed input. Release and signed builds bypass this trial.
+      - name: Cache Intel macOS compiler output
+        if: matrix.arch == 'x64' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        id: objects
+        uses: actions/cache@v5
+        with:
+          path: build/.build_cache
+          key: objects-v1-${{ steps.dependency-key.outputs.key }}
+
+      - name: Build CrossDesk
+        run: |
+          if [[ "${{ steps.objects.outcome }}" == "success" ]]; then
+            XMAKE_ACTION_BUILD_CACHE=1 xmake b -vDy crossdesk
+          else
+            xmake b -vy crossdesk
+          fi
 
       - name: Import Developer ID certificates and notarization credentials
         id: macos_signing
@@ -442,26 +509,18 @@ jobs:
         include:
           - arch: x64
             cuda: "true"
-            cache: intel
           - arch: x86
             cuda: "false"
-            cache: x86
     runs-on: windows-2022
     env:
       VERSION_NUM: ${{ needs.prepare-version.outputs.version }}
       WINDOWS_ARCH: ${{ matrix.arch }}
       USE_CUDA: ${{ matrix.cuda }}
+      CUDA_VERSION: "12.6.3"
+      DESKTOP_PACKAGE_PATHS: D:\xmake_global\.xmake\packages
       AMD_AMF_SDK_DIR: ${{ github.workspace }}/build/amf-sdk
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
-      - name: Cache xmake dependencies
-        uses: actions/cache@v5
-        with:
-          path: D:\xmake_global\.xmake\packages
-          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache }}-${{ github.run_id }}"
-          restore-keys: |
-            ${{ runner.os }}-xmake-deps-${{ matrix.cache }}-
-
       - name: Checkout code
         uses: actions/checkout@v5
 
@@ -469,9 +528,23 @@ jobs:
         run: git submodule update --init --recursive
 
       - name: Ensure minimum Xmake version
+        id: xmake
         uses: ./.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Identify MSVC toolset
+        id: toolchain
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $toolset = Get-Content (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt') -Raw
+          $cuda = if ($env:USE_CUDA -eq 'true') { $env:CUDA_VERSION } else { 'off' }
+          "identity=windows-2022-$env:WINDOWS_ARCH-msvc$($toolset.Trim())-cuda$cuda" >> $env:GITHUB_OUTPUT
+
+      - *desktop-dependency-key
+      - *restore-desktop-packages
 
       - name: Checkout AMD AMF SDK headers
         if: matrix.arch == 'x64'
@@ -493,9 +566,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location cuda
           xmake g --theme=plain
-          xmake require -vy '--extra={system=false}' "cuda 12.6.3"
+          xmake require -vy '--extra={system=false}' "cuda $env:CUDA_VERSION"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $info = xmake require --info '--extra={system=false}' "cuda 12.6.3"
+          $info = xmake require --info '--extra={system=false}' "cuda $env:CUDA_VERSION"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installed = $info | Select-String '-> installdir:\s*(.+)$' | Select-Object -First 1
           if (!$installed) { throw "Xmake did not report a CUDA installation directory" }
@@ -505,7 +578,7 @@ jobs:
           Write-Host "Resolved CUDA_PATH = $cudaPath"
           Pop-Location
 
-      - name: Build and package Windows installer
+      - name: Configure Windows installer build
         shell: pwsh
         run: |
           $amfArgs = @()
@@ -514,6 +587,12 @@ jobs:
           }
           xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - *save-desktop-packages
+
+      - name: Build and package Windows installer
+        shell: pwsh
+        run: |
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH

@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
+# Supersede older pushes to the same branch. Keep tag, manual and other runs independent.
+concurrency:
+  group: cli-native-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
 permissions:
   contents: read
 

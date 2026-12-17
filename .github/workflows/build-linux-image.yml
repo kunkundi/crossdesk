@@ -11,6 +11,7 @@ on:
       - docker/linux-build/**
       - xmake.lua
       - xmake/**
+      - apps/desktop/xmake/**
       - deps/thirdparty/**
       - deps/submodules/xmake.lua
       - deps/submodules/minirtc
