@@ -82,7 +82,7 @@ static int ResolveVkCodeFromMacEvent(CGEventRef event, CGKeyCode key_code) {
   return count ? VkCodeFromUnicode(chars[0]) : -1;
 }
 
-static uint32_t WindowsTypingScanCode(CGKeyCode key, CGEventRef event) {
+KeyboardKey PlatformKeyboardCapturer::ResolveTypingKey(CGKeyCode key, CGEventRef event) {
   // PC set 1 by Mac key position. A VK alone would be looked up again in
   // the Windows layout, e.g. sending French A as VK_Q would type Q.
   static constexpr uint8_t scans[] = {
@@ -94,9 +94,10 @@ static uint32_t WindowsTypingScanCode(CGKeyCode key, CGEventRef event) {
       0x25, 0x27, 0x2B, 0x33, 0x35, 0x31, 0x32, 0x34,  // K ; \ , / N M .
       0x00, 0x00, 0x29,                                // Tab Space Grave
   };
-  if (key >= std::size(scans) || !scans[key]) return 0;
+  if (key >= std::size(scans) || !scans[key]) return {};
+  const int vk = ResolveVkCodeFromMacEvent(event, key);
   auto source = TISCopyCurrentKeyboardLayoutInputSource();
-  if (!source) return 0;
+  if (!source) return {vk};
   auto id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
   const bool us = id && (CFEqual(id, CFSTR("com.apple.keylayout.US")) ||
                          CFEqual(id, CFSTR("com.apple.keylayout.ABC")));
@@ -120,7 +121,7 @@ static uint32_t WindowsTypingScanCode(CGKeyCode key, CGEventRef event) {
     if (iso) scan = key == kVK_ISO_Section ? 0x29 : 0x56;
   }
   CFRelease(source);
-  return scan;
+  return {vk, scan};
 }
 
 bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
@@ -442,10 +443,10 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
       // distinguishable from the main Enter key on the remote side.
       keyboard_capturer->ForwardKey(key_code, {0x0D, 0x1C, true}, is_key_down, time, flags);
     } else {
-      const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
-      if (vk_code <= 0) return event;
-      keyboard_capturer->ForwardKey(key_code, {vk_code, WindowsTypingScanCode(key_code, event)},
-                                    is_key_down, time, flags);
+      auto key = PlatformKeyboardCapturer::ResolveTypingKey(key_code, event);
+      if (!key.key_code) key.key_code = ResolveVkCodeFromMacEvent(event, key_code);
+      if (key.key_code <= 0) return event;
+      keyboard_capturer->ForwardKey(key_code, key, is_key_down, time, flags);
     }
   } else if (type == kCGEventFlagsChanged) {
     if (key_code == kVK_Function) return event;

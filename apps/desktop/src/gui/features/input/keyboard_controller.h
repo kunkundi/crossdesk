@@ -107,6 +107,8 @@ private:
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
+  KeyboardKey MacWindowOptionKey(bool down, bool send_text);
+  std::unordered_map<uint16_t, KeyboardKey> window_option_keys_;
   void RelayKey(RemoteState& state, KeyboardKey key, bool down);
   void ReleaseRelayedKeys(RemoteState& state);
   MacModifierHolds modifier_holds_;

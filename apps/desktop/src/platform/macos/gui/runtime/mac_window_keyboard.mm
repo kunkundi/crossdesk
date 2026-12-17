@@ -2,10 +2,31 @@
 
 #import <AppKit/AppKit.h>
 
+#include "features/input/keyboard_controller.h"
 #include "platform/macos/input/keyboard/keyboard_capturer.h"
 #include "rd_log.h"
 
 namespace crossdesk {
+
+KeyboardKey KeyboardController::MacWindowOptionKey(bool down, bool send_text) {
+  NSEvent* event = NSApp.currentEvent;
+  if (!event || event.type != (down ? NSEventTypeKeyDown : NSEventTypeKeyUp)) return {};
+
+  // Slint reports the character produced by Option (e.g. å for Option+A).
+  // Keep the original key for repeats and key-up even if Option is released first.
+  const auto code = event.keyCode;
+  if (auto it = window_option_keys_.find(code); it != window_option_keys_.end()) {
+    const auto key = it->second;
+    if (!down) window_option_keys_.erase(it);
+    return key;
+  }
+  if (!down || send_text || event.isARepeat ||
+      !(event.modifierFlags & NSEventModifierFlagOption)) return {};
+
+  const auto key = PlatformKeyboardCapturer::ResolveTypingKey(code, event.CGEvent);
+  if (key.key_code > 0) window_option_keys_.emplace(code, key);
+  return key;
+}
 
 struct SessionDeviceManager::MacWindowKeyMonitor {
   id token = nil;
