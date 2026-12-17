@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "keyboard_state.h"
 #include "platform/windows/input/windows_input_marker.h"
 
 namespace crossdesk {
@@ -26,9 +27,9 @@ bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request,
   return true;
 }
 
-void WindowFullscreenShortcut::SetCapsLockHandler(
-    std::function<bool(HWND, bool, bool)> handler) {
-  caps_lock_ = std::move(handler);
+void WindowFullscreenShortcut::SetLockKeyHandler(
+    std::function<bool(HWND, int, bool, bool)> handler) {
+  lock_key_ = std::move(handler);
 }
 
 LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPARAM data) {
@@ -56,8 +57,9 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
   int key = static_cast<int>(message.wParam);
   const WORD flags = HIWORD(message.lParam);
   const bool repeat = down && (flags & KF_REPEAT);
-  // Slint's winit backend omits Caps Lock from its key events.
-  if (key == VK_CAPITAL && caps_lock_ && caps_lock_(message.hwnd, down, repeat)) return true;
+  // Slint does not report every lock key. Consume both edges here when
+  // forwarding, including keys that Slint would otherwise report again.
+  if (IsKeyboardLock(key) && lock_key_ && lock_key_(message.hwnd, key, down, repeat)) return true;
   if (key == VK_CONTROL) key = (flags & KF_EXTENDED) ? VK_RCONTROL : VK_LCONTROL;
   if (key == VK_MENU) key = (flags & KF_EXTENDED) ? VK_RMENU : VK_LMENU;
   if (target_ != message.hwnd || (key == 'F' && down && !repeat && shortcut_.InProgress())) {

@@ -85,6 +85,8 @@ static int ResolveVkCodeFromMacEvent(CGEventRef event, CGKeyCode key_code) {
 KeyboardKey PlatformKeyboardCapturer::ResolveTypingKey(CGKeyCode key, CGEventRef event) {
   // PC set 1 by Mac key position. A VK alone would be looked up again in
   // the Windows layout, e.g. sending French A as VK_Q would type Q.
+  if (key == kVK_JIS_Yen) return {0xDC, 0x7D};         // IntlYen
+  if (key == kVK_JIS_Underscore) return {0xE2, 0x73};  // IntlRo
   static constexpr uint8_t scans[] = {
       0x1E, 0x1F, 0x20, 0x21, 0x23, 0x22, 0x2C, 0x2D,  // A S D F H G Z X
       0x2E, 0x2F, 0x56, 0x30, 0x10, 0x11, 0x12, 0x13,  // C V ISO B Q W E R
@@ -252,9 +254,14 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   UniChar layout_chars[32];
   UniCharCount count = 0;
   UInt32 dead = dead_key_state_;
+  // UCKeyTranslate expects Carbon modifiers. Shifting Quartz flags directly
+  // turns Caps Lock into Command and makes a physical A look like posted text.
+  const UInt32 modifiers = ((flags & kCGEventFlagMaskShift) ? shiftKey : 0) |
+                           ((flags & kCGEventFlagMaskAlphaShift) ? alphaLock : 0) |
+                           ((flags & kCGEventFlagMaskAlternate) ? optionKey : 0);
   const auto status = UCKeyTranslate(
       reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(text_layout_)), key,
-      kUCKeyActionDown, (flags >> 16) & 0xff,
+      kUCKeyActionDown, modifiers >> 8,
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeyboardType),
       0, &dead, 32, &count, layout_chars);
 

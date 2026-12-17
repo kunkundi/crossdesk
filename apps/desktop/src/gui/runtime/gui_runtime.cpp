@@ -108,7 +108,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool releasing =
       (mouse && IsMouseButtonUp(action.m.flag)) ||
       (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
-      (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
+      (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0 &&
+       action.keyboard_locks.Empty());
   const auto available = [](const auto& props) {
     return props && props->peer_ && !props->closing_ &&
            props->connection_status_ == MiniRtcConnectionConnected;
@@ -180,6 +181,20 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
         if (action.type == ControlType::keyboard_state) {
           mapped.ks = action.ks;
           props->key_mapper_.Reconcile(mapped.ks, props->key_profile_, swap);
+          // Focus can precede host information. Only Windows acts on the
+          // optional snapshot. Respect independent lock mappings per peer.
+          if (!action.keyboard_locks.Empty() &&
+              (props->remote_platform_ == HostPlatform::Windows ||
+               props->remote_platform_ == HostPlatform::Unknown)) {
+            mapped.keyboard_locks = action.keyboard_locks;
+            for (const auto& rule : props->key_profile_.rules) {
+              for (int vk : {rule.from.key, rule.to.key}) {
+                if (vk == kVkCapsLock) mapped.keyboard_locks.caps.reset();
+                if (vk == kVkNumLock) mapped.keyboard_locks.num.reset();
+                if (vk == kVkScrollLock) mapped.keyboard_locks.scroll.reset();
+              }
+            }
+          }
         } else {
           const auto& k = action.k;
           edges = props->key_mapper_.Apply({k.key_value, k.scan_code, k.extended},

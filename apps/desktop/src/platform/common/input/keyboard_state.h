@@ -21,6 +21,14 @@ enum class MacSystemKey { None, MissionControl, Launchpad };
 
 using KeyboardKeyId = std::pair<int, bool>;
 
+inline constexpr int kVkCapsLock = 0x14;
+inline constexpr int kVkNumLock = 0x90;
+inline constexpr int kVkScrollLock = 0x91;
+
+inline bool IsKeyboardLock(int key_code) {
+  return key_code == kVkCapsLock || key_code == kVkNumLock || key_code == kVkScrollLock;
+}
+
 struct KeyboardKey {
   int key_code = 0;
   uint32_t scan_code = 0;

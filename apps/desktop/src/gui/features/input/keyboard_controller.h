@@ -68,7 +68,7 @@ public:
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
   void ForceReleasePressedKeys();
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
-  void SendHeartbeat(bool force);
+  void SendHeartbeat(bool force, KeyboardLocks locks = {});
   InputOutcome ApplyRemoteEvent(const std::string &remote_id,
                         const RemoteAction &remote_action);
   InputOutcome ApplyRemoteText(const std::string& remote_id, const std::string& text);
