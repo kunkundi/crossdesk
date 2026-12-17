@@ -39,7 +39,7 @@ concurrency:
 
 permissions:
   actions: read
-  contents: write
+  contents: read
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -689,6 +689,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
+    # Only this job writes to the repository: the GitHub releases and the 'latest' tag.
+    permissions:
+      actions: read
+      contents: write
     concurrency:
       group: publish-release-metadata
       cancel-in-progress: false
