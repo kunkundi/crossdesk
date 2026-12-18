@@ -797,6 +797,11 @@ function setup_targets()
         if is_os("windows") then
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
+            if is_arch("x64") then
+                add_defines("CROSSDESK_HAS_VIRTUAL_CAMERA=1")
+            else
+                add_defines("CROSSDESK_HAS_VIRTUAL_CAMERA=0")
+            end
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
                 "apps/desktop/src/platform/windows/gui/application/device_cli.cpp",
@@ -811,7 +816,7 @@ function setup_targets()
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
             add_files("apps/desktop/src/platform/windows/camera_capturer/*.cpp",
                 "apps/desktop/src/platform/windows/virtual_camera/*.cpp")
-            add_syslinks("Mfreadwrite", "Mfplat", "Mfuuid", "Mf", "OleAut32")
+            add_syslinks("Mfreadwrite", "Mfplat", "Mfuuid", "OleAut32")
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
@@ -899,6 +904,18 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "deps/submodules/minirtc/src/api")
 
+        if is_arch("x64") then
+            target("crossdesk_vcam_source")
+                set_kind("shared")
+                set_languages("c++20")
+                add_defines("UNICODE", "_UNICODE", "NOMINMAX")
+                add_files("apps/desktop/src/platform/windows/virtual_camera/vcam_source/*.cpp",
+                    "apps/desktop/src/platform/windows/virtual_camera/vcam_source/crossdesk_vcam_source.def")
+                add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
+                    "apps/desktop/src/platform/windows/virtual_camera/vcam_source")
+                add_syslinks("Mfplat", "Mfuuid", "Ole32", "OleAut32", "Advapi32", "User32", "Wtsapi32", "Uuid")
+        end
+
         target("crossdesk_unlock")
             set_kind("shared")
             add_files("apps/desktop/src/platform/windows/unlock/*.cpp",
@@ -961,6 +978,9 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer")
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
+            if is_arch("x64") then
+                add_deps("crossdesk_vcam_source", {inherit = false})
+            end
             if not is_config("CROSSDESK_PORTABLE", true) then
                 add_deps("crossdesk_unlock", "crossdesk_install_files", {inherit = false})
             end

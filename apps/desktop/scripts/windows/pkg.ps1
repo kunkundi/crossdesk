@@ -75,6 +75,9 @@ $requiredFiles = @("CrossDesk.exe", "crossdesk_service.exe", "crossdesk_session_
 if (!$Portable) {
   $requiredFiles += @("crossdesk_updater.exe", "crossdesk_unlock.dll", "crossdesk_install_files.exe")
 }
+if ($Arch -eq "x64") {
+  $requiredFiles += @("crossdesk_vcam_source.dll")
+}
 $payload = @(foreach ($name in $requiredFiles) { Join-Path $releaseDir $name })
 $payload += @(Get-ChildItem -LiteralPath $releaseDir -File -Filter "*.dll" |
     Where-Object { $_.Name -notin $requiredFiles } | ForEach-Object FullName)

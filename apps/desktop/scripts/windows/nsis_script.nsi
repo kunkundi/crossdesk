@@ -1,4 +1,4 @@
-﻿; Set search path
+; Set search path
 !addincludedir "${__FILEDIR__}"
 !addplugindir /x86-unicode "${__FILEDIR__}"
 !define /ifndef TARGET_ARCH x64
@@ -271,6 +271,9 @@ files_installed:
     !endif
 
     Call PrepareBundledDrivers
+    !if "${TARGET_ARCH}" == "x64"
+        Call RegisterVirtualCameraSource
+    !endif
     Call RegisterInstalledService
 
     ; Import the previous user's startup preference after installing service
@@ -383,6 +386,9 @@ uninstallApp:
         ${EndIf}
     ${EndIf}
     Call un.RemoveUsbmmiddDriver
+    !if "${TARGET_ARCH}" == "x64"
+        Call un.UnregisterVirtualCameraSource
+    !endif
 
     ; Delete main executable and uninstaller
     Delete "$INSTDIR\CrossDesk.exe"
@@ -414,6 +420,24 @@ uninstallApp:
 SectionEnd
 
 ; ------ Functions ------
+Function RegisterVirtualCameraSource
+    ReadRegStr $0 HKLM "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" "CurrentBuildNumber"
+    ${If} $0 >= 22000
+    ${AndIf} ${FileExists} "$INSTDIR\crossdesk_vcam_source.dll"
+        nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\crossdesk_vcam_source.dll"'
+        Pop $0
+    ${EndIf}
+FunctionEnd
+
+Function un.UnregisterVirtualCameraSource
+    ReadRegStr $0 HKLM "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" "CurrentBuildNumber"
+    ${If} $0 >= 22000
+    ${AndIf} ${FileExists} "$INSTDIR\crossdesk_vcam_source.dll"
+        nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /u /s "$INSTDIR\crossdesk_vcam_source.dll"'
+        Pop $0
+    ${EndIf}
+FunctionEnd
+
 Function InstallUnlockComponent
     ; Never extract over a loaded DLL. Keep both the temporary file and any
     ; delayed replacement in the native system directory, outside $INSTDIR.
