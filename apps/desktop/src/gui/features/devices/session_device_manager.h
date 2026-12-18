@@ -280,6 +280,9 @@ private:
   std::mutex capture_delivery_mutex_;
   std::atomic<bool> capture_restart_pending_{true};
   bool last_frame_from_secure_desktop_ = false;
+  // Polled on the device thread. Capture workers only read the final rate.
+  std::unordered_map<std::string, int> source_frame_limits_;
+  std::chrono::steady_clock::time_point next_source_limit_poll_{};
   std::atomic<int> capture_frame_rate_{60};
   std::chrono::steady_clock::time_point next_frame_deadline_{};
   std::chrono::steady_clock::time_point next_capture_start_retry_{};

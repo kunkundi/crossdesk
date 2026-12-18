@@ -9,6 +9,7 @@
 
 #include <preview_subscription.h>
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -44,14 +45,19 @@ public:
     frame_rates_[id] = fps;
   }
   // Share the highest interactive request. Legacy controllers expect 60 FPS.
-  int CaptureFrameRate(const std::vector<std::string>& connected) {
+  int CaptureFrameRate(const std::vector<std::string>& connected,
+                       const std::unordered_map<std::string, int>& limits = {}) {
     std::lock_guard lock(mutex_);
     int highest = 30;
     for (const auto& id : connected) {
       const auto preview = states_.find(id);
       if (preview != states_.end() && preview->second.request.fps < 60) continue;
       const auto rate = frame_rates_.find(id);
-      highest = std::max(highest, rate == frame_rates_.end() ? 60 : rate->second);
+      int requested = rate == frame_rates_.end() ? 60 : rate->second;
+      const auto limit = limits.find(id);
+      if (limit != limits.end() && limit->second > 0)
+        requested = std::min(requested, limit->second);
+      highest = std::max(highest, requested);
     }
     return highest;
   }
