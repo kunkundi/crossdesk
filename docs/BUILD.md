@@ -215,7 +215,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 ## 通用编译选项
 
 ```text
---USE_CUDA=true/false: 启用 CUDA 硬件编解码，默认不启用
+--USE_CUDA=true/false: 启用 CUDA 硬件编解码，默认不启用。运行时直连 NVENC 13.0 编码需要 NVIDIA 570 或更新驱动，NVDEC 解码单独检测。
 --USE_WAYLAND=true/false: 在 Linux 上启用 Wayland/PipeWire 捕获，默认不启用
 --USE_DRM=true/false: 在 Linux 上启用 DRM 捕获，默认不启用
 --CROSSDESK_PORTABLE=true/false: 构建便携版本，默认不启用
