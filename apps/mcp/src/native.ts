@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Writable } from "node:stream";
 import { Failure, type Data, type VideoOptions } from "./common.js";
 
-export const NATIVE_VERSION = "1.7.13-1";
+export const NATIVE_VERSION = "1.7.13-2";
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 function nativeEnvironment(): NodeJS.ProcessEnv {
