@@ -139,6 +139,11 @@ private struct WindowsUnlockSheet: View {
 }
 
 struct RemoteSessionView: View {
+    private struct FileSelection: Identifiable {
+        let generation: UUID
+        var id: UUID { generation }
+    }
+
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.layoutDirection) private var layoutDirection
@@ -165,8 +170,7 @@ struct RemoteSessionView: View {
     @State private var viewport = RemoteViewportState()
     @State private var videoBottom: CGFloat?
     @State private var privacyControlFrames: [CGRect] = []
-    @State private var showingFileImporter = false
-    @State private var fileSelectionGeneration = UUID()
+    @State private var fileSelection: FileSelection?
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
@@ -233,7 +237,7 @@ struct RemoteSessionView: View {
                         keyboardViewportChanged: keyboardInputVisible ? { keyboardViewport = $0 } : nil,
                         hardwareInputEnabled: !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
-                            && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
+                            && fileSelection == nil && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
@@ -451,6 +455,9 @@ struct RemoteSessionView: View {
             mouseInput.send = nil
             mouseInput.lastPrimaryInput = nil
             keyboardInputVisible = false
+            // A full-screen picker temporarily covers the session. Keep the
+            // current viewport and the transfer list for the return trip.
+            guard fileSelection == nil else { return }
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
@@ -514,21 +521,11 @@ struct RemoteSessionView: View {
             mouseInput.position(x: Float(position.x), y: Float(position.y))
             cursorPosition = position
         }
-        .fileImporter(isPresented: $showingFileImporter,
-                      allowedContentTypes: [.item],
-                      allowsMultipleSelection: true) { result in
-            guard fileSelectionGeneration == session.transfers.generation,
-                  session.isConnected, !session.viewOnly else { return }
-            switch result {
-            case .success(let urls):
-                guard !urls.isEmpty else { return }
-                session.sendFiles(urls, generation: fileSelectionGeneration)
-                statusMenuVisible = true
-            case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled {
-                    session.transfers.importFailed = true
-                    statusMenuVisible = true
-                }
+        // In a sheet on iPadOS the system picker can ignore taps on Open
+        // near the rounded corner. Give it the full window for hit testing.
+        .fullScreenCover(item: $fileSelection) { selection in
+            TransferDocumentPicker(mode: .open) { urls in
+                session.sendFiles(urls, generation: selection.generation)
             }
         }
         .fullScreenCover(isPresented: $shortcutManagerVisible, onDismiss: {
@@ -656,7 +653,7 @@ struct RemoteSessionView: View {
                                  ? 380 : min(340, max(280, containerSize.width - 160)))
 
             ZStack(alignment: .topLeading) {
-                if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
+                if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && fileSelection == nil
                     && session.remoteUpdateMessage == nil && scenePhase == .active && session.hasVideoFrame {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,
                                 supportsRelativeMouse: session.supportsRelativeMouse, supportsNativeTouch: session.supportsNativeTouch,
@@ -730,10 +727,8 @@ struct RemoteSessionView: View {
                                 keyboardInputVisible.toggle()
                             },
                             chooseFile: {
-                                statusMenuVisible = false
                                 keyboardInputVisible = false
-                                fileSelectionGeneration = session.transfers.generation
-                                showingFileImporter = true
+                                fileSelection = FileSelection(generation: session.transfers.generation)
                             },
                             close: {
                                 withAnimation(.easeOut(duration: 0.14)) {
@@ -2330,6 +2325,10 @@ private struct TransferList: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
+            if transfers.importFailed {
+                Text(NSLocalizedString("无法读取所选文件，请重试", comment: ""))
+                    .font(.caption).foregroundStyle(MobileTheme.error)
+            }
             if transfers.items.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "clock.arrow.circlepath").font(.largeTitle)
@@ -2374,23 +2373,25 @@ private struct TransferList: View {
         }
         .sheet(item: $export) { item in
             if let url = item.receivedURL {
-                FileExportPicker(url: url) { transfers.didExport(item) }
+                TransferDocumentPicker(mode: .export(url)) { _ in transfers.didExport(item) }
             }
         }
     }
 }
 
-private struct FileExportPicker: UIViewControllerRepresentable {
+private struct TransferDocumentPicker: UIViewControllerRepresentable {
+    enum Mode { case open, export(URL) }
+
     @Environment(\.dismiss) private var dismiss
-    let url: URL
-    let onSaved: () -> Void
+    let mode: Mode
+    let onPick: ([URL]) -> Void
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let picker: FileExportPicker
-        init(_ picker: FileExportPicker) { self.picker = picker }
+        let picker: TransferDocumentPicker
+        init(_ picker: TransferDocumentPicker) { self.picker = picker }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            if !urls.isEmpty { picker.onSaved() }
+            if !urls.isEmpty { picker.onPick(urls) }
             picker.dismiss()
         }
 
@@ -2402,7 +2403,14 @@ private struct FileExportPicker: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let controller = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        let controller: UIDocumentPickerViewController
+        switch mode {
+        case .open:
+            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
+            controller.allowsMultipleSelection = true
+        case .export(let url):
+            controller = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        }
         controller.delegate = context.coordinator
         return controller
     }

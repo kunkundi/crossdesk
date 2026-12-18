@@ -30,7 +30,7 @@ final class SessionTransfers: ObservableObject {
     }
 
     @Published private(set) var items: [Item] = []
-    @Published var importFailed = false
+    @Published private(set) var importFailed = false
     private(set) var generation = UUID()
     private let send: (URL) -> UInt32
     private var sources: [Int: Source] = [:]
@@ -56,7 +56,7 @@ final class SessionTransfers: ObservableObject {
     }
 
     func enqueue(_ urls: [URL]) {
-        importFailed = false
+        importFailed = urls.contains { !$0.isFileURL }
         var seen = Set<URL>()
         var batch: [Item] = []
         for url in urls where url.isFileURL && seen.insert(url).inserted {
