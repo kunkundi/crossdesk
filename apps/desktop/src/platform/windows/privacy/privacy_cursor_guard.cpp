@@ -44,24 +44,8 @@ bool PrivacyCursorGuard::Start(std::string& error, const std::wstring& desktop,
   if (process_ || restore_pending_ || delegated_)
     return Failed("Cursor guard already active", error, ERROR_BUSY);
   desktop_ = desktop;
-  if (!capture_owner && SharedDxgiCursorState().ExternalControllerAvailable()) {
-    // The managed GUI's privacy request reaches the host on its next tick.
-    // Give that owner time to become ready before falling back to a local
-    // helper (e.g. a GUI-only LAN session). Keep the privacy window responsive.
-    const auto deadline = GetTickCount64() + 1000;
-    while (!SharedDxgiCursorState().ExternalCursorHidden() &&
-           SharedDxgiCursorState().ExternalControllerAvailable() &&
-           GetTickCount64() < deadline) {
-      MSG message{};
-      while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
-      }
-      Sleep(10);
-    }
-  }
-  // A managed GUI can reuse the persistent host's confirmed cursor guard.
-  // It must not start a second helper that restores the shared cursor later.
+  // Capture can start inside the GUI tick that processes host status. Reuse
+  // a confirmed owner without waiting for another tick or pumping GUI messages.
   // Secure capture with its own client lifetime always owns its watchdog.
   if (!capture_owner && SharedDxgiCursorState().ExternalCursorHidden()) {
     delegated_ = true;

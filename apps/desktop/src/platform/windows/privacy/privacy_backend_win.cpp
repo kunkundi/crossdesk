@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "../screen_capturer/dxgi_cursor_state.h"
 #include "../windows_thread_dpi.h"
 #include "privacy_backend.h"
 #include "privacy_band_guard.h"
@@ -132,7 +133,10 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       return false;
     }
     hotkey_ = true;
-    if (!text.display_off && !cursor_guard_.Start(error)) return false;
+    if (!text.display_off) {
+      WaitForHostCursor();
+      if (!cursor_guard_.Start(error)) return false;
+    }
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
@@ -201,14 +205,9 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   }
 
   PrivacyHealth Poll() override {
-    MSG message{};
     // Keep cleanup and health checks moving even under sustained input.
-    for (int i = 0; i < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++i) {
-      if (message.message == WM_QUIT)
-        health_error_ =
-            "Privacy message thread is exiting";
-      TranslateMessage(&message);
-      DispatchMessageW(&message);
+    for (int i = 0; i < 64; ++i) {
+      if (!PumpMessage()) break;
     }
     if (emergency_) {
       emergency_ = false;
@@ -240,6 +239,29 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   }
 
  private:
+  bool PumpMessage() {
+    MSG message{};
+    if (!PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) return false;
+    if (message.message == WM_QUIT) {
+      health_error_ = "Privacy message thread is exiting";
+      return false;
+    }
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+    return true;
+  }
+
+  void WaitForHostCursor() {
+    // Only the privacy thread can wait while the GUI exchanges cursor
+    // ownership with the persistent host on subsequent ticks.
+    const auto& cursor = SharedDxgiCursorState();
+    const auto deadline = GetTickCount64() + 1000;
+    while (!emergency_ && health_error_.empty() && GetTickCount64() < deadline &&
+           cursor.ExternalControllerAvailable() && !cursor.ExternalCursorHidden()) {
+      if (!PumpMessage()) Sleep(10);
+    }
+  }
+
   // The broker reconciles hotplug asynchronously; while it does, coverage
   // cannot be verified. Preserve intent for a bounded time only: a broker that
   // never settles must not keep privacy "on" without any verification.
@@ -267,6 +289,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
           false};
     }
     std::string cursor_error;
+    if (cursor_guard_.delegated()) WaitForHostCursor();
     if (!cursor_guard_.Healthy(cursor_error)) return {cursor_error, false};
     QUERY_USER_NOTIFICATION_STATE shell_state{};
     if (FAILED(SHQueryUserNotificationState(&shell_state)) ||
