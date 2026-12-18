@@ -736,7 +736,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     private void click(int down, int up) { mouseInput.click(down,up); }
-    private boolean isMouse(MotionEvent event) {
+    static boolean isMouse(MotionEvent event) {
         return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
             event.isFromSource(InputDevice.SOURCE_MOUSE);
     }
