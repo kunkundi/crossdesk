@@ -9,6 +9,7 @@ import android.util.Base64;
 import android.view.Surface;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.nio.ByteBuffer;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +41,7 @@ final class NativeSession implements AutoCloseable {
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
+        default void cameraChanged() { }
         default void windowsUnlockChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
@@ -110,6 +112,7 @@ final class NativeSession implements AutoCloseable {
             downloadPending = false;
             execute(() -> nFileBrowser(handle, null, false, false));
             stopMicrophone();
+            stopCamera();
             cancelWindowsUnlock();
             listener.windowsUnlockChanged();
         }
@@ -273,6 +276,92 @@ final class NativeSession implements AutoCloseable {
         microphoneSharing = false;
         execute(() -> nMicrophone(handle, 0, false));
         listener.microphoneChanged();
+    }
+    // Camera mapping state: default off, gated by connection/capability/view-only.
+    boolean supportsCamera;
+    final CameraShareState cameraState = new CameraShareState();
+    private CameraCapture cameraCapture;
+    private static final String CAMERA_LOCAL_ERROR =
+            "无法使用默认摄像头。请检查摄像头是否被占用，并确认已授予相机权限。";
+    boolean cameraPending() { return cameraState.pending(); }
+    boolean cameraSharing() { return cameraState.sharing(); }
+    long beginCamera() {
+        if (closed || !connected || viewOnly || !supportsCamera) return 0;
+        long request = cameraState.begin(true);
+        if (request != 0) listener.cameraChanged();
+        return request;
+    }
+    void cameraPermission(long request, boolean granted) {
+        if (request == 0 || !cameraState.matches(request) || closed) return;
+        if (!granted) {
+            stopCamera();
+            listener.controlFeedback(L10n.tr(CAMERA_LOCAL_ERROR));
+            return;
+        }
+        execute(() -> {
+            if (request != cameraState.request() || viewOnly || !connected || !supportsCamera) return;
+            nCamera(handle, request, false);
+            tickCamera(request);
+        });
+    }
+    private void tickCamera(long request) {
+        if (closed || request != cameraState.request() || !cameraState.pending()) return;
+        int delay = nTickCamera(handle);
+        if (delay > 0 && request == cameraState.request() && !closed)
+            RTC.schedule(() -> tickCamera(request), delay, TimeUnit.MILLISECONDS);
+    }
+    void stopCamera() {
+        long previous = cameraState.stop();
+        stopCameraCapture();
+        if (previous == 0) return;
+        execute(() -> nCamera(handle, 0, false));
+        listener.cameraChanged();
+    }
+    private void stopCameraCapture() {
+        CameraCapture capture = cameraCapture;
+        cameraCapture = null;
+        if (capture != null) capture.stop();
+    }
+    private void startCameraCapture(final long request) {
+        stopCameraCapture();
+        final long captureHandle = handle;
+        if (captureHandle == 0) { stopCamera(); return; }
+        CameraCapture capture = new CameraCapture(context, false, new CameraCapture.Sink() {
+            @Override public void frame(ByteBuffer nv12, int width, int height, long capturedMicros) {
+                if (request != cameraState.request()) return;
+                nCameraFrame(captureHandle, request, nv12, width, height, capturedMicros);
+            }
+            @Override public void failed() {
+                if (request == cameraState.request() && cameraState.pending()) {
+                    stopCamera();
+                    listener.controlFeedback(L10n.tr(CAMERA_LOCAL_ERROR));
+                }
+            }
+        });
+        cameraCapture = capture;
+        capture.start();
+    }
+    private void onCameraEvent(JSONObject event) {
+        long request = event.optLong("request");
+        boolean capturing = event.optBoolean("capturing");
+        boolean sharing = event.optBoolean("sharing");
+        if (!cameraState.event(request, capturing, sharing)) return;
+        if (capturing) {
+            // The first capturing event follows camera_status ready; the later
+            // sharing event (also capturing) must not restart the capture.
+            if (cameraCapture == null) {
+                if (cameraState.pending() && !closed && connected && !viewOnly) startCameraCapture(request);
+                else {
+                    stopCamera();
+                    return;
+                }
+            }
+        } else {
+            stopCameraCapture();
+        }
+        listener.cameraChanged();
+        String error = event.optString("error");
+        if (!error.isEmpty()) listener.controlFeedback(L10n.tr(error));
     }
     int cursorShape; // Main-thread state survives Activity recreation.
     RemoteCursorBitmap cursorBitmap;
@@ -551,6 +640,8 @@ final class NativeSession implements AutoCloseable {
                         String error = event.optString("error");
                         if (!error.isEmpty()) listener.controlFeedback(L10n.tr(error));
                     });
+                } else if (type == 16) {
+                    ui(() -> onCameraEvent(event));
                 } else if (type == 4) {
                     if(event.optInt("type",-1)==14){
                         JSONObject codec = event.getJSONObject("video_codec");
@@ -591,6 +682,12 @@ final class NativeSession implements AutoCloseable {
                             supportsMicrophone = info.optBoolean("supports_microphone");
                             windowsMicrophone = "windows".equals(info.optString("platform"));
                             if (!supportsMicrophone) stopMicrophone();
+                            boolean cameraSupported = info.optBoolean("supports_camera_mapping");
+                            if (supportsCamera != cameraSupported) {
+                                supportsCamera = cameraSupported;
+                                listener.cameraChanged();
+                            }
+                            if (!supportsCamera) stopCamera();
                         }
                         if (event.optInt("type", -1) == 23) {
                             completeDisconnectLock(event.optLong("request_id"), event.optBoolean("accepted"));
@@ -834,6 +931,7 @@ final class NativeSession implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return;
+        stopCamera();
         clipboardSync.setEnabled(false);
         cancelWindowsUnlock();
         closed = true; files.close(); main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);
@@ -870,6 +968,9 @@ final class NativeSession implements AutoCloseable {
     private static native void nText(long handle,byte[] text);
     private static native void nMicrophone(long handle, long request, boolean windows);
     private static native int nTickMicrophone(long handle);
+    private static native void nCamera(long handle, long request, boolean front);
+    private static native boolean nCameraFrame(long handle, long request, ByteBuffer nv12, int width, int height, long capturedMicros);
+    private static native int nTickCamera(long handle);
     private static native void nControl(long handle, int type, int value);
     private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
