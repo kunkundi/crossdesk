@@ -243,6 +243,8 @@ std::map<int, int> CGKeyCodeToVkCode = {
     {0x43, 0x6A},  // Numpad *
     {0x4E, 0x6D},  // Numpad -
     {0x45, 0x6B},  // Numpad +
+    {0x51, 0xBB},  // Numpad =
+    {0x5F, 0xBC},  // JIS Numpad ,
 
     // symbol keys
     {0x29, 0xBA},  // ; (Semicolon)

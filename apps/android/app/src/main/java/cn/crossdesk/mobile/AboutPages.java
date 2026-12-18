@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.List;
@@ -17,11 +18,13 @@ final class AboutPages {
     private final Runnable settings;
     private final LicenseCatalog catalog;
     private final AppUpdateChecker updates;
-    private TextView updateStatus, updateLink, checkButton;
+    private final AppUpdateInstaller installer;
+    private TextView updateStatus, updateLink, checkButton, downloadButton, cancelDownload;
     private LinearLayout updateRow;
+    private ProgressBar updateProgress;
 
-    AboutPages(MainActivity activity,MobileUi ui,Runnable settings,AppUpdateChecker updates){
-        this.activity=activity;this.ui=ui;this.settings=settings;this.updates=updates;
+    AboutPages(MainActivity activity,MobileUi ui,Runnable settings,AppUpdateChecker updates,AppUpdateInstaller installer){
+        this.activity=activity;this.ui=ui;this.settings=settings;this.updates=updates;this.installer=installer;
         LicenseCatalog loaded;try{loaded=new LicenseCatalog(activity);}catch(Exception error){loaded=null;}catalog=loaded;
     }
     // A document route stores its parent and catalog asset, never the document body.
@@ -64,6 +67,13 @@ final class AboutPages {
         updateRow=ui.row();updateRow.setPadding(ui.dp(16),0,ui.dp(16),0);updateRow.addView(activity.updateDot(),ui.size(8,8));
         updateLink=ui.action("",ui.blue,()->open("https://crossdesk.cn"));updateLink.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);updateLink.setPadding(ui.dp(8),ui.dp(12),0,ui.dp(12));updateRow.addView(updateLink,new LinearLayout.LayoutParams(0,-2,1));version.addView(updateRow);
         updateStatus=ui.text("",13,false);updateStatus.setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8));version.addView(updateStatus);
+        updateProgress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        updateProgress.setPadding(ui.dp(16), 0, ui.dp(16), 0);
+        version.addView(updateProgress, new LinearLayout.LayoutParams(-1, ui.dp(12)));
+        downloadButton = ui.action(L10n.tr("下载并安装更新"), ui.blue, activity::downloadAppUpdate);
+        version.addView(downloadButton);
+        cancelDownload = ui.action(L10n.tr("取消"), ui.blue, installer::cancelDownload);
+        version.addView(cancelDownload);
         checkButton=ui.action(L10n.tr("检查更新"),ui.blue,activity::checkAppUpdates);version.addView(checkButton);renderUpdates();ui.gap(content,28);
         actionLink(version,L10n.tr("复制诊断 ID"),()->activity.copyDiagnostics(false));
         actionLink(version,L10n.tr("复制最近故障信息"),()->activity.copyDiagnostics(true));
@@ -81,15 +91,35 @@ final class AboutPages {
         if(updateStatus==null)return;
         updateRow.setVisibility(updates.updateAvailable()?View.VISIBLE:View.GONE);
         updateLink.setText(L10n.format("新版本可用：v{0}",updates.availableVersion));
-        String status=!activity.hasNetworkConsent()?L10n.tr("完成隐私授权后可检查更新"):switch(updates.status){
+        boolean consent = activity.hasNetworkConsent();
+        boolean downloading = installer.status == AppUpdateInstaller.Status.DOWNLOADING;
+        boolean busy = downloading || installer.status == AppUpdateInstaller.Status.INSTALLING;
+        downloadButton.setVisibility(consent && !busy && updates.updatePackage != null ? View.VISIBLE : View.GONE);
+        cancelDownload.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        updateProgress.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        updateProgress.setProgress(installer.progress);
+        String checkStatus=switch(updates.status){
             case CHECKING -> L10n.tr("正在检查更新…");
             case UP_TO_DATE -> L10n.tr("当前已是最新版本");
             case FAILED -> L10n.tr("检查失败，请稍后重试");
             default -> "";
         };
+        String status = !consent ? L10n.tr("完成隐私授权后可检查更新") : switch (installer.status) {
+            case DOWNLOADING -> installer.progress < 100 ? L10n.tr("正在下载更新…") : L10n.tr("正在准备安装…");
+            case INSTALLING -> L10n.tr("正在准备安装…");
+            case DOWNLOAD_FAILED -> L10n.tr("下载失败，请重试");
+            case INVALID_PACKAGE -> L10n.tr("更新包校验失败。请从官网下载安装。");
+            case INSTALL_FAILED -> L10n.tr("更新未完成，可重试或手动安装。");
+            case IDLE -> checkStatus;
+        };
         updateStatus.setText(status);updateStatus.setVisibility(status.isEmpty()?View.GONE:View.VISIBLE);
-        updateStatus.setTextColor(updates.status==AppUpdateChecker.Status.FAILED?ui.red:ui.secondary);
-        checkButton.setEnabled(updates.status!=AppUpdateChecker.Status.CHECKING);
+        boolean error = switch (installer.status) {
+            case DOWNLOAD_FAILED, INVALID_PACKAGE, INSTALL_FAILED -> true;
+            case IDLE -> updates.status == AppUpdateChecker.Status.FAILED;
+            default -> false;
+        };
+        updateStatus.setTextColor(consent && error ? ui.red : ui.secondary);
+        checkButton.setEnabled(!busy && updates.status!=AppUpdateChecker.Status.CHECKING);
         checkButton.setAlpha(checkButton.isEnabled()?1f:.5f);
     }
     private void components(){

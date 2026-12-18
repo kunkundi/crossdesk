@@ -302,8 +302,6 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   geometry_lock.unlock();
 
   INPUT ip = {0};
-  ScopedWindowsPhysicalCoordinates physical_coordinates;
-
   if (remote_action.type != ControlType::mouse) return 0;
   if (!std::isfinite(remote_action.m.x) || !std::isfinite(remote_action.m.y))
     return -1;
@@ -320,8 +318,12 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       ip.mi.dwFlags = MOUSEEVENTF_MOVE;
     }
   } else {
-    ip.mi.dx = MouseDisplayCoordinate(remote_action.m.x, display.left, display.width);
-    ip.mi.dy = MouseDisplayCoordinate(remote_action.m.y, display.top, display.height);
+    const auto bounds = GetWindowsInputDisplayBounds(display);
+    if (!bounds) return -1;
+    ip.mi.dx = MouseDisplayCoordinate(remote_action.m.x, bounds->left,
+                                      bounds->right - bounds->left);
+    ip.mi.dy = MouseDisplayCoordinate(remote_action.m.y, bounds->top,
+                                      bounds->bottom - bounds->top);
   }
 
   const auto flag = remote_action.m.flag;
@@ -337,6 +339,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     return -1;
   }
 
+  ScopedWindowsPhysicalCoordinates physical_coordinates;
   if (!remote_action.m.relative) {
     const int virtual_left = GetSystemMetrics(SM_XVIRTUALSCREEN);
     const int virtual_top = GetSystemMetrics(SM_YVIRTUALSCREEN);

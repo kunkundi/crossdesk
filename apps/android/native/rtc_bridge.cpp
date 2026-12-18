@@ -790,10 +790,11 @@ extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickMicrophone)(JNIEnv*, jclass, j
   return s->microphone.pending() ? s->microphone.pollDelayMs() : 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nVideoSettings)(
-    JNIEnv*, jclass, jlong handle, jint quality, jint rate, jint preference, jlong request_id) {
+    JNIEnv*, jclass, jlong handle, jint quality, jint rate, jlong request_id) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id < 0 || request_id > UINT32_MAX) return false;
-  const auto data = android_controller::VideoSettingsMessage(quality, rate, preference, static_cast<uint32_t>(request_id));
+  const auto data = android_controller::VideoSettingsMessage(
+      quality, rate, crossdesk::kAutomaticVideoPreference, static_cast<uint32_t>(request_id));
   if (data.empty()) return false;
   return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
 }

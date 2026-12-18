@@ -23,10 +23,8 @@ inline bool PreferUserDesktopInput(bool user_desktop_active,
                                    bool consent_ui_visible,
                                    bool service_available,
                                    bool process_elevated) {
-  // An elevated application still lives on Default. SendInput only reports
-  // insertion into the input stream, not delivery to that application's UI.
-  // Use the authorized service proactively for an unelevated host, including
-  // clicks on an elevated window that has not become the foreground window.
+  // If the recipient's integrity is unknown, preserve the existing default
+  // for unelevated hosts. A first click may target an elevated background app.
   return PreferUserDesktopInput(user_desktop_active, consent_ui_visible) &&
          (process_elevated || !service_available);
 }

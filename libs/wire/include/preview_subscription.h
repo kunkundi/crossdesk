@@ -20,7 +20,6 @@ struct PreviewSubscription {
       0; // 0 pauses; 1/8 legacy previews; 15 negotiated preview; 60 interactive.
   int quality = 0;
   int frame_rate = 30;
-  int preference = 0;
   bool audio = false;
   // v2 bounds are physical pixels. 0/0 restores the legacy source limit.
   int width = 0;
@@ -35,9 +34,8 @@ struct PreviewSubscription {
            (width >= 2 && height >= 2 && width <= 16384 && height <= 16384);
   }
 
-  static PreviewSubscription Interactive(int quality, int frame_rate,
-                                         int preference, bool audio = false) {
-    return {0, 60, quality, frame_rate, preference, audio};
+  static PreviewSubscription Interactive(int quality, int frame_rate, bool audio) {
+    return {0, 60, quality, frame_rate, audio};
   }
 
   bool IsNewerThan(const PreviewSubscription &other) const {
@@ -47,23 +45,16 @@ struct PreviewSubscription {
   bool SameSettings(const PreviewSubscription &other) const {
     return fps == other.fps && quality == other.quality &&
            frame_rate == other.frame_rate &&
-           EncoderPreference() == other.EncoderPreference() &&
            audio == other.audio && width == other.width &&
            height == other.height && version == other.version &&
            max_bitrate_bps == other.max_bitrate_bps;
-  }
-
-  int EncoderPreference() const {
-    // Sparse preview input is intentional. Preserve spatial detail instead of
-    // applying the interactive frame-rate/keyframe latency budget to it.
-    return fps == 1 || fps == 8 ? 1 : preference;
   }
 
   nlohmann::json ToJson() const {
     nlohmann::json json = {{"type", "deskhub_preview"}, {"version", version},
             {"request_id", request_id},  {"fps", fps},
             {"quality", quality},        {"frame_rate", frame_rate},
-            {"preference", EncoderPreference()}, {"audio", audio}};
+            {"preference", kAutomaticVideoPreference}, {"audio", audio}};
     if (version == 2) {
       json["width"] = width;
       json["height"] = height;
@@ -90,13 +81,12 @@ struct PreviewSubscription {
           return {};
       }
       PreviewSubscription result{static_cast<uint32_t>(id), json.at("fps"),
-                                 json.at("quality"), json.at("frame_rate"),
-                                 json.at("preference")};
+                                 json.at("quality"), json.at("frame_rate")};
       if ((result.fps != 0 && result.fps != 1 && result.fps != 8 &&
            result.fps != 15 && result.fps != 60) ||
           result.quality < 0 || result.quality > 2 ||
           !IsVideoFrameRate(result.frame_rate) ||
-          result.preference < 0 || result.preference > 2)
+          json.at("preference") > 2)
         return {};
       if (json.contains("audio")) {
         if (!json.at("audio").is_boolean())

@@ -37,6 +37,7 @@ class CudaDriver {
   decltype(&cuMemcpy2DAsync) memcpy_2d_async = nullptr;
   decltype(&cuStreamCreate) stream_create = nullptr;
   decltype(&cuStreamDestroy) stream_destroy = nullptr;
+  decltype(&cuStreamQuery) stream_query = nullptr;
   decltype(&cuStreamSynchronize) stream_synchronize = nullptr;
   CUresult(CUDAAPI* register_gl_buffer)(CUgraphicsResource*, unsigned int,
                                        unsigned int) = nullptr;

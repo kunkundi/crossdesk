@@ -20,6 +20,8 @@ enum class ScreenLockState { unknown, unlocked, locked };
 ScreenLockState QueryScreenLock();
 
 #ifdef _WIN32
+// System-wide monitor power commands can initiate sleep on Modern Standby.
+bool CanRequestDisplaySleep();
 // Request console display sleep and monitor the result on the UI thread.
 void RequestDisplaySleep(std::shared_ptr<void> restore_hold = {});
 #endif

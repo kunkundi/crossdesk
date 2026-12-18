@@ -160,6 +160,17 @@ struct SlintVideoPresenter<Window>::Impl : std::enable_shared_from_this<Impl> {
             return;
           }
 
+          // Slint can still repaint during minimize, independent of the
+          // video scheduler. Keep both native and fallback uploads pending.
+          if (state == slint::RenderingState::BeforeRendering &&
+              (!stream || !(*stream)->window().is_visible() ||
+               (*stream)->window().is_minimized())) {
+            if (opengl_renderer) opengl_renderer->TrimIdleUploads();
+            gl_requested_sequence = 0;
+            gl_redraw_pending = true;
+            return;
+          }
+
           if (state == slint::RenderingState::BeforeRendering && stream &&
               opengl_renderer && opengl_renderer->IsReady() &&
               (*stream)->get_native_video_enabled()) {
@@ -366,13 +377,13 @@ bool SlintVideoPresenter<Window>::NeedsRedraw() const {
 }
 
 template <typename Window>
-void SlintVideoPresenter<Window>::Invalidate() {
+void SlintVideoPresenter<Window>::OnVisibilityChanged([[maybe_unused]] bool visible) {
 #if !defined(__APPLE__) && !defined(__OHOS__)
-  const auto* opengl_renderer =
-      dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
+  auto* opengl_renderer = dynamic_cast<OpenGlVideoRenderer*>(impl_->renderer.get());
   std::lock_guard lock(impl_->gl_mutex);
+  if (opengl_renderer) opengl_renderer->SetSuspended(!visible);
   impl_->gl_requested_sequence = 0;
-  impl_->gl_redraw_pending = opengl_renderer && opengl_renderer->IsReady();
+  impl_->gl_redraw_pending = visible && opengl_renderer && opengl_renderer->IsReady();
 #endif
 }
 

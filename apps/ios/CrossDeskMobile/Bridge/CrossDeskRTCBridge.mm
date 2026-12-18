@@ -115,8 +115,6 @@ struct RTCState {
   bool proxy_remote_session = false;
   int signal_port = 0;
   bool force_relay = false;
-  MiniRtcVideoDegradationPreference video_adaptation_policy =
-      MiniRtcVideoDegradationPreferenceMaintainResolution;
   bool identity_ready = false;
   std::deque<PresenceRequest> presence_requests;
   bool identity_recovery_attempted = false;
@@ -554,7 +552,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.video_content_type = MiniRtcVideoContentTypeScreenContent;
   params.video_quality = MiniRtcVideoQualityHigh;
   params.video_frame_rate = 60;
-  params.video_degradation_preference = state.video_adaptation_policy;
+  params.video_degradation_preference = MiniRtcVideoDegradationPreferenceBalanced;
   params.on_receive_video_buffer = nullptr;
   params.on_receive_audio_buffer = OnAudioBuffer;
   params.on_receive_data_buffer = OnDataBuffer;
@@ -811,26 +809,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)setVideoAdaptationPolicy:(CrossDeskVideoAdaptationPolicy)policy {
-  dispatch_async(_rtcQueue, ^{
-    switch (policy) {
-      case CrossDeskVideoAdaptationPolicyFrameRatePriority:
-        self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreferenceMaintainFrameRate;
-        break;
-      case CrossDeskVideoAdaptationPolicyBalanced:
-        self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreferenceBalanced;
-        break;
-      case CrossDeskVideoAdaptationPolicyQualityPriority:
-      default:
-        self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreferenceMaintainResolution;
-        break;
-    }
-  });
-}
-
 - (void)invalidatePresence {
   _presenceGeneration.fetch_add(1);
 }
@@ -863,10 +841,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)sendVideoSettingsWithQuality:(NSInteger)quality
                           frameRate:(NSInteger)frameRate
-                         preference:(NSInteger)preference
                           requestID:(uint32_t)requestID {
-  if (quality < 0 || quality > 2 || !crossdesk::IsVideoFrameRate(frameRate) ||
-      preference < 0 || preference > 2) return;
+  if (quality < 0 || quality > 2 || !crossdesk::IsVideoFrameRate(frameRate)) return;
   const uint64_t generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation] ||
@@ -874,7 +850,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     RemoteAction action{};
     action.type = ControlType::video_settings;
     action.vs = {static_cast<int>(quality), static_cast<int>(frameRate),
-                 static_cast<int>(preference), requestID, false};
+                 crossdesk::kAutomaticVideoPreference, requestID, false};
     const auto message = action.to_json();
     if (MiniRtcSendReliableDataFrame(self->_state->controller_peer, message.data(),
                               message.size(), kControlStream) != 0) {
@@ -941,12 +917,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (![self isControllerGenerationActive:generation]) return;
     id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
     if ([delegate respondsToSelector:
-            @selector(rtcBridge:didReceiveVideoSettingsQuality:frameRate:
-                                preference:requestID:accepted:)]) {
+            @selector(rtcBridge:didReceiveVideoSettingsQuality:frameRate:requestID:accepted:)]) {
       [delegate rtcBridge:self
           didReceiveVideoSettingsQuality:settings.quality
                               frameRate:settings.frame_rate
-                             preference:settings.preference
                               requestID:settings.request_id
                                accepted:settings.accepted];
     }

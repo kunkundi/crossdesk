@@ -1,10 +1,12 @@
 #include "platform/common/gui/cuda_opengl_interop.h"
 #include "platform/common/gui/cuda_driver.h"
 
+#include <chrono>
 #include <memory>
 #include <new>
 
 #include "platform/common/gui/native_video_frame_ref.h"
+#include "rd_log.h"
 
 namespace crossdesk {
 
@@ -153,16 +155,21 @@ int UploadCudaFrameToOpenGlBuffer(
   return buffer->failed ? -1 : 0;
 }
 
-void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer* buffer) {
-  if (!buffer) return;
-  // Keep the frame's device context alive until after the context is popped.
-  std::unique_ptr<CudaOpenGlVideoBuffer> owner(buffer);
+static CudaBufferRelease ReleaseBuffer(CudaOpenGlVideoBuffer* buffer, bool wait) {
+  if (!wait && (buffer->mapped || buffer->failed)) return CudaBufferRelease::failed;
+  const auto start = std::chrono::steady_clock::now();
   const auto& cuda = *buffer->driver;
   ScopedCudaContext context(cuda, buffer->context);
-  if (!context) return;
+  if (!context) return CudaBufferRelease::failed;
   if (buffer->stream) {
-    cuda.Check(cuda.stream_synchronize(buffer->stream),
-               "cuStreamSynchronize (destroy)");
+    if (wait) {
+      cuda.Check(cuda.stream_synchronize(buffer->stream),
+                 "cuStreamSynchronize (destroy)");
+    } else {
+      const auto result = cuda.stream_query(buffer->stream);
+      if (result == CUDA_ERROR_NOT_READY) return CudaBufferRelease::busy;
+      if (!cuda.Check(result, "cuStreamQuery")) return CudaBufferRelease::failed;
+    }
   }
   if (buffer->mapped) {
     cuda.Check(cuda.unmap_resources(
@@ -171,13 +178,42 @@ void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer* buffer) {
     cuda.Check(cuda.stream_synchronize(buffer->stream),
                "cuStreamSynchronize (unmap)");
   }
+  const auto synced = std::chrono::steady_clock::now();
   if (buffer->resource) {
-    cuda.Check(cuda.unregister_resource(buffer->resource),
-               "cuGraphicsUnregisterResource");
+    const bool unregistered = cuda.Check(cuda.unregister_resource(buffer->resource),
+                                         "cuGraphicsUnregisterResource");
+    if (!unregistered && !wait) return CudaBufferRelease::failed;
+    buffer->resource = nullptr;
   }
   if (buffer->stream) {
-    cuda.Check(cuda.stream_destroy(buffer->stream), "cuStreamDestroy");
+    if (!cuda.Check(cuda.stream_destroy(buffer->stream), "cuStreamDestroy")) {
+      return CudaBufferRelease::failed;
+    }
   }
+  const auto done = std::chrono::steady_clock::now();
+  if (done - start >= std::chrono::milliseconds(50)) {
+    LOG_WARN("Slow CUDA/OpenGL release: teardown={}, sync_ms={}, unregister_and_destroy_ms={}",
+             wait, std::chrono::duration_cast<std::chrono::milliseconds>(synced - start).count(),
+             std::chrono::duration_cast<std::chrono::milliseconds>(done - synced).count());
+  }
+  return CudaBufferRelease::released;
+}
+
+CudaBufferRelease TryReleaseCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer*& buffer) {
+  if (!buffer) return CudaBufferRelease::released;
+  const auto result = ReleaseBuffer(buffer, false);
+  // The source frame keeps the decoder context alive until after the pop.
+  if (result == CudaBufferRelease::released) {
+    delete buffer;
+    buffer = nullptr;
+  }
+  return result;
+}
+
+void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer* buffer) {
+  if (!buffer) return;
+  ReleaseBuffer(buffer, true);
+  delete buffer;
 }
 
 #else
@@ -190,6 +226,9 @@ CudaOpenGlVideoBuffer* CreateCudaOpenGlVideoBuffer(
 int UploadCudaFrameToOpenGlBuffer(
     CudaOpenGlVideoBuffer*, const MiniRtcNativeVideoFrame*) {
   return -1;
+}
+CudaBufferRelease TryReleaseCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer*&) {
+  return CudaBufferRelease::released;
 }
 void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer*) {}
 

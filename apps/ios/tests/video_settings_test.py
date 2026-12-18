@@ -24,25 +24,21 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 enum VideoSettingsTests {
     static func main() {
         let test = CommandLine.arguments[1]
-        let initial = RemoteVideoSettings(preference: 0)
-        let first = RemoteVideoSettings(quality: 1, frameRate: 30, preference: 2)
-        let second = RemoteVideoSettings(quality: 0, frameRate: 60, preference: 1)
-        var state = RemoteVideoSettingsState(preference: 0)
-        expect(state.selection == initial, "Session starts with the saved preference")
+        let initial = RemoteVideoSettings()
+        let first = RemoteVideoSettings(quality: 2, frameRate: 30)
+        let second = RemoteVideoSettings(quality: 0, frameRate: 60)
+        var state = RemoteVideoSettingsState()
+        expect(state.selection == initial, "Session starts with the default video settings")
         expect(state.begin(first) == nil, "Old hosts cannot receive live settings")
         state.setSupported(true)
 
         if test == "invalid" {
             for quality in -1...3 {
                 for frameRate in [0, 24, 30, 60, 120] {
-                    for preference in -1...3 {
-                        let settings = RemoteVideoSettings(quality: quality,
-                            frameRate: frameRate, preference: preference)
-                        let valid = (0...2).contains(quality) &&
-                            [30, 60].contains(frameRate) && (0...2).contains(preference)
-                        expect((state.begin(settings) != nil) == valid,
-                               "Only desktop protocol values can be submitted")
-                    }
+                    let settings = RemoteVideoSettings(quality: quality, frameRate: frameRate)
+                    let valid = (0...2).contains(quality) && [30, 60].contains(frameRate)
+                    expect((state.begin(settings) != nil) == valid,
+                           "Only desktop protocol values can be submitted")
                 }
             }
             return
@@ -95,9 +91,9 @@ enum VideoSettingsTests {
             expect(!state.pending && !state.failed && state.selection == initial,
                    "Losing capability clears pending feedback and ignores replies")
             expect(state.begin(second) == nil, "Unavailable controls cannot send")
-            state = RemoteVideoSettingsState(preference: 2)
+            state = RemoteVideoSettingsState(savedQuality: 2)
             expect(!state.supported && state.requestID == 0 &&
-                   state.selection == RemoteVideoSettings(preference: 2),
+                   state.selection == RemoteVideoSettings(quality: 2),
                    "A new session resets capability, request IDs and settings")
         } else {
             fatalError("Unknown test")

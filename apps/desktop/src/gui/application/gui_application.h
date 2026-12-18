@@ -197,6 +197,7 @@ private:
                         RemoteSession::ClipboardTarget target);
   void RestoreClipboardFocus(RemoteSession& session);
   bool UpdateStreamKeyboardCapture(StreamView& view);
+  void SyncKeyboardLocks();
   bool AcceptStreamInput(StreamView& view, int slot = -1);
   void SyncIncomingControllers();
   void SyncTrustedDevices();

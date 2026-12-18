@@ -33,6 +33,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
            (!releases_.port || releases_.Enabled());
   }
   bool HandleWindowKey(CGEventRef event);
+  static KeyboardKey ResolveTypingKey(CGKeyCode key, CGEventRef event);
   void SetSystemKeyCallback(std::function<bool(MacSystemKey)> callback) {
     on_system_key_ = std::move(callback);
   }

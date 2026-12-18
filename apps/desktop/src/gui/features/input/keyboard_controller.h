@@ -68,7 +68,7 @@ public:
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
   void ForceReleasePressedKeys();
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
-  void SendHeartbeat(bool force);
+  void SendHeartbeat(bool force, KeyboardLocks locks = {});
   InputOutcome ApplyRemoteEvent(const std::string &remote_id,
                         const RemoteAction &remote_action);
   InputOutcome ApplyRemoteText(const std::string& remote_id, const std::string& text);
@@ -107,6 +107,8 @@ private:
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
+  KeyboardKey MacWindowOptionKey(bool down, bool send_text);
+  std::unordered_map<uint16_t, KeyboardKey> window_option_keys_;
   void RelayKey(RemoteState& state, KeyboardKey key, bool down);
   void ReleaseRelayedKeys(RemoteState& state);
   MacModifierHolds modifier_holds_;

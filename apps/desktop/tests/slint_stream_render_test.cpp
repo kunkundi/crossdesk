@@ -45,7 +45,6 @@ bool VerifyWindowsCaption(TestPlatform& backend) {
   auto stream = crossdesk::ui::StreamWindow::create();
   auto& window = stream->window();
   stream->set_windows_titlebar(true);
-  stream->global<crossdesk::ui::WindowsTitlebarTheme>().set_native_buttons(false);
   stream->set_displays(std::make_shared<slint::VectorModel<slint::SharedString>>(
       std::vector{slint::SharedString("Display 1"), slint::SharedString("Display 2")}));
   window.dispatch_resize_event(slint::LogicalSize({1280, 720}));

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,7 +39,16 @@ constexpr uint32_t kHeartbeatIntervalMs = 500;
 constexpr uint32_t kRemoteReleaseTimeoutMs = 2500;
 constexpr uint32_t kReleaseRetryIntervalMs = 250;
 constexpr int kVkReturn = 0x0D;
-constexpr int kVkCapsLock = 0x14;
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool IsSingleLayoutCharacter(const std::string& text) {
+  const char* next = text.data();
+  size_t remaining = text.size();
+  const auto ch = SDL_StepUTF8(&next, &remaining);
+  // Keep Space, Tab, Return and multi-character commits free of modifiers.
+  return remaining == 0 && ch > 0x20 && (ch < 0x7f || ch >= 0xa0);
+}
+#endif
 
 int NormalizeWindowsModifierVk(int key_code, uint32_t scan_code,
                                bool extended) {
@@ -219,6 +229,7 @@ void KeyboardController::ForceReleasePressedKeys() {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
     pressed_keys.swap(pressed_keys_);
 #ifdef __APPLE__
+    window_option_keys_.clear();
     modifier_holds_ = {};
 #endif
   }
@@ -258,7 +269,7 @@ void KeyboardController::RecoverCapturedState(const CapturedKeyboardQueue::Batch
   SendHeartbeat(true);
 }
 
-void KeyboardController::SendHeartbeat(bool force) {
+void KeyboardController::SendHeartbeat(bool force, KeyboardLocks locks) {
   const uint32_t now = static_cast<uint32_t>(SDL_GetTicks());
   if (!force && now - last_heartbeat_tick_ < kHeartbeatIntervalMs) {
     return;
@@ -266,6 +277,7 @@ void KeyboardController::SendHeartbeat(bool force) {
 
   RemoteAction action{};
   action.type = ControlType::keyboard_state;
+  action.keyboard_locks = locks;
   action.ks.seq = ++state_sequence_;
   {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
@@ -335,6 +347,7 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
                                        [[maybe_unused]] bool altgr, const std::string& text,
                                        [[maybe_unused]] bool prefer_key) {
   bool send_text = !text.empty();
+  uint32_t scan_code = 0;
 #if defined(__linux__) && !defined(__OHOS__)
   std::function<void()> commit;
   if (send_text) commit = [&] { SendText(text); };
@@ -345,6 +358,15 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
 #elif defined(_WIN32)
   // The window handles typing when the native hook is disabled or unavailable.
   if (prefer_key && is_down && !HasWindowPress(VK_RMENU)) send_text = false;
+#elif defined(__APPLE__)
+  if (!IsKeyboardModifier(key_code)) {
+    const auto key = MacWindowOptionKey(is_down, send_text);
+    if (key.key_code > 0) {
+      key_code = key.key_code;
+      scan_code = key.scan_code;
+      send_text = false;
+    }
+  }
 #endif
   if (send_text) {
     if (is_down) SendText(text);
@@ -352,7 +374,9 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
   }
   if (key_code < 0) return;
   window_shift_.Forward(key_code, is_down, shift, HeldShift(),
-                        [this](int key, bool down) { SendKeyCommand(key, down); });
+                        [this, key_code, scan_code](int key, bool down) {
+                          SendKeyCommand(key, down, key == key_code ? scan_code : 0);
+                        });
 }
 
 void KeyboardController::SyncPointerShift(bool shift) {
@@ -555,15 +579,11 @@ void KeyboardController::ForwardKey(const KeyboardInput& input) {
   key_code = NormalizeWindowsModifierVk(key_code, scan_code, extended);
 #endif
 
-  if (key_code == kVkCapsLock && is_down) {
-    bool new_press;
-    {
-      std::lock_guard lock(pressed_keys_mutex_);
-      new_press = pressed_keys_.count({kVkCapsLock, false}) == 0;
-    }
+  if (is_down && IsKeyboardLock(key_code)) {
+    if (IsKeyPressed(key_code)) return;
     // Both messages use the ordered keyboard channel. Publish the released
     // state before a fresh press so a host can repair a missing key-up first.
-    if (new_press) SendHeartbeat(true);
+    SendHeartbeat(true);
   }
 
   RemoteAction action{};
@@ -843,7 +863,8 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
 #endif
   if (!owner_.devices_.SupportsTextInput()) return InputOutcome::failed;
 #if defined(__linux__) && !defined(__OHOS__)
-  if (IsWaylandSession() && LinuxUnicodeHexInputEnabled()) {
+  const bool wayland = IsWaylandSession();
+  if (wayland && LinuxUnicodeHexInputEnabled()) {
     // The shortcut must not run with a key held by any remote peer.
     if (!pending_key_releases_.Empty()) return InputOutcome::failed;
     for (const auto& peer : remote_states_) {
@@ -870,6 +891,12 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
   bool ready = true;
   for (const auto& [id, key] : state.pressed_keys) {
     if (!IsKeyboardModifier(key.key_code)) continue;
+#if defined(__linux__) && !defined(__OHOS__)
+    // X11 resolves the character with the active XKB modifiers. Releasing
+    // and restoring Shift here turns one chord into two Shift taps for IMEs.
+    if (!wayland && KeyChord::Family(key.key_code) == 0x10 &&
+        IsSingleLayoutCharacter(text)) continue;
+#endif
     if (!InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) {
       ready = false;
       break;
@@ -976,6 +1003,37 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
     pending_key_releases_.Supersede(injected.Id());
     UpdatePressedKey(state.pressed_keys, injected, key.is_down);
   }
+#ifdef _WIN32
+  // A takeover arrives on the ordered keyboard channel before typing. Repair
+  // stale holds first and never interpret a held lock key as a toggle request.
+  const auto& locks = action.keyboard_locks;
+  if (applied && !locks.Empty() && desired_keys.empty() &&
+      IsCurrentSessionUserDesktopActive()) {
+    // The input worker has no message loop. Refresh its input queue before
+    // reading the toggle bit, and leave a physical press alone.
+    MSG message{};
+    PeekMessageW(&message, nullptr, WM_KEYFIRST, WM_KEYLAST, PM_NOREMOVE | PM_NOYIELD);
+    // Never synthesize a local shortcut such as Ctrl+Scroll Lock (Break).
+    for (int modifier : {VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN}) {
+      if (GetAsyncKeyState(modifier) < 0) return InputOutcome::applied;
+    }
+    const auto sync = [&](int vk, std::optional<bool> requested) {
+      if (!requested || GetAsyncKeyState(vk) < 0 ||
+          ((GetKeyState(vk) & 1) != 0) == *requested) return true;
+      const KeyboardKey key{vk};
+      if (!InjectRemoteKey(vk, true, 0, false)) return false;
+      pending_key_releases_.Supersede(key.Id());
+      if (!InjectRemoteKey(vk, false, 0, false)) {
+        // The next heartbeat or disconnect must retry only the release.
+        UpdatePressedKey(state.pressed_keys, key, true);
+        return false;
+      }
+      return true;
+    };
+    applied = sync(VK_CAPITAL, locks.caps) && sync(VK_NUMLOCK, locks.num) &&
+              sync(VK_SCROLL, locks.scroll);
+  }
+#endif
   return applied ? InputOutcome::applied : InputOutcome::failed;
 }
 

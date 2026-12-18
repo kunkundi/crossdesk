@@ -216,7 +216,8 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(int x11_keycode, KeyboardLayout
   const auto cp = xkb_keysym_to_utf32(symbol);
   if (cp <= 0x20 || (cp >= 0x7f && cp < 0xa0)) return false;
   if (typing_key && !(capture_xkb_state_ & consumed & ~(ShiftMask | LockMask))) {
-    *typing_key = ImeTypingKey(cp, capture_xkb_state_ & ShiftMask, mode);
+    *typing_key = ImeTypingKey(cp, capture_xkb_state_ & ShiftMask, mode,
+                              (capture_xkb_state_ & LockMask) != 0);
     if (*typing_key) return false;
   }
   char utf8[8];

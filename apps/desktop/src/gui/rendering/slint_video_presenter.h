@@ -67,7 +67,7 @@ public:
   // this call, allowing the caller to seed it from a cached frame once.
   bool EnsureAttached();
   bool NeedsRedraw() const;
-  void Invalidate();
+  void OnVisibilityChanged(bool visible);
 
   PresentResult Present(const Frame& frame);
   void Detach();

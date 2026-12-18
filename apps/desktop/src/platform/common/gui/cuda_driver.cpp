@@ -52,6 +52,7 @@ CudaDriver::CudaDriver() {
       load(memcpy_2d_async, "cuMemcpy2DAsync_v2") &&
       load(stream_create, "cuStreamCreate") &&
       load(stream_destroy, "cuStreamDestroy_v2") &&
+      load(stream_query, "cuStreamQuery") &&
       load(stream_synchronize, "cuStreamSynchronize") &&
       load(register_gl_buffer, "cuGraphicsGLRegisterBuffer") &&
       load(unregister_resource, "cuGraphicsUnregisterResource") &&

@@ -38,12 +38,6 @@ typedef NS_ENUM(NSInteger, CrossDeskPointerAction) {
   CrossDeskPointerActionMiddleUp,
 };
 
-typedef NS_ENUM(NSInteger, CrossDeskVideoAdaptationPolicy) {
-  CrossDeskVideoAdaptationPolicyFrameRatePriority = 0,
-  CrossDeskVideoAdaptationPolicyQualityPriority,
-  CrossDeskVideoAdaptationPolicyBalanced,
-};
-
 @class CrossDeskRTCBridge;
 @class UIImage;
 
@@ -115,7 +109,6 @@ typedef struct {
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveVideoSettingsQuality:(NSInteger)quality
                         frameRate:(NSInteger)frameRate
-                       preference:(NSInteger)preference
                         requestID:(uint32_t)requestID
                          accepted:(BOOL)accepted;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
@@ -201,12 +194,10 @@ typedef struct {
 - (void)configureWithSignalHost:(NSString *)host
                      signalPort:(NSInteger)signalPort
                           proxy:(NSString *)proxy full:(BOOL)full;
-- (void)setVideoAdaptationPolicy:(CrossDeskVideoAdaptationPolicy)policy;
 - (void)sendVideoSettingsWithQuality:(NSInteger)quality
                           frameRate:(NSInteger)frameRate
-                         preference:(NSInteger)preference
                           requestID:(uint32_t)requestID
-    NS_SWIFT_NAME(sendVideoSettings(quality:frameRate:preference:requestID:));
+    NS_SWIFT_NAME(sendVideoSettings(quality:frameRate:requestID:));
 - (void)requestDisconnectLock:(uint32_t)requestID;
 - (void)sendDisplayResolution:(NSInteger)displayID
                   displayKey:(NSString *)displayKey

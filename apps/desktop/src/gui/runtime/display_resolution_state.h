@@ -72,20 +72,20 @@ struct DisplayResolutionState {
   }
 };
 
-// Initial host information can arrive before Connected. Consume it only once
-// per connection, and let legacy controllers without metadata start after a
-// bounded wait. Late metadata can still apply the remembered selection.
+// Initial host information can arrive before Connected. Give the remembered
+// modes a head start, then let capture run while pending modes are retried.
 struct DisplayResolutionStartup {
   bool connected = false;
   bool received = false;
-  bool applied = false;
-  uint64_t deadline = 0;
+  uint64_t capture_deadline = 0;
+  uint64_t next_attempt = 0;
+  uint64_t retry_deadline = 0;
   std::vector<DisplayResolutionPreference> preferences;
 
   void Begin(uint64_t now) {
     if (connected) return;
     connected = true;
-    deadline = now + 2000;
+    capture_deadline = now + 2000;
   }
 
   void Receive(std::vector<DisplayResolutionPreference> values) {
@@ -94,10 +94,20 @@ struct DisplayResolutionStartup {
     received = true;
   }
 
-  bool NeedsApply() const { return connected && received && !applied; }
+  bool NeedsApply(uint64_t now) const {
+    return connected && !preferences.empty() && now >= next_attempt;
+  }
+
+  void RetryPending(std::vector<DisplayResolutionPreference> remaining,
+                    uint64_t now) {
+    if (retry_deadline == 0) retry_deadline = now + 5000;
+    if (now >= retry_deadline) remaining.clear();
+    preferences = std::move(remaining);
+    next_attempt = std::min(now + 250, retry_deadline);
+  }
 
   bool Ready(uint64_t now) const {
-    return !connected || applied || (!received && now >= deadline);
+    return !connected || (received && preferences.empty()) || now >= capture_deadline;
   }
 };
 

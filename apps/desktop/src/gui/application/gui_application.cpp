@@ -91,6 +91,8 @@
 #include "platform/windows/service/unattended_config.h"
 #include "platform/windows/speaker_capturer/process_audio_loopback.h"
 #elif defined(__APPLE__)
+#include <CoreGraphics/CGEventSource.h>
+
 #include "platform/macos/runtime_daemon.h"
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
@@ -103,6 +105,7 @@
 #include "tools/file_transfer.h"
 #elif (defined(__linux__) && !defined(__OHOS__))
 #include <GL/gl.h>
+#include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xcursor/Xcursor.h>
 #include <X11/Xlib.h>
@@ -2237,20 +2240,19 @@ void GuiApplication::InitializeUi() {
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
   ui_->session_end.Start();
-  ui_->window_shortcut.SetCapsLockHandler(
-      [this](HWND target, bool down, bool repeat) {
+  ui_->window_shortcut.SetLockKeyHandler(
+      [this](HWND target, int key, bool down, bool repeat) {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow() ||
             controlled_remote_id_.empty() || privacy_.Snapshot().input_blocked)
           return false;
+        if ((!down || repeat) && !keyboard_.HasWindowPress(key)) return false;
         if (!ui_->gallery_control_id.empty()) {
           if (ui_->gallery_transition.Active() || target != ui_->wall->window().win32_hwnd())
             return false;
         } else {
-          // The native hook owns both edges while active. Otherwise Caps Lock
-          // needs the same focus and pointer checks as other window keys.
+          // The native hook owns both edges while active.
           if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)
             return false;
-          if ((!down || repeat) && !keyboard_.HasWindowPress(VK_CAPITAL)) return false;
           auto* view = FindStreamView(controlled_remote_id_);
           const int slot = ui_->input_display;
           if (!view || (slot >= 0 && !view->display_windows.contains(slot))) return false;
@@ -2259,7 +2261,7 @@ void GuiApplication::InitializeUi() {
           if (target != window.win32_hwnd() || !AcceptStreamInput(*view, slot) ||
               !UpdateStreamKeyboardCapture(*view)) return false;
         }
-        if (!repeat) keyboard_.SendKeyCommand(VK_CAPITAL, down);
+        if (!repeat) keyboard_.SendKeyCommand(key, down);
         return true;
       });
   if (!ui_->window_shortcut.Start([this](HWND target) {
@@ -3791,8 +3793,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SetSessionViewOnly(props, props->control_mouse_);
     SetStreamKeyboardFocus(view, true);
   });
-  stream->on_change_video_settings([&view](int quality, int frame_rate_index,
-                                          int preference) {
+  stream->on_change_video_settings([&view](int quality, int frame_rate_index) {
     const auto& props = view.session;
     if (!props->peer_ ||
         props->connection_status_.load() != MiniRtcConnectionConnected)
@@ -3800,7 +3801,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     RemoteAction action{};
     action.type = ControlType::video_settings;
     if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
-    action.vs = {quality, kVideoFrameRates[frame_rate_index], preference};
+    action.vs = {quality, kVideoFrameRates[frame_rate_index], kAutomaticVideoPreference};
     if (!ValidVideoSettings(action.vs) ||
         (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_))
       return;
@@ -5960,7 +5961,6 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   else view.window->on_ignore_inherited_key(inherited);
 #endif
 #endif
-  UpdateStreamKeyboardCapture(view);
 #if defined(__linux__) && !defined(__OHOS__)
   keyboard_.SetWaylandSurface(window.wayland_surface());
   if (!keyboard_.UsesWaylandWindow() && IsWaylandSession()) {
@@ -5972,6 +5972,7 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
     }
   }
 #endif
+  UpdateStreamKeyboardCapture(view);
   CaptureClipboard(props, RemoteSession::ClipboardTarget::Stream);
 }
 
@@ -5999,16 +6000,52 @@ void GuiApplication::RestoreClipboardFocus(RemoteSession& session) {
   clipboard_.HandleLocalUpdate();
 }
 
+void GuiApplication::SyncKeyboardLocks() {
+  if (privacy_.Snapshot().input_blocked) return;
+  // Only take a snapshot when acquiring control. A repair heartbeat before
+  // a lock key down must not also send the result of that press.
+  KeyboardLocks locks;
+#ifdef __APPLE__
+  // NumericPad describes the key's location, not the state of Num Lock.
+  const auto flags = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
+  locks.caps = (flags & kCGEventFlagMaskAlphaShift) != 0;
+#elif defined(_WIN32)
+  BYTE state[256]{};
+  if (!GetKeyboardState(state)) return;
+  const auto read = [&](int vk) -> std::optional<bool> {
+    if (state[vk] & 0x80) return {};  // A down event may itself start capture.
+    return (state[vk] & 1) != 0;
+  };
+  locks = {read(VK_CAPITAL), read(VK_NUMLOCK), read(VK_SCROLL)};
+#elif defined(__linux__) && !defined(__OHOS__)
+  if (keyboard_.UsesWaylandWindow()) return;
+  if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
+  auto* display = ui_->x11_focus_display;
+  if (!display) return;
+  const auto read = [display](const char* name) -> std::optional<bool> {
+    const Atom atom = XInternAtom(display, name, True);
+    Bool enabled = False;
+    if (!atom || !XkbGetNamedIndicator(display, atom, nullptr, &enabled, nullptr, nullptr))
+      return {};
+    return enabled != False;
+  };
+  locks = {read("Caps Lock"), read("Num Lock"), read("Scroll Lock")};
+#endif
+  if (!locks.Empty()) keyboard_.SendHeartbeat(true, locks);
+}
+
 bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
   if (!focus_on_stream_window_ || controlled_remote_id_ != view.session->remote_id_)
     return false;
   const bool inside = ui_->input_display < 0 ? view.window->invoke_keyboard_pointer_inside()
       : view.display_windows.at(ui_->input_display).window->invoke_keyboard_pointer_inside();
   const bool capture = view.session->control_mouse_ && inside;
-  if (std::exchange(start_keyboard_capturer_, capture) && !capture) {
+  const bool was_capturing = std::exchange(start_keyboard_capturer_, capture);
+  if (was_capturing && !capture) {
     devices_.StopKeyboardCapturer();
     keyboard_.ForceReleasePressedKeys();
   }
+  if (capture && !was_capturing) SyncKeyboardLocks();
 #ifdef __APPLE__
   if (capture && !keyboard_.MacRelayActive()) devices_.UpdateMacRelayTarget(true);
 #endif
@@ -6079,6 +6116,7 @@ bool GuiApplication::SyncGalleryInputFocus() {
 #if defined(__linux__) && !defined(__OHOS__)
     keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
 #endif
+    SyncKeyboardLocks();
     clipboard_.SetInputCaptured(viewer);
     RestoreClipboardFocus(*viewer);
   }
@@ -6586,8 +6624,8 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
         display.fit.Fit(display.window, *area, window_work_area::CurrentSize(native));
     }
     const bool was_visible = frame.visible.exchange(visible);
+    if (visible != was_visible) display.presenter.OnVisibilityChanged(visible);
     if (visible && !was_visible) {
-      display.presenter.Invalidate();
       display.visible_since = now;
       display.first_frame_retry = {};
     }
@@ -6809,7 +6847,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   const bool visible = view.Visible();
   const bool became_visible = visible && !view.was_visible;
-  if (became_visible) view.presenter.Invalidate();
+  if (visible != view.was_visible) view.presenter.OnVisibilityChanged(visible);
   if (attached_now || became_visible) {
     NotifyVideoFrameReady(*props);
   }
@@ -7032,7 +7070,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
     stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
         props->video_settings_.frame_rate) - kVideoFrameRates.begin()));
-    stream->set_adaptation_policy_index(props->video_settings_.preference);
   }
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
@@ -9450,6 +9487,13 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
     if (!meta && text_chord) {
 #ifdef _WIN32
       const bool caps_lock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+#elif defined(__linux__) && !defined(__OHOS__)
+      // The X11 window fallback receives layout-resolved letters too.
+      XkbStateRec state{};
+      const bool caps_lock = virtual_key >= 'A' && virtual_key <= 'Z' &&
+          !keyboard_.UsesWaylandWindow() && ui_->x11_focus_display &&
+          XkbGetState(ui_->x11_focus_display, XkbUseCoreKbd, &state) == Success &&
+          (state.mods & LockMask);
 #else
       constexpr bool caps_lock = false;
 #endif
@@ -10357,6 +10401,7 @@ void GuiApplication::GalleryAction(const std::string& action,
 #if defined(__linux__) && !defined(__OHOS__)
     keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
 #endif
+    SyncKeyboardLocks();
 #ifdef __APPLE__
     devices_.UpdateMacRelayTarget(!ui_->gallery_transition.Active());
 #endif
@@ -11286,7 +11331,7 @@ void GuiApplication::SyncGallery() {
           std::lock_guard settings_lock(props->video_settings_mutex_);
           demand = PreviewSubscription::Interactive(
               props->video_settings_.quality, props->video_settings_.frame_rate,
-              props->video_settings_.preference, props->audio_allowed_.load());
+              props->audio_allowed_.load());
         }
         if (props->wall_managed_)
           wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);

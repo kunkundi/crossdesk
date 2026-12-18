@@ -20,6 +20,7 @@
 #include "service_host.h"
 #include "platform/windows/gui/application/device_registration.h"
 #include "platform/windows/privacy/privacy_display_off.h"
+#include "platform/windows/service/interactive_desktop.h"
 #endif
 
 namespace crossdesk {
@@ -383,9 +384,10 @@ void GuiRuntime::HandleServerControllerDisconnected(
     const bool displays_off = (lock_on_disconnect || disconnect_lock_.DisplaySleepPending()) &&
         disconnect_lock_.IsOnlyController(remote_id) && PrivacyDisplaysOff();
 #ifdef _WIN32
-    // Acquire before Disconnected() can release the virtual output. Manual
-    // locking already queued sleep when the lock request was acknowledged.
-    if (displays_off) privacy_restore_hold_ = HoldWindowsPrivacyDisplayRestore();
+    // Acquire before Disconnected() can release the virtual output. A manual
+    // lock may already have acquired the hold before requesting the lock.
+    if (displays_off && !privacy_restore_hold_)
+      privacy_restore_hold_ = HoldWindowsPrivacyDisplayRestore();
 #endif
     disconnect_lock_.Disconnected(remote_id, lock_on_disconnect, displays_off);
     remote_input_.Disconnect(remote_id);
@@ -493,9 +495,16 @@ void GuiRuntime::HandleScreenLock() {
     if (epoch != controller_connection_epochs_.end() && epoch->second == request->epoch) {
       // LockWorkStation can trigger privacy recovery before the peer disconnects.
       const bool displays_off = PrivacyDisplaysOff();
-      const bool accepted = !stopping_ && !config_center_->IsLockOnDisconnect() &&
+      bool accepted = !stopping_ && !config_center_->IsLockOnDisconnect() &&
           disconnect_lock_.IsOnlyController(request->id) && !HasOtherLockControllers() &&
-          std::chrono::steady_clock::now() < request->deadline && (already_locked || LockScreen());
+          std::chrono::steady_clock::now() < request->deadline;
+      if (accepted) {
+#ifdef _WIN32
+        if (displays_off && !privacy_restore_hold_)
+          privacy_restore_hold_ = HoldWindowsPrivacyDisplayRestore();
+#endif
+        accepted = already_locked || LockScreen();
+      }
       if (accepted && displays_off) disconnect_lock_.ScheduleDisplaySleep();
       lock.unlock();
       SendDisconnectLockResult(request->id, request->request, accepted);
@@ -510,21 +519,35 @@ void GuiRuntime::HandleScreenLock() {
   // cancels both the pending lock and any delayed display sleep.
   std::unique_lock lock(connection_status_mutex_);
 #ifdef _WIN32
+  if (stopping_ || HasOtherLockControllers()) disconnect_lock_.CancelDisplaySleep();
   if (disconnect_lock_.ShouldCheckDisplaySleep()) {
     lock.unlock();
-    const bool locked = QueryScreenLock() == ScreenLockState::locked;
+    const bool locked = IsCurrentProcessSession(WTSGetActiveConsoleSessionId()) &&
+                        QueryScreenLock() == ScreenLockState::locked;
     const bool restored = GetWindowsPrivacyOutputState() == PrivacyOutputState::inactive;
     lock.lock();
     LASTINPUTINFO input{sizeof(input)};
-    if (GetLastInputInfo(&input) &&
-        disconnect_lock_.TakeDisplaySleep(locked, privacy_restore_hold_ || restored, input.dwTime) &&
-        !stopping_ && !HasOtherLockControllers()) {
-      // Creating a native window and processing WM_SYSCOMMAND can dispatch
-      // other UI messages. Never hold the admission lock across either.
-      auto hold = std::move(privacy_restore_hold_);
-      lock.unlock();
-      RequestDisplaySleep(std::move(hold));
-      return;
+    if (stopping_ || HasOtherLockControllers() || !GetLastInputInfo(&input)) {
+      disconnect_lock_.CancelDisplaySleep();
+    } else if (disconnect_lock_.HoldingDisplayIsolation()) {
+      if (!disconnect_lock_.CanKeepDisplayIsolation(locked, input.dwTime) ||
+          !RenewWindowsPrivacyDisplayRestoreHold())
+        disconnect_lock_.CancelDisplaySleep();
+    } else if (disconnect_lock_.TakeDisplaySleep(locked, privacy_restore_hold_ || restored,
+                                                 input.dwTime)) {
+      if (CanRequestDisplaySleep()) {
+        // Creating a window and processing WM_SYSCOMMAND can dispatch UI messages.
+        auto hold = std::move(privacy_restore_hold_);
+        lock.unlock();
+        RequestDisplaySleep(std::move(hold));
+        return;
+      }
+      if (privacy_restore_hold_ && RenewWindowsPrivacyDisplayRestoreHold()) {
+        disconnect_lock_.HoldDisplayIsolation(input.dwTime);
+        LOG_INFO("Keeping physical displays isolated after lock without a monitor power command");
+      } else {
+        LOG_WARN("Cannot keep physical displays isolated after lock");
+      }
     }
   }
 #endif

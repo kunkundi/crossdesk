@@ -335,8 +335,12 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
              {"scan_code", action.ks.pressed_keys[index].scan_code},
              {"extended", action.ks.pressed_keys[index].extended}});
       }
-      object["keyboard_state"] =
-          {{"seq", action.ks.seq}, {"pressed_keys", keys}};
+      auto& state = object["keyboard_state"];
+      state = {{"seq", action.ks.seq}, {"pressed_keys", keys}};
+      const auto& locks = action.keyboard_locks;
+      if (locks.caps) state["caps_lock"] = *locks.caps;
+      if (locks.num) state["num_lock"] = *locks.num;
+      if (locks.scroll) state["scroll_lock"] = *locks.scroll;
       break;
     }
     case ControlType::cursor_state:
@@ -612,11 +616,19 @@ bool RemoteAction::FromJson(const std::string& json_string,
         break;
       case ControlType::keyboard_state: {
         const auto& keyboard_state_object = object.at("keyboard_state");
+        output.keyboard_locks = {};
         output.ks.seq = keyboard_state_object.value("seq", 0u);
         output.ks.pressed_count = 0;
         const auto keys =
             keyboard_state_object.value("pressed_keys", json::array());
         if (!keys.is_array()) break;
+        const auto read_lock = [&](const char* name) -> std::optional<bool> {
+          auto it = keyboard_state_object.find(name);
+          if (it == keyboard_state_object.end() || !it->is_boolean()) return {};
+          return it->get<bool>();
+        };
+        output.keyboard_locks = {read_lock("caps_lock"), read_lock("num_lock"),
+                                 read_lock("scroll_lock")};
         const std::size_t count =
             std::min(keys.size(), kMaxKeyboardStateKeys);
         for (std::size_t index = 0; index < count; ++index) {
