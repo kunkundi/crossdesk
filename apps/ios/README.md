@@ -379,15 +379,18 @@ Switching between the system and computer keyboards replaces the panel in place
 in both directions. Opening the system keyboard after it has been hidden keeps
 the normal iOS presentation animation.
 
-The computer keyboard has two pages: **字母数字** for letters and numbers,
-and **符号功能** for punctuation, F1–F12 and navigation. Keys fill each row
-with consistent 5-point horizontal and 6-point vertical gaps; there are no
-fixed keycap size limits or extra spacing around individual rows. The second
-page uses two function-key rows in portrait and one in landscape.
-The two bottom rows keep their height and position when changing pages.
-Shift and Backspace also keep the same width at the ends of the penultimate
-row. Its middle keys fill the remaining width. On Windows hosts, tap Win in
-the last row to open Start, or tap Win+ and then a letter to send a chord. Only the upper rows redistribute the remaining height.
+On iPad, the computer keyboard spans the available width. With at least
+820 points of usable width, all keys fit on one page. Esc and F1–F12 share
+the toolbar, leaving five rows for typing and navigation.
+
+On iPhone and in narrower iPad windows, **字母数字** contains letters and
+numbers, and **符号功能** contains punctuation, F1–F12 and navigation.
+The bottom two rows stay in place when switching pages. Shift and Backspace
+keep their widths at the ends of the penultimate row. In compact height,
+the tabs move into the toolbar and the function keys share one row.
+Both layouts use 5-point horizontal and 6-point vertical gaps. On Windows
+hosts, tap Win to open Start, or tap Win+ and then a letter to send a chord.
+
 Computer-key taps, page changes and keyboard controls use a light impact haptic
 at a fixed intensity of 1.0 alongside the existing pressed-key highlight.
 The public feedback API lets the system decide whether haptics are enabled;
@@ -396,15 +399,15 @@ One feedback generator is reused
 while the keyboard is visible and released when it closes. Haptics require
 supported hardware; the simulator can only verify the feedback trigger.
 Modifiers are selected locally and applied to the next key, then cleared. A
-whole chord is queued as one RTC task and releases modifiers in reverse order. The panel reuses the
-last measured native keyboard height, including the 44-point control row, for
-the current window width and orientation. Before landscape has been measured,
-the iPhone fallback uses a 161-point compact keybed plus the actual bottom safe
-area and the 44-point control row, avoiding the oversized first rotation.
-Measured native heights take precedence over fallback sizes. Horizontal layouts
-put the page selectors in the control row to preserve key height. The bottom
-safe area stays clear. Both keyboards stay docked to the bottom of the screen;
-the computer keyboard has no drag handle or repositioning gesture.
+whole chord is queued as one RTC task and releases modifiers in reverse order.
+
+The panel reuses the last measured native keyboard height for the current
+window width and orientation. On iPad it reserves enough height for the
+key rows, gaps, toolbar, page tabs when present and bottom safe area, even
+when the system keyboard is floating or a hardware keyboard is attached.
+On iPhone, before the first landscape measurement, the panel uses a
+161-point keybed plus the bottom safe area and the 44-point toolbar.
+Both keyboards stay docked to the bottom of the screen.
 Closing the keyboard, switching keyboards, disconnecting or entering the
 background discards unfinished composition and pending callbacks. Already sent
 text remains on the remote computer.
@@ -822,7 +825,7 @@ preselect an exemption.
 ## Remote shortcuts
 
 More replaces the keybed with Common, Keys, System and Mine groups, using the
-last measured native keyboard height. Copy/Paste and other semantic presets
+same panel size as the computer keyboard. Copy/Paste and other semantic presets
 follow the remote OS: Ctrl on Windows/Linux and Cmd on macOS. Linux system
 presets require an explicit GNOME or KDE Plasma choice. Windows security
 options use the existing Ctrl+Alt+Del service command. Unknown remote platforms
