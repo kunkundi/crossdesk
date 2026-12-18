@@ -270,6 +270,7 @@ struct RemoteSessionView: View {
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.preferences.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
+                        mouseBarFollowsPointer: mouseBarFollowsPointer,
                         fixedHotspot: mouseLayout?.fixedHotspotOnSurface,
                         controlMode: session.preferences.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
@@ -862,7 +863,8 @@ struct RemoteSessionView: View {
             // bottom row is reachable without jumping to a different part of a zoomed desktop.
             guard anchor != nil || viewport.scale == 1 else { return 0 }
             return RemoteVideoGeometry.keyboardLift(anchor: anchor ?? CGPoint(x: 0.5, y: 1), video: rect,
-                surfaceSize: surfaceFrame.size, coveredFrames: keyboardGeometry.coveredFrames)
+                surfaceSize: surfaceFrame.size, coveredFrames: keyboardGeometry.coveredFrames,
+                atFit: viewport.scale == 1)
         }
     }
 

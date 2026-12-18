@@ -54,8 +54,8 @@ enum RemoteVideoGeometry {
         )
     }
 
-    static func canPanForPointer(scale: CGFloat, fixedPicture: Bool) -> Bool {
-        scale > 1.001 && !fixedPicture
+    static func canPanForPointer(scale: CGFloat, fixedPicture: Bool, fittedKeyboardPanLimit: CGFloat = 0) -> Bool {
+        !fixedPicture && (scale > 1.001 || fittedKeyboardPanLimit > 0)
     }
 
     static func boundedPointerPan(_ delta: CGSize, video: CGRect, surface: CGRect) -> CGSize {
@@ -95,15 +95,25 @@ enum RemoteVideoGeometry {
         top - min(32, top / 2)
     }
 
-    static func fittedKeyboardPanLimit(video: CGRect, coveredFrames: [CGRect]) -> CGFloat {
-        let top = coveredFrames.filter {
+    private static func keyboardTop(over video: CGRect, coveredFrames: [CGRect]) -> CGFloat? {
+        coveredFrames.filter {
             $0.maxY > video.minY && $0.maxX > video.minX && $0.minX < video.maxX
         }.map(\.minY).min()
-        guard let top else { return 0 }
+    }
+
+    static func fittedKeyboardPanLimit(video: CGRect, coveredFrames: [CGRect]) -> CGFloat {
+        guard let top = keyboardTop(over: video, coveredFrames: coveredFrames) else { return 0 }
         return max(0, video.maxY - inputRowY(above: top))
     }
 
-    static func keyboardLift(anchor: CGPoint, video: CGRect, surfaceSize: CGSize, coveredFrames: [CGRect]) -> CGFloat {
+    static func keyboardLift(anchor: CGPoint, video: CGRect, surfaceSize: CGSize,
+                             coveredFrames: [CGRect], atFit: Bool) -> CGFloat {
+        // Use the top margin to reveal the entire fitted desktop, even after a tap
+        // near the top. Give up the text margin before clipping the first row.
+        if atFit, let top = keyboardTop(over: video, coveredFrames: coveredFrames), video.height <= top {
+            return max(0, min(video.minY, video.maxY - inputRowY(above: top)))
+        }
+
         let x = video.minX + anchor.x * video.width
         let y = video.minY + anchor.y * video.height
         var visibleY = y
@@ -161,6 +171,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let sendTouch: ([[NSNumber]]) -> Void
     let fixedPicture: Bool
     let virtualMousePan: CGSize?
+    let mouseBarFollowsPointer: Bool
     let fixedHotspot: CGPoint?
     let controlMode: MouseControlMode
     let remoteCursorPosition: CGPoint?
@@ -201,6 +212,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.sendTouch = sendTouch
         view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
+        view.mouseBarFollowsPointer = mouseBarFollowsPointer
         view.fixedHotspot = fixedHotspot
         view.controlMode = view.fixedMousePointer ? .relative : controlMode
         view.setViewport(viewport)
@@ -643,6 +655,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     }
     var fixedPicture = false
     var virtualMousePan: CGSize?
+    var mouseBarFollowsPointer = false
     var fixedHotspot: CGPoint?
     var fixedMousePointer: Bool { fixedHotspot != nil }
     var controlMode: MouseControlMode = .absolute {
@@ -1029,6 +1042,15 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         }
     }
 
+    private func panAtFit(by dy: CGFloat, videoHeight: CGFloat) {
+        let lift = min(max(keyboardLift - dy, 0), fittedKeyboardPanLimit)
+        guard lift != keyboardLift, videoHeight > 0 else { return }
+        keyboardLift = lift
+        // Track the chosen video row as the IME changes height or the device rotates.
+        let hiddenFraction = (fittedKeyboardPanLimit - lift) / videoHeight
+        keyboardViewportChanged?(.panAtFit(hiddenVideoFraction: hiddenFraction))
+    }
+
     @objc private func handleViewportPan(_ recognizer: UIPanGestureRecognizer) {
         defer { finishKeyboardGestureIfNeeded() }
         guard mouseInput?.hasVirtualButton != true,
@@ -1046,12 +1068,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         recognizer.setTranslation(.zero, in: self)
         guard viewportPanActive, translation != .zero else { return }
         if fittedKeyboardPanLimit > 0 {
-            let lift = min(max(keyboardLift - translation.y, 0), fittedKeyboardPanLimit)
-            guard lift != keyboardLift, let video = baseRenderRect(), video.height > 0 else { return }
-            keyboardLift = lift
-            // Track the chosen video row as the IME changes height or the device rotates.
-            let hiddenFraction = (fittedKeyboardPanLimit - lift) / video.height
-            keyboardViewportChanged?(.panAtFit(hiddenVideoFraction: hiddenFraction))
+            if let video = baseRenderRect() { panAtFit(by: translation.y, videoHeight: video.height) }
             return
         }
         let tip = virtualTipOnSurface
@@ -1180,18 +1197,33 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         let (x, y) = relativeCursorPoint
         let nextX = Float(min(max(CGFloat(x) + translation.x / renderRect.width, 0), 1))
         let nextY = Float(min(max(CGFloat(y) + translation.y / renderRect.height, 0), 1))
-        if RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) {
-            let cursorY = renderRect.minY + CGFloat(y) * renderRect.height
-            let cursorX = renderRect.minX + CGFloat(nextX) * renderRect.width
-            let nextCursorY = renderRect.minY + CGFloat(nextY) * renderRect.height
-            let panX = RemoteVideoGeometry.pointerPan(position: cursorX, length: bounds.width)
-            let upperPoint = CGPoint(x: cursorX + panX, y: min(cursorY, nextCursorY))
-            let visibleHeight = keyboardGeometry?.visibleHeight(in: self, at: upperPoint) ?? bounds.height
-            let panY = visibleHeight > 0 ? RemoteVideoGeometry.pointerPan(position: nextCursorY, length: visibleHeight) : 0
-            panForPointer(dx: panX, dy: panY, video: renderRect)
-        }
+        panForRelativePointer(fromY: CGFloat(y), to: CGPoint(x: CGFloat(nextX), y: CGFloat(nextY)), video: renderRect)
         relativeCursorPoint = (nextX, nextY)
         return relativeCursorPoint
+    }
+
+    private var canPanForPointer: Bool {
+        RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture,
+                                             fittedKeyboardPanLimit: fittedKeyboardPanLimit)
+    }
+
+    func panForVirtualPointer(from previous: CGPoint, to target: CGPoint) {
+        // In Follow Pointer mode the bar already pans to keep its entire panel visible.
+        guard keyboardGeometry != nil, !mouseBarFollowsPointer, !nativeTouch,
+              previous != target, let video = renderRect() else { return }
+        panForRelativePointer(fromY: previous.y, to: target, video: video)
+    }
+
+    private func panForRelativePointer(fromY: CGFloat, to target: CGPoint, video: CGRect) {
+        guard canPanForPointer else { return }
+        let x = video.minX + target.x * video.width
+        let y = video.minY + target.y * video.height
+        let dx = RemoteVideoGeometry.pointerPan(position: x, length: bounds.width)
+        let upperPoint = CGPoint(x: x + dx, y: video.minY + min(fromY, target.y) * video.height)
+        let height = keyboardGeometry?.visibleHeight(in: self, at: upperPoint) ?? bounds.height
+        guard height > 0 else { return }
+        let dy = RemoteVideoGeometry.pointerPan(position: y, length: height)
+        panForPointer(dx: dx, dy: dy, video: video, visibleHeight: height, absolute: false)
     }
 
     private func updateHardwareLocation(_ location: CGPoint, moving: Bool) {
@@ -1203,26 +1235,39 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     }
 
     private func panForAbsolutePointer(at point: CGPoint) {
-        guard !fixedMousePointer, RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) else { return }
+        guard !fixedMousePointer, canPanForPointer else { return }
         let height = keyboardGeometry?.visibleHeight(in: self, at: point) ?? bounds.height
         guard bounds.contains(point), point.y < height,
               let rect = renderRect(), rect.contains(point) else { return }
         let dx = RemoteVideoGeometry.pointerPan(position: point.x, length: bounds.width)
         let dy = RemoteVideoGeometry.pointerPan(position: point.y, length: height)
-        panForPointer(dx: dx, dy: dy, video: rect)
+        panForPointer(dx: dx, dy: dy, video: rect, visibleHeight: height, absolute: true)
     }
 
-    private func panForPointer(dx: CGFloat, dy: CGFloat, video: CGRect) {
-        let delta = RemoteVideoGeometry.boundedPointerPan(CGSize(width: dx, height: dy), video: video, surface: bounds)
+    private func panForPointer(dx: CGFloat, dy: CGFloat, video: CGRect, visibleHeight: CGFloat, absolute: Bool) {
+        var visible = bounds
+        visible.size.height = visibleHeight
+        if !absolute && visibleHeight < bounds.height {
+            // A relative pointer can reach the last row. Keep the arrow above the
+            // toolbar without pushing a desktop that fits past the top edge.
+            visible.size.height -= min(RemoteVideoGeometry.pointerInset, visibleHeight / 2)
+            if video.height <= visibleHeight { visible.size.height = max(visible.height, video.height) }
+        }
+        let delta = RemoteVideoGeometry.boundedPointerPan(CGSize(width: dx, height: dy), video: video, surface: visible)
         guard delta != .zero else { return }
-        // The virtual mouse can already have shifted the displayed image. Start at
-        // that displayed position and keep its tip in place as the desktop moves.
-        let tip = virtualTipOnSurface
+        if fittedKeyboardPanLimit > 0 {
+            // At 1× the lift is temporary. Closing the keyboard restores the original viewport.
+            panAtFit(by: delta.height, videoHeight: video.height)
+            return
+        }
+        // Absolute input keeps the tip on the surface. Relative input keeps its desktop target.
+        let tip = absolute ? virtualTipOnSurface : nil
         let mousePan = virtualMousePan ?? .zero
         let current = CGSize(width: viewportOffset.width + mousePan.width,
                              height: viewportOffset.height + mousePan.height - keyboardLift)
         takeOverKeyboardViewport()
-        if tip != nil { virtualMousePan = .zero }
+        if virtualMousePan != nil { virtualMousePan = .zero }
+        if visibleHeight < bounds.height && delta.height != 0 { edgePanned = true }
         viewportOffset = CGSize(width: current.width + delta.width, height: current.height + delta.height)
         publishViewport(keepingTip: tip)
     }

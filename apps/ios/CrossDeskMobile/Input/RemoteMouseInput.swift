@@ -80,8 +80,10 @@ extension CGPoint {
             surface.panFromFixedPointer(delta)
         } else {
             guard let point = virtualPointer, viewportSize.width > 0, viewportSize.height > 0 else { return }
-            virtualPointer = CGPoint(x: point.x + delta.width / viewportSize.width,
-                                     y: point.y + delta.height / viewportSize.height).clamped(to: virtualPointerBounds)
+            let target = CGPoint(x: point.x + delta.width / viewportSize.width,
+                                 y: point.y + delta.height / viewportSize.height).clamped(to: virtualPointerBounds)
+            virtualPointer = target
+            touchSurface?.panForVirtualPointer(from: point, to: target)
         }
         aimVirtualPointer()
         if sendMove { emit(0) }
