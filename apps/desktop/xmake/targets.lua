@@ -809,6 +809,9 @@ function setup_targets()
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
+            add_files("apps/desktop/src/platform/windows/camera_capturer/*.cpp",
+                "apps/desktop/src/platform/windows/virtual_camera/*.cpp")
+            add_syslinks("Mfreadwrite", "Mfplat", "Mfuuid", "Mf", "OleAut32")
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
