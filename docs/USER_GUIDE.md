@@ -257,14 +257,16 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 
 ### 摄像头映射
 
-摄像头映射可以把控制端的默认摄像头送进被控电脑上的会议、浏览器或录像应用。每次连接时默认关闭，需要时在会话中手动开启。当前支持 Windows 11 x64 被控端，以及 Windows 桌面、Linux 桌面、Web 和 Android 控制端。
+摄像头映射可以把控制端的默认摄像头送进被控电脑上的会议、浏览器或录像应用。每次连接时默认关闭，需要时在会话中手动开启。当前支持 Windows 11 x64、Windows 10 x64 和 macOS 13.0+ 被控端，以及 Windows 桌面、Linux 桌面、Web 和 Android 控制端。
 
-1. **在被控端**确认已使用安装版 CrossDesk（安装程序会在 Windows 11 上注册 CrossDesk 虚拟摄像头组件），并在 Windows 相机隐私设置中允许应用访问摄像头。
+1. **在被控端**确认已使用安装版 CrossDesk（Windows 安装程序注册虚拟摄像头组件；macOS 安装包包含 CrossDesk Camera 插件），并在应用请求时允许其使用摄像头。Windows 请在相机隐私设置中允许应用访问摄像头。
 2. **在控制端**连接被控电脑，点击会话工具栏的摄像头图标；Web 控制端在“远程控制”菜单点击 **共享摄像头**；Android 控制端在控制页选择 **共享摄像头**。首次使用时允许 CrossDesk 访问摄像头。Windows 与 Linux 桌面控制端默认使用系统默认摄像头；Linux 控制端通过 V4L2 采集，支持 NV12、YUYV 与 UYVY 格式，仅提供 MJPEG 的摄像头暂不支持。Web 控制端在被控端确认虚拟摄像头就绪后才采集 640×480 的 JPEG 画面（约 15 帧/秒）并经加密会话通道发送，需要 HTTPS 或 localhost，且仅在支持 Web 摄像头能力的被控端上显示按钮。
-3. **在被控端**打开要使用摄像头的应用，在摄像头列表中选择 CrossDesk 摄像头（Windows 会显示为 CrossDesk Camera (Windows Virtual Camera)）。
+3. **在被控端**打开要使用摄像头的应用，在摄像头列表中选择 CrossDesk 摄像头（Windows 11 显示为 CrossDesk Camera (Windows Virtual Camera)，Windows 10 和 macOS 显示为 CrossDesk Camera）。
 4. **结束共享**时再次点击摄像头图标，或断开会话。切到仅观看、Android 控制端切到后台或画中画也会停止共享并释放摄像头。同一台被控电脑同时只接受一个控制端的摄像头映射。
 
-摄像头映射只传输默认摄像头的视频画面，不提供曝光、白平衡等相机控制。若被控端提示虚拟摄像头不可用，请确认被控端为 Windows 11 x64、已用安装版正确注册组件，并且没有被其他控制端占用。
+摄像头映射只传输默认摄像头的视频画面，不提供曝光、白平衡等相机控制。若被控端提示虚拟摄像头不可用，请确认被控端满足 Windows 11 x64、Windows 10 x64 或 macOS 13.0+，已用安装版正确注册组件，并且没有被其他控制端占用。
+
+**平台限制：** Windows 10 回退使用 DirectShow 过滤器，仅对 64 位 DirectShow 摄像头应用可见，部分 UWP 或仅支持 Media Foundation 的应用可能看不到；这类应用建议在被控端升级到 Windows 11。macOS 插件使用 CoreMediaIO DAL 机制，部分仅支持 Camera Extension 或受沙盒限制的应用可能找不到 CrossDesk Camera。Linux 被控端暂不支持摄像头映射。
 
 ### 浏览目录与传输文件
 
