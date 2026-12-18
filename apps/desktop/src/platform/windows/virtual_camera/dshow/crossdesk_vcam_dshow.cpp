@@ -36,6 +36,11 @@ constexpr size_t kNv12Bytes = kWireFrameBytes;
 constexpr size_t kYuy2Bytes = kWidth * kHeight * 2;
 constexpr size_t kRgb24Bytes = kWidth * kHeight * 3;
 constexpr REFERENCE_TIME kFrameDuration = 333333;
+constexpr GUID kAmPropsetPin = {
+    0x9b00f101, 0x1567, 0x11d1, {0xb3, 0xf1, 0x00, 0xaa, 0x00, 0x37, 0x61, 0xc5}};
+constexpr GUID kPinCategoryCapture = {
+    0xfb6c4281, 0x0353, 0x11d1, {0x90, 0x5f, 0x00, 0x00, 0xc0, 0xcc, 0x16, 0xba}};
+constexpr DWORD kAmPropertyPinCategory = 0;
 
 std::atomic<long> g_live_objects{0};
 
@@ -377,7 +382,9 @@ class CrossDeskCameraFilter final : public IBaseFilter {
   FILTER_STATE state_ = State_Stopped;
 };
 
-class CrossDeskCameraPin final : public IPin, public IAMStreamConfig {
+class CrossDeskCameraPin final : public IPin,
+                                public IAMStreamConfig,
+                                public IKsPropertySet {
  public:
   explicit CrossDeskCameraPin(CrossDeskCameraFilter* filter);
   ~CrossDeskCameraPin();
@@ -413,6 +420,15 @@ class CrossDeskCameraPin final : public IPin, public IAMStreamConfig {
   STDMETHODIMP GetNumberOfCapabilities(int* piCount, int* piSize) override;
   STDMETHODIMP GetStreamCaps(int iIndex, AM_MEDIA_TYPE** pmt,
                              BYTE* pSCC) override;
+
+  STDMETHODIMP Set(REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData,
+                   DWORD cbInstanceData, LPVOID pPropData,
+                   DWORD cbPropData) override;
+  STDMETHODIMP Get(REFGUID guidPropSet, DWORD dwPropID, LPVOID pInstanceData,
+                   DWORD cbInstanceData, LPVOID pPropData, DWORD cbPropData,
+                   DWORD* pcbReturned) override;
+  STDMETHODIMP QuerySupported(REFGUID guidPropSet, DWORD dwPropID,
+                              DWORD* pTypeSupport) override;
 
   void StartStreaming();
   void StopStreaming();
@@ -703,6 +719,11 @@ STDMETHODIMP CrossDeskCameraPin::QueryInterface(REFIID riid, void** ppv) {
     AddRef();
     return S_OK;
   }
+  if (IsEqualIID(riid, IID_IKsPropertySet)) {
+    *ppv = static_cast<IKsPropertySet*>(this);
+    AddRef();
+    return S_OK;
+  }
   return E_NOINTERFACE;
 }
 
@@ -874,6 +895,36 @@ STDMETHODIMP CrossDeskCameraPin::GetStreamCaps(int iIndex,
     caps->MinBitsPerSecond = bytes_per_second * 8;
     caps->MaxBitsPerSecond = bytes_per_second * 8;
   }
+  return S_OK;
+}
+
+STDMETHODIMP CrossDeskCameraPin::Set(REFGUID, DWORD, LPVOID, DWORD, LPVOID,
+                                     DWORD) {
+  return E_NOTIMPL;
+}
+
+STDMETHODIMP CrossDeskCameraPin::Get(REFGUID guidPropSet, DWORD dwPropID,
+                                     LPVOID, DWORD, LPVOID pPropData,
+                                     DWORD cbPropData, DWORD* pcbReturned) {
+  if (!pcbReturned) return E_POINTER;
+  if (!IsEqualGUID(guidPropSet, kAmPropsetPin) ||
+      dwPropID != kAmPropertyPinCategory)
+    return E_NOTIMPL;
+  *pcbReturned = sizeof(GUID);
+  if (!pPropData) return S_OK;
+  if (cbPropData < sizeof(GUID)) return E_INVALIDARG;
+  *static_cast<GUID*>(pPropData) = kPinCategoryCapture;
+  return S_OK;
+}
+
+STDMETHODIMP CrossDeskCameraPin::QuerySupported(REFGUID guidPropSet,
+                                                DWORD dwPropID,
+                                                DWORD* pTypeSupport) {
+  if (!pTypeSupport) return E_POINTER;
+  if (!IsEqualGUID(guidPropSet, kAmPropsetPin) ||
+      dwPropID != kAmPropertyPinCategory)
+    return E_NOTIMPL;
+  *pTypeSupport = 1;  // KSPROPERTY_SUPPORT_GET
   return S_OK;
 }
 
