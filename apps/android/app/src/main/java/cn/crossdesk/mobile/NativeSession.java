@@ -602,6 +602,9 @@ final class NativeSession implements AutoCloseable {
                 } else if (type == 2) {
                     int status = event.getInt("status");
                     String detail = event.optString("detail");
+                    // Any transport status other than connected ends camera sharing
+                    // (including reconnects); release the camera before teardown.
+                    if (status != 1) ui(this::stopCamera);
                     if (direct && detail.startsWith("HostKeyChanged:")) {
                         ui(() -> { listener.hostKeyChanged(expectedKey,detail.substring(15)); close(); });
                         return;
