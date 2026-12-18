@@ -191,8 +191,10 @@ class UnixVirtualCameraBackend final : public VirtualCameraBackend {
       timeval send_timeout{0, 500 * 1000};
       setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &send_timeout,
                  sizeof(send_timeout));
+#ifdef SO_NOSIGPIPE
       const int one = 1;
       setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
       std::lock_guard lock(clients_mutex_);
       client_threads_.emplace_back(
           [this, client_fd] { ServeClient(client_fd); });
