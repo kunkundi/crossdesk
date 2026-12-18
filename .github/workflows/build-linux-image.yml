@@ -62,6 +62,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v5
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Set up Docker Buildx

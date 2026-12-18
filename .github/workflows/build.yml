@@ -56,6 +56,8 @@ jobs:
     # Resolve the date once for every desktop build and the release job.
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Resolve desktop version
         id: version
         shell: bash
@@ -152,6 +154,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Ensure minimum Xmake version
@@ -348,6 +351,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Initialize submodules
         run: git submodule update --init --recursive
@@ -523,6 +528,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Initialize submodules
         run: git submodule update --init --recursive

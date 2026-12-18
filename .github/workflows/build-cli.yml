@@ -49,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          persist-credentials: false
           submodules: recursive
       - uses: actions/setup-node@v6
         with:

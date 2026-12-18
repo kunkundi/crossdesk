@@ -100,6 +100,8 @@ jobs:
     steps:
       - name: Checkout publishing scripts
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Verify release version
         shell: bash

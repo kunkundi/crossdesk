@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Check shared CLI and MCP version
         run: python3 scripts/version.py check mcp
       - uses: actions/setup-node@v6
