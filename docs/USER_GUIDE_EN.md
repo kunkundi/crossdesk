@@ -251,10 +251,10 @@ When sharing stops or the controller disconnects, CrossDesk removes the devices 
 
 ### Camera mapping
 
-Camera mapping sends the controller’s default camera to a meeting, browser or recording app on the host. It starts off in every session and is enabled manually during a session. The initial release supports Windows 11 x64 hosts and Windows desktop and Android controllers.
+Camera mapping sends the controller’s default camera to a meeting, browser or recording app on the host. It starts off in every session and is enabled manually during a session. The current release supports Windows 11 x64 hosts and Windows desktop, Linux desktop and Android controllers.
 
 1. **On the host**, use the installed edition of CrossDesk (Windows Setup registers the CrossDesk virtual camera component on Windows 11), and allow camera access in Windows camera privacy settings.
-2. **On the controller**, connect and click the camera icon in the session toolbar; on Android, select **Share camera** on the controls page. Allow CrossDesk to use the camera when prompted. The Windows desktop controller uses the system default camera.
+2. **On the controller**, connect and click the camera icon in the session toolbar; on Android, select **Share camera** on the controls page. Allow CrossDesk to use the camera when prompted. Windows and Linux desktop controllers use the system default camera; the Linux controller captures through V4L2 and supports NV12, YUYV and UYVY formats, while MJPEG-only cameras are not supported yet.
 3. **On the host**, open the app that needs the camera and select the CrossDesk camera (Windows lists it as CrossDesk Camera (Windows Virtual Camera)).
 4. **To stop sharing**, click the camera icon again or disconnect. Switching to view-only, or sending the Android controller to the background or picture-in-picture, also stops sharing and releases the camera. One controller at a time can share a camera with a host.
 
