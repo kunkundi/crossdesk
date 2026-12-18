@@ -92,6 +92,55 @@ int main() {
   ok &= Expect(!invalid_camera_status.from_json(
                    "{\"type\":25,\"camera\":{\"request_id\":1,\"state\":4}}"),
                "unknown camera state should be rejected");
+  ok &= Expect(static_cast<int>(crossdesk::ControlType::camera_frame) == 26,
+               "camera frame action value changed");
+  crossdesk::RemoteAction camera_frame{};
+  camera_frame.type = crossdesk::ControlType::camera_frame;
+  camera_frame.camera_frame.request_id = 3;
+  camera_frame.camera_frame.frame_id = 9;
+  camera_frame.camera_frame.chunk_index = 1;
+  camera_frame.camera_frame.chunk_count = 4;
+  camera_frame.camera_frame.frame_bytes = 10000;
+  camera_frame.camera_frame.data.assign("\x00\xffJPEG-chunk", 13);
+  crossdesk::RemoteAction parsed_camera_frame{};
+  const auto camera_frame_json = camera_frame.to_json();
+  ok &= Expect(!camera_frame_json.empty() &&
+                   parsed_camera_frame.from_json(camera_frame_json) &&
+                   parsed_camera_frame.type == crossdesk::ControlType::camera_frame &&
+                   parsed_camera_frame.camera_frame.request_id == 3 &&
+                   parsed_camera_frame.camera_frame.frame_id == 9 &&
+                   parsed_camera_frame.camera_frame.chunk_index == 1 &&
+                   parsed_camera_frame.camera_frame.chunk_count == 4 &&
+                   parsed_camera_frame.camera_frame.frame_bytes == 10000 &&
+                   parsed_camera_frame.camera_frame.data ==
+                       camera_frame.camera_frame.data,
+               "camera frame chunk should round trip binary payload");
+  crossdesk::RemoteAction bad_camera_frame{};
+  bad_camera_frame.type = crossdesk::ControlType::camera_frame;
+  bad_camera_frame.camera_frame.request_id = 3;
+  bad_camera_frame.camera_frame.frame_id = 9;
+  bad_camera_frame.camera_frame.chunk_index = 4;
+  bad_camera_frame.camera_frame.chunk_count = 4;
+  bad_camera_frame.camera_frame.frame_bytes = 10000;
+  bad_camera_frame.camera_frame.data = "x";
+  ok &= Expect(bad_camera_frame.to_json().empty(),
+               "out-of-range camera frame chunk index should not serialize");
+  crossdesk::RemoteAction oversized_camera_chunk{};
+  oversized_camera_chunk.type = crossdesk::ControlType::camera_frame;
+  oversized_camera_chunk.camera_frame.request_id = 3;
+  oversized_camera_chunk.camera_frame.frame_id = 9;
+  oversized_camera_chunk.camera_frame.chunk_count = 4;
+  oversized_camera_chunk.camera_frame.frame_bytes = 10000;
+  oversized_camera_chunk.camera_frame.data.assign(
+      crossdesk::kMaxCameraFrameChunkBytes + 1, 'x');
+  ok &= Expect(oversized_camera_chunk.to_json().empty(),
+               "oversized camera frame chunk should not serialize");
+  crossdesk::RemoteAction malformed_camera_frame{};
+  ok &= Expect(!malformed_camera_frame.from_json(
+                   "{\"type\":26,\"camera_frame\":{\"request_id\":1,"
+                   "\"frame_id\":1,\"chunk_index\":0,\"chunk_count\":1,"
+                   "\"frame_bytes\":10,\"data\":\"!!!\"}}"),
+               "malformed camera frame base64 should be rejected");
 
   auto host_with_camera =
       crossdesk::MakeHostInformation("crossdesk-camera", {}, false);

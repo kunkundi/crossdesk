@@ -73,6 +73,59 @@ bool ReadMouseDelta(const json& mouse, const char* key, float& delta) {
   return std::isfinite(delta);
 }
 
+std::string EncodeBase64(const std::string& bytes) {
+  static constexpr char kAlphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((bytes.size() + 2) / 3) * 4);
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const uint32_t a = static_cast<uint8_t>(bytes[i]);
+    const uint32_t b = i + 1 < bytes.size() ? static_cast<uint8_t>(bytes[i + 1]) : 0;
+    const uint32_t c = i + 2 < bytes.size() ? static_cast<uint8_t>(bytes[i + 2]) : 0;
+    const uint32_t value = (a << 16) | (b << 8) | c;
+    out.push_back(kAlphabet[(value >> 18) & 0x3f]);
+    out.push_back(kAlphabet[(value >> 12) & 0x3f]);
+    out.push_back(i + 1 < bytes.size() ? kAlphabet[(value >> 6) & 0x3f] : '=');
+    out.push_back(i + 2 < bytes.size() ? kAlphabet[value & 0x3f] : '=');
+  }
+  return out;
+}
+
+bool DecodeBase64(const std::string& text, std::string& bytes) {
+  if (text.empty() || text.size() % 4 != 0) return false;
+  auto value = [](char character) -> int {
+    if (character >= 'A' && character <= 'Z') return character - 'A';
+    if (character >= 'a' && character <= 'z') return character - 'a' + 26;
+    if (character >= '0' && character <= '9') return character - '0' + 52;
+    if (character == '+') return 62;
+    if (character == '/') return 63;
+    return -1;
+  };
+  std::string out;
+  out.reserve(text.size() / 4 * 3);
+  for (std::size_t i = 0; i < text.size(); i += 4) {
+    const bool last = i + 4 == text.size();
+    const char c3 = text[i + 2];
+    const char c4 = text[i + 3];
+    if (c3 == '=' && c4 != '=') return false;
+    if ((c3 == '=' || c4 == '=') && !last) return false;
+    const int a = value(text[i]);
+    const int b = value(text[i + 1]);
+    const int c = c3 == '=' ? 0 : value(c3);
+    const int d = c4 == '=' ? 0 : value(c4);
+    if (a < 0 || b < 0 || c < 0 || d < 0) return false;
+    const uint32_t combined = (static_cast<uint32_t>(a) << 18) |
+                              (static_cast<uint32_t>(b) << 12) |
+                              (static_cast<uint32_t>(c) << 6) |
+                              static_cast<uint32_t>(d);
+    out.push_back(static_cast<char>((combined >> 16) & 0xff));
+    if (c3 != '=') out.push_back(static_cast<char>((combined >> 8) & 0xff));
+    if (c4 != '=') out.push_back(static_cast<char>(combined & 0xff));
+  }
+  bytes = std::move(out);
+  return true;
+}
+
 bool ReadDisplayKey(const json& object, int& id, std::string& key) {
   int64_t index = 0;
   if (!ReadInteger(object, "display_id", 0, kMaxResolutionDisplays - 1, index))
@@ -426,6 +479,22 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       object["camera"] = {{"request_id", action.camera.request_id},
                           {"state", static_cast<int>(action.camera.state)}};
       break;
+    case ControlType::camera_frame: {
+      const auto& frame = action.camera_frame;
+      if (frame.request_id == 0 || frame.frame_id == 0 ||
+          frame.chunk_count == 0 || frame.chunk_count > kMaxCameraFrameChunks ||
+          frame.chunk_index >= frame.chunk_count || frame.frame_bytes == 0 ||
+          frame.frame_bytes > kMaxCameraFrameBytes || frame.data.empty() ||
+          frame.data.size() > kMaxCameraFrameChunkBytes) return {};
+      object["camera_frame"] = {
+          {"request_id", frame.request_id},
+          {"frame_id", frame.frame_id},
+          {"chunk_index", frame.chunk_index},
+          {"chunk_count", frame.chunk_count},
+          {"frame_bytes", frame.frame_bytes},
+          {"data", EncodeBase64(frame.data)}};
+      break;
+    }
     case ControlType::display_windows:
       object["displays"] = action.window_displays;
       if (action.separate_display_cursor) object["separate_cursor"] = true;
@@ -802,6 +871,30 @@ bool RemoteAction::FromJson(const std::string& json_string,
         if (!ReadInteger(camera, "request_id", 1, UINT32_MAX, id) ||
             !ReadInteger(camera, "state", 0, static_cast<int>(max_state), state)) return false;
         output.camera = {static_cast<uint32_t>(id), static_cast<CameraState>(state)};
+        break;
+      }
+      case ControlType::camera_frame: {
+        const auto& frame = object.at("camera_frame");
+        int64_t request_id = 0, frame_id = 0, chunk_index = 0, chunk_count = 0,
+                frame_bytes = 0;
+        if (!ReadInteger(frame, "request_id", 1, UINT32_MAX, request_id) ||
+            !ReadInteger(frame, "frame_id", 1, UINT32_MAX, frame_id) ||
+            !ReadInteger(frame, "chunk_count", 1, kMaxCameraFrameChunks, chunk_count) ||
+            !ReadInteger(frame, "chunk_index", 0, chunk_count - 1, chunk_index) ||
+            !ReadInteger(frame, "frame_bytes", 1, kMaxCameraFrameBytes, frame_bytes))
+          return false;
+        const auto& data = frame.at("data");
+        if (!data.is_string()) return false;
+        const auto& encoded = data.get_ref<const std::string&>();
+        if (encoded.size() > 4096 || !DecodeBase64(encoded, output.camera_frame.data) ||
+            output.camera_frame.data.empty() ||
+            output.camera_frame.data.size() > kMaxCameraFrameChunkBytes)
+          return false;
+        output.camera_frame.request_id = static_cast<uint32_t>(request_id);
+        output.camera_frame.frame_id = static_cast<uint32_t>(frame_id);
+        output.camera_frame.chunk_index = static_cast<uint16_t>(chunk_index);
+        output.camera_frame.chunk_count = static_cast<uint16_t>(chunk_count);
+        output.camera_frame.frame_bytes = static_cast<uint32_t>(frame_bytes);
         break;
       }
       case ControlType::display_windows: {

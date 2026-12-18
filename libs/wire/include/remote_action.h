@@ -48,6 +48,7 @@ enum ControlType {
   disconnect_lock_result = 23,
   camera_request = 24,
   camera_status = 25,
+  camera_frame = 26,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -60,6 +61,20 @@ enum class CameraState { off, ready, busy, unavailable };
 struct CameraControl {
   uint32_t request_id;
   CameraState state;
+};
+
+// Browser controllers upload camera frames over the reliable control channel
+// as bounded base64 chunks (WebRTC media has no browser-to-host uplink).
+inline constexpr std::size_t kMaxCameraFrameChunkBytes = 2800;
+inline constexpr std::size_t kMaxCameraFrameBytes = 256 * 1024;
+inline constexpr uint16_t kMaxCameraFrameChunks = 128;
+struct CameraFrameChunk {
+  uint32_t request_id = 0;
+  uint32_t frame_id = 0;
+  uint16_t chunk_index = 0;
+  uint16_t chunk_count = 0;
+  uint32_t frame_bytes = 0;
+  std::string data;
 };
 
 enum MouseFlag {
@@ -369,6 +384,7 @@ struct RemoteAction {
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;
   CursorImage cursor_bitmap;
+  CameraFrameChunk camera_frame;
   std::vector<int> window_displays;
   bool separate_display_cursor = false;
   // Changed contacts in one sampling frame. An empty frame cancels the gesture.
