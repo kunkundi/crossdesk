@@ -172,7 +172,8 @@ jobs:
           BUILD_IMAGE: ${{ matrix.image }}
         # Check the toolchain supplied by the image. Xmake installs Slint's pinned Rust separately.
         run: |
-          EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
+          IMAGE_TAG="${BUILD_IMAGE%%@*}"
+          EXPECTED_RUST_VERSION="${IMAGE_TAG##*-rust}" bash docker/linux-build/verify-build-image.sh
           echo "identity=linux-${EXPECTED_ARCH}-${BUILD_IMAGE}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure Linux desktop build dependencies
