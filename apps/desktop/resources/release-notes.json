@@ -1,5 +1,12 @@
 {
   "zh-CN": [
+    "1.7.13-2 更新内容",
+    "改善滚动页面时的清晰度和丢包后的画面恢复。修复 NVIDIA 硬件解码在分辨率变化后可能出现的显示异常。",
+    "桌面端「网络状态」中的帧率改为显示每秒收到的已解码帧数。悬停可查看目标帧率，桌面静止时读数可能为 0。",
+    "修复 Windows 会话窗口在不同缩放比例的屏幕间拖动时跳动的问题。更改远端 Windows 分辨率后，会核实设置是否生效。",
+    "粘贴剪贴板文件时会校验文件大小。Windows 会提示粘贴失败，升级也不再重新创建已删除的桌面快捷方式。",
+    "修复在 Mac 上用 Caps Lock 切换输入法时误切换远端大小写，以及控制 Windows 时横向滚动方向相反的问题。",
+    "Android 悬浮菜单不再把鼠标点击传到远端。iPhone 和 iPad 可在键盘弹出时移动指针查看被遮挡的区域。修复 iPad 选文件时点「打开」无反应的问题。",
     "1.7.13-1 更新内容",
     "被控端会根据网络和编码负载自动调节视频分辨率和帧率。仍可选择画质和目标帧率，已移除三种画面偏好。",
     "改善 NVIDIA 显卡编码 H.264 和 H.265 时的画面流畅度。修复部分 Windows 电脑使用 Intel Quick Sync 编码 H.265 时画面停住的问题。",
@@ -21,6 +28,13 @@
     "在 Windows 上升级时，若远程解锁组件正在使用，安装程序可延后更新该组件。收到重启提示后，可在方便时重启 Windows 完成更新。"
   ],
   "en-US": [
+    "What’s New in 1.7.13-2",
+    "Scrolling is clearer and video recovers more reliably after packet loss. Fixed a display issue with NVIDIA hardware decoding after resolution changes.",
+    "Frame rate in Network status now counts decoded frames received per second. Hover to see the target. An idle desktop may show 0 FPS.",
+    "Fixed session windows jumping between Windows displays with different scaling. Windows hosts now verify that resolution changes took effect.",
+    "CrossDesk checks file sizes when pasting from the clipboard. Windows reports failed pastes and no longer recreates deleted desktop shortcuts during updates.",
+    "On Mac, switching input sources with Caps Lock no longer toggles remote Caps Lock by mistake. Fixed reversed horizontal scrolling when controlling Windows.",
+    "Mouse clicks on the Android floating menu no longer reach the remote desktop. On iPhone and iPad, move the pointer to reveal areas behind the keyboard. Fixed unresponsive taps on Open in the iPad file picker.",
     "What’s New in 1.7.13-1",
     "The host adapts video resolution and frame rate to network conditions and encoder load. You can still choose quality and target frame rate. The three priority modes have been removed.",
     "Video is smoother with NVIDIA H.264 and H.265 encoding. Fixed a freeze on some Windows PCs using Intel Quick Sync to encode H.265.",
@@ -42,6 +56,13 @@
     "On Windows, the installer can defer updating the remote unlock component if it is in use. If prompted, restart Windows when convenient to finish the update."
   ],
   "zh-Hant": [
+    "1.7.13-2 更新內容",
+    "改善捲動頁面時的清晰度和封包遺失後的畫面恢復。修正 NVIDIA 硬體解碼在解析度變更後可能出現的顯示異常。",
+    "桌面版「網路狀態」中的幀率改為顯示每秒收到的已解碼影格數。將滑鼠移至數值上可查看目標幀率，桌面靜止時讀數可能為 0。",
+    "修正 Windows 工作階段視窗在縮放比例不同的螢幕間拖曳時跳動的問題。遠端 Windows 會確認解析度變更是否生效。",
+    "貼上剪貼簿檔案時會檢查檔案大小。Windows 會在貼上失敗時顯示提示，更新時也不再重新建立已刪除的桌面捷徑。",
+    "修正在 Mac 上用 Caps Lock 切換輸入法時誤切換遠端大小寫，以及控制 Windows 時水平捲動方向相反的問題。",
+    "在 Android 上點擊懸浮選單不再同時點擊遠端桌面。iPhone 和 iPad 可移動指標查看鍵盤遮住的區域。修正 iPad 選擇檔案時點「打開」沒有反應的問題。",
     "1.7.13-1 更新內容",
     "被控端會依網路狀況與編碼負載自動調整影片解析度和幀率。仍可選擇畫質和目標幀率，已移除三種畫面偏好。",
     "改善 NVIDIA 顯示卡編碼 H.264 和 H.265 時的畫面流暢度。修正部分 Windows 電腦使用 Intel Quick Sync 編碼 H.265 時畫面停住的問題。",
@@ -63,6 +84,13 @@
     "在 Windows 上升級時，若遠端解鎖元件正在使用中，可延後更新。若安裝程式提示需要重新啟動，可在方便時重新啟動 Windows 完成更新。"
   ],
   "ru-RU": [
+    "Что нового в версии 1.7.13-2",
+    "Повысилась чёткость при прокрутке, видео лучше восстанавливается после потери пакетов. Исправлены искажения после смены разрешения при аппаратном декодировании NVIDIA.",
+    "Частота кадров в разделе состояния сети теперь показывает число декодированных кадров в секунду. Наведите указатель, чтобы увидеть целевую частоту. На неподвижном экране значение может быть 0.",
+    "Исправлены скачки окна сеанса при переносе между мониторами Windows с разным масштабом. Удалённый ПК с Windows проверяет, применилось ли новое разрешение.",
+    "При вставке из буфера обмена проверяется размер файлов. В Windows появилось уведомление об ошибке вставки. Обновление больше не восстанавливает удалённый ярлык на рабочем столе.",
+    "На Mac смена источника ввода с помощью Caps Lock больше не переключает регистр на удалённом ПК по ошибке. Исправлено направление горизонтальной прокрутки при управлении Windows.",
+    "Щелчки по плавающему меню Android больше не передаются на удалённый ПК. На iPhone и iPad перемещайте указатель, чтобы увидеть область за клавиатурой. Исправлена работа кнопки «Открыть» при выборе файлов на iPad.",
     "Что нового в версии 1.7.13-1",
     "Удалённый компьютер подстраивает разрешение видео и частоту кадров под условия сети и нагрузку на кодировщик. Три режима приоритета убраны. Качество и целевую частоту кадров по-прежнему можно выбрать.",
     "Видео с кодированием H.264 и H.265 на NVIDIA стало плавнее. Исправлено зависание изображения на некоторых ПК с Windows при кодировании H.265 через Intel Quick Sync.",
@@ -84,6 +112,13 @@
     "Если компонент удалённой разблокировки используется, установщик может отложить его обновление. При появлении соответствующего сообщения перезагрузите Windows в удобное время, чтобы завершить обновление."
   ],
   "ja": [
+    "1.7.13-2 の更新内容",
+    "スクロール中の鮮明さとパケット損失後の映像復旧を改善しました。NVIDIA ハードウェアデコードで解像度変更後に表示が乱れる問題を修正しました。",
+    "ネットワーク状態のフレームレートに、毎秒受信したデコード済みフレーム数を表示します。マウスを合わせると目標値を確認できます。画面が静止していると 0 になることがあります。",
+    "Windows で拡大率の異なる画面間をドラッグするとセッションウィンドウが急に移動する問題を修正しました。接続先の Windows で解像度の変更が反映されたか確認します。",
+    "クリップボードから貼り付ける際にファイルサイズを確認します。Windows では貼り付けの失敗を通知し、更新時に削除済みのデスクトップショートカットを再作成しません。",
+    "Mac で Caps Lock を使って入力ソースを切り替えると接続先の大文字ロックまで切り替わる問題と、Windows 操作時に横スクロールが逆になる問題を修正しました。",
+    "Android のフローティングメニューのクリックが接続先に伝わらなくなりました。iPhone と iPad ではポインタを動かしてキーボードの裏を表示できます。iPad のファイル選択で「開く」が反応しない問題も修正しました。",
     "1.7.13-1 の更新内容",
     "接続先がネットワークの状態とエンコード負荷に応じて映像の解像度とフレームレートを自動調整します。3 種類の優先モードを廃止し、画質と目標フレームレートは引き続き選択できます。",
     "NVIDIA で H.264 や H.265 をエンコードする際の映像が滑らかになりました。一部の Windows PC で Intel Quick Sync による H.265 エンコード中に映像が止まる問題を修正しました。",
@@ -105,6 +140,13 @@
     "Windows でリモートロック解除コンポーネントが使用中の場合、更新を延期できるようになりました。再起動の案内が表示されたら、都合のよいときに Windows を再起動して更新を完了してください。"
   ],
   "ko": [
+    "1.7.13-2 업데이트 내용",
+    "스크롤 중 화면이 더 선명해지고 패킷 손실 후 영상이 더 안정적으로 복구됩니다. NVIDIA 하드웨어 디코딩 사용 중 해상도 변경 후 화면이 깨지는 문제를 해결했습니다.",
+    "네트워크 상태의 프레임 속도는 초당 수신한 디코딩된 프레임 수를 표시합니다. 마우스를 올리면 목표값이 표시되며 화면이 정지해 있으면 0으로 나올 수 있습니다.",
+    "Windows에서 배율이 다른 모니터 사이로 세션 창을 끌 때 창이 튀는 문제를 해결했습니다. 원격 Windows PC에서 해상도 변경이 실제로 적용되었는지 확인합니다.",
+    "클립보드에서 붙여넣을 때 파일 크기를 확인합니다. Windows에서는 붙여넣기 실패를 알리며 업데이트 시 삭제한 바탕 화면 바로 가기를 다시 만들지 않습니다.",
+    "Mac에서 Caps Lock으로 입력 소스를 전환하면 원격 컴퓨터의 대소문자 잠금이 바뀌는 문제와 Windows 제어 시 가로 스크롤 방향이 반대인 문제를 해결했습니다.",
+    "Android 플로팅 메뉴의 마우스 클릭이 원격 화면으로 전달되지 않습니다. iPhone과 iPad에서 포인터를 움직여 키보드에 가린 영역을 볼 수 있습니다. iPad 파일 선택 시 열기 버튼이 반응하지 않는 문제도 해결했습니다.",
     "1.7.13-1 업데이트 내용",
     "원격 컴퓨터가 네트워크 상태와 인코딩 부하에 따라 영상 해상도와 프레임 속도를 자동으로 조절합니다. 세 가지 우선 모드는 제거했으며 화질과 목표 프레임 속도는 계속 선택할 수 있습니다.",
     "NVIDIA에서 H.264와 H.265로 인코딩할 때 영상이 더 부드러워졌습니다. 일부 Windows PC에서 Intel Quick Sync로 H.265를 인코딩할 때 영상이 멈추는 문제를 해결했습니다.",
@@ -126,6 +168,13 @@
     "Windows에서 원격 잠금 해제 구성 요소가 사용 중이면 설치 프로그램이 해당 업데이트를 미룰 수 있습니다. 다시 시작하라는 안내가 표시되면 편한 시간에 Windows를 다시 시작해 업데이트를 완료하세요."
   ],
   "de": [
+    "Neuerungen in 1.7.13-2",
+    "Beim Scrollen bleibt das Bild schärfer und nach Paketverlusten erholt es sich zuverlässiger. Ein Anzeigefehler nach Auflösungswechseln bei der NVIDIA-Hardwaredecodierung wurde behoben.",
+    "Die Bildrate im Netzwerkstatus zeigt jetzt die pro Sekunde empfangenen dekodierten Bilder. Bewegen Sie den Mauszeiger darüber, um den Zielwert zu sehen. Bei ruhendem Bild kann der Wert auf 0 fallen.",
+    "Sitzungsfenster springen beim Verschieben zwischen Windows-Monitoren mit unterschiedlicher Skalierung nicht mehr. Der Windows-Host prüft, ob die neue Auflösung übernommen wurde.",
+    "Beim Einfügen aus der Zwischenablage prüft CrossDesk die Dateigröße. Windows meldet fehlgeschlagene Einfügevorgänge. Updates erstellen gelöschte Desktopverknüpfungen nicht erneut.",
+    "Ein Wechsel der Eingabequelle per Caps Lock am Mac schaltet die Feststelltaste am entfernten Rechner nicht mehr versehentlich um. Die horizontale Scrollrichtung bei der Steuerung von Windows wurde korrigiert.",
+    "Klicks auf das schwebende Android-Menü erreichen den entfernten Desktop nicht mehr. Auf iPhone und iPad zeigt eine Zeigerbewegung verdeckte Bereiche hinter der Tastatur. Im Dateidialog des iPad reagiert „Öffnen“ wieder.",
     "Neuerungen in 1.7.13-1",
     "Der Host passt Auflösung und Bildrate automatisch an Netzwerk und Encoderlast an. Die drei Prioritätsmodi entfallen. Qualität und Zielbildrate bleiben wählbar.",
     "Mit NVIDIA läuft die H.264- und H.265-Übertragung flüssiger. Auf einigen Windows-PCs konnte das Bild bei der H.265-Kodierung mit Intel Quick Sync einfrieren. Das wurde behoben.",
@@ -147,6 +196,13 @@
     "Ist die Komponente zur Fernentsperrung in Gebrauch, kann das Installationsprogramm die Aktualisierung verschieben. Starten Sie Windows bei entsprechender Aufforderung zu einem passenden Zeitpunkt neu, um das Update abzuschließen."
   ],
   "fr": [
+    "Nouveautés de la version 1.7.13-2",
+    "L’image reste plus nette pendant le défilement et se rétablit mieux après une perte de paquets. Correction d’un défaut d’affichage après un changement de résolution avec le décodage matériel NVIDIA.",
+    "Dans l’état du réseau, la fréquence d’images indique le nombre d’images décodées reçues par seconde. Survolez la valeur pour voir la cible. Elle peut tomber à 0 si le bureau reste immobile.",
+    "La fenêtre de session ne saute plus entre deux écrans Windows aux échelles différentes. Le PC Windows distant vérifie que le changement de résolution a bien pris effet.",
+    "La taille des fichiers est vérifiée lors du collage depuis le presse-papiers. Sous Windows, les échecs de collage sont signalés et les mises à jour ne recréent plus le raccourci supprimé du bureau.",
+    "Sur Mac, changer de source de saisie avec Verr. maj. ne verrouille plus les majuscules à distance par erreur. Correction du sens du défilement horizontal lors du contrôle de Windows.",
+    "Les clics dans le menu flottant Android ne sont plus transmis au bureau distant. Sur iPhone et iPad, déplacez le pointeur pour voir les zones masquées par le clavier. Sur iPad, le bouton « Ouvrir » du sélecteur de fichiers répond à nouveau.",
     "Nouveautés de la version 1.7.13-1",
     "L’ordinateur distant adapte la résolution et la fréquence d’images au réseau et à la charge de l’encodeur. Les trois modes de priorité ont été retirés. Vous pouvez toujours choisir la qualité et la fréquence cible.",
     "La vidéo est plus fluide avec l’encodage NVIDIA H.264 et H.265. Correction d’un blocage de l’image sur certains PC Windows utilisant Intel Quick Sync pour encoder en H.265.",
@@ -168,6 +224,13 @@
     "Si le composant de déverrouillage à distance est en cours d’utilisation, le programme d’installation peut reporter sa mise à jour. Si vous y êtes invité, redémarrez Windows à votre convenance pour la terminer."
   ],
   "es": [
+    "Novedades de la versión 1.7.13-2",
+    "Mejoran la nitidez al desplazarse y la recuperación del vídeo tras perder paquetes. Se corrigió un fallo de imagen al cambiar de resolución con la decodificación por hardware de NVIDIA.",
+    "En el estado de la red se muestran los fotogramas decodificados recibidos por segundo. Pasa el puntero sobre la cifra para ver el objetivo. Si el escritorio está quieto, el valor puede bajar a 0.",
+    "Se corrigieron los saltos de la ventana de sesión al moverla entre pantallas de Windows con distintas escalas. El equipo Windows remoto comprueba que la nueva resolución se haya aplicado.",
+    "Se comprueba el tamaño de los archivos al pegarlos desde el portapapeles. Windows avisa si falla el pegado y las actualizaciones ya no vuelven a crear el acceso directo eliminado del escritorio.",
+    "En Mac, cambiar de fuente de entrada con Bloq Mayús ya no cambia por error el bloqueo de mayúsculas remoto. Se corrigió el sentido del desplazamiento horizontal al controlar Windows.",
+    "Los clics en el menú flotante de Android ya no llegan al escritorio remoto. En iPhone y iPad, mueve el puntero para ver las zonas ocultas por el teclado. En el iPad, el botón Abrir del selector de archivos vuelve a responder.",
     "Novedades de la versión 1.7.13-1",
     "El equipo remoto adapta la resolución y los fotogramas por segundo a la red y a la carga del codificador. Se han retirado los tres modos de prioridad. Puedes seguir eligiendo la calidad y la tasa de fotogramas deseada.",
     "El vídeo es más fluido con la codificación H.264 y H.265 de NVIDIA. Se corrigió un bloqueo de la imagen en algunos equipos Windows que usaban Intel Quick Sync para codificar en H.265.",
@@ -189,6 +252,13 @@
     "Si el componente de desbloqueo remoto está en uso, el instalador puede aplazar su actualización. Si aparece el aviso, reinicia Windows cuando te resulte conveniente para completarla."
   ],
   "pt-BR": [
+    "Novidades da versão 1.7.13-2",
+    "A imagem fica mais nítida durante a rolagem e se recupera melhor após a perda de pacotes. Corrigimos uma falha de exibição ao mudar a resolução com a decodificação por hardware da NVIDIA.",
+    "A taxa de quadros no status da rede mostra os quadros decodificados recebidos por segundo. Passe o ponteiro sobre o valor para ver a meta. Com a tela parada, a taxa pode cair para 0.",
+    "Corrigimos os saltos da janela da sessão ao arrastá-la entre telas do Windows com escalas diferentes. O PC Windows remoto verifica se a nova resolução foi aplicada.",
+    "O tamanho dos arquivos é verificado ao colar da área de transferência. O Windows avisa se a colagem falhar e as atualizações não recriam mais o atalho excluído da área de trabalho.",
+    "No Mac, trocar a fonte de entrada com Caps Lock não altera mais por engano o Caps Lock remoto. Corrigimos o sentido da rolagem horizontal ao controlar o Windows.",
+    "Os cliques no menu flutuante do Android não chegam mais à área de trabalho remota. No iPhone e iPad, mova o ponteiro para ver áreas atrás do teclado. No iPad, o botão Abrir do seletor de arquivos voltou a responder.",
     "Novidades da versão 1.7.13-1",
     "O computador remoto ajusta a resolução e a taxa de quadros conforme a rede e a carga do codificador. Os três modos de prioridade foram removidos. Você ainda pode escolher a qualidade e a taxa de quadros desejada.",
     "O vídeo está mais fluido com a codificação H.264 e H.265 da NVIDIA. Corrigimos o congelamento da imagem em alguns PCs com Windows ao codificar em H.265 com Intel Quick Sync.",
@@ -210,6 +280,13 @@
     "Se o componente de desbloqueio remoto estiver em uso, o instalador poderá adiar a atualização dele. Se solicitado, reinicie o Windows quando for conveniente para concluir a atualização."
   ],
   "tr": [
+    "1.7.13-2 sürümündeki yenilikler",
+    "Kaydırma sırasında görüntü daha net, paket kaybından sonra toparlanma daha kararlı. NVIDIA donanım kod çözümünde çözünürlük değişince oluşan görüntü sorunu düzeltildi.",
+    "Ağ durumundaki kare hızı, saniyede alınan ve kodu çözülmüş kare sayısını gösterir. Hedefi görmek için imleci değerin üzerine getirin. Ekran sabitken değer 0 olabilir.",
+    "Windows’ta oturum penceresini farklı ölçeklerdeki ekranlar arasında sürüklerken oluşan sıçramalar düzeltildi. Uzak Windows bilgisayarı yeni çözünürlüğün uygulandığını doğrular.",
+    "Panodan yapıştırılan dosyaların boyutu kontrol edilir. Windows, yapıştırma başarısız olursa bildirim gösterir. Güncellemeler silinen masaüstü kısayolunu artık yeniden oluşturmaz.",
+    "Mac’te Caps Lock ile giriş kaynağını değiştirmek artık uzak bilgisayardaki Caps Lock durumunu yanlışlıkla değiştirmiyor. Windows’u kontrol ederken yatay kaydırma yönü düzeltildi.",
+    "Android’de kayan menüye yapılan tıklamalar uzak masaüstüne iletilmez. iPhone ve iPad’de işaretçiyi hareket ettirerek klavyenin örttüğü alanları görebilirsiniz. iPad dosya seçicisinde Aç düğmesinin yanıt vermemesi düzeltildi.",
     "1.7.13-1 sürümündeki yenilikler",
     "Uzak bilgisayar video çözünürlüğünü ve kare hızını ağ koşullarına ve kodlayıcı yüküne göre ayarlar. Üç öncelik modu kaldırıldı. Kaliteyi ve hedef kare hızını hâlâ seçebilirsiniz.",
     "NVIDIA ile H.264 ve H.265 kodlamasında görüntü daha akıcı. Bazı Windows bilgisayarlarda Intel Quick Sync ile H.265 kodlarken görüntünün donması düzeltildi.",
@@ -231,6 +308,13 @@
     "Uzaktan kilit açma bileşeni kullanımdaysa yükleyici bileşenin güncellemesini erteleyebilir. Yeniden başlatma uyarısı görürseniz güncellemeyi tamamlamak için uygun olduğunuzda Windows’u yeniden başlatın."
   ],
   "he": [
+    "מה חדש בגרסה 1.7.13-2",
+    "התמונה ברורה יותר בגלילה ומתאוששת טוב יותר לאחר אובדן מנות. תוקנה בעיית תצוגה לאחר שינוי רזולוציה בפענוח חומרה של NVIDIA.",
+    "קצב הפריימים במצב הרשת מציג את מספר הפריימים המפוענחים שהתקבלו בשנייה. ריחוף מעל הערך מציג את היעד. כשהתמונה לא משתנה הערך עשוי לרדת ל־0.",
+    "תוקנו קפיצות של חלון ההפעלה בגרירה בין צגי Windows עם קנה מידה שונה. מחשב Windows המרוחק מוודא ששינוי הרזולוציה נכנס לתוקף.",
+    "בעת הדבקה מהלוח נבדק גודל הקבצים. ב־Windows מוצגת הודעה אם ההדבקה נכשלת, ועדכונים כבר לא יוצרים מחדש קיצור דרך שנמחק משולחן העבודה.",
+    "ב־Mac, החלפת מקור הקלט באמצעות Caps Lock כבר לא משנה בטעות את מצב Caps Lock במחשב המרוחק. כיוון הגלילה האופקית בשליטה ב־Windows תוקן.",
+    "לחיצות בתפריט הצף ב־Android כבר לא מועברות לשולחן העבודה המרוחק. ב־iPhone וב־iPad אפשר להזיז את המצביע כדי לראות אזורים שמוסתרים על ידי המקלדת. ב־iPad תוקנה בעיה בכפתור ״פתיחה״ בבחירת קבצים.",
     "מה חדש בגרסה 1.7.13-1",
     "המחשב המרוחק מתאים את רזולוציית הווידאו ואת קצב הפריימים לתנאי הרשת ולעומס על המקודד. שלושת מצבי העדיפות הוסרו. עדיין אפשר לבחור את האיכות ואת קצב הפריימים הרצוי.",
     "הווידאו חלק יותר בקידוד H.264 ו־H.265 בכרטיסי NVIDIA. תוקנה קפיאת התמונה בחלק ממחשבי Windows בקידוד H.265 באמצעות Intel Quick Sync.",
@@ -252,6 +336,13 @@
     "אם הרכיב לביטול נעילה מרחוק נמצא בשימוש, תוכנית ההתקנה יכולה לדחות את עדכונו. אם תתבקשו להפעיל מחדש את Windows, עשו זאת בזמן שנוח לכם כדי להשלים את העדכון."
   ],
   "vi": [
+    "Có gì mới trong phiên bản 1.7.13-2",
+    "Hình ảnh rõ hơn khi cuộn và phục hồi tốt hơn sau khi mất gói tin. Đã sửa lỗi hiển thị sau khi đổi độ phân giải khi giải mã bằng phần cứng NVIDIA.",
+    "Tốc độ khung hình trong trạng thái mạng hiển thị số khung hình đã giải mã nhận được mỗi giây. Di chuột lên giá trị để xem mức mục tiêu. Khi màn hình đứng yên, giá trị có thể về 0.",
+    "Đã sửa lỗi cửa sổ phiên bị nhảy khi kéo giữa các màn hình Windows có tỷ lệ khác nhau. Máy Windows từ xa sẽ kiểm tra xem độ phân giải mới đã được áp dụng chưa.",
+    "CrossDesk kiểm tra kích thước tệp khi dán từ bảng tạm. Windows thông báo nếu dán thất bại và không tạo lại lối tắt đã xóa trên màn hình nền khi cập nhật.",
+    "Trên Mac, chuyển nguồn nhập bằng Caps Lock không còn vô tình đổi trạng thái Caps Lock trên máy từ xa. Đã sửa lỗi cuộn ngang ngược hướng khi điều khiển Windows.",
+    "Thao tác nhấp vào menu nổi trên Android không còn truyền đến máy từ xa. Trên iPhone và iPad, di chuyển con trỏ để xem vùng bị bàn phím che. Đã sửa lỗi nút Mở không phản hồi khi chọn tệp trên iPad.",
     "Có gì mới trong phiên bản 1.7.13-1",
     "Máy từ xa tự điều chỉnh độ phân giải video và tốc độ khung hình theo tình trạng mạng và tải của bộ mã hóa. Ba chế độ ưu tiên đã được bỏ. Bạn vẫn có thể chọn chất lượng và tốc độ khung hình mong muốn.",
     "Video mượt hơn khi mã hóa H.264 và H.265 bằng NVIDIA. Đã sửa lỗi đứng hình trên một số máy Windows khi dùng Intel Quick Sync để mã hóa H.265.",
