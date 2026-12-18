@@ -309,7 +309,8 @@ export struct MobileGamePad {
       ForEach(this.layout.controls,(c: PadControl) => {
         if (c.id === stickId) {
           Stack() {
-            Circle().width(34*this.shownSize(c)/100).height(34*this.shownSize(c)/100).fill('#BBFFFFFF')
+            Row() {}.width(34*this.shownSize(c)/100).height(34*this.shownSize(c)/100)
+              .borderRadius(17*this.shownSize(c)/100).backgroundColor('#BBFFFFFF')
               .translate({x:32*this.stickX*this.shownSize(c)/100,y:32*this.stickY*this.shownSize(c)/100})
           }.width(2*this.radius(c)).height(2*this.radius(c)).borderRadius(this.radius(c)).backgroundColor(c.id === this.selectedId ? '#E0202020' : '#88404448')
             .border({width:c.id === this.selectedId ? 3 : 1,color:c.id === this.selectedId ? '#FFD341' : '#BBFFFFFF'})

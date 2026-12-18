@@ -297,7 +297,7 @@ struct Mobile {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 2 }) {
             ForEach([0, 1, 2], () => {
-              Circle().width(2.5).height(2.5).fill($r('sys.color.font_primary'))
+              Row() {}.width(2.5).height(2.5).borderRadius(1.25).backgroundColor($r('sys.color.font_primary'))
             })
           }.width(26).height(17).justifyContent(FlexAlign.Center)
             .backgroundColor($r('sys.color.background_secondary'))
