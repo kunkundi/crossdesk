@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"更新套件驗證失敗。請從官網下載安裝。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"請允許 CrossDesk 安裝未知應用程式，然後返回重試。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重試或手動安裝。"</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"分享攝影機"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"停止分享攝影機"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"正在要求分享攝影機…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"另一個工作階段正在分享攝影機，請稍後再試"</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"被控電腦的虛擬攝影機無法使用。請確認被控端支援攝影機映射後再試。"</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"無法使用預設攝影機。請檢查攝影機是否被占用，並確認已授予相機權限。"</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"無法連線攝影機共享，點一下重試"</string>
 </resources>

@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Güncelleme paketi doğrulanamadı. Elle yüklemek için resmî siteden indirin."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Güncelleme tamamlanmadı. Tekrar deneyebilir veya elle kurabilirsiniz."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Kamerayı paylaş"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Kamera paylaşımını durdur"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Kamera paylaşımı isteniyor…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Başka bir oturum kamera paylaşıyor. Daha sonra tekrar deneyin."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"Uzak bilgisayarda sanal kamera kullanılamıyor. Kamera eşlemesini desteklediğini kontrol edip tekrar deneyin."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Varsayılan kamera kullanılamıyor. Başka bir uygulama tarafından kullanılmadığından ve kamera erişiminin izinli olduğundan emin olun."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Kamera paylaşımına bağlanılamadı. Yeniden denemek için tıklayın."</string>
 </resources>
