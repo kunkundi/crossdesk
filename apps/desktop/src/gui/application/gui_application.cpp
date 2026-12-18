@@ -3610,6 +3610,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       if (ui_->gallery_control_id.empty() && controlled_remote_id_ == props->remote_id_)
         ReleaseControl();
       if (microphone_target_ == props) StopMicrophone();
+      if (camera_target_ == props) StopCamera();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
       if (view.window->get_disconnect_lock_pending()) return;
@@ -3810,6 +3811,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SaveToolbarPreference(*props, &ToolbarPreferences::audio, props->audio_capture_button_pressed_);
   });
   stream->on_toggle_microphone([this, &view] { ToggleMicrophone(view.session); });
+  stream->on_toggle_camera([this, &view] { ToggleCamera(view.session); });
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
@@ -4045,6 +4047,7 @@ void GuiApplication::Tick() {
   TickLan();
   TickControllerTrust();
   TickMicrophone();
+  TickCamera();
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
   if (LanAvailable()) {
     const auto address = lan_->identity().settings().value("address", "");
@@ -6971,6 +6974,31 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_microphone_tooltip(UiText(mic_tooltip()));
   stream->set_microphone_setup_needed(windows_host && mic == MicUi::remote_error &&
                                      stream->get_microphone_visible() && !props->view_only_);
+  using CameraUi = RemoteSession::CameraUi;
+  const auto camera = props->camera_ui_;
+#ifndef __OHOS__
+  stream->set_camera_visible(status == MiniRtcConnectionConnected && props->camera_supported_);
+#endif
+  stream->set_camera_active(camera == CameraUi::sending);
+  stream->set_camera_pending(camera == CameraUi::waiting);
+  stream->set_camera_error(camera == CameraUi::busy || camera == CameraUi::remote_error ||
+                           camera == CameraUi::local_error || camera == CameraUi::connection_error);
+  const auto camera_tooltip = [&] {
+    switch (camera) {
+      case CameraUi::sending: return localization::camera_disable[mic_language];
+      case CameraUi::waiting: return localization::camera_pending[mic_language];
+      case CameraUi::busy: return localization::camera_busy[mic_language];
+      case CameraUi::remote_error:
+        return windows_host ? localization::camera_windows_remote_error[mic_language]
+                            : localization::camera_remote_error[mic_language];
+      case CameraUi::local_error: return localization::camera_local_error[mic_language];
+      case CameraUi::connection_error: return localization::camera_connection_error[mic_language];
+      default:
+        return windows_host ? localization::camera_windows_enable[mic_language]
+                            : localization::camera_enable[mic_language];
+    }
+  };
+  stream->set_camera_tooltip(UiText(camera_tooltip()));
   {
     std::lock_guard lock(props->video_settings_mutex_);
     // Preview subscriptions share the requested settings. Reverting on a
@@ -8700,6 +8728,7 @@ void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& se
     ReleaseControl();
   if (view_only) {
     if (microphone_target_ == session) StopMicrophone();
+    if (camera_target_ == session) StopCamera();
     session->clipboard_focused_ = false;
     session->legacy_display_input_.DiscardPending();
   }
