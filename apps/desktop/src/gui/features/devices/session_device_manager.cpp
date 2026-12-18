@@ -1241,6 +1241,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
       }
     }
 #ifdef __APPLE__
+    if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
+      capture->FlushPendingCapsLock(now);
     // A held window key may delay installation of the native hook.
     DrainCapturedKeyboardInput();
 #else

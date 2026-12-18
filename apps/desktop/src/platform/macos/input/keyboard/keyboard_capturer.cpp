@@ -386,6 +386,54 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
   }
 }
 
+void PlatformKeyboardCapturer::ForwardCapsLock(bool locked) {
+  caps_lock_deadline_.reset();
+  if (locked == caps_lock_flag_) return;
+  caps_lock_flag_ = locked;
+  g_on_key_action(kVkCapsLock, true, 0, false, g_user_ptr);
+  g_on_key_action(kVkCapsLock, false, 0, false, g_user_ptr);
+}
+
+void PlatformKeyboardCapturer::ObserveCapsLock(CGKeyCode key, CGEventType type,
+                                               CGEventRef event, CGEventFlags flags) {
+  if (type != kCGEventFlagsChanged &&
+      (type != kCGEventKeyDown || !caps_lock_deadline_)) return;
+  const bool locked = (flags & kCGEventFlagMaskAlphaShift) != 0;
+  const bool caps_key = type == kCGEventFlagsChanged && key == kVK_CapsLock;
+  if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) {
+    // Posted events may carry incomplete flags. Only honor explicit lock changes.
+    if (caps_key) ForwardCapsLock(locked);
+    return;
+  }
+
+  // A key-down already carries the case for that key. Queue the lock first
+  // even when the key will be translated to text or consumed as a shortcut.
+  if (type == kCGEventKeyDown || (caps_key && !locked)) {
+    ForwardCapsLock(locked);
+    return;
+  }
+
+  // When Caps Lock switches input sources, a tap briefly sets AlphaShift.
+  // macOS can then clear it or latch a hold on a flags event without the
+  // Caps Lock keycode. Allow the roughly half-second hold gesture to settle.
+  if (locked == caps_lock_flag_) {
+    caps_lock_deadline_.reset();
+  } else if (!caps_lock_deadline_) {
+    caps_lock_deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(550);
+  }
+}
+
+void PlatformKeyboardCapturer::FlushPendingCapsLock(std::chrono::steady_clock::time_point now) {
+  if (!caps_lock_deadline_ || now < *caps_lock_deadline_) return;
+  if (!g_on_key_action || !CaptureAllowed()) {
+    caps_lock_deadline_.reset();
+    return;
+  }
+  // The combined session can still reflect the last event the tap consumed.
+  const auto flags = CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState);
+  ForwardCapsLock((flags & kCGEventFlagMaskAlphaShift) != 0);
+}
+
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
@@ -424,6 +472,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   const bool was_captured = keyboard_capturer->HasCapturedKey(key_code);
   keyboard_capturer->ObserveModifierFlags(flags, time, type,
       type == kCGEventFlagsChanged ? static_cast<int>(key_code) : -1);
+  keyboard_capturer->ObserveCapsLock(key_code, type, event, flags);
 
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
     const bool is_key_down = (type == kCGEventKeyDown);
@@ -457,19 +506,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     }
   } else if (type == kCGEventFlagsChanged) {
     if (key_code == kVK_Function) return event;
-
-    if (key_code == kVK_CapsLock) {
-      const bool caps_lock_state =
-          (flags & kCGEventFlagMaskAlphaShift) != 0;
-      if (caps_lock_state != keyboard_capturer->caps_lock_flag_) {
-        keyboard_capturer->caps_lock_flag_ = caps_lock_state;
-        // Each lock-state change represents a complete press of Caps Lock.
-        const int vk_code = CGKeyCodeToVkCode.at(kVK_CapsLock);
-        g_on_key_action(vk_code, true, 0, false, g_user_ptr);
-        g_on_key_action(vk_code, false, 0, false, g_user_ptr);
-      }
-      return nullptr;
-    }
+    if (key_code == kVK_CapsLock) return nullptr;
 
     keyboard_capturer->ForwardModifierChange(key_code, flags, time);
     if (!was_captured && !keyboard_capturer->HasCapturedKey(key_code)) return event;
@@ -490,6 +527,7 @@ void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags, CGEventTi
   dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
   captured_modifier_sides_ = 0;
+  caps_lock_deadline_.reset();
   caps_lock_flag_ = (flags & kCGEventFlagMaskAlphaShift) != 0;
 }
 
@@ -610,6 +648,7 @@ int PlatformKeyboardCapturer::Unhook() {
   releases_.Reset();
   modifiers_.Reset();
   keys_.Reset();
+  caps_lock_deadline_.reset();
   last_local_event_ = 0;
   presses_.clear();
   forwarded_modifier_sides_ = 0;
