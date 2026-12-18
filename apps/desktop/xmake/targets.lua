@@ -865,6 +865,7 @@ function setup_targets()
                 "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
+            add_defines("CROSSDESK_HAS_LINUX_CAMERA=1")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
                 "apps/desktop/src/platform/linux/camera_capturer/*.cpp",
                 "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",

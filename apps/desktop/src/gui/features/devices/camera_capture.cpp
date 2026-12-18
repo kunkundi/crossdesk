@@ -6,7 +6,7 @@
 
 namespace crossdesk {
 
-#if !defined(_WIN32) && !defined(__linux__)
+#if !defined(_WIN32) && !defined(CROSSDESK_HAS_LINUX_CAMERA)
 std::unique_ptr<CameraCaptureBackend> CreateCameraCaptureBackend() {
   return nullptr;
 }
