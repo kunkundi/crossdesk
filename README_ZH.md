@@ -217,6 +217,8 @@ cd crossdesk
 
 要在被控电脑上开会或录音，可点击桌面会话工具栏的麦克风按钮，或在 iOS、Android、鸿蒙移动端的悬浮菜单中选择 **共享麦克风**。每次连接时共享默认关闭，同一台被控电脑同时只能接收一个控制端的麦克风。[Windows、macOS 和 Linux 被控端的麦克风设置](docs/USER_GUIDE.md#microphone-forwarding)
 
+要把控制端的摄像头画面送进被控电脑上的应用，可在 Windows 会话工具栏点击摄像头按钮，或在 Android 控制页选择 **共享摄像头**。被控端为 Windows 11 时，CrossDesk 会提供虚拟摄像头。每次连接时映射默认关闭；停止共享、切到仅观看、控制端切到后台或断开时立即释放。[摄像头映射](docs/USER_GUIDE.md#camera-mapping)
+
 被控端为 Windows、macOS 或 Linux X11 时，可在 **画面设置 → 分辨率** 中选择当前显示器支持的模式，无需重连。桌面和原生移动端会记住远端确认成功的选择，重连时在仍受支持的情况下重新应用；最后一个控制端断开后，被控端恢复本轮连接首次调整前的显示模式。Linux 需要 X11 采集和 RandR，Wayland / XWayland 暂不支持此项调整。
 
 <p align="center">

@@ -1,12 +1,12 @@
 # CrossDesk Privacy Policy
 
-Last updated: December 15, 2026
+Last updated: December 18, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 15 日
+更新日期：2026 年 12 月 18 日
 
 CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提供远程桌面服务时如何处理相关信息，以及您可以如何管理授权、保存的内容和数据请求。请在使用前阅读并了解本政策。
 
@@ -29,6 +29,8 @@ CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提�
 **远程会话内容。** 您发起或接受远程连接后，软件根据使用的功能在参与会话的设备之间传输画面、音频、键盘和鼠标操作、剪贴板文本及文件。会话内容可能包含个人或工作信息，请仅连接您拥有或已获授权使用的设备，并按需管理共享内容。
 
 只有您主动为某个会话开启麦克风透传时，CrossDesk 才会采集本机麦克风并向该远端设备发送声音，关闭透传或断开会话即停止采集。Android、iOS 和鸿蒙移动端仅在前台控制会话中经您授权使用麦克风，切到后台或仅观看即停止共享。
+
+只有您主动为某个会话开启摄像头映射时，CrossDesk 才会采集主控端本机的默认摄像头画面，并作为视频流发送给该远端设备供其虚拟摄像头使用；关闭映射、进入仅观看、切到后台或断开会话即停止采集。被控端仅在映射开启期间向被控端应用提供 CrossDesk 虚拟摄像头，关闭后立即释放。Android 控制端仅在您开启映射时申请相机权限并在前台采集；iOS 和鸿蒙移动端不采集摄像头。
 
 **版本检查。** 桌面客户端启动后会获取版本信息；iOS 与 Android 客户端在连接成功并收到远端版本信息后，会获取最新桌面版本信息，用于提示升级。该请求不携带设备 ID 或远端版本号，但网络服务会处理完成请求所必需的网络信息。
 
@@ -70,7 +72,7 @@ Android 与鸿蒙移动端默认信令连接同样进行 TLS 证书校验。
 
 **系统权限与会话功能。** iOS 客户端作为控制端接收远程电脑的画面与音频，不采集本机屏幕或摄像头。局域网访问权限用于连接本地网络中的设备，您可在系统设置中管理。发送文件通过系统文件选择器选择，不要求开放整个文件库。
 
-Android 客户端同样作为控制端接收远程画面与音频，不采集本机屏幕或摄像头。发送及保存文件通过系统文件选择器完成，不要求开放整个文件库。
+Android 客户端作为控制端接收远程画面与音频，不采集本机屏幕；只有当您在会话中主动开启摄像头映射时，才会在获得相机权限后采集默认摄像头画面并发送给该被控设备，关闭映射、切到后台、进入仅观看或断开会话即停止。发送及保存文件通过系统文件选择器完成，不要求开放整个文件库。
 
 **iOS、iPadOS 和 Android 文本剪贴板。** 默认使用手动传输。您可以在会话中粘贴并发送本机文本，或将收到的远端文本复制到本机。您也可以为本次会话开启双向自动同步。开启后，CrossDesk 在前台将新复制的本机文本发送至远端，并用收到的新文本覆盖本机系统剪贴板。在其他应用复制的文本可能包含敏感信息，返回 CrossDesk 时也会发送。后台和画中画期间暂停自动读写本机剪贴板。您可随时关闭同步，切换至仅观看或断开连接也会关闭同步。会话结束时清除应用内缓存的远端文本，系统剪贴板中的内容由操作系统管理。
 
@@ -124,6 +126,8 @@ If you deploy your own server or choose a server provided by another operator, t
 
 The controller captures your local microphone and sends audio to the selected remote device only when you turn on microphone forwarding for that session. Capture stops when you turn forwarding off or disconnect. Android, iOS and HarmonyOS mobile controllers request microphone permission when you choose to share. Sharing stops when the app enters the background or you switch to view-only mode.
 
+The controller captures its default camera and sends video to the selected remote device only when you turn on camera mapping for that session. The host exposes the CrossDesk virtual camera to its applications only while mapping is on and releases it when mapping stops. Capture stops when you turn mapping off, switch to view-only mode, send the app to the background, or disconnect. Android controllers request camera permission only when you choose to share; iOS and HarmonyOS controllers do not capture the camera.
+
 **Version checks.** The desktop client retrieves release information after startup. After connecting and receiving the remote host's version, the iOS and Android clients retrieve the latest desktop release information to suggest updates. These requests do not contain device IDs or the remote host's version, but the service processes network information necessary to complete the request.
 
 CrossDesk does not integrate advertising, advertising tracking or behavioral analytics. The clients do not proactively upload diagnostic logs, crash reports or behavioral analytics data. If you choose to submit an issue or logs, remove unrelated personal information and connection credentials first.
@@ -164,7 +168,7 @@ HarmonyOS mobile uses the system Asset Store to encrypt device identities and sa
 
 **System permissions and session features.** The iOS client receives remote computer screens and audio as a controller; it does not capture the local screen or camera. Local network access supports connections to devices on your network and can be managed in system settings. File sending uses the system document picker without requiring access to the entire file library.
 
-The Android client also receives remote screens and audio as a controller and does not capture the local screen or camera. Sending and saving files uses the system document picker without requiring access to the entire file library.
+The Android client receives remote screens and audio as a controller and does not capture the local screen. Only when you explicitly turn on camera mapping in a session does it ask for camera permission and capture the default camera for that remote device; capture stops when you turn mapping off, switch to the background or view-only mode, or disconnect. Sending and saving files uses the system document picker without requiring access to the entire file library.
 
 **Clipboard text on iOS, iPadOS and Android.** Manual transfer is the default. You can paste and send local text or copy received text to your device. You can also enable automatic two-way sync for the current session. While CrossDesk is in the foreground, it sends newly copied text to the remote computer and replaces your system clipboard with newly received text. Text copied in another app may contain sensitive information and is sent when you return to CrossDesk. Automatic clipboard access pauses in the background and in picture-in-picture. You can turn sync off at any time. Switching to view-only mode or disconnecting also turns it off. When the session ends, CrossDesk clears the remote text cached in the app. The operating system manages the contents of the system clipboard.
 

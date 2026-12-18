@@ -217,6 +217,8 @@ Use the title-bar tabs to switch remote monitors. Detach a tab to view that moni
 
 To use your microphone in a meeting or recording app on the host, click the microphone button in the desktop session toolbar or select **Share microphone** from the floating menu on iOS, Android or HarmonyOS. Sharing starts off in each session. One controller at a time can share its microphone with a host. [Microphone setup for Windows, macOS and Linux hosts](docs/USER_GUIDE_EN.md#microphone-forwarding)
 
+To use your camera in an app on the host, click the camera button in the session toolbar on Windows or select **Share camera** on Android. The camera is exposed as a virtual camera on Windows 11 hosts, starts off in each session, and is released when sharing stops, you switch to view-only, or the controller backgrounds or disconnects. [Camera mapping](docs/USER_GUIDE_EN.md#camera-mapping)
+
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** selects a mode supported by the current remote display without reconnecting. Desktop and native mobile controllers remember confirmed choices and reapply them on reconnection when still supported. When the last controller disconnects, the host restores the display mode used before the first change in that connection period. Linux requires X11 capture and RandR; Wayland / XWayland resolution changes are not currently supported.
 
 <p align="center">

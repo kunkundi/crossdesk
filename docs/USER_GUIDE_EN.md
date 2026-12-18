@@ -155,6 +155,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Windows shortcuts | Click the Windows icon to open the menu. Select `Ctrl+Alt+Del` to open the remote security screen (requires CrossDesk Service on the host), `Win+L` to lock the host, or `Win` to toggle its Start menu. Pressing `Ctrl+Alt+Del` on a Windows controller's physical keyboard opens its local security screen. |
 | Speaker | Play / mute remote audio |
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
+| Camera | Use the controller's default camera as a virtual camera on the host. See [Camera mapping](#camera-mapping). |
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
 | Game mode | Click the gamepad to enable game mode. Click it again to cancel. When you move the pointer into the remote view, the toolbar collapses and you can turn continuously. To exit, press **Control+Option+Return** (macOS) or **Ctrl+Alt+Enter** (Windows and Linux) on your local keyboard. Switching windows also exits game mode. Available when the host supports relative mouse input. |
 | Video settings | Adjust video quality, capture frame rate, and supported remote display resolution |
@@ -171,7 +172,7 @@ On macOS, fullscreen moves the session into its own Space. Swipe left or right w
 
 **Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. To switch monitors or open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
 
-Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
+Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and camera mapping, and pauses clipboard sync for this connection. Resume control to turn the microphone or camera mapping back on, start a file transfer or change the remote display resolution.
 
 When a controller connects, the host shows **Controlled** and the number of connected devices to the left of the **☰** menu in the upper-right corner of the main window. Select **Controlled** to open a dropdown listing the controllers. From there you can send a file or disconnect a session. Click outside the dropdown or press Esc to close it.
 
@@ -245,6 +246,19 @@ Open macOS **System Settings → Sound → Input**. If `CrossDesk Microphone` is
 The host needs a running PulseAudio or PipeWire-Pulse session. Start sharing on the controller, then select `CrossDesk-Microphone` in the host app’s input device list. If the app was already open, refresh its device list or reopen its audio settings.
 
 When sharing stops or the controller disconnects, CrossDesk removes the devices it created. If you created the virtual microphone manually using the earlier guide, CrossDesk reuses it and leaves it available.
+
+<a id="camera-mapping"></a>
+
+### Camera mapping
+
+Camera mapping sends the controller’s default camera to a meeting, browser or recording app on the host. It starts off in every session and is enabled manually during a session. The initial release supports Windows 11 x64 hosts and Windows desktop and Android controllers.
+
+1. **On the host**, use the installed edition of CrossDesk (Windows Setup registers the CrossDesk virtual camera component on Windows 11), and allow camera access in Windows camera privacy settings.
+2. **On the controller**, connect and click the camera icon in the session toolbar; on Android, select **Share camera** on the controls page. Allow CrossDesk to use the camera when prompted. The Windows desktop controller uses the system default camera.
+3. **On the host**, open the app that needs the camera and select the CrossDesk camera (Windows lists it as CrossDesk Camera Windows Virtual Camera).
+4. **To stop sharing**, click the camera icon again or disconnect. Switching to view-only, or sending the Android controller to the background or picture-in-picture, also stops sharing and releases the camera. One controller at a time can share a camera with a host.
+
+Camera mapping sends video from the default camera only and does not provide exposure, white balance or other camera controls. If the host reports that the virtual camera is unavailable, confirm that it is Windows 11 x64, that the installed edition registered the component, and that another controller is not using it.
 
 ### Browse directories and transfer files
 
