@@ -31,9 +31,6 @@
 #include <mftransform.h>
 #include <propvarutil.h>
 #include <ks.h>
-#if defined(_MSC_VER)
-#include <ksproxy.h>
-#endif
 #include <iterator>
 
 #include <cstdint>
@@ -141,7 +138,7 @@ inline constexpr GUID kGUIDKSCameraProfileHighFrameRate = {
 inline constexpr uint32_t kMFFrameSourceTypesColor = 1u;
 
 
-#if (defined(__MINGW32__) || defined(__MINGW64__)) && !defined(_IKsControl_)
+#if !defined(_IKsControl_)
 #define _IKsControl_
 #ifndef __IKsControl_FWD_DEFINED__
 #define __IKsControl_FWD_DEFINED__
