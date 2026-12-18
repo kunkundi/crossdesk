@@ -373,3 +373,12 @@ The native controller is a separate Gradle project in `apps/android`, targeting 
 [Android CI](../.github/workflows/build-android.yml) runs on relevant pull requests, from the main workflow, or manually. It uploads a Debug APK signed with a temporary debug key and an unsigned Release APK. It checks the package name, version, arm64 architecture, 16 KB alignment, privacy policy, source metadata and Debug signature. Run lint, unit tests and device tests locally as needed.
 
 Both combined and standalone Android tag releases use the [signing workflow](../.github/workflows/sign-android.yml) to publish an installable Release APK. To install the unsigned CI artifact yourself, follow the [Release signing instructions](../apps/android/README.md#release-签名) first.
+
+## Workflow action lockfile
+
+[`.github/workflows/actions.lock`](../.github/workflows/actions.lock) records the commit of every action the workflows use, and every action a workflow uses must have an entry in it. After adding or changing a `uses:` line, regenerate it from the repository root with the GitHub CLI extension and commit it with the change:
+
+```bash
+gh extension install github/gh-actions-lock   # once
+gh actions-lock
+```
