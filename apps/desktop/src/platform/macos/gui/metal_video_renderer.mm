@@ -657,6 +657,7 @@ enum class SlotUse {
 struct Nv12Color {
   uint32_t full_range = 0;
   uint32_t bt709 = 0;
+  float detail = 0;
 };
 
 struct FrameSlot {
@@ -888,6 +889,7 @@ vertex RasterData nv12_vertex(uint vertex_id [[vertex_id]]) {
 struct Nv12Color {
   uint full_range;
   uint bt709;
+  float detail;
 };
 
 fragment half4 nv12_fragment(
@@ -899,6 +901,22 @@ fragment half4 nv12_fragment(
                                   address::clamp_to_edge,
                                   filter::linear);
   float y = y_texture.sample(video_sampler, in.texcoord).r;
+  // The compositor enlarges a source-sized drawable. Restore some luma
+  // contrast before interpolation, without sharpening chroma or flat areas.
+  if (color.detail > 0.0) {
+    float4 adjacent = float4(
+        y_texture.sample(video_sampler, in.texcoord, int2(-1, 0)).r,
+        y_texture.sample(video_sampler, in.texcoord, int2( 1, 0)).r,
+        y_texture.sample(video_sampler, in.texcoord, int2( 0,-1)).r,
+        y_texture.sample(video_sampler, in.texcoord, int2( 0, 1)).r);
+    float low = min(y, min(min(adjacent.x, adjacent.y), min(adjacent.z, adjacent.w)));
+    float high = max(y, max(max(adjacent.x, adjacent.y), max(adjacent.z, adjacent.w)));
+    float edge = smoothstep(8.0 / 255.0, 32.0 / 255.0, high - low);
+    float delta = color.detail * edge * (4.0 * y - dot(adjacent, float4(1.0)));
+    // Limit both the correction and overshoot around high-contrast glyphs.
+    y = clamp(y + clamp(delta, -16.0 / 255.0, 16.0 / 255.0),
+              low - 10.0 / 255.0, high + 10.0 / 255.0);
+  }
   float2 uv = uv_texture.sample(video_sampler, in.texcoord).rg - 128.0 / 255.0;
   if (!color.full_range) {
     y = (y - 16.0 / 255.0) * (255.0 / 219.0);
@@ -1773,6 +1791,11 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
       return {RenderResult::failed};
     }
 
+    // Leave native-size and reduced video unchanged. Fade the filter in
+    // over the first 25% of enlargement to avoid a jump on window resize.
+    const double enlargement = std::min(raster_width / y_texture.width,
+                                        raster_height / y_texture.height);
+    color.detail = 0.18f * std::clamp((enlargement - 1.0) * 4.0, 0.0, 1.0);
     [encoder setRenderPipelineState:impl_->pipeline];
     [encoder setFragmentBytes:&color length:sizeof(color) atIndex:0];
     [encoder setFragmentTexture:y_texture atIndex:0];
