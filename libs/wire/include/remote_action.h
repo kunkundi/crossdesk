@@ -46,12 +46,20 @@ enum ControlType {
   display_windows = 21,
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
+  camera_request = 24,
+  camera_status = 25,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
 struct MicrophoneControl {
   uint32_t request_id;
   MicrophoneState state;
+};
+
+enum class CameraState { off, ready, busy, unavailable };
+struct CameraControl {
+  uint32_t request_id;
+  CameraState state;
 };
 
 enum MouseFlag {
@@ -234,6 +242,7 @@ struct HostInfo {
   bool supports_privacy_screen;
   bool supports_video_settings;
   bool supports_microphone;
+  bool supports_camera_mapping;
   bool supports_high_frame_rate;
   bool supports_video_codec_status;
   bool supports_text_input;
@@ -327,6 +336,7 @@ struct RemoteAction {
     HostInfo i;
     bool a;
     MicrophoneControl microphone;
+    CameraControl camera;
     int d;
     ServiceStatus ss;
     ServiceCommand c;
