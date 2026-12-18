@@ -51,6 +51,7 @@ struct IMFVirtualCamera : public IMFAttributes {
 
 #include "features/devices/virtual_camera_backend.h"
 #include "nv12_scaler.h"
+#include "platform/windows/virtual_camera/vcam_dshow.h"
 #include "platform/windows/virtual_camera/vcam_protocol.h"
 
 namespace crossdesk {
@@ -68,9 +69,9 @@ using MfCreateVirtualCameraFn = HRESULT (WINAPI*)(
     MFVirtualCameraType, MFVirtualCameraLifetime, MFVirtualCameraAccess,
     LPCWSTR, LPCWSTR, const GUID*, UINT32, IMFVirtualCamera**);
 
-std::wstring ClsidString() {
+std::wstring ClsidString(REFGUID clsid) {
   wchar_t buffer[64] = {};
-  if (StringFromGUID2(kSourceClsid, buffer, static_cast<int>(std::size(buffer))) <= 0)
+  if (StringFromGUID2(clsid, buffer, static_cast<int>(std::size(buffer))) <= 0)
     return {};
   return buffer;
 }
@@ -100,10 +101,11 @@ MfCreateVirtualCameraFn ResolveCreateVirtualCamera() {
   return function;
 }
 
-bool RegisteredSourceDllReadable() {
-  const std::wstring clsid = ClsidString();
-  if (clsid.empty()) return false;
-  const std::wstring key = L"Software\\Classes\\CLSID\\" + clsid + L"\\InprocServer32";
+bool RegisteredDllReadable(REFGUID clsid) {
+  const std::wstring clsid_text = ClsidString(clsid);
+  if (clsid_text.empty()) return false;
+  const std::wstring key =
+      L"Software\\Classes\\CLSID\\" + clsid_text + L"\\InprocServer32";
   HKEY handle = nullptr;
   if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0,
                     KEY_READ | KEY_WOW64_64KEY, &handle) != ERROR_SUCCESS)
@@ -122,6 +124,14 @@ bool RegisteredSourceDllReadable() {
   const DWORD attributes = GetFileAttributesW(path.c_str());
   return attributes != INVALID_FILE_ATTRIBUTES &&
          !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+bool RegisteredSourceDllReadable() {
+  return RegisteredDllReadable(kSourceClsid);
+}
+
+bool RegisteredDirectShowFilterReadable() {
+  return RegisteredDllReadable(vcam::kDirectShowFilterClsid);
 }
 
 std::wstring PipeNameForCurrentSession() {
@@ -143,8 +153,12 @@ class WindowsVirtualCameraBackend final : public VirtualCameraBackend {
       SetError(error, "The CrossDesk virtual camera source is not available or not registered.");
       return false;
     }
-    auto create = ResolveCreateVirtualCamera();
-    if (!create) {
+    // Windows 11 uses a Media Foundation virtual camera source. Windows 10
+    // falls back to a registered DirectShow video input filter that reads the
+    // same frame pipe when a 64-bit application opens the camera.
+    const bool use_media_foundation = OsBuildNumber() >= kMinBuildNumber;
+    auto create = use_media_foundation ? ResolveCreateVirtualCamera() : nullptr;
+    if (use_media_foundation && !create) {
       SetError(error, "MFCreateVirtualCamera is not available on this Windows version.");
       return false;
     }
@@ -152,21 +166,23 @@ class WindowsVirtualCameraBackend final : public VirtualCameraBackend {
       SetError(error, "Cannot create the CrossDesk virtual camera pipe: " + LastErrorMessage());
       return false;
     }
-    const std::wstring clsid = ClsidString();
     IMFVirtualCamera* camera = nullptr;
-    HRESULT hr = create(MFVirtualCameraType_SoftwareCameraSource,
-                        MFVirtualCameraLifetime_Session,
-                        MFVirtualCameraAccess_CurrentUser, kFriendlyName,
-                        clsid.c_str(), nullptr, 0, &camera);
-    if (SUCCEEDED(hr) && camera) hr = camera->Start(nullptr);
-    if (FAILED(hr) || !camera) {
-      if (camera) {
-        camera->Remove();
-        camera->Release();
+    if (use_media_foundation) {
+      const std::wstring clsid = ClsidString(kSourceClsid);
+      HRESULT hr = create(MFVirtualCameraType_SoftwareCameraSource,
+                          MFVirtualCameraLifetime_Session,
+                          MFVirtualCameraAccess_CurrentUser, kFriendlyName,
+                          clsid.c_str(), nullptr, 0, &camera);
+      if (SUCCEEDED(hr) && camera) hr = camera->Start(nullptr);
+      if (FAILED(hr) || !camera) {
+        if (camera) {
+          camera->Remove();
+          camera->Release();
+        }
+        StopPipeServer();
+        SetError(error, "Cannot start the CrossDesk virtual camera: " + HrMessage(hr));
+        return false;
       }
-      StopPipeServer();
-      SetError(error, "Cannot start the CrossDesk virtual camera: " + HrMessage(hr));
-      return false;
     }
     camera_ = camera;
     open_ = true;
@@ -444,9 +460,9 @@ bool PlatformVirtualCameraAvailable() {
 #if !defined(_WIN64) || !(defined(CROSSDESK_HAS_VIRTUAL_CAMERA) && CROSSDESK_HAS_VIRTUAL_CAMERA)
   return false;
 #else
-  if (OsBuildNumber() < kMinBuildNumber) return false;
-  if (!ResolveCreateVirtualCamera()) return false;
-  return RegisteredSourceDllReadable();
+  if (OsBuildNumber() >= kMinBuildNumber)
+    return ResolveCreateVirtualCamera() && RegisteredSourceDllReadable();
+  return RegisteredDirectShowFilterReadable();
 #endif
 }
 

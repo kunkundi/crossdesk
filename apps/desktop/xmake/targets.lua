@@ -916,6 +916,16 @@ function setup_targets()
                 add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
                     "apps/desktop/src/platform/windows/virtual_camera/vcam_source")
                 add_syslinks("Mfplat", "Mfuuid", "Mfsensorgroup", "Ole32", "OleAut32", "Advapi32", "User32", "Wtsapi32", "Uuid")
+
+            target("crossdesk_vcam_dshow")
+                set_kind("shared")
+                set_languages("c++20")
+                add_defines("UNICODE", "_UNICODE", "NOMINMAX")
+                add_files("apps/desktop/src/platform/windows/virtual_camera/dshow/*.cpp",
+                    "apps/desktop/src/platform/windows/virtual_camera/dshow/crossdesk_vcam_dshow.def")
+                add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
+                    "apps/desktop/src/platform/windows/virtual_camera/dshow")
+                add_syslinks("Strmiids", "Ole32", "OleAut32", "Advapi32", "User32", "Uuid")
         end
 
         target("crossdesk_unlock")
@@ -981,7 +991,7 @@ function setup_targets()
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
             if is_arch("x64") then
-                add_deps("crossdesk_vcam_source", {inherit = false})
+                add_deps("crossdesk_vcam_source", "crossdesk_vcam_dshow", {inherit = false})
             end
             if not is_config("CROSSDESK_PORTABLE", true) then
                 add_deps("crossdesk_unlock", "crossdesk_install_files", {inherit = false})
