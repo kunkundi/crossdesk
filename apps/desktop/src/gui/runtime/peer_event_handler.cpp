@@ -898,6 +898,9 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
+  // Web controllers upload camera frames as bounded control-channel chunks.
+  information["host_info"]["supports_web_camera_mapping"] =
+      information["host_info"].value("supports_camera_mapping", false);
   if (advertise_trust) information["device_trust_version"] = 1;
   return information;
 }

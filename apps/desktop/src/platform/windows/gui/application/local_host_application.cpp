@@ -96,7 +96,9 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const bool preview = type == "deskhub_preview";
   const bool user_control = type == "file_browser" ||
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
-      (stream == control_data_label_ && type == static_cast<int>(ControlType::camera_request)) ||
+      ((stream == control_data_label_ || stream == kWebControlStream) &&
+       (type == static_cast<int>(ControlType::camera_request) ||
+        type == static_cast<int>(ControlType::camera_frame))) ||
       type == static_cast<int>(ControlType::privacy_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture) &&
       action.contains("audio_capture") && action.at("audio_capture").is_boolean();

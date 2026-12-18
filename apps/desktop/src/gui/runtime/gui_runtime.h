@@ -174,6 +174,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void StopCamera(RemoteSession::CameraUi result = RemoteSession::CameraUi::off);
   void HandleCameraRequest(const std::string& id, PeerEventHandler* source,
                            CameraControl request);
+  void HandleCameraFrame(const std::string& id, PeerEventHandler* source,
+                         const CameraFrameChunk& chunk);
   void ReceiveCameraFrame(const std::string& id, PeerEventHandler* source,
                           const MiniRtcVideoFrame* frame);
   void ReceiveCameraFrameFromLocalHost(const std::string& id, uint32_t request,
@@ -198,6 +200,13 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::string incoming_camera_controller_;
   uint32_t incoming_camera_request_ = 0;
   std::vector<uint8_t> incoming_camera_nv12_;
+  std::string incoming_camera_frame_controller_;
+  uint32_t incoming_camera_frame_request_ = 0;
+  uint32_t incoming_camera_frame_id_ = 0;
+  uint32_t incoming_camera_frame_bytes_ = 0;
+  uint16_t incoming_camera_frame_chunks_ = 0;
+  uint16_t incoming_camera_frame_received_ = 0;
+  std::vector<uint8_t> incoming_camera_jpeg_;
 #ifdef _WIN32
   // The setup job is shared by Settings and the authorized controller waiting for it.
   void RefreshVbCableEndpoint();

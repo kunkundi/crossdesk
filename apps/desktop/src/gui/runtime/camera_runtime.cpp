@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <libyuv.h>
+
 #include "rd_log.h"
+#include "stb_image.h"
 #ifdef _WIN32
 #include "local_host_channel.h"
 #endif
@@ -169,6 +173,11 @@ void GuiRuntime::HandleCameraRequest(const std::string& id, PeerEventHandler* so
         virtual_camera_.Close();
         incoming_camera_controller_.clear();
         incoming_camera_request_ = 0;
+        incoming_camera_frame_controller_.clear();
+        incoming_camera_frame_request_ = 0;
+        incoming_camera_frame_id_ = 0;
+        incoming_camera_frame_received_ = 0;
+        incoming_camera_jpeg_.clear();
       }
     } else if (!incoming_camera_controller_.empty() && incoming_camera_controller_ != id) {
       request.state = CameraState::busy;
@@ -180,9 +189,87 @@ void GuiRuntime::HandleCameraRequest(const std::string& id, PeerEventHandler* so
     } else {
       incoming_camera_controller_ = id;
       incoming_camera_request_ = request.request_id;
+      incoming_camera_frame_controller_.clear();
+      incoming_camera_frame_request_ = 0;
+      incoming_camera_frame_id_ = 0;
+      incoming_camera_frame_received_ = 0;
+      incoming_camera_jpeg_.clear();
     }
   }
   SendCameraStatus(id, request);
+}
+
+void GuiRuntime::HandleCameraFrame(const std::string& id, PeerEventHandler* source,
+                                   const CameraFrameChunk& chunk) {
+  if (id.empty() || chunk.request_id == 0 || chunk.frame_id == 0 ||
+      chunk.chunk_count == 0 || chunk.chunk_index >= chunk.chunk_count ||
+      chunk.frame_bytes == 0 || chunk.frame_bytes > kMaxCameraFrameBytes ||
+      chunk.data.empty() || chunk.data.size() > kMaxCameraFrameChunkBytes)
+    return;
+  std::lock_guard lock(incoming_camera_mutex_);
+  if (incoming_camera_controller_ != id ||
+      incoming_camera_request_ != chunk.request_id || !source ||
+      ControllerEvents(id).get() != source || !IsAuthorizedController(id) ||
+      !virtual_camera_.IsOpen())
+    return;
+  if (incoming_camera_frame_id_ != chunk.frame_id ||
+      incoming_camera_frame_controller_ != id ||
+      incoming_camera_frame_request_ != chunk.request_id) {
+    incoming_camera_frame_controller_ = id;
+    incoming_camera_frame_request_ = chunk.request_id;
+    incoming_camera_frame_id_ = chunk.frame_id;
+    incoming_camera_frame_bytes_ = chunk.frame_bytes;
+    incoming_camera_frame_chunks_ = chunk.chunk_count;
+    incoming_camera_frame_received_ = 0;
+    incoming_camera_jpeg_.clear();
+  } else if (incoming_camera_frame_bytes_ != chunk.frame_bytes ||
+             incoming_camera_frame_chunks_ != chunk.chunk_count) {
+    return;
+  }
+  if (chunk.chunk_index != incoming_camera_frame_received_) return;
+  if (incoming_camera_jpeg_.size() + chunk.data.size() > chunk.frame_bytes)
+    return;
+  incoming_camera_jpeg_.insert(incoming_camera_jpeg_.end(), chunk.data.begin(),
+                               chunk.data.end());
+  ++incoming_camera_frame_received_;
+  if (incoming_camera_frame_received_ < incoming_camera_frame_chunks_) return;
+  if (incoming_camera_jpeg_.size() != incoming_camera_frame_bytes_) {
+    incoming_camera_frame_id_ = 0;
+    incoming_camera_frame_received_ = 0;
+    incoming_camera_jpeg_.clear();
+    return;
+  }
+
+  std::vector<uint8_t> jpeg;
+  jpeg.swap(incoming_camera_jpeg_);
+  incoming_camera_frame_controller_.clear();
+  incoming_camera_frame_request_ = 0;
+  incoming_camera_frame_id_ = 0;
+  incoming_camera_frame_bytes_ = 0;
+  incoming_camera_frame_chunks_ = 0;
+  incoming_camera_frame_received_ = 0;
+
+  int width = 0, height = 0, channels = 0;
+  if (jpeg.size() > kMaxCameraFrameBytes ||
+      !stbi_info_from_memory(jpeg.data(), static_cast<int>(jpeg.size()), &width,
+                             &height, &channels) ||
+      width < 16 || height < 16 || width > 1280 || height > 720 ||
+      (width & 1) || (height & 1))
+    return;
+  int decoded_width = width;
+  int decoded_height = height;
+  std::unique_ptr<unsigned char, void (*)(void*)> pixels(
+      stbi_load_from_memory(jpeg.data(), static_cast<int>(jpeg.size()),
+                            &decoded_width, &decoded_height, &channels,
+                            STBI_rgb_alpha),
+      &stbi_image_free);
+  if (!pixels || decoded_width != width || decoded_height != height) return;
+  const size_t y_bytes = static_cast<size_t>(width) * height;
+  std::vector<uint8_t> nv12(y_bytes * 3 / 2);
+  if (libyuv::ABGRToNV12(pixels.get(), width * 4, nv12.data(), width,
+                         nv12.data() + y_bytes, width, width, height) != 0)
+    return;
+  virtual_camera_.Push(nv12.data(), nv12.size(), width, height);
 }
 
 void GuiRuntime::ReceiveCameraFrame(const std::string& id, PeerEventHandler* source,
@@ -254,6 +341,11 @@ void GuiRuntime::ReleaseIncomingCamera(const std::string& id) {
   virtual_camera_.Close();
   incoming_camera_controller_.clear();
   incoming_camera_request_ = 0;
+  incoming_camera_frame_controller_.clear();
+  incoming_camera_frame_request_ = 0;
+  incoming_camera_frame_id_ = 0;
+  incoming_camera_frame_received_ = 0;
+  incoming_camera_jpeg_.clear();
 }
 
 }  // namespace crossdesk

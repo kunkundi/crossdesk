@@ -343,8 +343,16 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
   if (remote_action.type == ControlType::camera_request) {
-    if (!viewer && source_id == runtime->control_data_label_)
+    if (!viewer && (source_id == runtime->control_data_label_ ||
+                    source_id == kWebControlStream))
       runtime->HandleCameraRequest(remote_id, handler, remote_action.camera);
+    return;
+  }
+  if (remote_action.type == ControlType::camera_frame) {
+    if (!viewer && (source_id == runtime->control_data_label_ ||
+                    source_id == kWebControlStream) &&
+        runtime->IsAuthorizedController(remote_id))
+      runtime->HandleCameraFrame(remote_id, handler, remote_action.camera_frame);
     return;
   }
   if (remote_action.type == ControlType::camera_status) {
