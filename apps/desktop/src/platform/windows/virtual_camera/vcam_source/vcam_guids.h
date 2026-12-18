@@ -16,6 +16,9 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #endif
+#ifndef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A00000B
+#endif
 #ifndef WINVER
 #define WINVER 0x0A00
 #endif
@@ -102,6 +105,10 @@ inline constexpr GUID kIIDIMFGetService = {
     0xfa993888, 0x4383, 0x415a, {0xa9, 0x30, 0xdd, 0x47, 0x2a, 0x8c, 0xf6, 0xf7}};
 inline constexpr GUID kIIDIMFSampleAllocatorControl = {
     0xda62b958, 0x3a38, 0x4a97, {0xbd, 0x27, 0x14, 0x9c, 0x64, 0x0c, 0x07, 0x71}};
+inline constexpr GUID kIIDIMFVideoSampleAllocator = {
+    0x86cbc910, 0xe533, 0x4751, {0x8e, 0x3b, 0xf1, 0x9b, 0x5b, 0x80, 0x6a, 0x03}};
+inline constexpr GUID kIIDIMFVideoSampleAllocatorEx = {
+    0x545b3a48, 0x3283, 0x4f62, {0x86, 0x6f, 0xa6, 0x2d, 0x8f, 0x59, 0x8f, 0x9f}};
 inline constexpr GUID kIIDIKsControl = {
     0x28f54685, 0x06fd, 0x11d2, {0xb2, 0x7a, 0x00, 0xa0, 0xc9, 0x22, 0x31, 0x96}};
 
@@ -242,5 +249,34 @@ inline HRESULT QueryInterfaceSelf(T* self, REFIID riid, void** ppv) noexcept {
 }
 
 }  // namespace crossdesk::vcam
+
+#if defined(__MINGW32__) || defined(__MINGW64__)
+struct SENSORPROFILEID {
+  GUID Type;
+  UINT32 Index;
+  UINT32 Unused;
+};
+struct IMFSensorProfile : public IUnknown {
+  virtual HRESULT STDMETHODCALLTYPE GetProfileId(SENSORPROFILEID* id) = 0;
+  virtual HRESULT STDMETHODCALLTYPE AddProfileFilter(UINT32 stream_id, LPCWSTR filter) = 0;
+  virtual HRESULT STDMETHODCALLTYPE IsMediaTypeSupported(UINT32 stream_id,
+                                                         IMFMediaType* type,
+                                                         BOOL* supported) = 0;
+  virtual HRESULT STDMETHODCALLTYPE AddBlockedControl(LPCWSTR name) = 0;
+};
+struct IMFSensorProfileCollection : public IUnknown {
+  virtual DWORD STDMETHODCALLTYPE GetProfileCount() = 0;
+  virtual HRESULT STDMETHODCALLTYPE GetProfile(DWORD index, IMFSensorProfile** profile) = 0;
+  virtual HRESULT STDMETHODCALLTYPE AddProfile(IMFSensorProfile* profile) = 0;
+  virtual HRESULT STDMETHODCALLTYPE FindProfile(SENSORPROFILEID* id, IMFSensorProfile** profile) = 0;
+  virtual void STDMETHODCALLTYPE RemoveProfileByIndex(DWORD index) = 0;
+  virtual void STDMETHODCALLTYPE RemoveProfile(SENSORPROFILEID* id) = 0;
+};
+extern "C" HRESULT WINAPI MFCreateSensorProfile(REFGUID type, UINT32 index,
+                                                LPCWSTR constraints,
+                                                IMFSensorProfile** profile);
+extern "C" HRESULT WINAPI MFCreateSensorProfileCollection(
+    IMFSensorProfileCollection** collection);
+#endif
 
 #endif  // CROSSDESK_VCAM_SOURCE_VCAM_GUIDS_H_

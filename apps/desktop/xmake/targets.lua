@@ -913,7 +913,7 @@ function setup_targets()
                     "apps/desktop/src/platform/windows/virtual_camera/vcam_source/crossdesk_vcam_source.def")
                 add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
                     "apps/desktop/src/platform/windows/virtual_camera/vcam_source")
-                add_syslinks("Mfplat", "Mfuuid", "Ole32", "OleAut32", "Advapi32", "User32", "Wtsapi32", "Uuid")
+                add_syslinks("Mfplat", "Mfuuid", "Mfsensorgroup", "Ole32", "OleAut32", "Advapi32", "User32", "Wtsapi32", "Uuid")
         end
 
         target("crossdesk_unlock")

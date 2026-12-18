@@ -1,3 +1,6 @@
+#ifndef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A00000B
+#endif
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -13,17 +16,23 @@
 #if __has_include(<mfvirtualcamera.h>)
 #include <mfvirtualcamera.h>
 #else
-// LLVM-MinGW used for local syntax checks ships no Windows 11 virtual camera
-// header. The real MSVC build uses the SDK header from Windows 11 SDK.
+// LLVM-MinGW used for local builds ships no Windows 11 virtual camera header.
+// The ABI below mirrors the Windows SDK's mfvirtualcamera.h; the MSVC build
+// includes the real SDK header.
 enum MFVirtualCameraType { MFVirtualCameraType_SoftwareCameraSource = 0 };
 enum MFVirtualCameraLifetime { MFVirtualCameraLifetime_Session = 0, MFVirtualCameraLifetime_System = 1 };
 enum MFVirtualCameraAccess { MFVirtualCameraAccess_CurrentUser = 0, MFVirtualCameraAccess_AllUsers = 1 };
-struct IMFVirtualCamera : public IUnknown {
-  virtual HRESULT STDMETHODCALLTYPE Start(IMFAttributes* callback) = 0;
+struct IMFVirtualCamera : public IMFAttributes {
+  virtual HRESULT STDMETHODCALLTYPE AddDeviceSourceInfo(LPCWSTR info) = 0;
+  virtual HRESULT STDMETHODCALLTYPE AddProperty(const void* key, ULONG type,
+                                                 const BYTE* data, ULONG size) = 0;
+  virtual HRESULT STDMETHODCALLTYPE AddRegistryEntry(LPCWSTR name, LPCWSTR subkey,
+                                                      DWORD type, const BYTE* data,
+                                                      ULONG size) = 0;
+  virtual HRESULT STDMETHODCALLTYPE Start(IMFAsyncCallback* callback) = 0;
   virtual HRESULT STDMETHODCALLTYPE Stop() = 0;
   virtual HRESULT STDMETHODCALLTYPE Remove() = 0;
   virtual HRESULT STDMETHODCALLTYPE GetMediaSource(IMFMediaSource** source) = 0;
-  virtual HRESULT STDMETHODCALLTYPE Shutdown() = 0;
 };
 #endif
 
@@ -57,7 +66,7 @@ constexpr DWORD kPipeBufferBytes = 512 * 1024;
 
 using MfCreateVirtualCameraFn = HRESULT (WINAPI*)(
     MFVirtualCameraType, MFVirtualCameraLifetime, MFVirtualCameraAccess,
-    LPCWSTR, LPCWSTR, LPCWSTR*, UINT32, IMFVirtualCamera**);
+    LPCWSTR, LPCWSTR, const GUID*, UINT32, IMFVirtualCamera**);
 
 std::wstring ClsidString() {
   wchar_t buffer[64] = {};
