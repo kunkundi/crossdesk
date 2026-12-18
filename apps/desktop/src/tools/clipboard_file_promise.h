@@ -48,6 +48,8 @@ class ClipboardFilePromise {
   void Resolve(std::shared_ptr<Files> files);
   void Cancel();
   void Fail();
+  void ReportPasteFailure();
+  bool TakePasteFailure();
   bool failed() const;
   bool valid() const;
 
@@ -59,6 +61,7 @@ class ClipboardFilePromise {
   std::function<void()> request_;
   std::shared_ptr<Files> files_;
   bool requested_ = false, cancelled_ = false, failed_ = false;
+  bool paste_failed_ = false;
 };
 
 }  // namespace crossdesk

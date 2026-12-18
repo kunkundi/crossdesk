@@ -191,7 +191,7 @@ void ClipboardFileTransfer::ResetOutgoing(file_transfer::Status status) {
 
 void ClipboardFileTransfer::ResetIncoming() {
   pending_ready_ = false;
-  incoming_.reset(); files_.reset(); expected_.clear(); received_.clear(); order_.clear();
+  incoming_.reset(); files_.reset(); expected_.clear(); received_.clear();
   received_bytes_.clear();
   receive_token_ = 0;
 }
@@ -426,7 +426,6 @@ void ClipboardFileTransfer::Handle(const std::string& packet) {
     acknowledge_image_ = image && first.contains("publish_ack") && first["publish_ack"] == true;
     image_published_ = pending_published_ = prefetch_ = false;
     std::map<uint32_t, uint64_t> expected;
-    std::vector<uint32_t> order;
     std::vector<ClipboardFilePromise::Entry> entries;
     std::map<uint32_t, size_t> directories;
     std::set<std::pair<uint32_t, std::string>> names;
@@ -467,11 +466,10 @@ void ClipboardFileTransfer::Handle(const std::string& packet) {
       }
       if (!directory) expected.emplace(id, bytes);
       entries.push_back({id, name, bytes, directory, parent});
-      order.push_back(directory ? 0 : id);
       total += bytes;
     }
     receive_token_ = token;
-    expected_ = std::move(expected); order_ = std::move(order);
+    expected_ = std::move(expected);
     offered_token_ = token;
     offered_ = std::make_shared<ClipboardFilePromise>(std::move(entries), image);
     offer_(offered_, *revision, token);
@@ -528,6 +526,31 @@ void ClipboardFileTransfer::CompleteReceive() {
     FinishReceive(file_transfer::ReceiveStatus::Cancelled);
     SendPacket(kReject, receive_token_); ResetIncoming(); return;
   }
+  if (files_->paths.empty()) {
+    // The receive engine has closed the files. Check the cache before acknowledging the batch.
+    files_->paths.reserve(offered_->entries().size());
+    uint64_t cache_bytes = 0;
+    for (const auto& entry : offered_->entries()) {
+      if (entry.directory) {
+        files_->paths.emplace_back();
+        continue;
+      }
+      const auto& path = received_.at(entry.id);
+      std::error_code error;
+      const auto size = fs::file_size(PathFromUtf8(path), error);
+      if (error || size != entry.size) {
+        LOG_WARN("Clipboard cache size check failed: token={} id={} expected={} actual={} error={}",
+                 receive_token_, entry.id, entry.size,
+                 error ? "unavailable" : std::to_string(size), error.value());
+        FinishReceive(file_transfer::ReceiveStatus::Failed);
+        SendPacket(kReject, receive_token_); ResetIncoming(); return;
+      }
+      cache_bytes += size;
+      files_->paths.push_back(path);
+    }
+    LOG_INFO("Clipboard cache verified: token={} files={} expected={} actual={}",
+             receive_token_, expected_.size(), receiving_->total, cache_bytes);
+  }
   if (offered_->IsImage() && files_->png.empty()) {
     const auto& entry = offered_->entries().front();
     std::ifstream input(PathFromUtf8(received_.at(entry.id)), std::ios::binary);
@@ -541,7 +564,6 @@ void ClipboardFileTransfer::CompleteReceive() {
   const int result = SendPacket(kApplied, receive_token_);
   if (result == file_transfer::kRetryLater) return;
   if (result != 0) LOG_WARN("Clipboard completion not accepted: result={}", result);
-  for (auto id : order_) files_->paths.push_back(id ? received_.at(id) : std::string{});
   offered_->Resolve(files_);
   FinishReceive(file_transfer::ReceiveStatus::Completed);
   ResetIncoming();

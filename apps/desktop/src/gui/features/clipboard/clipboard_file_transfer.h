@@ -128,7 +128,6 @@ class ClipboardFileTransfer {
   std::map<uint32_t, std::string> received_;
   std::map<uint32_t, uint64_t> received_bytes_;
   std::optional<ReceiveProgress> receiving_;
-  std::vector<uint32_t> order_;
   uint32_t completed_id_ = 0;
   std::shared_ptr<Files> files_;
   std::shared_ptr<ClipboardFilePromise> offered_;

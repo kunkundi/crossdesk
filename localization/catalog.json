@@ -15435,6 +15435,21 @@
       "he": "לא ניתן לקבל את הקבצים מלוח העריכה",
       "vi": "Không thể nhận tệp từ bảng nhớ tạm"
     },
+    "剪贴板文件粘贴失败": {
+      "zh-Hans": "剪贴板文件粘贴失败",
+      "en": "Could not paste clipboard files",
+      "ru": "Не удалось вставить файлы из буфера обмена",
+      "zh-Hant": "剪貼簿檔案貼上失敗",
+      "ja": "クリップボードのファイルを貼り付けられませんでした",
+      "ko": "클립보드 파일을 붙여넣지 못했습니다",
+      "de": "Dateien aus der Zwischenablage konnten nicht eingefügt werden",
+      "fr": "Impossible de coller les fichiers du presse-papiers",
+      "es": "No se pudieron pegar los archivos del portapapeles",
+      "pt-BR": "Não foi possível colar os arquivos da área de transferência",
+      "tr": "Panodaki dosyalar yapıştırılamadı",
+      "he": "לא ניתן להדביק את הקבצים מלוח העריכה",
+      "vi": "Không thể dán tệp từ bảng nhớ tạm"
+    },
     "已取消文件接收": {
       "zh-Hans": "已取消文件接收",
       "en": "File reception cancelled",
@@ -21613,6 +21628,7 @@
       "正在接收剪贴板文件",
       "剪贴板文件接收完成",
       "剪贴板文件接收失败",
+      "剪贴板文件粘贴失败",
       "已取消文件接收",
       "{0} / {1} 个文件",
       "文件粘贴暂不可用",

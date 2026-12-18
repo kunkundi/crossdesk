@@ -7506,7 +7506,7 @@ void GuiApplication::SyncClipboardNotification() {
   const bool completed = progress.status == Status::Completed;
   const bool failed = progress.status == Status::Failed;
   using OfferError = Clipboard::FileOfferError;
-  const bool unavailable = snapshot->offer_error != OfferError::NoError;
+  const bool unavailable = snapshot->paste_failed || snapshot->offer_error != OfferError::NoError;
   const auto now = std::chrono::steady_clock::now();
   if (!active && now - snapshot->updated > (failed ? 6s : 3s)) {
     clipboard_.DismissNotification(snapshot->id); hide(); return;
@@ -7543,7 +7543,11 @@ void GuiApplication::SyncClipboardNotification() {
     return UiText(localization::Literal(key, localization_language_index_));
   };
   component->set_unavailable(unavailable);
-  if (unavailable) {
+  if (snapshot->paste_failed) {
+    component->set_heading(text("剪贴板文件粘贴失败"));
+    component->set_detail(UiText(progress.name));
+    component->set_summary(text("可使用文件传输窗口发送文件。"));
+  } else if (unavailable) {
     const bool fuse_error = snapshot->offer_error == OfferError::UnavailableRuntime ||
                             snapshot->offer_error == OfferError::MountFailed;
     component->set_heading(text("文件粘贴暂不可用"));

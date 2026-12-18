@@ -235,6 +235,7 @@ void ClipboardController::SendLocalFiles(bool changed, uint64_t copy_sequence) {
 
 void ClipboardController::ApplyPendingFiles() {
 #ifndef __OHOS__
+  ShowFilePasteFailure();
   std::optional<PendingFiles> pending;
   { std::lock_guard lock(pending_mutex_); pending.swap(pending_files_); }
   if (!pending) {
@@ -305,9 +306,26 @@ void ClipboardController::ApplyPendingFiles() {
 #endif
 }
 
+void ClipboardController::ShowFilePasteFailure() {
+  if (!file_offer_ || !file_offer_->offer->TakePasteFailure()) return;
+  const auto now = std::chrono::steady_clock::now();
+  std::lock_guard lock(file_progress_mutex_);
+  Notification notice;
+  notice.id = ++next_file_progress_id_;
+  notice.started = notice.updated = now;
+  notice.transfer.token = file_offer_->token;
+  notice.transfer.status = file_transfer::ReceiveStatus::Failed;
+  notice.paste_failed = true;
+  const auto& entries = file_offer_->offer->entries();
+  if (entries.size() == 1) notice.transfer.name = entries.front().name;
+  file_progress_ = std::move(notice);
+  file_progress_session_ = file_offer_->session;
+}
+
 void ClipboardController::ClearFileOffer() {
 #ifndef __OHOS__
   if (!file_offer_) return;
+  ShowFilePasteFailure();
   if (!file_offer_->offer->IsImage() && file_offer_->offer->failed()) {
     std::lock_guard lock(file_progress_mutex_);
     if (file_progress_ && file_progress_->transfer.token == file_offer_->token &&
