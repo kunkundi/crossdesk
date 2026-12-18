@@ -247,6 +247,17 @@ struct StreamState {
     StopClient();
   }
 
+  CFTypeRef GetClockRetained() {
+    std::lock_guard lock(mutex);
+    if (!clock) {
+      CMIOStreamClockCreate(kCFAllocatorDefault,
+                            CFSTR("CrossDeskCamera::Stream::clock"), this,
+                            CMTimeMake(1, 10), 100, 10, &clock);
+    }
+    if (clock) CFRetain(clock);
+    return clock;
+  }
+
   CMVideoFormatDescriptionRef GetFormatRetained() {
     std::lock_guard lock(mutex);
     if (!format) {
@@ -296,15 +307,14 @@ struct StreamState {
     }
     if (!queue_snapshot) return;
     if (CMSimpleQueueGetFullness(queue_snapshot) >= 1.0) return;
-    if (!clock) {
-      std::lock_guard lock(mutex);
-      if (!clock) {
-        CMIOStreamClockCreate(kCFAllocatorDefault,
-                              CFSTR("CrossDeskCamera::Stream::clock"), this,
-                              CMTimeMake(1, 10), 100, 10, &clock);
+    CFTypeRef stream_clock = GetClockRetained();
+    if (!stream_clock) return;
+    struct ClockGuard {
+      CFTypeRef clock;
+      ~ClockGuard() {
+        if (clock) CFRelease(clock);
       }
-    }
-    if (!clock) return;
+    } clock_guard{stream_clock};
     if (nv12.size() != kNv12Bytes) nv12.resize(kNv12Bytes);
     client.Snapshot(nv12.data());
     CVPixelBufferRef pixel = nullptr;
@@ -334,7 +344,7 @@ struct StreamState {
     timing.presentationTimeStamp = presentation_time;
     timing.decodeTimeStamp = presentation_time;
     CMIOStreamClockPostTimingEvent(presentation_time, mach_absolute_time(), true,
-                                   clock);
+                                   stream_clock);
 
     CMVideoFormatDescriptionRef format = nullptr;
     if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixel,
@@ -632,20 +642,9 @@ void ObjectGetPropertyData(CMIOObjectID id,
         if (data_used) *data_used = sizeof(Float64);
         break;
       case kCMIOStreamPropertyClock: {
-        CFTypeRef clock = nullptr;
-        {
-          std::lock_guard lock(stream.mutex);
-          if (!stream.clock) {
-            CMIOStreamClockCreate(kCFAllocatorDefault,
-                                  CFSTR("CrossDeskCamera::Stream::clock"),
-                                  &stream, CMTimeMake(1, 10), 100, 10,
-                                  &stream.clock);
-          }
-          clock = stream.clock;
-          if (clock) CFRetain(clock);
-        }
-        if (clock) {
-          *static_cast<CFTypeRef*>(data) = clock;
+        CFTypeRef stream_clock = stream.GetClockRetained();
+        if (stream_clock) {
+          *static_cast<CFTypeRef*>(data) = stream_clock;
           if (data_used) *data_used = sizeof(CFTypeRef);
         }
         break;
