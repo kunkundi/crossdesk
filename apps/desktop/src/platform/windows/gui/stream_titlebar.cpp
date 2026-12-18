@@ -8,6 +8,7 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "ui/ui_theme.h"
 
@@ -86,12 +87,21 @@ void ApplyTitlebarTheme(HWND window, const auto& stream, bool multiple_displays)
 template <typename Window>
 struct Titlebar {
   slint::ComponentWeakHandle<Window> stream;
+  WindowsStreamMove move = WindowsStreamMove::Idle;
+  bool resizing = false;
   int height = 0;
   UINT dpi = 0;
   DWORD frame_style = 0;
   std::optional<ui_theme::ColorScheme> color_scheme;
   bool multiple_displays = false;
 };
+
+WindowsStreamMove NativeMoveState(HWND window) {
+  GUITHREADINFO info{sizeof(info)};
+  if (GetGUIThreadInfo(GetCurrentThreadId(), &info) && info.hwndMoveSize == window)
+    return WindowsStreamMove::Active;
+  return WindowsStreamMove::Idle;
+}
 
 bool SetCaptionFrame(HWND window) {
   // Keep the native sizing frame and let Slint paint the full caption. DWM
@@ -241,6 +251,17 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     return 0;
   }
   switch (message) {
+    case WM_ENTERSIZEMOVE:
+      bar->move = WindowsStreamMove::Active;
+      bar->resizing = false;
+      break;
+    case WM_SIZING:
+      bar->resizing = true;
+      break;
+    case WM_EXITSIZEMOVE:
+      // Defer placement to the UI tick, after Windows has settled the frame and DPI.
+      bar->move = bar->resizing ? WindowsStreamMove::Resized : WindowsStreamMove::Moved;
+      break;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
     case WM_SYSCOLORCHANGE:
@@ -267,6 +288,20 @@ void ResetCaptionFrame(HWND window) {
 }
 
 }  // namespace
+
+template <typename Window>
+WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<Window>& stream) {
+  const HWND window = stream->window().win32_hwnd();
+  if (!window) return WindowsStreamMove::Idle;
+  DWORD_PTR data = 0;
+  if (!GetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, &data))
+    return NativeMoveState(window);
+  auto& move = reinterpret_cast<Titlebar<Window>*>(data)->move;
+  if (move == WindowsStreamMove::Active) return move;
+  return std::exchange(move, WindowsStreamMove::Idle);
+}
+template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::StreamWindow>&);
+template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::DisplayWindow>&);
 
 template <typename Window>
 void InitializeWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream) {
@@ -307,6 +342,7 @@ bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream
     if (IsIconic(window) || (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) != WS_CAPTION)
       return true;
     auto bar = std::make_unique<Titlebar<Window>>(slint::ComponentWeakHandle(stream));
+    bar->move = NativeMoveState(window);
     data = reinterpret_cast<DWORD_PTR>(bar.get());
     if (!SetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, data)) return false;
     bar.release();  // The subclass owns its state until WM_NCDESTROY.

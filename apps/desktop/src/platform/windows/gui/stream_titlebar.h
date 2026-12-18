@@ -11,6 +11,11 @@
 
 namespace crossdesk {
 
+enum class WindowsStreamMove { Idle, Active, Moved, Resized };
+
+template <typename Window>
+WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<Window>& stream);
+
 template <typename Window>
 void InitializeWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream);
 

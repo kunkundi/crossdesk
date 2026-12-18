@@ -149,15 +149,15 @@ class WindowFit {
     last_area_ = area;
   }
 
-  std::optional<WorkArea> Changed(const slint::Window& window) {
+  std::optional<WorkArea> Changed(const slint::Window& window, bool move_finished = false) {
     const auto now = std::chrono::steady_clock::now();
-    if (now < next_check_) return std::nullopt;
+    if (!move_finished && now < next_check_) return std::nullopt;
     next_check_ = now + std::chrono::milliseconds(350);
     if (window.is_minimized()) return std::nullopt;
     const auto position = window.position();
     if (!last_position_ || *last_position_ != position) {
       last_position_ = position;
-      return std::nullopt;
+      if (!move_finished) return std::nullopt;
     }
     const auto display = DisplayOf(window);
     const auto area = Query(display, window.scale_factor());
