@@ -1086,7 +1086,7 @@ class CrossDeskClassFactory final : public IClassFactory {
     filter->Release();
     return hr;
   }
-  STDMETHODIMP LockServer(WINBOOL lock) override {
+  STDMETHODIMP LockServer(BOOL lock) override {
     if (lock)
       g_live_objects.fetch_add(1, std::memory_order_relaxed);
     else
