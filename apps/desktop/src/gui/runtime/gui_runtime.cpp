@@ -147,7 +147,14 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       const bool precise = precise_scroll && props->precise_wheel_supported_;
       const bool vertical = action.m.flag == MouseFlag::wheel_vertical;
       const auto& device = props->device_preference_key_;
-      const bool invert = vertical && config_center_->IsWheelInverted(device);
+      bool invert = vertical && config_center_->IsWheelInverted(device);
+#if defined(_WIN32) || defined(__APPLE__)
+      if (!vertical) {
+        // Positive X moves content right in winit, but scrolls the viewport right on Windows.
+        std::lock_guard version_lock(props->remote_version_mutex_);
+        invert = props->remote_platform_ == HostPlatform::Windows;
+      }
+#endif
       const int amount = props->scroll_.Consume(vertical, invert ? -wheel_delta : wheel_delta,
           config_center_->GetWheelSensitivityPercent(device),
           ScrollAccumulator::Clock::now(), precise);
@@ -158,15 +165,6 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       scaled.mouse_display = action.mouse_display;
       scaled.m.s = precise ? 0 : amount;
       scaled.m.wheel_delta = precise ? amount : 0;
-#ifdef _WIN32
-      if (action.m.flag == MouseFlag::wheel_horizontal) {
-        std::lock_guard version_lock(props->remote_version_mutex_);
-        // winit negates WM_MOUSEHWHEEL. Windows injection expects the native sign.
-        if (props->remote_platform_ == HostPlatform::Windows) {
-          scaled.m.s = -scaled.m.s;
-        }
-      }
-#endif
       message = scaled.to_json();
     }
     if (map_keys) {
