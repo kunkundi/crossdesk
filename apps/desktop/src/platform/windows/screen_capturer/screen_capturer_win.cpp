@@ -948,9 +948,13 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     return false;
   }
   if (start_capture) {
-    // A display-return retry keeps GDI streaming until a replacement starts.
-    // Drain its callbacks before resetting progress and swapping the aliases.
+    // Keep a working fallback until the replacement starts. Drain its
+    // callbacks before resetting progress and swapping the aliases.
     if (auto* gdi = dynamic_cast<ScreenCapturerGdi*>(impl_.get())) gdi->Stop();
+    if (cursor_fallback_active_ && dynamic_cast<WgcPluginCapturer*>(impl_.get()))
+      impl_->Stop();
+    cursor_fallback_active_ = false;
+    cursor_safe_since_ = 0;
     display_return_recovery_.BackendChanged();
     last_backend_delivery_tick_.store(0, std::memory_order_relaxed);
     backend_reset_pending_.store(false, std::memory_order_relaxed);
@@ -1046,6 +1050,9 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   display_probe_requested_.store(true, std::memory_order_relaxed);
   last_display_probe_tick_ = 0;
   last_capture_retry_tick_ = 0;
+  cursor_retry_used_ = false;
+  cursor_fallback_active_ = false;
+  cursor_safe_since_ = 0;
   display_return_recovery_.Reset();
   last_virtual_adoption_tick_ = 0;
   physical_display_since_ = 0;
@@ -1692,6 +1699,27 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
   if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(impl_.get());
       wgc && !backend_reset_pending_.load(std::memory_order_relaxed)) {
     const auto delivered = last_backend_delivery_tick_.load(std::memory_order_relaxed);
+    if (cursor_fallback_active_ && !cursor_retry_used_ && delivered &&
+        !prefer_closed_panel_gdi_ && pre_privacy_monitor_ < 0 && !virtual_display_.active()) {
+      // A cursor-free requirement can disappear after a mode change.
+      // Retry only once, after sustained evidence, never on a timer alone.
+      CURSORINFO cursor{sizeof(CURSORINFO)};
+      const bool safe = applied_show_cursor_ || SharedDxgiCursorState().PrivacyCursorHidden() ||
+                        (GetCursorInfo(&cursor) && !(cursor.flags & CURSOR_SHOWING));
+      if (!safe) {
+        cursor_safe_since_ = 0;
+      } else if (!cursor_safe_since_) {
+        cursor_safe_since_ = now;
+      } else if (now - cursor_safe_since_ >= 2000) {
+        cursor_retry_used_ = true;
+        LOG_INFO("Windows capturer: cursor exclusion resolved, retrying DXGI");
+        if (PrepareBackend(CreateCaptureBackend(ScreenCaptureMethod::Dxgi, capture_frame_rate_),
+                           monitor_index_.load(), true)) {
+          NotifyPrivacyCapture(true);
+          return;
+        }
+      }
+    }
     // Current plugins repeat a static frame every second. Older ones can
     // remain silent on a healthy static desktop after delivering a frame.
     if (delivered && !wgc->ReportsIdleFrames()) return;
@@ -1710,11 +1738,13 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
     dxgi->RequestTopologyRefresh();
   } else {
     const auto failed = CaptureBackendMethod(impl_.get());
+    bool cursor_fallback = false;
     int monitor;
     {
       // A live switch can change both the target and its required fallback.
       std::lock_guard lock(impl_mutex_);
       if (fallback_requested && dxgi->RequestedFallback() != fallback) return;
+      cursor_fallback = fallback == ScreenCaptureMethod::Wgc && dxgi->RequestedCursorFallback();
       ApplyDxgiFallback(fallback);
       monitor = monitor_index_.load(std::memory_order_relaxed);
     }
@@ -1726,6 +1756,8 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
     impl_->Stop();
     // Exhausting the sequence starts a fresh ordered recovery cycle.
     const bool started = StartPreferredBackend(monitor, failed) || StartPreferredBackend(monitor);
+    cursor_fallback_active_ = started && cursor_fallback &&
+                              CaptureBackendMethod(impl_.get()) == ScreenCaptureMethod::Wgc;
     NotifyPrivacyCapture(started);
     if (!started) ReleaseNativeCursor();
   }

@@ -59,6 +59,8 @@ class ScreenCapturerDxgi : public ScreenCapturer {
 
   ScreenCaptureMethod RequestedFallback() const { return requested_fallback_.load(); }
 
+  bool RequestedCursorFallback() const { return cursor_fallback_.load(); }
+
   // Rebuild the selected output on the capture thread, never on the caller.
   void RequestTopologyRefresh() { topology_refresh_requested_.store(true); }
 
@@ -110,6 +112,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::unique_ptr<DxgiNv12Frames> gpu_frames_;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;
+  std::atomic<bool> cursor_fallback_{false};
   std::atomic<ScreenCaptureMethod> requested_fallback_{ScreenCaptureMethod::Auto};
   Microsoft::WRL::ComPtr<WmfCaptureDemand> wmf_demand_;
   DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;

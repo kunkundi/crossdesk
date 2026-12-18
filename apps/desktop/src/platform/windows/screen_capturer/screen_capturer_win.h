@@ -128,6 +128,10 @@ class ScreenCapturerWin : public ScreenCapturer {
   ULONGLONG next_idle_display_probe_ = 0;
   ULONGLONG last_display_probe_tick_ = 0;
   ULONGLONG last_capture_retry_tick_ = 0;
+  // Management thread only. Never alternate backends on cursor blinks.
+  bool cursor_fallback_active_ = false;
+  bool cursor_retry_used_ = false;
+  ULONGLONG cursor_safe_since_ = 0;
   HeadlessRecovery headless_recovery_;
   bool prefer_closed_panel_gdi_ = false;
   DisplayReturnRecovery display_return_recovery_;
