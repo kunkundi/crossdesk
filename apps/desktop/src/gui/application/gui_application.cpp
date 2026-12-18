@@ -7119,6 +7119,11 @@ void GuiApplication::SyncSessionVideoStats() {
                         props->preview_requested_.fps == 0;
     const auto* view = FindStreamView(id);
     const bool active = connected && view && view->Visible() && !props->closing_ && !paused;
+    if (log && active) {
+      const auto decoded = props->received_video_stats_.Get(now);
+      LOG_DEBUG("Video receive cadence: session={} decoded_fps={} presented_fps={}",
+                id, decoded.fps.value_or(-1), props->fps_);
+    }
     LogVideoFrameDiagnostics(id,
         props->video_latency_->SetFrameGapTrackingEnabled(
             active, props->selected_display_, now));
@@ -10808,7 +10813,6 @@ void GuiApplication::SyncGallery() {
       if (mode != MiniRtcTraversalUnknown && has_report) {
         device.inbound = UiText(FormatBitrate(stats.total_inbound_stats.bitrate));
         device.outbound = UiText(FormatBitrate(stats.total_outbound_stats.bitrate));
-        // MiniRTC's total loss is a sum of media fractions, not an aggregate.
         // Report video loss explicitly, and only after receiving video packets.
         if (stats.video_inbound_stats.rtp_packet_count > 0 &&
             std::isfinite(stats.video_inbound_stats.loss_rate)) {
