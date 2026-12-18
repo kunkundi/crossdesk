@@ -360,3 +360,12 @@ README 的桌面图片直接由当前 Slint UI 渲染，生成命令见 [更新�
 [Android CI](../.github/workflows/build-android.yml) 可手动运行，修改 Android 相关文件的 PR 和主构建工作流也会触发。它上传使用临时调试密钥签名的 Debug APK 和未签名的 Release APK，检查包名、版本、arm64 架构、16 KB 对齐、隐私政策、源码信息和 Debug 签名。Lint、单元测试及设备测试按需在本地运行。
 
 全平台和独立 Android 标签发布都会调用[签名工作流](../.github/workflows/sign-android.yml)，对外提供可直接安装的 Release APK。自行使用 CI 的未签名产物时，按 [Release 签名说明](../apps/android/README.md#release-签名) 签名后再安装。
+
+## 工作流 Action 锁文件
+
+[`.github/workflows/actions.lock`](../.github/workflows/actions.lock) 记录工作流所用每个 Action 的提交，工作流用到的每个 Action 都必须在其中有对应条目。新增或修改 `uses:` 行后，在仓库根目录用 GitHub CLI 扩展重新生成，并与改动一起提交：
+
+```bash
+gh extension install github/gh-actions-lock   # 仅首次
+gh actions-lock
+```

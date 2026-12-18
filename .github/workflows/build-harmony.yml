@@ -50,18 +50,18 @@ jobs:
             project: mobile-project
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           submodules: recursive
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.13"
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v5.7.0
         with:
           distribution: temurin
           java-version: "21"
@@ -78,7 +78,7 @@ jobs:
 
       - name: Restore HarmonyOS Command Line Tools
         id: sdk-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v5.1.0
         with:
           path: ${{ runner.temp }}/harmony-cli
           key: harmony-cli-linux-amd64-${{ env.HARMONY_CLT_SHA256 }}
@@ -100,7 +100,7 @@ jobs:
 
       - name: Save HarmonyOS Command Line Tools
         if: steps.sdk-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v5.1.0
         with:
           path: ${{ runner.temp }}/harmony-cli
           key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
@@ -124,14 +124,14 @@ jobs:
             "$studio" "$cli/sdk" >> "$GITHUB_ENV"
 
       - name: Install Xmake
-        uses: xmake-io/github-action-setup-xmake@v1
+        uses: xmake-io/github-action-setup-xmake@v1.2.5
         with:
           xmake-version: ${{ env.XMAKE_MIN_VERSION }}
           actions-cache-folder: .xmake-toolchain-cache
           actions-cache-key: ubuntu24.04-x64-harmony-xmake${{ env.XMAKE_MIN_VERSION }}
 
       - name: Cache native dependency packages
-        uses: actions/cache@v5
+        uses: actions/cache@v5.1.0
         with:
           path: apps/harmony/.native/packages
           key: harmony-${{ matrix.client }}-ubuntu24.04-x64-${{ env.HARMONY_CLT_SHA256 }}-xmake${{ env.XMAKE_MIN_VERSION }}-${{ hashFiles('apps/harmony/native/xmake.lua', 'deps/submodules/minirtc/xmake.lua', 'deps/submodules/minirtc/thirdparty/**') }}
@@ -180,7 +180,7 @@ jobs:
         run: python3 apps/harmony/tests/run.py "--${CLIENT}"
 
       - name: Upload the unsigned HAP
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crossdesk-harmony-${{ matrix.client }}-arm64-unsigned
           path: apps/harmony/.native/${{ matrix.project }}/entry/build/default/outputs/default/entry-default-unsigned.hap
@@ -188,7 +188,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crossdesk-harmony-${{ matrix.client }}-build-log
           path: ${{ runner.temp }}/harmony-${{ matrix.client }}-build.log

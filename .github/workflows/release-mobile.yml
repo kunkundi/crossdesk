@@ -26,7 +26,7 @@ jobs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -99,7 +99,9 @@ jobs:
       BUILD_VERSION: ${{ needs.build-ios.outputs.version || needs.build-android.outputs.version }}
     steps:
       - name: Checkout publishing scripts
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Verify release version
         shell: bash
@@ -110,7 +112,7 @@ jobs:
           fi
 
       - name: Download mobile release artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crossdesk-${{ env.PLATFORM }}-arm64${{ env.PLATFORM == 'ios' && '-unsigned' || '' }}-${{ env.VERSION }}
           path: release
@@ -163,7 +165,7 @@ jobs:
             --notes "${RUNNER_TEMP}/mobile-release-notes.md"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v2.6.2
         with:
           tag_name: ${{ env.SOURCE_TAG }}
           # prepare requires an existing tag; this does not move its source commit.

@@ -32,7 +32,7 @@ runs:
 
     - name: Install or upgrade Xmake
       if: steps.check.outputs.needs-upgrade == 'true'
-      uses: xmake-io/github-action-setup-xmake@v1
+      uses: xmake-io/github-action-setup-xmake@v1.2.5
       with:
         xmake-version: ${{ inputs.minimum-version }}
         actions-cache-folder: ${{ runner.temp }}/crossdesk-xmake-toolchain

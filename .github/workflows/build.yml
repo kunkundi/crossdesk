@@ -39,7 +39,7 @@ concurrency:
 
 permissions:
   actions: read
-  contents: write
+  contents: read
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,7 +55,9 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     # Resolve the date once for every desktop build and the release job.
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
       - name: Resolve desktop version
         id: version
         shell: bash
@@ -132,12 +134,12 @@ jobs:
           - arch: amd64
             runner: ubuntu-24.04
             # Keep using the published dependency image; upgrade Xmake if needed.
-            image: crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.0.9-rust1.92.0
+            image: crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.0.9-rust1.92.0@sha256:5d794eb76a0c7e9a3037a31fcafb52edf80b7f011aab8d72610dc5a7da458fe9
             package_script: ./apps/desktop/scripts/linux/pkg_amd64.sh
 
           - arch: arm64
             runner: ubuntu-24.04-arm
-            image: crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.0.9-rust1.92.0
+            image: crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.0.9-rust1.92.0@sha256:5d794eb76a0c7e9a3037a31fcafb52edf80b7f011aab8d72610dc5a7da458fe9
             package_script: ./apps/desktop/scripts/linux/pkg_arm64.sh
 
     container:
@@ -150,13 +152,14 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Ensure minimum Xmake version
         id: xmake
-        uses: ./.github/actions/ensure-xmake
+        uses: $/.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
           cache-key: ${{ matrix.image }}
@@ -169,7 +172,8 @@ jobs:
           BUILD_IMAGE: ${{ matrix.image }}
         # Check the toolchain supplied by the image. Xmake installs Slint's pinned Rust separately.
         run: |
-          EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
+          IMAGE_TAG="${BUILD_IMAGE%%@*}"
+          EXPECTED_RUST_VERSION="${IMAGE_TAG##*-rust}" bash docker/linux-build/verify-build-image.sh
           echo "identity=linux-${EXPECTED_ARCH}-${BUILD_IMAGE}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure Linux desktop build dependencies
@@ -209,7 +213,7 @@ jobs:
       - &restore-desktop-packages
         name: Restore Xmake dependencies
         id: packages
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v5.1.0
         with:
           path: ${{ env.DESKTOP_PACKAGE_PATHS }}
           key: ${{ steps.dependency-key.outputs.key }}
@@ -226,7 +230,7 @@ jobs:
       - &save-desktop-packages
         name: Save Xmake dependencies
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.packages.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v5.1.0
         with:
           path: ${{ env.DESKTOP_PACKAGE_PATHS }}
           key: ${{ steps.dependency-key.outputs.key }}
@@ -275,7 +279,7 @@ jobs:
           done
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-linux-${{ matrix.arch }}-${{ env.LEGAL_VERSION }}
           # A single relative directory avoids container translation of multiline
@@ -347,14 +351,16 @@ jobs:
           echo "identity=${{ matrix.cache-key }}-sdk${SDK_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
       - name: Ensure minimum Xmake version
         id: xmake
-        uses: ./.github/actions/ensure-xmake
+        uses: $/.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
@@ -375,7 +381,7 @@ jobs:
       - name: Cache Intel macOS compiler output
         if: matrix.arch == 'x64' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         id: objects
-        uses: actions/cache@v5
+        uses: actions/cache@v5.1.0
         with:
           path: build/.build_cache
           key: objects-v1-${{ steps.dependency-key.outputs.key }}
@@ -439,7 +445,7 @@ jobs:
 
       - name: Upload macOS notarization diagnostics
         if: always() && env.MACOS_SIGNING_REQUIRED == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: macos-notarization-${{ matrix.arch }}-${{ env.VERSION_NUM }}
           path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg.notary*.json
@@ -448,7 +454,7 @@ jobs:
 
       - name: Preserve signed installer after notarization failure
         if: failure() && env.MACOS_SIGNING_REQUIRED == 'true' && steps.macos_package.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: macos-pending-notarization-${{ matrix.arch }}-${{ env.VERSION_NUM }}
           path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
@@ -456,7 +462,7 @@ jobs:
           retention-days: 14
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}
           path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
@@ -522,14 +528,16 @@ jobs:
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
       - name: Ensure minimum Xmake version
         id: xmake
-        uses: ./.github/actions/ensure-xmake
+        uses: $/.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
@@ -548,7 +556,7 @@ jobs:
 
       - name: Checkout AMD AMF SDK headers
         if: matrix.arch == 'x64'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           repository: GPUOpen-LibrariesAndSDKs/AMF
           ref: ba07d1b3c7c7ee0d846125cffc1d6d78a020c45a # v1.4.35
@@ -600,7 +608,7 @@ jobs:
       - name: Upload unsigned Windows installer for test signing
         if: github.event_name == 'workflow_dispatch' && inputs.sign_windows_test
         id: upload-unsigned-windows-installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
           archive: false
@@ -658,14 +666,14 @@ jobs:
           ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH -Portable
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}
           path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
           if-no-files-found: error
 
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}
           path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}.zip
@@ -689,16 +697,20 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
+    # Only this job writes to the repository: the GitHub releases and the 'latest' tag.
+    permissions:
+      actions: read
+      contents: write
     concurrency:
       group: publish-release-metadata
       cancel-in-progress: false
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           # Raw EXEs are temporary SignPath inputs. Release packages use artifact names without extensions.
           pattern: '!*.exe'
@@ -796,7 +808,7 @@ jobs:
             --notes "${RUNNER_TEMP}/release-notes.md"
 
       - name: Upload to Versioned GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v2.6.2
         with:
           tag_name: ${{ needs.prepare-version.outputs.version }}
           target_commitish: ${{ github.sha }}
@@ -815,7 +827,7 @@ jobs:
           git push origin latest --force
 
       - name: Upload to GitHub Release (latest)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v2.6.2
         with:
           tag_name: latest
           name: Latest Release

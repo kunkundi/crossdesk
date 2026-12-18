@@ -26,8 +26,9 @@ jobs:
       RELEASE_TAG: ${{ inputs.source_tag || github.event.release.tag_name }}
     steps:
       - name: Checkout publishing scripts
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
 
       - name: Download release information and assets

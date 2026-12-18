@@ -22,8 +22,10 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -54,8 +56,10 @@ jobs:
     env:
       RELEASE_DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -63,7 +67,7 @@ jobs:
         run: npm install --global npm@12.2.1 --ignore-scripts --no-audit --no-fund
       # Keep each platform in its own directory: all five artifacts contain an
       # entry tarball, and Windows checkouts may have different line endings.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v7.0.0
         with:
           pattern: npm-*
           path: ${{ runner.temp }}/cli-release

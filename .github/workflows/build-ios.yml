@@ -106,7 +106,7 @@ jobs:
           fi
 
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
           ref: ${{ inputs.source_tag || github.ref }}
@@ -156,7 +156,7 @@ jobs:
 
       - name: Set up Python
         id: python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.13"
           cache: pip
@@ -193,7 +193,7 @@ jobs:
           fi
 
       - name: Install xmake
-        uses: xmake-io/github-action-setup-xmake@v1
+        uses: xmake-io/github-action-setup-xmake@v1.2.5
         with:
           xmake-version: "${{ env.XMAKE_MIN_VERSION }}"
           actions-cache-folder: ${{ runner.temp }}/crossdesk-ios-xmake-toolchain
@@ -202,7 +202,7 @@ jobs:
       # Keep recipe/patch and toolchain changes outside the fallback boundary.
       - name: Restore native dependencies
         id: native-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v5.1.0
         with:
           path: apps/ios/.xmake/packages
           key: ${{ steps.native-cache-key.outputs.key }}
@@ -231,7 +231,7 @@ jobs:
 
       - name: Save native dependencies
         if: steps.native-cache-key.outputs.incremental == 'true' && steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v5.1.0
         with:
           path: apps/ios/.xmake/packages
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
@@ -267,7 +267,7 @@ jobs:
 
       - name: Save legacy native dependencies
         if: steps.native-cache-key.outputs.incremental != 'true' && steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v5.1.0
         with:
           path: apps/ios/.xmake/packages
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
@@ -293,7 +293,7 @@ jobs:
 
       - name: Upload iOS build diagnostics
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ios-build-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -365,7 +365,7 @@ jobs:
           echo "IOS_ARTIFACT_DIR=${OUTPUT_DIR}" >> "${GITHUB_ENV}"
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-ios-arm64-unsigned-${{ env.VERSION_NUM }}
           path: ${{ env.IOS_ARTIFACT_DIR }}
