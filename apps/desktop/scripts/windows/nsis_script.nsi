@@ -423,11 +423,19 @@ SectionEnd
 Function RegisterVirtualCameraSource
     ReadRegStr $0 HKLM "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" "CurrentBuildNumber"
     ${If} $0 >= 22000
+        ${If} ${FileExists} "$INSTDIR\crossdesk_vcam_dshow.dll"
+            nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /u /s "$INSTDIR\crossdesk_vcam_dshow.dll"'
+            Pop $0
+        ${EndIf}
         ${If} ${FileExists} "$INSTDIR\crossdesk_vcam_source.dll"
             nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\crossdesk_vcam_source.dll"'
             Pop $0
         ${EndIf}
     ${Else}
+        ${If} ${FileExists} "$INSTDIR\crossdesk_vcam_source.dll"
+            nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /u /s "$INSTDIR\crossdesk_vcam_source.dll"'
+            Pop $0
+        ${EndIf}
         ${If} ${FileExists} "$INSTDIR\crossdesk_vcam_dshow.dll"
             nsExec::ExecToLog '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\crossdesk_vcam_dshow.dll"'
             Pop $0
