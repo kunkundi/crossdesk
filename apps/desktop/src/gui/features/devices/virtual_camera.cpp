@@ -6,11 +6,11 @@
 
 namespace crossdesk {
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 bool PlatformVirtualCameraAvailable();
 #endif
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 std::unique_ptr<VirtualCameraBackend> CreateVirtualCameraBackend() {
   return nullptr;
 }
@@ -21,7 +21,7 @@ VirtualCamera::VirtualCamera() = default;
 VirtualCamera::~VirtualCamera() { Close(); }
 
 bool VirtualCamera::Available() {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
   return PlatformVirtualCameraAvailable();
 #else
   return false;

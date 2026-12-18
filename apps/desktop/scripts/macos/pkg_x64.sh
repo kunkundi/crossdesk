@@ -161,7 +161,7 @@ cat > build_pkg_resources/welcome.html <<EOF
 <body>
     <h1>欢迎安装 ${INSTALLER_TITLE}</h1>
     <p>CrossDesk 需要 macOS ${MACOS_MIN_VERSION} 或更高版本，将安装到“应用程序”文件夹。</p>
-    <p>安装包自带虚拟麦克风。要在这台 Mac 上使用控制端的麦克风，请在会议或录音应用中选择 CrossDesk Microphone。</p>
+    <p>安装包自带虚拟摄像头和虚拟麦克风。要在 Mac 上使用控制端的摄像头或麦克风，请在会议、浏览器或音视频应用中选择 CrossDesk Camera / CrossDesk Microphone。</p>
     <p>首次启动时，CrossDesk 会引导你在系统设置中授予必要权限，包括辅助功能、录屏与系统录音等。</p>
     <p>正式签名版本正常升级时会保留已有权限。从未签名或 ad-hoc 旧版升级后，请退出旧版并启动新版。新版会迁移当前用户的录屏与辅助功能授权，并引导你重新授权。如需重试，可在 CrossDesk 的“设置 → 常规 → 隐私保护”中点击“管理系统权限”。</p>
     <p>安装完成后，请从“应用程序”文件夹启动 CrossDesk。</p>
@@ -179,6 +179,7 @@ pkgbuild \
   build_pkg_temp/${APP_NAME}-component.pkg
 
 cp "${RESOURCES_DIR}/CrossDeskMicrophone.pkg" build_pkg_temp/CrossDeskMicrophone.pkg
+cp "${RESOURCES_DIR}/CrossDeskCamera.pkg" build_pkg_temp/CrossDeskCamera.pkg
 cat > build_pkg_temp/Distribution <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
@@ -194,6 +195,7 @@ cat > build_pkg_temp/Distribution <<EOF
         <line choice="default">
             <line choice="${IDENTIFIER}"/>
             <line choice="cn.crossdesk.microphone.driver"/>
+            <line choice="cn.crossdesk.camera.driver"/>
         </line>
     </choices-outline>
     <choice id="default" title="${INSTALLER_TITLE}"/>
@@ -204,6 +206,10 @@ cat > build_pkg_temp/Distribution <<EOF
         <pkg-ref id="cn.crossdesk.microphone.driver"/>
     </choice>
     <pkg-ref id="cn.crossdesk.microphone.driver" version="1">CrossDeskMicrophone.pkg</pkg-ref>
+    <choice id="cn.crossdesk.camera.driver" visible="false">
+        <pkg-ref id="cn.crossdesk.camera.driver"/>
+    </choice>
+    <pkg-ref id="cn.crossdesk.camera.driver" version="1">CrossDeskCamera.pkg</pkg-ref>
     <pkg-ref id="${IDENTIFIER}" version="${APP_VERSION}" onConclusion="none">crossdesk-component.pkg</pkg-ref>
 </installer-gui-script>
 EOF

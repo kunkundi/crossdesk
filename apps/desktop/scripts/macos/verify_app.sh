@@ -78,6 +78,14 @@ if ! pkgutil --payload-files "$MICROPHONE_PACKAGE" | awk '
     exit 1
 fi
 
+CAMERA_PACKAGE="$APP_BUNDLE/Contents/Resources/CrossDeskCamera.pkg"
+if ! pkgutil --payload-files "$CAMERA_PACKAGE" | awk '
+    /CrossDeskCamera[.]plugin\/Contents\/MacOS\/CrossDeskCamera$/ { found = 1 }
+    END { exit(found ? 0 : 1) }'; then
+    echo "The built-in CrossDesk Camera plugin is missing from the application" >&2
+    exit 1
+fi
+
 verify_dependencies "$APP_EXECUTABLE"
 UPDATER="$APP_BUNDLE/Contents/MacOS/crossdesk_updater"
 if [[ ! -x "$UPDATER" ]] || ! lipo "$UPDATER" -verify_arch "$EXPECTED_ARCH" >/dev/null 2>&1; then

@@ -852,7 +852,9 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
             add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
-                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
+                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm",
+                "apps/desktop/src/platform/macos/virtual_camera/*.cpp")
+            add_includedirs("apps/desktop/src/platform/macos/virtual_camera")
             add_mxxflags("-fobjc-arc")
             add_frameworks("Security", "UniformTypeIdentifiers", {public = true})
             add_includedirs("apps/desktop/src/platform/macos/gui",
@@ -1025,6 +1027,14 @@ function setup_targets()
                 end, {dependfile = target:dependfile(package), changed = not os.isfile(package),
                     files = {script, path.join(desktop, "resources/macos/CrossDeskMicrophone-Info.plist"),
                         path.join(desktop, "src/platform/macos/virtual_microphone/crossdesk_microphone.cpp")}})
+                local camera_script = path.join(desktop, "scripts/macos/bundle_camera.sh")
+                local camera_package = path.join(target:targetdir(), "CrossDeskCamera.pkg")
+                depend.on_changed(function()
+                    os.vrunv("bash", {camera_script, camera_package})
+                end, {dependfile = target:dependfile(camera_package), changed = not os.isfile(camera_package),
+                    files = {camera_script, path.join(desktop, "resources/macos/CrossDeskCamera-Info.plist"),
+                        path.join(desktop, "src/platform/macos/virtual_camera/dal/crossdesk_camera_plugin.cpp"),
+                        path.join(desktop, "src/platform/windows/virtual_camera/vcam_protocol.h")}})
             end)
         elseif is_os("windows") then
             after_build(copy_windows_driver_packages)
