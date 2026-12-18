@@ -53,9 +53,13 @@ std::string SignedDownload(const std::string& manifest, const std::string& platf
 std::string Sha256(const std::string& value);
 void VerifyPackage(const fs::path& file, const Artifact& artifact);
 void CopyPackage(const fs::path& source, const fs::path& destination, const Artifact& artifact);
+struct DownloadCallbacks {
+  std::function<void()> verifying;
+  std::function<void(const std::string&)> log;
+};
 void DownloadPackage(const Artifact& artifact, const fs::path& destination,
                      std::atomic<int>& progress, const std::atomic<bool>& cancel,
-                     const HttpProxyRoute& proxy = {});
+                     const HttpProxyRoute& proxy = {}, const DownloadCallbacks& callbacks = {});
 std::string ReadText(const fs::path& file, std::size_t maximum = 65536);
 void WriteText(const fs::path& file, const std::string& text);
 fs::path PrivateDirectory();

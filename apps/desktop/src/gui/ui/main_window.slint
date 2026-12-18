@@ -50,7 +50,7 @@ export struct ReleaseNoteBlock {
 }
 
 export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed, certificate-error }
-export enum UpdateDownloadState { idle, downloading, downloaded }
+export enum UpdateDownloadState { idle, downloading, verifying, waiting-to-retry, downloaded }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
@@ -278,6 +278,7 @@ export global UiStrings {
     in-out property <string> download: "Download";
     in-out property <string> install-update: "Install update";
     in-out property <string> retry-update: "Retry update";
+    in-out property <string> update-waiting: "Waiting to retry";
     in-out property <string> install-update-confirm;
     in-out property <string> input-password: "Input password";
     in-out property <string> reinput-password: "Incorrect password, please try again";
@@ -998,8 +999,10 @@ export component MainWindow inherits Window {
         if root.update-install-busy { root.update-confirm-open = false; }
     }
     in property <string> update-install-status: "";
+    private property <bool> update-can-retry: root.update-install-failed
+        || root.update-download-state == UpdateDownloadState.waiting-to-retry;
     private property <string> update-action-text: !root.update-install-available ? UiStrings.download
-        : root.update-install-failed && !root.update-install-busy ? UiStrings.retry-update : UiStrings.install-update;
+        : root.update-can-retry && !root.update-install-busy ? UiStrings.retry-update : UiStrings.install-update;
     in property <UpdateCheckStatus> update-check-status: idle;
     in property <string> update-server-host;
     private property <string> update-status-text:
@@ -2597,7 +2600,16 @@ export component MainWindow inherits Window {
                             accessible-role: none;
                         }
                     }
-                    if root.update-download-state != UpdateDownloadState.downloading: UpdateBadge {
+                    if root.update-download-state == UpdateDownloadState.verifying
+                        || root.update-download-state == UpdateDownloadState.waiting-to-retry: UpdateBadge {
+                        text: root.update-download-state == UpdateDownloadState.verifying
+                            ? root.update-install-status : UiStrings.update-waiting;
+                        tooltip: root.update-install-status;
+                        accessible-label: root.update-install-status;
+                        clicked => { root.update-open = true; }
+                    }
+                    if root.update-download-state == UpdateDownloadState.idle
+                        || root.update-download-state == UpdateDownloadState.downloaded: UpdateBadge {
                         ready: root.update-download-state == UpdateDownloadState.downloaded
                             && root.update-install-available && !root.update-install-busy;
                         icon-image: @image-url("icons/upgrade.svg"); icon-color: self.text-color;
@@ -4745,7 +4757,7 @@ export component MainWindow inherits Window {
                             text: UiStrings.later;
                             clicked => { root.cancel-update(); root.update-open = false; }
                         }
-                        if root.update-install-failed && root.update-install-available: WorkbenchButton {
+                        if root.update-can-retry && root.update-install-available: WorkbenchButton {
                             width: max(110px, manual-download-metrics.preferred-width + 24px);
                             height: 34px;
                             enabled: !root.update-install-busy;

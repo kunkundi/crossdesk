@@ -659,7 +659,7 @@ function setup_targets()
         end
 
     target("updater_core")
-        add_deps("https_proxy")
+        add_deps("https_proxy", "private_file")
         set_kind("static")
         add_packages("openssl3", "nlohmann_json")
         add_deps("crossdesk_wire")

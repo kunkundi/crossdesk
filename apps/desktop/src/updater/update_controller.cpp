@@ -2,6 +2,7 @@
 #include "updater/update_platform.h"
 #include "common/filesystem_utf8.h"
 #include "common/private_file.h"
+#include "rd_log.h"
 
 #include <algorithm>
 #include <array>
@@ -13,36 +14,28 @@ namespace {
 using namespace std::chrono_literals;
 constexpr std::array<std::chrono::seconds, 5> kDownloadRetryDelays{1min, 5min, 15min, 30min, 6h};
 
-// Keep at most one complete download. Its contents are trusted only after
-// verification against the current signed manifest, even across restarts.
-bool CachedPackage(const fs::path& package, const Artifact& artifact) {
-  std::error_code error;
-  if (!fs::is_regular_file(fs::symlink_status(package, error))) return false;
-  try {
-    private_file::EnsureDirectory(package.parent_path());
-    VerifyPackage(package, artifact);
-    return true;
-  } catch (const std::exception&) {
-    return false;
-  }
-}
-
-void Prefetch(const fs::path& package, const Artifact& artifact, std::atomic<int>& progress,
-              const std::atomic<bool>& cancel, const HttpProxyRoute& proxy) {
-  if (CachedPackage(package, artifact)) return;
+// Manual and automatic retries share one download. Only the verified file
+// may be copied into a fresh installation job.
+void PreparePackage(const fs::path& package, const Artifact& artifact, std::atomic<int>& progress,
+                    std::atomic<bool>& verifying, const std::atomic<bool>& cancel,
+                    const HttpProxyRoute& proxy) {
   private_file::EnsureDirectory(package.parent_path());
+  if (fs::is_regular_file(fs::symlink_status(package))) {
+    verifying = true;
+    try {
+      VerifyPackage(package, artifact);
+      progress = 100;
+      return;
+    } catch (const std::exception&) {
+      verifying = false;
+    }
+  }
   fs::remove(package);
   const auto partial = package.parent_path() / "package.partial";
-  fs::remove(partial);
-  try {
-    DownloadPackage(artifact, partial, progress, cancel, proxy);
-    if (cancel) throw std::runtime_error("Update cancelled");
-    fs::rename(partial, package);
-  } catch (...) {
-    std::error_code ignored;
-    fs::remove(partial, ignored);
-    throw;
-  }
+  DownloadPackage(artifact, partial, progress, cancel, proxy,
+                  {[&] { verifying = true; },
+                   [](const std::string& message) { LOG_INFO("{}", message); }});
+  fs::rename(partial, package);
 }
 }  // namespace
 
@@ -174,12 +167,13 @@ void Controller::Start(const std::string& envelope, HttpProxyRoute proxy) {
 }
 void Controller::Begin(Action action, const std::string& envelope, HttpProxyRoute proxy) {
   if (action != Action::Download || state_ != State::WaitingToRetry) retry_step_ = 0;
+  if (state_ != State::WaitingToRetry || candidate_ != envelope) progress_ = 0;
   candidate_ = envelope;
   action_ = action;
   idle_since_.reset();
   if (action != Action::Download) Defer(envelope);
   error_.clear();
-  progress_ = 0;
+  verifying_ = false;
   cancel_ = false;
   state_ = state_ == State::Downloaded ? State::Preparing : State::Downloading;
   job_.clear();
@@ -189,8 +183,9 @@ void Controller::Begin(Action action, const std::string& envelope, HttpProxyRout
       if (!SupportedInstallation(application)) throw std::runtime_error("Unsupported installation");
       const auto artifact = VerifyEnvelope(envelope, PublicKey(), PlatformKey(application), BuildVersion());
       const auto package = cache_ / "updates" / "package";
+      PreparePackage(package, artifact, progress_, verifying_, cancel_, proxy);
+      if (cancel_) throw std::runtime_error("Update cancelled");
       if (action == Action::Download) {
-        Prefetch(package, artifact, progress_, cancel_, proxy);
         return fs::path{};  // No request, helper, or system authorization.
       }
       const auto job = PrivateDirectory();
@@ -198,10 +193,8 @@ void Controller::Begin(Action action, const std::string& envelope, HttpProxyRout
         WriteText(job / "request.json", nlohmann::json{
             {"application", PathUtf8(application)}, {"envelope", envelope},
             {"restart_arguments", RestartArguments()}}.dump());
-        if (CachedPackage(package, artifact))
-          CopyPackage(package, job / artifact.filename, artifact);
-        else
-          DownloadPackage(artifact, job / artifact.filename, progress_, cancel_, proxy);
+        CopyPackage(package, job / artifact.filename, artifact);
+        verifying_ = false;
         if (cancel_) throw std::runtime_error("Update cancelled");
         // Relocate the coordinator so package installation can replace the
         // installed helper too. Its crypto/runtime dependencies are static.
@@ -237,6 +230,8 @@ bool Controller::Poll(bool allow_commit, Clock::time_point now) {
         if (delay > std::chrono::duration_cast<std::chrono::seconds>(Clock::time_point::max() - now))
           throw;
         deadline_ = now + delay;
+        LOG_WARN("Background update at {}%: {}. Retrying in {} seconds",
+                 progress(), failure.what(), delay.count());
         if (retry_step_ + 1 < kDownloadRetryDelays.size()) ++retry_step_;
         error_ = failure.what();
         state_ = State::WaitingToRetry;
@@ -275,6 +270,7 @@ bool Controller::Poll(bool allow_commit, Clock::time_point now) {
       throw std::runtime_error("Update helper did not become ready");
   } catch (const std::exception& exception) {
     const bool cancelled = cancel_.load();
+    if (!cancelled) LOG_WARN("Update failed at {}%: {}", progress(), exception.what());
     if (state_ == State::Preparing) Cancel();
     error_ = exception.what();
     state_ = cancelled ? State::Idle : State::Failed;

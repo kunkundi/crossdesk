@@ -659,6 +659,16 @@ std::string FormatResolution(int width, int height) {
   return std::to_string(width) + " × " + std::to_string(height);
 }
 
+std::string FormatCountdown(long long seconds) {
+  char time[32];
+  if (seconds >= 3600)
+    std::snprintf(time, sizeof(time), "%lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60,
+                  seconds % 60);
+  else
+    std::snprintf(time, sizeof(time), "%02lld:%02lld", seconds / 60, seconds % 60);
+  return time;
+}
+
 std::string FormatBitrate(uint32_t bits_per_second) {
   char text[48];
   if (bits_per_second < 1000) {
@@ -4508,24 +4518,29 @@ void GuiApplication::PollUpdateCheck() {
     const int progress = updater_->progress();
     auto download_state = ui::UpdateDownloadState::Idle;
     std::string status;
-    if (updater_->downloading_in_background() ||
-        (updater_->installing_when_idle() && updater_->state() == updater::Controller::State::Downloading)) {
+    if (updater_->verifying()) {
+      download_state = ui::UpdateDownloadState::Verifying;
+      status = localization::update_verifying[language];
+    } else if (updater_->state() == updater::Controller::State::Downloading && progress < 100) {
       download_state = ui::UpdateDownloadState::Downloading;
-      status = localization::update_downloading[language] + " " + std::to_string(progress) + "%";
+      const bool background = updater_->downloading_in_background() || updater_->installing_when_idle();
+      status = (background ? localization::update_downloading[language]
+                           : localization::update_downloading_manual[language]) +
+               " " + std::to_string(progress) + "%";
     } else if (updater_->busy()) {
       status = localization::update_preparing[language];
-      if (updater_->state() == updater::Controller::State::Downloading)
-        status += " " + std::to_string(progress) + "%";
     } else if (updater_->state() == updater::Controller::State::Downloaded && can_install) {
       // Receiving 100% of the bytes is not sufficient. The worker must have
       // verified and published the package before offering installation.
       download_state = ui::UpdateDownloadState::Downloaded;
       status = localization::update_downloaded[language];
       if (scheduled) status += " " + localization::auto_install_updates_hint[language];
+    } else if (retrying) {
+      download_state = ui::UpdateDownloadState::WaitingToRetry;
+      status = std::to_string(progress) + "% · " + localization::update_download_retry[language] +
+               " " + FormatCountdown(updater_->retry_remaining().count());
     } else if (scheduled) {
       status = localization::auto_install_updates_hint[language];
-    } else if (retrying) {
-      status = localization::update_download_retry[language] + "\n" + updater_->error();
     } else if (failed) {
       status = (can_install ? localization::update_install_failed[language]
                             : localization::update_install_failed_manual[language]) +
@@ -4538,7 +4553,7 @@ void GuiApplication::PollUpdateCheck() {
       main->set_update_download_state(download_state);
       main->set_update_install_available(can_install);
       main->set_update_install_busy(updater_->busy());
-      main->set_update_install_failed(failed || retrying);
+      main->set_update_install_failed(failed);
       main->set_update_install_status(UiText(status));
     }
   }
@@ -4901,12 +4916,7 @@ void GuiApplication::SyncTemporaryPassword() {
         status.replace(placeholder, 3, std::to_string(invite.remaining_uses));
     }
     main->set_invite_status(UiText(status));
-    char time[24];
-    if (seconds >= 3600)
-      std::snprintf(time, sizeof(time), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
-    else
-      std::snprintf(time, sizeof(time), "%02d:%02d", seconds / 60, seconds % 60);
-    main->set_invite_countdown(UiText(time));
+    main->set_invite_countdown(UiText(FormatCountdown(seconds)));
   }
 }
 

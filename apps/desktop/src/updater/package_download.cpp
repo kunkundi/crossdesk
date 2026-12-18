@@ -1,5 +1,6 @@
 #include "updater/update_core.h"
 
+#include "common/private_file.h"
 #include "network/https_request.h"
 
 #include <algorithm>
@@ -56,6 +57,103 @@ struct Concurrency {
 struct Part {
   std::uint64_t offset, length;
   unsigned retries = 0;
+};
+
+// A seek to a later part can extend the file across unwritten holes. Only
+// record ranges that passed both the HTTP checks and the exact length check.
+// The map is a hint for resuming, never a substitute for VerifyPackage.
+class PartialPackage {
+ public:
+  PartialPackage(const fs::path& file, const Artifact& artifact, const DownloadCallbacks& callbacks)
+      : file_(file),
+        map_(file),
+        callbacks_(callbacks),
+        header_(artifact.sha256 + ":" + std::to_string(artifact.size) + ":" +
+                std::to_string(kMiB) + "\n"),
+        parts_((artifact.size + kMiB - 1) / kMiB, '0') {
+    map_ += ".parts";
+  }
+
+  bool Restore(std::uint64_t size) {
+    if (parts_.size() == 1) return false;
+    try {
+      if (!fs::is_regular_file(fs::symlink_status(file_)) || fs::hard_link_count(file_) != 1)
+        return false;
+      const auto length = fs::file_size(file_);
+      const auto data = private_file::Read(map_);
+      if (length > size || data.size() != header_.size() + parts_.size() ||
+          data.compare(0, header_.size(), header_) != 0)
+        return false;
+      const auto parts = data.substr(header_.size());
+      const auto last = parts.rfind('1');
+      if (last == std::string::npos || parts.find_first_not_of("01") != std::string::npos ||
+          length < std::min(size, (last + 1) * kMiB))
+        return false;
+      parts_ = parts;
+      return true;
+    } catch (const std::exception&) {
+      return false;
+    }
+  }
+
+  void Open(std::ofstream& output, bool resume) {
+    if (!resume) {
+      fs::remove(map_);
+      fs::remove(file_);
+      parts_.assign(parts_.size(), '0');
+    }
+    output.open(file_, std::ios::binary | (resume ? std::ios::in : std::ios::trunc));
+    if (!output) throw std::runtime_error("Cannot create update download");
+  }
+
+  bool Complete(const Part& part) const { return parts_[part.offset / kMiB] == '1'; }
+
+  void MarkComplete(const Part& part, std::ofstream& output) {
+    // Bound progress lost on abrupt exit without syncing a map on every MiB.
+    // On an orderly interruption the closed file gets one final checkpoint.
+    const auto now = Clock::now();
+    const bool checkpoint = now >= next_save_;
+    if (checkpoint && !output.flush()) throw std::runtime_error("Cannot write update download");
+    parts_[part.offset / kMiB] = '1';
+    if (checkpoint) {
+      Save();
+      next_save_ = now + 5s;
+    }
+  }
+
+  void Interrupted(std::atomic<int>& progress) const {
+    if (parts_.find('1') == std::string::npos || !Save()) {
+      progress = 0;
+      Discard();
+    }
+  }
+
+  void Discard() const {
+    RemoveMap();
+    std::error_code ignored;
+    fs::remove(file_, ignored);
+  }
+
+  void RemoveMap() const {
+    std::error_code ignored;
+    fs::remove(map_, ignored);
+  }
+
+ private:
+  bool Save() const {
+    try {
+      private_file::Write(map_, header_ + parts_);
+      return true;
+    } catch (const std::exception&) {
+      if (callbacks_.log) callbacks_.log("Could not save update progress");
+      return false;
+    }
+  }
+
+  fs::path file_, map_;
+  const DownloadCallbacks& callbacks_;
+  std::string header_, parts_;
+  Clock::time_point next_save_{};
 };
 
 struct Transfer {
@@ -119,7 +217,7 @@ bool Transient(CURLcode code, long status) {
          code == CURLE_OPERATION_TIMEDOUT || code == CURLE_PARTIAL_FILE ||
          code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_RESOLVE_PROXY ||
          code == CURLE_GOT_NOTHING || code == CURLE_RECV_ERROR || code == CURLE_SEND_ERROR ||
-         code == CURLE_COULDNT_CONNECT;
+         code == CURLE_COULDNT_CONNECT || code == CURLE_HTTP2 || code == CURLE_HTTP2_STREAM;
 }
 
 // The multi handle owns a shared connection pool. Detach every easy handle
@@ -127,12 +225,15 @@ bool Transient(CURLcode code, long status) {
 class Download {
  public:
   Download(const Artifact& artifact, const HttpProxyRoute& proxy, std::atomic<int>& progress,
-           const std::atomic<bool>& cancel, Clock::time_point deadline)
+           const std::atomic<bool>& cancel, Clock::time_point deadline,
+           PartialPackage& partial, const DownloadCallbacks& callbacks)
       : artifact_(artifact),
         proxy_(proxy),
         progress_(progress),
         cancel_(cancel),
-        deadline_(deadline) {
+        deadline_(deadline),
+        partial_(partial),
+        callbacks_(callbacks) {
     if (!multi_) throw std::runtime_error("Cannot initialize update download");
   }
 
@@ -140,12 +241,20 @@ class Download {
     for (const auto& entry : active_) curl_multi_remove_handle(multi_.get(), entry.first);
   }
 
-  bool Run(const fs::path& destination, bool ranges) {
-    file_.open(destination, std::ios::binary | std::ios::trunc);
-    if (!file_) throw std::runtime_error("Cannot create update download");
+  bool Run(bool ranges) {
+    const bool resume = ranges && partial_.Restore(artifact_.size);
+    partial_.Open(file_, resume);
     const auto chunk = ranges ? kMiB : artifact_.size;
-    for (std::uint64_t pos = 0; pos < artifact_.size; pos += chunk)
-      pending_.push_back({pos, std::min(chunk, artifact_.size - pos)});
+    for (std::uint64_t pos = 0; pos < artifact_.size; pos += chunk) {
+      Part part{pos, std::min(chunk, artifact_.size - pos)};
+      if (partial_.Complete(part)) completed_ += part.length;
+      else pending_.push_back(part);
+    }
+    if (resume) {
+      UseSingleConnection();
+      Log("Resuming update with " + std::to_string(completed_) + " bytes complete");
+    }
+    PublishProgress(completed_);
 
     // Probe with the first real part. Start its peers as soon as the first
     // bytes confirm range support, without downloading multiple full bodies.
@@ -173,10 +282,7 @@ class Download {
       }
       auto bytes = completed_;
       for (const auto& entry : active_) bytes += entry.second.received;
-      // Retried parts must not move the progress bar backwards. Only the
-      // final size and hash check can publish 100%.
-      const int percent = static_cast<int>(bytes * 100 / artifact_.size);
-      if (percent > progress_) progress_ = std::min(percent, 99);
+      if (!ranges) PublishProgress(bytes);
       if (ranges && bytes) {
         confirmed = true;
         concurrency_.Observe(Clock::now(), bytes, artifact_.size - bytes);
@@ -194,6 +300,19 @@ class Download {
   }
 
  private:
+  void PublishProgress(std::uint64_t bytes) {
+    progress_ = std::min(99, static_cast<int>(bytes * 100 / artifact_.size));
+  }
+
+  void Log(const std::string& message) const {
+    if (callbacks_.log) callbacks_.log(message);
+  }
+
+  void UseSingleConnection() {
+    concurrency_.limit = 1;
+    concurrency_.settled = true;
+  }
+
   void Start(Part part, bool ranges) {
     auto request =
         MakeHttpsRequest(proxy_, artifact_.url, false, static_cast<long>(kTimeout.count()));
@@ -235,25 +354,38 @@ class Download {
     long status = 0;
     curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
     if (cancel_) throw std::runtime_error("Update cancelled");
-    if (ranges && (status == 200 || status == 416)) return false;
+    if (ranges && (status == 200 || status == 416)) {
+      Log("Update ranges unavailable (HTTP " + std::to_string(status) + "), requesting full file");
+      return false;
+    }
     const bool valid =
         result == CURLE_OK && status == (ranges ? 206 : 200) && (!ranges || t.range_verified);
     if (valid && t.received == t.part.length) {
       completed_ += t.received;
-    } else if (valid || Transient(result, status)) {
-      // A short chunked response can end without a libcurl error.
-      Retry(t, status);
+      if (ranges) {
+        partial_.MarkComplete(t.part, file_);
+        PublishProgress(completed_);
+      }
     } else {
-      if (status >= 400)
+      Log("Update transfer failed: offset=" + std::to_string(t.part.offset) +
+          " received=" + std::to_string(t.received) + "/" + std::to_string(t.part.length) +
+          " attempt=" + std::to_string(t.part.retries + 1) + " HTTP=" + std::to_string(status) +
+          " curl=" + std::to_string(result) + " (" + curl_easy_strerror(result) + ")");
+      // A short chunked response can end without a libcurl error.
+      if (valid || Transient(result, status)) {
+        Retry(t, status, ranges);
+      } else if (status >= 400) {
         throw std::runtime_error("Update download failed: HTTP " + std::to_string(status));
-      throw std::runtime_error("Update download failed");
+      } else {
+        throw std::runtime_error("Update download failed");
+      }
     }
     Check(curl_multi_remove_handle(multi_.get(), handle));
     active_.erase(handle);
     return true;
   }
 
-  void Retry(Transfer& t, long status) {
+  void Retry(Transfer& t, long status, bool ranges) {
     const auto now = Clock::now();
     curl_off_t retry_after = 0;
     curl_easy_getinfo(t.request.get(), CURLINFO_RETRY_AFTER, &retry_after);
@@ -268,7 +400,10 @@ class Download {
     }
     // Several concurrent responses may report the same throttling event.
     // Drain requests already in flight and stop probing for this download.
-    if (status == 429 && !throttled_) {
+    if (ranges && ++failures_ == 2 && concurrency_.limit > 1) {
+      UseSingleConnection();
+      Log("Retrying update ranges with a single connection");
+    } else if (status == 429 && !throttled_) {
       concurrency_.limit = std::max<std::size_t>(1, concurrency_.limit / 2);
       throttled_ = true;
     }
@@ -283,7 +418,10 @@ class Download {
   std::atomic<int>& progress_;
   const std::atomic<bool>& cancel_;
   Clock::time_point deadline_, resume_{};
+  PartialPackage& partial_;
+  const DownloadCallbacks& callbacks_;
   Concurrency concurrency_;
+  unsigned failures_ = 0;
   bool throttled_ = false;
   std::unique_ptr<CURLM, decltype(&curl_multi_cleanup)> multi_{curl_multi_init(),
                                                                curl_multi_cleanup};
@@ -296,19 +434,36 @@ class Download {
 
 void DownloadPackage(const Artifact& artifact, const fs::path& destination,
                      std::atomic<int>& progress, const std::atomic<bool>& cancel,
-                     const HttpProxyRoute& proxy) {
+                     const HttpProxyRoute& proxy, const DownloadCallbacks& callbacks) {
   if (!proxy.valid) throw std::runtime_error("Update proxy configuration unavailable");
   if (!artifact.size || artifact.size > kMaxPackageSize ||
       artifact.url != std::string(kDownloadOrigin) + "/" + artifact.filename)
     throw std::runtime_error("Invalid update request");
   if (!InitializeCurl()) throw std::runtime_error("Cannot initialize update download");
   const auto deadline = Clock::now() + kTimeout;
+  PartialPackage partial(destination, artifact, callbacks);
   const auto run = [&](bool ranges) {
-    return Download(artifact, proxy, progress, cancel, deadline).Run(destination, ranges);
+    return Download(artifact, proxy, progress, cancel, deadline, partial, callbacks).Run(ranges);
   };
-  if (artifact.size <= kMiB || !run(true)) run(false);
-  if (cancel) throw std::runtime_error("Update cancelled");
-  VerifyPackage(destination, artifact);
+  try {
+    if (artifact.size <= kMiB || !run(true)) run(false);
+    if (cancel) throw std::runtime_error("Update cancelled");
+  } catch (const TransientDownloadError&) {
+    partial.Interrupted(progress);
+    throw;
+  } catch (...) {
+    if (cancel) partial.Interrupted(progress);
+    else partial.Discard();
+    throw;
+  }
+  try {
+    if (callbacks.verifying) callbacks.verifying();
+    VerifyPackage(destination, artifact);
+  } catch (...) {
+    partial.Discard();
+    throw;
+  }
+  partial.RemoveMap();
   progress = 100;
 }
 }  // namespace crossdesk::updater
