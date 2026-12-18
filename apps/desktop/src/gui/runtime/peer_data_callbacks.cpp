@@ -348,8 +348,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props && source_id == props->control_data_label_ && !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionConnected) {
       std::lock_guard lock(props->display_resolution_mutex_);
-      const auto confirmed = props->display_resolution_.Complete(
-          remote_action.resolution_change, std::move(remote_action.display_resolutions));
+      auto& state = props->display_resolution_;
+      const auto& change = remote_action.resolution_change;
+      if (!state.Matches(change)) {
+        LOG_WARN("Display resolution: ignoring stale reply request={} slot={}",
+                 change.request_id, change.display_id);
+        return;
+      }
+      const auto confirmed = state.Complete(change, std::move(remote_action.display_resolutions));
+      const auto* actual = FindResolutionDisplay(state.displays, change);
+      LOG_INFO("Display resolution: reply request={} slot={} requested={}x{} accepted={} "
+               "present={} current={}x{} pending={}", change.request_id, change.display_id,
+               change.resolution.width, change.resolution.height, change.accepted, actual != nullptr,
+               actual ? actual->current.width : 0, actual ? actual->current.height : 0, state.pending);
       if (confirmed && !runtime->remote_display_settings_.RememberResolution(
                            props->device_preference_key_, *confirmed))
         LOG_WARN("Could not save remote display resolution");
@@ -594,7 +605,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (is_client_mode) {
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->display_resolution_mutex_);
-        props->display_resolution_.displays = std::move(remote_action.display_resolutions);
+        auto& state = props->display_resolution_;
+        if (const auto confirmed = state.UpdateDisplays(std::move(remote_action.display_resolutions))) {
+          LOG_INFO("Display resolution: request={} confirmed by host information",
+                   state.requested.request_id);
+          if (!runtime->remote_display_settings_.RememberResolution(props->device_preference_key_, *confirmed))
+            LOG_WARN("Could not save remote display resolution");
+        }
       }
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);

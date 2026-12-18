@@ -45,8 +45,10 @@ void GuiRuntime::QueueDisplayResolutionChange(
   if (events.get() != source || !IsAuthorizedController(id))
     return;
   std::lock_guard lock(display_resolution_commands_mutex_);
-  if (display_resolution_commands_.size() >= 32)
+  if (display_resolution_commands_.size() >= kMaxDisplayResolutionCommands) {
+    LOG_WARN("Display resolution: request={} slot={} queue full", change.request_id, change.display_id);
     return;
+  }
   display_resolution_commands_.push_back({id, events, change, epoch});
 }
 
@@ -91,12 +93,17 @@ bool GuiRuntime::DisplayResolutionsReadyForCapture(const std::string &id) {
 }
 
 bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &change,
-                                            std::optional<DisplayResolution> pixel_size) {
+    std::optional<DisplayResolution> pixel_size, DisplayResolutionRestoration::Restore *rollback) {
   const auto available = QueryHostDisplayResolutions();
   const auto selected = std::find_if(available.begin(), available.end(),
       [&](const auto &info) { return SupportsDisplayResolution(info, change); });
   // Unsupported or stale requests must never create a restoration record.
-  if (selected == available.end()) return false;
+  if (selected == available.end()) {
+    if (change.request_id)
+      LOG_WARN("Display resolution: request={} slot={} {}", change.request_id, change.display_id,
+               FindResolutionDisplay(available, change) ? "unsupported mode" : "target unavailable or replaced");
+    return false;
+  }
   if (pixel_size && !selected->pixel_size) return false;
   if (selected->current == change.resolution &&
       (!pixel_size || selected->pixel_size == pixel_size)) return true;
@@ -108,10 +115,22 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   };
 #endif
 #ifdef _WIN32
-  if (!IsCurrentSessionUserDesktopActive()) return false;
-  return display_resolution_restoration_.Apply(change.display_key,
+  if (!IsCurrentSessionUserDesktopActive()) {
+    LOG_WARN("Display resolution: request={} user desktop inactive", change.request_id);
+    return false;
+  }
+  bool attempted = false;
+  const bool applied = display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureWindowsDisplayResolution(displays, change); },
-      [&] { return ApplyWindowsDisplayResolution(displays, change, prepare); });
+      [&] {
+        attempted = true;
+        return ApplyWindowsDisplayResolution(displays, change, prepare, rollback != nullptr);
+      },
+      rollback);
+  if (!attempted)
+    LOG_WARN("Display resolution: request={} cannot preserve original mode for restoration",
+             change.request_id);
+  return applied;
 #elif defined(__APPLE__)
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureMacDisplayResolution(displays, change); },
@@ -152,6 +171,53 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
     LOG_WARN("Could not restore every display mode; will retry while idle");
   next_display_resolution_poll_ = 0;
 }
+
+#ifdef _WIN32
+// Only a matching native mode in the reply confirms a live change. Returning
+// false keeps the same command at the front of the queue for a later tick.
+bool GuiRuntime::VerifyWindowsDisplayResolution(PendingDisplayResolution &command,
+                                                RemoteAction &reply) {
+  constexpr uint64_t kRetryMs = 100;
+  auto &change = reply.resolution_change;
+  const auto &displays = reply.display_resolutions;
+  const auto *actual = FindResolutionDisplay(displays, change);
+  change.accepted = actual && actual->current == change.resolution;
+  if (change.accepted) {
+    if (command.rollback) display_resolution_restoration_.Commit(change.display_key);
+    return true;
+  }
+
+  const auto now = SDL_GetTicks();
+  const bool expired = now >= command.verify_until;
+  if (!command.next_check || expired) {
+    const bool present = std::any_of(displays.begin(), displays.end(),
+        [&](const auto &display) { return display.display_id == change.display_id; });
+    LOG_INFO("Display resolution: request={} slot={} verification={} reason={} current={}x{}",
+             change.request_id, change.display_id, expired ? "timeout" : "pending",
+             actual ? "mode mismatch" : present ? "different device" : "output unavailable",
+             actual ? actual->current.width : 0, actual ? actual->current.height : 0);
+  }
+  if (!expired) {
+    command.next_check = std::min(now + kRetryMs, command.verify_until);
+    return false;
+  }
+
+  if (!command.rollback) return true;
+  if (!IsCurrentSessionUserDesktopActive()) {
+    LOG_WARN("Display resolution: request={} skipping rollback on inactive desktop",
+             change.request_id);
+    return true;
+  }
+  // The saved callback checks the native identity again before restoring.
+  {
+    std::lock_guard lock(native_display_resolution_mutex);
+    const bool restored = command.rollback();
+    LOG_WARN("Display resolution: request={} rollback={}", change.request_id, restored);
+  }
+  reply.display_resolutions = QueryHostDisplayResolutions();
+  return true;
+}
+#endif
 
 void GuiRuntime::HandleDisplayResolutionChanges() {
   // Recover before a fast reconnect can establish a new baseline. The
@@ -239,42 +305,77 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   // changes and withhold geometry polls until the isolated frame is confirmed.
   if (DeferDisplayPublication()) return;
 #endif
-  std::deque<PendingDisplayResolution> commands;
-  {
-    std::lock_guard lock(display_resolution_commands_mutex_);
-    commands.swap(display_resolution_commands_);
-  }
-  for (const auto &command : commands) {
+  // Keep requests ordered while the Windows driver settles. Never sleep on
+  // the application thread or repeat a successful ChangeDisplaySettingsExW.
+  std::optional<std::vector<DisplayResolutionInfo>> latest;
+  const auto poll_epoch = display_resolution_epoch_.load();
+  for (size_t budget = kMaxDisplayResolutionCommands; budget > 0; --budget) {
+    PendingDisplayResolution command;
+    {
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      if (display_resolution_commands_.empty()) break;
+      if (SDL_GetTicks() < display_resolution_commands_.front().next_check) return;
+      command = std::move(display_resolution_commands_.front());
+      display_resolution_commands_.pop_front();
+    }
     RestoreHostDisplayResolutions();
     const auto source = command.source.lock();
-    if (stopping_ || command.epoch != display_resolution_epoch_.load() ||
-        !source || !source->IsActive() ||
-        source != ControllerEvents(command.remote_id) ||
-        !IsAuthorizedController(command.remote_id))
-      continue;
+    const auto active = [&] {
+      return !stopping_ && command.epoch == display_resolution_epoch_.load() &&
+             source && source->IsActive() && source == ControllerEvents(command.remote_id) &&
+             IsAuthorizedController(command.remote_id);
+    };
+    if (!active()) continue;
     RemoteAction reply;
     reply.type = ControlType::display_resolution_status;
-    reply.resolution_change = command.change;
-    reply.resolution_change.accepted = ApplyHostDisplayResolution(command.change);
-    if (reply.resolution_change.accepted) {
-      // An explicit change wins over a remembered mode still waiting to be applied.
-      std::lock_guard lock(display_resolution_commands_mutex_);
-      for (auto &[_, startup] : initial_display_resolutions_) {
-        std::erase_if(startup.state.preferences, [&](const auto &preference) {
-          return preference.display_key == command.change.display_key;
-        });
+    auto &change = reply.resolution_change;
+    change = command.change;
+    if (!command.next_check) {
+      LOG_INFO("Display resolution: request={} slot={} requested={}x{}", change.request_id,
+               change.display_id, change.resolution.width, change.resolution.height);
+#ifdef _WIN32
+      constexpr uint64_t kVerificationTimeoutMs = 1500;
+      change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &command.rollback);
+      if (change.accepted) command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
+#else
+      change.accepted = ApplyHostDisplayResolution(change);
+#endif
+      if (change.accepted) {
+        // An explicit change wins over a remembered mode still waiting to be applied.
+        std::lock_guard lock(display_resolution_commands_mutex_);
+        for (auto &[_, startup] : initial_display_resolutions_) {
+          std::erase_if(startup.state.preferences, [&](const auto &preference) {
+            return preference.display_key == change.display_key;
+          });
+        }
       }
     }
     reply.display_resolutions = QueryHostDisplayResolutions();
+    if (!active()) continue;
+#ifdef _WIN32
+    if (command.verify_until && !VerifyWindowsDisplayResolution(command, reply)) {
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      display_resolution_commands_.push_front(std::move(command));
+      return;
+    }
+#endif
+    const auto *actual = FindResolutionDisplay(reply.display_resolutions, change);
     const auto message = reply.to_json();
-    SendControllerData(command.remote_id, message.data(), message.size(),
-                       control_data_label_.c_str());
+    const int result = SendControllerData(command.remote_id, message.data(), message.size(),
+                                          control_data_label_.c_str());
+    LOG_INFO("Display resolution: request={} slot={} accepted={} present={} current={}x{} send={}",
+             change.request_id, change.display_id, change.accepted, actual != nullptr,
+             actual ? actual->current.width : 0, actual ? actual->current.height : 0, result);
+    if (result != 0)
+      LOG_WARN("Display resolution: request={} status send failed, ret={}", change.request_id, result);
+    latest = std::move(reply.display_resolutions);
     next_display_resolution_poll_ = 0;
   }
   // The transport can disconnect while a synchronous native mode switch is
   // in progress. Restore that change on this tick as well.
   RestoreHostDisplayResolutions();
   const auto now = SDL_GetTicks();
+  bool geometry_changed = false;
 #if defined(__linux__) && !defined(__OHOS__)
   const auto generation = ScreenCapturerX11::DisplayGeneration();
   if (now < next_display_resolution_poll_ && generation == last_randr_generation_)
@@ -282,7 +383,10 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   last_randr_generation_ = generation;
   next_display_resolution_poll_ = now + 30000;
 #else
-  if (now < next_display_resolution_poll_)
+#ifdef _WIN32
+  geometry_changed = display_geometry_changed_.exchange(false);
+#endif
+  if (!geometry_changed && now < next_display_resolution_poll_)
     return;
   next_display_resolution_poll_ = now + 2000;
 #endif
@@ -292,13 +396,15 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
 #ifdef _WIN32
   if (DeferDisplayPublication()) return;
 #endif
-  auto current = QueryHostDisplayResolutions();
-  if (current == last_display_resolutions_)
-    return;
+  // Polling and host information must not sample different modes during a
+  // topology transition. Reuse the verified reply when one was just sent.
+  auto current = latest && poll_epoch == display_resolution_epoch_.load()
+      ? std::move(*latest) : QueryHostDisplayResolutions();
+  if (!geometry_changed && current == last_display_resolutions_) return;
   last_display_resolutions_ = std::move(current);
   // Re-advertise after local changes/hotplug as well as remote requests. The
   // optional host-info extension is harmless to pre-feature controllers.
-  const auto message = BuildHostInformation();
+  const auto message = BuildHostInformation(false, {}, &last_display_resolutions_);
   for (const auto &id : controllers) {
     if (IsAuthorizedController(id))
       SendHostInformation(id, message);

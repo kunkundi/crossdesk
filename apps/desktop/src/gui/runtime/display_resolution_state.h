@@ -11,6 +11,15 @@
 
 namespace crossdesk {
 
+inline const DisplayResolutionInfo *FindResolutionDisplay(
+    const std::vector<DisplayResolutionInfo> &displays,
+    const DisplayResolutionChange &change) {
+  for (const auto &display : displays)
+    if (display.display_id == change.display_id && display.display_key == change.display_key)
+      return &display;
+  return nullptr;
+}
+
 // Guarded by RemoteSession::display_resolution_mutex_. The current selection
 // always comes from the host, never from an unacknowledged request.
 struct DisplayResolutionState {
@@ -41,34 +50,42 @@ struct DisplayResolutionState {
     return false;
   }
 
-  std::optional<DisplayResolutionPreference> Complete(const DisplayResolutionChange &response,
-                std::vector<DisplayResolutionInfo> actual) {
-    if (response.request_id != requested.request_id ||
-        response.display_id != requested.display_id ||
-        response.display_key != requested.display_key ||
-        !(response.resolution == requested.resolution))
-      return std::nullopt;
+  // Older hosts can accept a change before the driver reports the new mode.
+  // Only an explicit acceptance allows a later host snapshot to confirm it.
+  std::optional<DisplayResolutionPreference> UpdateDisplays(
+      std::vector<DisplayResolutionInfo> actual) {
     displays = std::move(actual);
+    if (!pending || !requested.accepted) return std::nullopt;
+    const auto *display = FindResolutionDisplay(displays, requested);
+    if (!display || !(display->current == requested.resolution)) return std::nullopt;
     pending = false;
-    failed = !response.accepted;
-    if (response.accepted) {
-      const auto found = std::find_if(
-          displays.begin(), displays.end(), [&](const auto &display) {
-            return display.display_id == response.display_id &&
-                   display.display_key == response.display_key &&
-                   display.current == response.resolution;
-          });
-      if (found != displays.end()) return found->CurrentPreference();
-      failed = true;
-    }
-    return std::nullopt;
+    failed = false;
+    return display->CurrentPreference();
   }
 
-  void Expire(uint64_t now) {
+  bool Matches(const DisplayResolutionChange &response) const {
+    return pending && response.request_id == requested.request_id &&
+           response.display_id == requested.display_id &&
+           response.display_key == requested.display_key &&
+           response.resolution == requested.resolution;
+  }
+
+  std::optional<DisplayResolutionPreference> Complete(const DisplayResolutionChange &response,
+                std::vector<DisplayResolutionInfo> actual) {
+    if (!Matches(response)) return std::nullopt;
+    requested.accepted = response.accepted;
+    pending = response.accepted;
+    failed = !response.accepted;
+    return UpdateDisplays(std::move(actual));
+  }
+
+  bool Expire(uint64_t now) {
     if (pending && now - request_tick >= 10000) {
       pending = false;
       failed = true;
+      return true;
     }
+    return false;
   }
 };
 

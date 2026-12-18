@@ -841,10 +841,11 @@ bool GuiRuntime::SupportsClipboardWriteAck() const {
 }
 
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
-    const std::vector<DisplayResolutionPreference>& preferences) {
+    const std::vector<DisplayResolutionPreference>& preferences,
+    const std::vector<DisplayResolutionInfo>* resolutions) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
-  action.display_resolutions = QueryHostDisplayResolutions();
+  action.display_resolutions = resolutions ? *resolutions : QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
 #ifndef __OHOS__

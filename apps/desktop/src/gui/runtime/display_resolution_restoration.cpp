@@ -100,6 +100,22 @@ bool DisplayResolutionRestoration::Prepare(const std::string& key, DisplayModeRe
   return false;
 }
 
+void DisplayResolutionRestoration::Commit(const std::string& key) {
+  auto it = records_.find(key);
+  if (it != records_.end() && !it->second.previous.empty()) {
+    it->second.previous.clear();
+    Save();
+  }
+}
+
+bool DisplayResolutionRestoration::RestoreOriginal(const std::string& key) {
+  const auto it = originals_.find(key);
+  if (it == originals_.end() || !it->second()) return false;
+  originals_.erase(it);
+  if (records_.erase(key)) Save();
+  return true;
+}
+
 bool DisplayResolutionRestoration::RestoreAll() {
   // Live callbacks retain the exact native mode. Only orphaned entries need
   // to resolve the display again and check for intervening local changes.

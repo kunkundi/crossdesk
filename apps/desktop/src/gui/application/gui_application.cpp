@@ -3766,8 +3766,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       action.resolution_change = state.requested;
     }
     const auto message = action.to_json();
-    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                    props->control_data_label_.c_str()) != 0) {
+    const int result = MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                                    props->control_data_label_.c_str());
+    if (result != 0) {
+      LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
+               action.resolution_change.request_id, action.resolution_change.display_id, result);
       std::lock_guard lock(props->display_resolution_mutex_);
       if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
         props->display_resolution_.pending = false;
@@ -6976,7 +6979,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   {
     std::lock_guard lock(props->display_resolution_mutex_);
     auto& state = props->display_resolution_;
-    state.Expire(SDL_GetTicks());
+    if (state.Expire(SDL_GetTicks())) {
+      const auto& request = state.requested;
+      LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
+               request.request_id, request.display_id, request.resolution.width,
+               request.resolution.height, request.accepted ? "matching mode" : "host reply");
+    }
     view.resolution_choices = {};
     int selected = -1;
     std::vector<slint::SharedString> resolutions;

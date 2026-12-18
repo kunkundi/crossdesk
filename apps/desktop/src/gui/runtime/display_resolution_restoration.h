@@ -29,16 +29,20 @@ public:
   void Load(const std::filesystem::path& path, Recover recover);
   bool Prepare(const std::string& key, DisplayModeRecord record);
 
+  // A live Windows change can need several application ticks to verify.
+  // Retain both the session baseline and the immediately preceding mode
+  // until the caller commits the change or runs its rollback.
   template <typename Capture, typename Change>
-  bool Apply(const std::string &key, Capture capture, Change change) {
+  bool Apply(const std::string &key, Capture capture, Change change,
+             Restore *rollback = nullptr) {
     if (Initialized() && !recover_) return false;
     if (originals_.count(key)) {
-      const bool accepted = change();
-      auto it = records_.find(key);
-      if (accepted && it != records_.end() && !it->second.previous.empty()) {
-        it->second.previous.clear();
-        Save();
+      if (rollback) {
+        *rollback = capture();
+        if (!*rollback) return false;
       }
+      const bool accepted = change();
+      if (accepted && !rollback) Commit(key);
       return accepted;
     }
     // Do not overwrite an unresolved record from a previous process.
@@ -51,17 +55,17 @@ public:
     // rollback might fail. Subsequent requests never replace this baseline.
     originals_.emplace(key, std::move(restore));
     const bool accepted = change();
-    if (!accepted && originals_.at(key)()) {
-      originals_.erase(key);
-      if (records_.erase(key)) Save();
-    }
+    if (!accepted) RestoreOriginal(key);
+    else if (rollback) *rollback = [this, key] { return RestoreOriginal(key); };
     return accepted;
   }
 
+  void Commit(const std::string& key);
   bool RestoreAll();
   bool Empty() const { return originals_.empty() && records_.empty() && !dirty_; }
 
 private:
+  bool RestoreOriginal(const std::string& key);
   bool Save();
   std::map<std::string, Restore> originals_;
   std::filesystem::path path_;
