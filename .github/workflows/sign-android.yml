@@ -72,7 +72,7 @@ jobs:
 
       - name: Download unsigned build artifact
         if: github.event_name != 'workflow_dispatch' || inputs.version != ''
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crossdesk-android-arm64-unsigned-${{ steps.version.outputs.version }}
           path: unsigned
@@ -96,13 +96,13 @@ jobs:
             --pattern "crossdesk-android-arm64-unsigned-${APK_VERSION}.apk" --dir unsigned
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v5.7.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android signing tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v3.2.2
         with:
           packages: "build-tools;36.0.0"
 
@@ -137,7 +137,7 @@ jobs:
             "${crossdesk_output}/crossdesk-android-arm64-${APK_VERSION}.apk"
 
       - name: Upload signed Release APK
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: crossdesk-android-arm64-${{ steps.version.outputs.version }}
           path: ${{ runner.temp }}/crossdesk-android-signed/*.apk
