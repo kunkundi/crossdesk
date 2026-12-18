@@ -393,11 +393,15 @@ class WindowsVirtualCameraBackend final : public VirtualCameraBackend {
         header.fps_num = vcam::kWireFpsNum;
         header.fps_den = vcam::kWireFpsDen;
         std::vector<uint8_t> packet(sizeof(header));
-        if (frame && frame->bytes.size() == vcam::kWireFrameBytes &&
-            frame->width == vcam::kWireWidth && frame->height == vcam::kWireHeight) {
+        const bool has_frame = frame && frame->bytes.size() == vcam::kWireFrameBytes &&
+                               frame->width == vcam::kWireWidth &&
+                               frame->height == vcam::kWireHeight;
+        // Send payload only when a new frame is available; otherwise return
+        // an empty valid header so the source keeps its previous frame
+        // without copying 460 KB per request.
+        if (has_frame && frame->sequence != last_sequence) {
           header.flags = static_cast<uint16_t>(
-              vcam::kFlagFrameValid |
-              (frame->sequence != last_sequence ? vcam::kFlagNewFrame : 0));
+              vcam::kFlagFrameValid | vcam::kFlagNewFrame);
           header.byte_length = static_cast<uint32_t>(frame->bytes.size());
           header.sequence = frame->sequence;
           header.timestamp_qpc = frame->qpc;

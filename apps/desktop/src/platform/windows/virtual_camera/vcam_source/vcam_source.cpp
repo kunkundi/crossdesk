@@ -233,7 +233,11 @@ class FramePipeClient {
             latest_ = payload;
             has_frame_ = true;
           }
-        } else if (running_.load()) {
+        }
+        // The host returns the payload only for a new frame. Poll at roughly
+        // twice the stream rate so RequestSample always has a recent frame
+        // without busy-looping the pipe.
+        if (running_.load()) {
           std::this_thread::sleep_for(std::chrono::milliseconds(kFrameIntervalMs));
         }
       }
