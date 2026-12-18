@@ -30,6 +30,10 @@ public:
   // RenderingSetup and RenderingTeardown notifier states respectively.
   bool Setup();
   void Teardown();
+#if defined(_WIN32)
+  // Called with the window's GL context current, including idle repaints.
+  void SetWindowMoving(bool moving);
+#endif
   bool IsReady() const override;
   bool IsActive() const override;
   bool HasPendingFrame(std::string_view remote_id) const;

@@ -19,6 +19,8 @@
 #elif !defined(__OHOS__)
 #if defined(_WIN32)
 #include <windows.h>
+
+#include "platform/windows/gui/stream_titlebar.h"
 #endif
 #include <GL/gl.h>
 
@@ -159,6 +161,15 @@ struct SlintVideoPresenter<Window>::Impl : std::enable_shared_from_this<Impl> {
             }
             return;
           }
+
+#if defined(_WIN32)
+          if (state == slint::RenderingState::BeforeRendering && opengl_renderer) {
+            // Leave the move completion for the work-area check on the UI tick.
+            const auto move = stream ? PollWindowsStreamMove(*stream, /*consume_finished=*/false)
+                                     : WindowsStreamMove::Idle;
+            opengl_renderer->SetWindowMoving(move == WindowsStreamMove::Active);
+          }
+#endif
 
           // Slint can still repaint during minimize, independent of the
           // video scheduler. Keep both native and fallback uploads pending.

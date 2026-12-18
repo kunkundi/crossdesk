@@ -13,7 +13,9 @@
 
 #include <GL/gl.h>
 #include <GL/glext.h>
-#if defined(__linux__)
+#if defined(_WIN32)
+#include <GL/wglext.h>
+#elif defined(__linux__)
 #include <GL/glx.h>
 #endif
 
@@ -25,6 +27,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -496,6 +499,10 @@ struct OpenGlVideoRenderer::Impl {
   D3D11OpenGlVideo d3d_video;
   GLuint displayed_d3d_texture = 0;
   std::atomic<bool> d3d_cpu_fallback{false};
+  HWND swap_window = nullptr;
+  PFNWGLGETSWAPINTERVALEXTPROC get_swap_interval = nullptr;
+  PFNWGLSWAPINTERVALEXTPROC set_swap_interval = nullptr;
+  std::optional<int> saved_swap_interval;
 #endif
   GLuint scale_framebuffer = 0;
   std::array<GLuint, 2> scale_textures{};
@@ -889,6 +896,8 @@ struct OpenGlVideoRenderer::Impl {
 #if defined(_WIN32)
     displayed_d3d_texture = 0;
     d3d_cpu_fallback = false;
+    swap_window = nullptr;
+    saved_swap_interval.reset();
 #endif
     scale_framebuffer = 0;
     scale_textures = {};
@@ -918,6 +927,13 @@ bool OpenGlVideoRenderer::Setup() {
   }
   impl_->ready.store(false, std::memory_order_release);
   impl_->ResetGlHandles();
+#if defined(_WIN32)
+  if (const HDC dc = wglGetCurrentDC();
+      dc && LoadOpenGlFunction(&impl_->get_swap_interval, "wglGetSwapIntervalEXT") &&
+      LoadOpenGlFunction(&impl_->set_swap_interval, "wglSwapIntervalEXT")) {
+    impl_->swap_window = WindowFromDC(dc);
+  }
+#endif
   if (!impl_->gl.Load()) {
     LOG_WARN("OpenGL NV12 underlay unavailable: required functions missing");
     return false;
@@ -1258,9 +1274,28 @@ void main() {
   return true;
 }
 
+#if defined(_WIN32)
+void OpenGlVideoRenderer::SetWindowMoving(bool moving) {
+  // WGL swap intervals belong to the drawable. A different stream may have
+  // rendered since the move message, so only change our own current window.
+  auto &saved = impl_->saved_swap_interval;
+  if (!impl_->swap_window || moving == saved.has_value()) return;
+  const HDC dc = wglGetCurrentDC();
+  if (!dc || WindowFromDC(dc) != impl_->swap_window) return;
+
+  if (moving) {
+    const int interval = impl_->get_swap_interval();
+    if (interval == 0 || impl_->set_swap_interval(0)) saved = interval;
+  } else if (*saved == 0 || impl_->set_swap_interval(*saved)) {
+    saved.reset();
+  }
+}
+#endif
+
 void OpenGlVideoRenderer::Teardown() {
   impl_->ready.store(false, std::memory_order_release);
 #if defined(_WIN32)
+  SetWindowMoving(false);
   impl_->d3d_video.Reset();
 #endif
   if (impl_->scale_framebuffer != 0) {

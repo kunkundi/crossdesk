@@ -89,6 +89,7 @@ struct Titlebar {
   slint::ComponentWeakHandle<Window> stream;
   WindowsStreamMove move = WindowsStreamMove::Idle;
   bool resizing = false;
+  bool changing_dpi = false;
   int height = 0;
   UINT dpi = 0;
   DWORD frame_style = 0;
@@ -202,6 +203,15 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     reinterpret_cast<STYLESTRUCT*>(lparam)->styleNew &= ~WS_CAPTION;
   }
   const bool framed = (style & WS_THICKFRAME) != 0;
+  if (message == WM_DPICHANGED && framed && !IsZoomed(window) && !IsIconic(window)) {
+    // Winit synchronously moves and resizes the frame inside WM_DPICHANGED.
+    const bool previous = std::exchange(bar->changing_dpi, true);
+    const auto result = DefSubclassProc(window, message, wparam, lparam);
+    DWORD_PTR current = 0;
+    if (GetWindowSubclass(window, TitlebarProc<Window>, id, &current) && current == data)
+      bar->changing_dpi = previous;
+    return result;
+  }
   if (framed && message == WM_NCHITTEST && bar->height > 0) {
     if (auto stream = bar->stream.lock()) {
       const auto hit = HitTest(window, **stream, *bar, lparam);
@@ -218,12 +228,12 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
         FitMaximizedFrame(window, style, pos);
         return result;
       }
-      // Winit reapplies the client size when Slint changes its minimum height.
-      // Its async size request includes both borders, but only the bottom one
-      // remains outside the client. Do not adjust interactive or saved bounds.
-      constexpr UINT resize = SWP_ASYNCWINDOWPOS | SWP_NOMOVE;
+      // Winit includes both sizing borders in its async client-size requests
+      // and DPI moves. Our client extends through the top one (WM_NCCALCSIZE).
+      constexpr UINT async_resize = SWP_ASYNCWINDOWPOS | SWP_NOMOVE;
+      const bool dpi_move = bar->changing_dpi && !(pos.flags & SWP_NOMOVE);
       RECT frame{};
-      if ((pos.flags & (resize | SWP_NOSIZE)) == resize &&
+      if (!(pos.flags & SWP_NOSIZE) && (dpi_move || (pos.flags & async_resize) == async_resize) &&
           AdjustWindowRectExForDpi(&frame, style, FALSE, GetWindowLongW(window, GWL_EXSTYLE),
                                    GetDpiForWindow(window)))
         pos.cy += frame.top;
@@ -254,6 +264,9 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     case WM_ENTERSIZEMOVE:
       bar->move = WindowsStreamMove::Active;
       bar->resizing = false;
+      // Apply the swap interval with this window's GL context current, even
+      // when a static desktop isn't scheduling video frames.
+      RedrawWindow(window, nullptr, nullptr, RDW_INTERNALPAINT);
       break;
     case WM_SIZING:
       bar->resizing = true;
@@ -261,6 +274,7 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     case WM_EXITSIZEMOVE:
       // Defer placement to the UI tick, after Windows has settled the frame and DPI.
       bar->move = bar->resizing ? WindowsStreamMove::Resized : WindowsStreamMove::Moved;
+      RedrawWindow(window, nullptr, nullptr, RDW_INTERNALPAINT);
       break;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
@@ -290,18 +304,19 @@ void ResetCaptionFrame(HWND window) {
 }  // namespace
 
 template <typename Window>
-WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<Window>& stream) {
+WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<Window>& stream,
+                                        bool consume_finished) {
   const HWND window = stream->window().win32_hwnd();
   if (!window) return WindowsStreamMove::Idle;
   DWORD_PTR data = 0;
   if (!GetWindowSubclass(window, TitlebarProc<Window>, kTitlebarSubclassId, &data))
     return NativeMoveState(window);
   auto& move = reinterpret_cast<Titlebar<Window>*>(data)->move;
-  if (move == WindowsStreamMove::Active) return move;
+  if (!consume_finished || move == WindowsStreamMove::Active) return move;
   return std::exchange(move, WindowsStreamMove::Idle);
 }
-template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::StreamWindow>&);
-template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::DisplayWindow>&);
+template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::StreamWindow>&, bool);
+template WindowsStreamMove PollWindowsStreamMove(const slint::ComponentHandle<ui::DisplayWindow>&, bool);
 
 template <typename Window>
 void InitializeWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream) {
