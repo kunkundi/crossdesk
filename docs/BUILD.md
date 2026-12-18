@@ -221,7 +221,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 --CROSSDESK_PORTABLE=true/false: 构建便携版本，默认不启用
 --CROSSDESK_VERSION=xxx: 指定 CrossDesk 的版本
 --CROSSDESK_UPDATE_PUBLIC_KEY=xxx: 可选的 Ed25519 更新验签公钥，64 个小写十六进制字符；默认为空，不启用应用内更新
---MINIRTC_ENABLE_AOM=true/false: 启用原生连接的 libaom AV1 分层发送（L2T2），默认关闭。接收分层视频使用 dav1d，无需开启此选项。
+--MINIRTC_ENABLE_AOM=true/false: 启用原生连接的 libaom AV1 双空间层发送（L2T2），默认关闭。SVT-AV1 双时域层发送（L1T2）和 dav1d 接收均无需开启此选项。
 
 # 示例
 xmake f --CROSSDESK_VERSION=1.4.3 --USE_CUDA=true

@@ -570,10 +570,11 @@ See [LGPLv3 section 4](https://www.gnu.org/licenses/lgpl-3.0.html) and
 
 ## Optional codecs
 
-MiniRTC uses dav1d to receive layered AV1 from a compatible native peer.
-The default iOS build includes this decoder. Set the `MINIRTC_ENABLE_AOM`
+MiniRTC uses dav1d to receive AV1 spatial layers from a compatible native peer.
+The default iOS build includes this decoder and supports temporal filtering
+with SVT-AV1. Set the `MINIRTC_ENABLE_AOM`
 environment variable or Xcode build setting to `true` to include libaom in the
-merged native archive for AV1 SVC sending.
+merged native archive for sending two AV1 spatial layers.
 
 ## Privacy choices
 
