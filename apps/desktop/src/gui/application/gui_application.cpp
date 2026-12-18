@@ -7059,10 +7059,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
 
-  stream->set_stats_fps(UiText(std::to_string(props->fps_)));
   if (props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
-    stream->set_stats_decode_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
+    stream->set_stats_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();

@@ -266,7 +266,7 @@ After connecting, open **Video settings** (the sliders icon) to change quality (
 
 The desktop controller remembers the quality and target frame rate confirmed by each host. For example, choosing 120 FPS requests that rate again after a reconnect or controller restart. A host that supports only 30 / 60 FPS receives a request for at most 60 FPS.
 
-In Network status, Display FPS shows how many new frames the window presents each second. Hover over the label or its value to see the target FPS acknowledged by the host and the rate at which the controller receives decoded frames. An idle desktop may produce few or no new frames. Use continuously moving content to test high refresh rates. For example, if the target and decode rates are near 120 while display FPS stays near 60, check the controller’s display refresh rate and rendering path.
+In Network status, Frame rate shows how many decoded video frames the controller receives each second. Hover over the label or its value to see the target FPS acknowledged by the host. An idle desktop may produce few or no new frames. Use continuously moving content to test high frame rates.
 
 You can use the Back and Forward mouse buttons in remote apps across Windows, macOS, Linux (X11 and Wayland), and HarmonyOS PC. Both devices must support side buttons. The remote app determines what each button does. During DeskHub group control, only hosts that support side buttons receive these events.
 

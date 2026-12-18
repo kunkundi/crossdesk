@@ -92,8 +92,7 @@ export global StreamStrings {
     in-out property <string> stats-in: "In";
     in-out property <string> stats-out: "Out";
     in-out property <string> stats-loss-rate: "Loss Rate";
-    in-out property <string> display-fps-label: "Display FPS";
-    in-out property <string> decode-fps-label: "Decode FPS";
+    in-out property <string> fps-label: "Frame rate";
     in-out property <string> target-fps-label: "Target FPS";
     in-out property <string> stats-resolution: "Res";
     in-out property <string> stats-video-latency: "Video latency";
@@ -1272,8 +1271,7 @@ export component StreamWindow inherits Window {
     }
     in property <bool> stats-visible: false;
     in property <[NetworkStatsRow]> stats-rows;
-    in property <string> stats-fps: "0";
-    in property <string> stats-decode-fps: "—";
+    in property <string> stats-fps: "—";
     in property <string> stats-target-fps: "—";
     in property <string> stats-resolution: "";
     in property <string> stats-video-latency: "—";
@@ -2374,7 +2372,7 @@ export component StreamWindow inherits Window {
                     0px, video.width - self.width);
 
                 left-label-width-probe := Text {
-                    text: StreamStrings.display-fps-label + "\n" + StreamStrings.stats-video-latency
+                    text: StreamStrings.fps-label + "\n" + StreamStrings.stats-video-latency
                         + "\n" + StreamStrings.stats-connection-mode;
                     font-size: ImGuiFontStyle.small;
                 }
@@ -2589,7 +2587,7 @@ export component StreamWindow inherits Window {
                             : StreamStrings.stats-encryption-disabled,
                     ];
                     for label[index] in [
-                        StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
+                        StreamStrings.fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
                         StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
                         StreamStrings.stats-encryption,
                     ]: Rectangle {
@@ -2684,18 +2682,12 @@ export component StreamWindow inherits Window {
                     y: clamp(self.pointer-y + 16px + self.height <= video.height - 4px
                         ? self.pointer-y + 16px : self.pointer-y - self.height - 8px,
                         4px, video.height - self.height - 4px) - stats-panel.y;
-                    private property <length> label-width: max(target-row.label-text-width, decode-row.label-text-width);
-                    width: self.label-width + max(24px, target-row.value-text-width, decode-row.value-text-width) + 28px;
-                    height: decode-row.y + decode-row.height + 6px;
+                    width: target-row.label-text-width + max(24px, target-row.value-text-width) + 28px;
+                    height: target-row.y + target-row.height + 6px;
                     target-row := DetailPopupRow {
                         x: 10px; y: 6px; width: parent.width - 20px;
                         label: StreamStrings.target-fps-label; value: root.stats-target-fps;
-                        label-width: fps-tip.label-width;
-                    }
-                    decode-row := DetailPopupRow {
-                        x: target-row.x; y: target-row.y + target-row.height; width: target-row.width;
-                        label: StreamStrings.decode-fps-label; value: root.stats-decode-fps;
-                        label-width: fps-tip.label-width;
+                        label-width: self.label-text-width;
                     }
                 }
             }
