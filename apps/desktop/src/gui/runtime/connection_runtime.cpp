@@ -1006,6 +1006,7 @@ void GuiRuntime::ResetRemoteSessionResources(
     std::lock_guard<std::mutex> lock(props->video_frame_mutex_);
     LogVideoFrameDiagnostics(props->remote_id_, props->video_latency_->Reset());
     props->video_frame_timing_ = {};
+    props->video_frame_sequence_ = ++props->video_input_sequence_;
     props->front_frame_.reset();
     props->back_frame_.reset();
     props->thumbnail_frame_.reset();

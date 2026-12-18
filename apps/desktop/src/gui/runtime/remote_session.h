@@ -260,6 +260,9 @@ struct RemoteSession {
   DisplayWindowFrames display_windows_;
   LegacyDisplayInput legacy_display_input_;
   size_t video_size_ = 0;
+  // Assign before conversion. Only publish a completed frame if its
+  // sequence is newer than the last frame or session reset (under the lock).
+  std::atomic<uint64_t> video_input_sequence_{0};
   uint64_t video_frame_sequence_ = 0;
   VideoLatencyFrame video_frame_timing_;
   std::shared_ptr<VideoLatencyStats> video_latency_ =
