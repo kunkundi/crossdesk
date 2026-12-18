@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"更新套件驗證失敗。請從官網下載安裝。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"請允許 CrossDesk 安裝未知應用程式，然後返回重試。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重試或手動安裝。"</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"遠端 macOS 已鎖定"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS 帳號密碼"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"確認使用已填寫的密碼解鎖此 macOS 帳號"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS 拒絕了帳號密碼。請關閉此提示，在遠端登入畫面重試。"</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"無法提交 macOS 密碼。"</string>
 </resources>

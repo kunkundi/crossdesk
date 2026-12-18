@@ -455,7 +455,7 @@ In **View only**, you can follow the pointer on the selected display when the re
 
 | To do this | Choose this mode |
 | --- | --- |
-| Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Mobile controllers support automatic unlock for Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
+| Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Android supports automatic unlock for Windows and macOS; iOS/iPadOS and HarmonyOS mobile controllers currently support Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
 | Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
 | Click a small target precisely | Show the **Virtual mouse**. In relative mode, slide a finger across the video to aim the arrow, then press the virtual left button. |
@@ -556,6 +556,16 @@ These are development builds. Follow the [HarmonyOS build guide](../apps/harmony
 Update both desktop clients. The Linux host must have an existing local GNOME session managed by GDM. Select **Remember password** on the controller. A foreground control connection to the locked desktop prompts for the Linux account password. Select **Sign in automatically next time** to save it in the controller’s system credential store after GDM authenticates the account and the desktop unlocks. The saved password applies to that device and account.
 
 View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Initial sign-in after boot, virtual desktops and other desktop environments are outside the current support scope.
+
+<a id="macos-unlock"></a>
+
+## Unlock macOS when connecting
+
+Desktop controllers and Android controllers support this feature. The macOS host must have an active, logged-in console session that is locked, and CrossDesk must have been granted the **Accessibility** permission. Select **Remember password** when connecting from the controller. When prompted, enter the macOS account password. The password is saved to the controller's system credential store only after the host confirms that the session actually unlocked, and only if **Sign in automatically next time** is selected. The saved credential is bound to that device and macOS account.
+
+The macOS host sends the password once as keyboard input through Accessibility, then waits for the session to unlock. It does not operate Touch ID, Apple Watch, smart cards or verification codes and does not support empty passwords. The lock-screen password field must keep its default focus and be empty. A failed password is not retried automatically; unlock the Mac using the normal local controls instead.
+
+Initial sign-in after boot, the preboot FileVault screen, the sign-in window after logout, non-console sessions during fast user switching and other system sign-in screens are not supported. iOS/iPadOS and HarmonyOS mobile controllers currently still support connection-time automatic unlock for Windows hosts only.
 
 <a id="windows-service"></a>
 

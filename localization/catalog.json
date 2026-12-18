@@ -20354,6 +20354,81 @@
       "tr": "CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin.",
       "he": "יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב.",
       "vi": "Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."
+    },
+    "远端 macOS 已锁屏": {
+      "zh-Hans": "远端 macOS 已锁屏",
+      "en": "Remote macOS session is locked",
+      "ru": "Удалённый сеанс macOS заблокирован",
+      "zh-Hant": "遠端 macOS 已鎖定",
+      "ja": "リモートの macOS はロックされています",
+      "ko": "원격 macOS가 잠겨 있습니다",
+      "de": "Die macOS-Remotesitzung ist gesperrt",
+      "fr": "La session macOS distante est verrouillée",
+      "es": "La sesión remota de macOS está bloqueada",
+      "pt-BR": "A sessão remota do macOS está bloqueada",
+      "tr": "Uzak macOS oturumu kilitli",
+      "he": "הפעלת macOS המרוחקת נעולה",
+      "vi": "Phiên macOS từ xa đã khóa"
+    },
+    "确认使用已填写的密码解锁此 macOS 账号": {
+      "zh-Hans": "确认使用已填写的密码解锁此 macOS 账号",
+      "en": "Confirm use of the saved password for this macOS account",
+      "ru": "Подтвердите использование сохранённого пароля для этой учётной записи macOS",
+      "zh-Hant": "確認使用已填寫的密碼解鎖此 macOS 帳號",
+      "ja": "保存したパスワードでこの macOS アカウントのロックを解除しますか？",
+      "ko": "저장한 암호로 이 macOS 계정의 잠금을 해제할지 확인하세요",
+      "de": "Gespeichertes Passwort für dieses macOS-Konto verwenden?",
+      "fr": "Confirmer l’utilisation du mot de passe enregistré pour ce compte macOS",
+      "es": "Confirma el uso de la contraseña guardada para esta cuenta de macOS",
+      "pt-BR": "Confirme o uso da senha salva para esta conta do macOS",
+      "tr": "Bu macOS hesabı için kayıtlı parolanın kullanımını onaylayın",
+      "he": "יש לאשר שימוש בסיסמה השמורה בחשבון macOS זה",
+      "vi": "Xác nhận dùng mật khẩu đã lưu để mở khóa tài khoản macOS này"
+    },
+    "macOS 账号密码": {
+      "zh-Hans": "macOS 账号密码",
+      "en": "macOS account password",
+      "ru": "Пароль учётной записи macOS",
+      "zh-Hant": "macOS 帳號密碼",
+      "ja": "macOS アカウントのパスワード",
+      "ko": "macOS 계정 암호",
+      "de": "macOS-Kontokennwort",
+      "fr": "Mot de passe du compte macOS",
+      "es": "Contraseña de la cuenta de macOS",
+      "pt-BR": "Senha da conta do macOS",
+      "tr": "macOS hesabı parolası",
+      "he": "סיסמת חשבון macOS",
+      "vi": "Mật khẩu tài khoản macOS"
+    },
+    "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。": {
+      "zh-Hans": "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。",
+      "en": "macOS rejected the account password. Close this message and try again on the remote sign-in screen.",
+      "ru": "macOS отклонила пароль учётной записи. Закройте это сообщение и повторите попытку на удалённом экране входа.",
+      "zh-Hant": "macOS 拒絕了帳號密碼。請關閉此提示，在遠端登入畫面重試。",
+      "ja": "macOS アカウントのパスワードが拒否されました。このメッセージを閉じ、リモートのサインイン画面で再試行してください。",
+      "ko": "macOS에서 계정 암호를 거부했습니다. 이 메시지를 닫고 원격 로그인 화면에서 다시 시도하세요.",
+      "de": "macOS hat das Kontokennwort abgelehnt. Schließen Sie diese Meldung und versuchen Sie es auf dem Remote-Anmeldebildschirm erneut.",
+      "fr": "macOS a refusé le mot de passe du compte. Fermez ce message et réessayez sur l’écran de connexion distant.",
+      "es": "macOS rechazó la contraseña de la cuenta. Cierre este mensaje e inténtelo de nuevo en la pantalla de inicio de sesión remota.",
+      "pt-BR": "O macOS rejeitou a senha da conta. Feche esta mensagem e tente novamente na tela de entrada remota.",
+      "tr": "macOS hesap parolasını reddetti. Bu iletiyi kapatın ve uzak oturum açma ekranında yeniden deneyin.",
+      "he": "macOS דחה את סיסמת החשבון. יש לסגור את ההודעה ולנסות שוב במסך הכניסה המרוחק.",
+      "vi": "macOS đã từ chối mật khẩu tài khoản. Hãy đóng thông báo này và thử lại trên màn hình đăng nhập của thiết bị từ xa."
+    },
+    "无法提交 macOS 密码。": {
+      "zh-Hans": "无法提交 macOS 密码。",
+      "en": "Could not submit the macOS password.",
+      "ru": "Не удалось отправить пароль macOS.",
+      "zh-Hant": "無法提交 macOS 密碼。",
+      "ja": "macOS パスワードを送信できませんでした。",
+      "ko": "macOS 암호를 전송할 수 없습니다.",
+      "de": "Das macOS-Kennwort konnte nicht gesendet werden.",
+      "fr": "Impossible d’envoyer le mot de passe macOS.",
+      "es": "No se pudo enviar la contraseña de macOS.",
+      "pt-BR": "Não foi possível enviar a senha do macOS.",
+      "tr": "macOS parolası gönderilemedi.",
+      "he": "לא ניתן לשלוח את סיסמת macOS.",
+      "vi": "Không thể gửi mật khẩu macOS."
     }
   },
   "desktop": {
@@ -21885,7 +21960,12 @@
       "映射方案",
       "快捷键习惯",
       "物理位置",
-      "自定义"
+      "自定义",
+      "远端 macOS 已锁屏",
+      "确认使用已填写的密码解锁此 macOS 账号",
+      "macOS 账号密码",
+      "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。",
+      "无法提交 macOS 密码。"
     ],
     "android": [
       "主题模式",
@@ -22432,7 +22512,12 @@
       "正在准备安装…",
       "更新包校验失败。请从官网下载安装。",
       "请允许 CrossDesk 安装未知应用，然后返回重试。",
-      "更新未完成，可重试或手动安装。"
+      "更新未完成，可重试或手动安装。",
+      "远端 macOS 已锁屏",
+      "macOS 账号密码",
+      "确认使用已填写的密码解锁此 macOS 账号",
+      "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。",
+      "无法提交 macOS 密码。"
     ],
     "ios": [
       "双击笔身",

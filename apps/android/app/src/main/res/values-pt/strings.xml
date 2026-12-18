@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"Não foi possível verificar o pacote de atualização. Baixe-o do site oficial para instalá-lo manualmente."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Permita que o CrossDesk instale apps desconhecidos, depois volte e tente novamente."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"A atualização não foi concluída. Tente novamente ou instale manualmente."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"A sessão remota do macOS está bloqueada"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"Senha da conta do macOS"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Confirme o uso da senha salva para esta conta do macOS"</string>
+    <string name="text_b12f040737327096" formatted="false">"O macOS rejeitou a senha da conta. Feche esta mensagem e tente novamente na tela de entrada remota."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"Não foi possível enviar a senha do macOS."</string>
 </resources>

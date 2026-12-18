@@ -6,6 +6,8 @@
 #include "platform/windows/unlock/windows_unlock.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/linux_unlock.h"
+#elif defined(__APPLE__)
+#include "platform/macos/unlock/macos_unlock.h"
 #endif
 #include "platform.h"
 #include "rd_log.h"
@@ -53,6 +55,10 @@ bool GuiRuntime::BeginControllerTrust(const std::string& id, PeerEventHandler* e
   state.locked_on_connect = windows_unlock::ConsoleLocked();
 #elif defined(__linux__) && !defined(__OHOS__)
   state.locked_session = linux_unlock::CurrentLock().session;
+  state.locked_on_connect = !state.locked_session.empty();
+#elif defined(__APPLE__)
+  const auto console = macos_unlock::CurrentLock();
+  state.locked_session = console.account;
   state.locked_on_connect = !state.locked_session.empty();
 #endif
   state.pending = required;
@@ -114,11 +120,15 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
   if (type_it == message.end()) return false;
   if (*type_it == static_cast<int>(ControlType::host_infomation)) {
     const bool linux_probe = message.value("linux_unlock_probe", nlohmann::json{}) == true;
-    if (linux_probe || message.value("windows_unlock_probe", nlohmann::json{}) == true) {
+    const bool macos_probe = message.value("macos_unlock_probe", nlohmann::json{}) == true;
+    if (linux_probe || macos_probe ||
+        message.value("windows_unlock_probe", nlohmann::json{}) == true) {
       const auto session = FindRemoteSession(id);
       if (session && session->peer_events_.get() == events && session->CanPromptForSessionUnlock()) {
         // The first controller HostInfo may have arrived before the host's Connected callback.
-        const auto hello = nlohmann::json{{"type", linux_probe ? unlock::kLinuxType : unlock::kWindowsType},
+        const auto type = linux_probe ? unlock::kLinuxType
+                                      : macos_probe ? unlock::kMacType : unlock::kWindowsType;
+        const auto hello = nlohmann::json{{"type", type},
                                           {"op", "hello"}}.dump();
         const auto wire = events->WireId(id);
         PeerSendReliableDataFrameToPeer(session->peer_, hello.data(), hello.size(),
@@ -143,7 +153,7 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
   if (!type_it->is_string()) return false;
   const auto type = type_it->get<std::string>();
   if (type.rfind("device_trust_", 0) != 0) return false;
-  if (type == unlock::kWindowsType || type == unlock::kLinuxType) {
+  if (type == unlock::kWindowsType || type == unlock::kLinuxType || type == unlock::kMacType) {
     try { HandleSessionUnlockMessage(id, events, message); }
     catch (const std::exception&) { /* Malformed or obsolete exchange. */ }
     return true;
@@ -174,6 +184,7 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
           response["windows_unlock_version"] = 2;
           response["windows_blank_password"] = true;
           response["linux_unlock_version"] = 1;
+          response["macos_unlock_version"] = 1;
         }
       }
       const auto proof = response.dump();
@@ -197,6 +208,9 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
           message.value("windows_blank_password", nlohmann::json{}) == true;
 #elif defined(__linux__) && !defined(__OHOS__)
       state.unlock_requested = state.locked_on_connect && state.verified && message.value("linux_unlock_version", 0) == 1;
+#elif defined(__APPLE__)
+      state.unlock_requested = state.locked_on_connect && state.verified &&
+                               message.value("macos_unlock_version", 0) == 1;
 #endif
       if (!state.verified) {
         state.invalid = true;
@@ -288,7 +302,7 @@ void GuiRuntime::TickControllerTrust() {
           {"version", 1}, {"nonce", action.nonce}});
     }
   }
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
   TickSessionUnlock();
 #endif
 }

@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"לא ניתן היה לאמת את חבילת העדכון. אפשר להוריד אותה מהאתר הרשמי ולהתקין ידנית."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"העדכון לא הושלם. אפשר לנסות שוב או להתקין ידנית."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"הפעלת macOS המרוחקת נעולה"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"סיסמת חשבון macOS"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"יש לאשר שימוש בסיסמה השמורה בחשבון macOS זה"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS דחה את סיסמת החשבון. יש לסגור את ההודעה ולנסות שוב במסך הכניסה המרוחק."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"לא ניתן לשלוח את סיסמת macOS."</string>
 </resources>

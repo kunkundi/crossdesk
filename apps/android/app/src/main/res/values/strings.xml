@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"The update package could not be verified. Download it from the official website to install manually."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Allow CrossDesk to install unknown apps, then return and try again."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Update did not complete. Retry or install manually."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"Remote macOS session is locked"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS account password"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Confirm use of the saved password for this macOS account"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS rejected the account password. Close this message and try again on the remote sign-in screen."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"Could not submit the macOS password."</string>
 </resources>

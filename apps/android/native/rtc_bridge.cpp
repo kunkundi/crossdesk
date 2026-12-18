@@ -333,7 +333,8 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
         s->controller_login.substr(2), "CrossDesk Android", s->direct);
     if (!response.reply.empty()) s->Send(kControlStream, response.reply);
     if (!response.event.empty())
-      s->Event(13, {{"state", response.event}, {"target", response.target}, {"blank", response.allow_blank}});
+        s->Event(13, {{"state", response.event}, {"target", response.target},
+                      {"blank", response.allow_blank}, {"platform", response.platform}});
     if (response.consumed) return;
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
@@ -621,7 +622,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   if (!s || s->controller) return false;
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
-  s->windows_unlock.Start(unlock, s->host, s->port, s->remote);
+  s->windows_unlock.Start(unlock, s->host, s->port, s->remote, true);
   auto params = Parameters(s, true);
   if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
   s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session,

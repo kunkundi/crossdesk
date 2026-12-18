@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"更新パッケージを検証できませんでした。公式サイトからダウンロードしてインストールしてください。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk に不明なアプリのインストールを許可してから、戻ってやり直してください。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"アップデートが完了しませんでした。再試行するか、手動でインストールしてください。"</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"リモートの macOS はロックされています"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS アカウントのパスワード"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"保存したパスワードでこの macOS アカウントのロックを解除しますか？"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS アカウントのパスワードが拒否されました。このメッセージを閉じ、リモートのサインイン画面で再試行してください。"</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"macOS パスワードを送信できませんでした。"</string>
 </resources>

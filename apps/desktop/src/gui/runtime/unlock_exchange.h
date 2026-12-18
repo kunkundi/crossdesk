@@ -22,14 +22,19 @@
 namespace crossdesk::unlock {
 inline constexpr char kWindowsType[] = "device_trust_windows_unlock";
 inline constexpr char kLinuxType[] = "device_trust_linux_unlock";
+inline constexpr char kMacType[] = "device_trust_macos_unlock";
 using Clock = std::chrono::steady_clock;
 struct Offer {
   std::string nonce, host_key, recipient, account;
   bool allow_blank = false;
   bool IsLinux() const { return account.compare(0, 6, "linux:") == 0; }
+  bool IsMac() const { return account.compare(0, 6, "macos:") == 0; }
+  bool IsWindows() const { return !IsLinux() && !IsMac(); }
   bool ValidAccount() const;
   std::string Receipt(const std::string& outcome) const;
-  const char* MessageType() const { return IsLinux() ? kLinuxType : kWindowsType; }
+  const char* MessageType() const {
+    return IsLinux() ? kLinuxType : IsMac() ? kMacType : kWindowsType;
+  }
   std::string Transcript(const std::string& route) const;
 };
 struct Recipient {

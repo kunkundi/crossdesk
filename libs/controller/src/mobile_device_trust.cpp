@@ -77,7 +77,7 @@ class DeviceTrustIdentity::Impl {
   // No peer-controlled parse or crypto exception may escape a data callback.
   std::optional<std::string> ChallengeResponse(std::string_view data,
       const std::string& device_id, const std::string& name,
-      std::string* windows_unlock_nonce) const noexcept {
+      std::string* windows_unlock_nonce, bool macos_unlock) const noexcept {
     if (data.empty() || data.size() > 2048) return std::nullopt;
     try {
       auto message = nlohmann::json::parse(data.begin(), data.end(), nullptr, false);
@@ -101,6 +101,7 @@ class DeviceTrustIdentity::Impl {
       if (windows_unlock_nonce) {
         proof["windows_unlock_version"] = 2;
         proof["windows_blank_password"] = true;
+        if (macos_unlock) proof["macos_unlock_version"] = 1;
         *windows_unlock_nonce = nonce;
       }
       return proof.dump();
@@ -145,8 +146,9 @@ std::string DeviceTrustIdentity::PairingInfo(const std::string& id, const std::s
 }
 const std::string& DeviceTrustIdentity::Fingerprint() const { return impl_->Fingerprint(); }
 std::optional<std::string> DeviceTrustIdentity::ChallengeResponse(std::string_view data,
-    const std::string& id, const std::string& name, std::string* windows_unlock_nonce) const noexcept {
-  return impl_->ChallengeResponse(data, id, name, windows_unlock_nonce);
+    const std::string& id, const std::string& name, std::string* windows_unlock_nonce,
+    bool macos_unlock) const noexcept {
+  return impl_->ChallengeResponse(data, id, name, windows_unlock_nonce, macos_unlock);
 }
 std::string DeviceTrustIdentity::Advertise(std::string_view host_information) {
   auto info = nlohmann::json::parse(host_information.begin(), host_information.end());

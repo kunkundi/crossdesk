@@ -552,6 +552,11 @@ final class LocalizationKeys {
         IDS.put("更新包校验失败。请从官网下载安装。", R.string.text_c25686ae83767293);
         IDS.put("请允许 CrossDesk 安装未知应用，然后返回重试。", R.string.text_64cd6fc7a7333370);
         IDS.put("更新未完成，可重试或手动安装。", R.string.text_d1e5056462f19dab);
+        IDS.put("远端 macOS 已锁屏", R.string.text_047aff92b8beda5c);
+        IDS.put("macOS 账号密码", R.string.text_62c925178b3b7baf);
+        IDS.put("确认使用已填写的密码解锁此 macOS 账号", R.string.text_1bb6aaaad8fea2bc);
+        IDS.put("macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。", R.string.text_b12f040737327096);
+        IDS.put("无法提交 macOS 密码。", R.string.text_4932e171edaff2d1);
     }
     private LocalizationKeys() {}
 }

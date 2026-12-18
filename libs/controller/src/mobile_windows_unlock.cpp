@@ -14,8 +14,9 @@ using unlock::Step;
 
 struct WindowsUnlock::Impl {
   std::mutex mutex;
-  bool enabled = false, lan = false, hello_sent = false;
+  bool enabled = false, macos_supported = false, lan = false, hello_sent = false;
   std::string device, route, nonce, target;
+  std::string platform;
   unlock::Offer offer;
   Clock::time_point deadline{};
   Step step = Step::idle;
@@ -25,15 +26,17 @@ WindowsUnlock::WindowsUnlock() : impl_(std::make_unique<Impl>()) {}
 WindowsUnlock::~WindowsUnlock() = default;
 
 void WindowsUnlock::Start(bool enabled, const std::string& server, int port,
-                          const std::string& remote) {
+                          const std::string& remote, bool macos_supported) {
   auto& s = *impl_;
   std::lock_guard lock(s.mutex);
   s.enabled = false;
+  s.macos_supported = false;
   s.step = Step::idle;
   s.hello_sent = false;
   s.nonce.clear();
   s.target.clear();
   s.offer = {};
+  s.platform.clear();
   if (!enabled) return;
   s.lan = remote.find(':') != std::string::npos;
   try {
@@ -41,14 +44,17 @@ void WindowsUnlock::Start(bool enabled, const std::string& server, int port,
     const bool custom = server != "api.crossdesk.cn" || port != 9099;
     s.route = s.lan ? "" : json::array({"signal", custom, server, port, remote}).dump();
     s.enabled = true;
+    s.macos_supported = macos_supported;
   } catch (const json::exception&) { /* Invalid endpoint encoding disables unlock only. */ }
 }
 
 bool WindowsUnlock::MayHandle(std::string_view data) {
   if (data.size() > 512 * 1024) return false;
-  if (data.find("windows_unlock_probe") != data.npos) return true;
+  if (data.find("windows_unlock_probe") != data.npos ||
+      data.find("macos_unlock_probe") != data.npos) return true;
   return data.size() <= 2048 &&
-         (data.find(unlock::kWindowsType) != data.npos || DeviceTrustIdentity::IsChallenge(data));
+         (data.find(unlock::kWindowsType) != data.npos ||
+          data.find(unlock::kMacType) != data.npos || DeviceTrustIdentity::IsChallenge(data));
 }
 
 WindowsUnlock::Response WindowsUnlock::Handle(std::string_view data, const DeviceTrustIdentity& trust,
@@ -59,30 +65,41 @@ WindowsUnlock::Response WindowsUnlock::Handle(std::string_view data, const Devic
     auto& s = *impl_;
     std::lock_guard lock(s.mutex);
     auto* nonce = s.enabled && s.step == Step::idle ? &s.nonce : nullptr;
-    if (auto proof = trust.ChallengeResponse(data, id, name, nonce)) {
+    if (auto proof = trust.ChallengeResponse(data, id, name, nonce, s.macos_supported)) {
       out.consumed = true;
       out.reply = std::move(*proof);
       return out;
     }
-    if (!s.enabled || (data.find(unlock::kWindowsType) == data.npos &&
-                       data.find("windows_unlock_probe") == data.npos)) return out;
+    const bool windows = data.find(unlock::kWindowsType) != data.npos ||
+                         data.find("windows_unlock_probe") != data.npos;
+    const bool macos = s.macos_supported &&
+                       (data.find(unlock::kMacType) != data.npos ||
+                        data.find("macos_unlock_probe") != data.npos);
+    if (!s.enabled || (!windows && !macos)) return out;
     const auto message = json::parse(data.begin(), data.end());
     if (message.at("type") == static_cast<int>(ControlType::host_infomation)) {
       // The first HostInfo may have preceded the host's connected callback.
-      if (!s.hello_sent && s.step == Step::idle && message.value("windows_unlock_probe", false)) {
+      const bool mac_probe = s.macos_supported && message.value("macos_unlock_probe", false);
+      const bool win_probe = message.value("windows_unlock_probe", false);
+      if (!s.hello_sent && s.step == Step::idle && (mac_probe || win_probe)) {
         s.hello_sent = true;
-        out.reply = json{{"type", unlock::kWindowsType}, {"op", "hello"}}.dump();
+        out.reply = json{{"type", mac_probe ? unlock::kMacType : unlock::kWindowsType},
+                         {"op", "hello"}}.dump();
       }
       return out;  // Still deliver HostInfo to the normal control handler.
     }
-    if (data.size() > 2048 || message.at("type") != unlock::kWindowsType) return out;
+    if (data.size() > 2048 || !message.at("type").is_string()) return out;
+    const auto& type = message.at("type").get_ref<const std::string&>();
+    if (type != unlock::kWindowsType && !(s.macos_supported && type == unlock::kMacType))
+      return out;
     out.consumed = true;
     if (s.nonce.empty() || message.at("nonce") != s.nonce) return out;
     const auto& signature = message.at("signature").get_ref<const std::string&>();
     if (message.at("op") == "offer" && s.step == Step::idle) {
       unlock::Offer offer{s.nonce, message.at("host"), message.at("recipient"), message.at("account")};
       offer.allow_blank = message.value("blank_password", false);
-      if (offer.IsLinux() || !offer.ValidAccount() || offer.recipient.size() != 64 ||
+      if (offer.IsLinux() || std::string(offer.MessageType()) != type ||
+          !offer.ValidAccount() || offer.recipient.size() != 64 ||
           offer.recipient.find_first_not_of("0123456789abcdef") != std::string::npos) return out;
       if (s.lan) {
         auto binding = direct.UnlockChannelBinding();
@@ -93,6 +110,7 @@ WindowsUnlock::Response WindowsUnlock::Handle(std::string_view data, const Devic
         return out;
       s.target = unlock::VaultTarget(offer, s.device);
       s.offer = std::move(offer);
+      s.platform = s.offer.IsMac() ? "macos" : "windows";
       s.deadline = Clock::now() + std::chrono::minutes(2);
       s.step = Step::prompt;
       out.event = "offer";
@@ -107,6 +125,7 @@ WindowsUnlock::Response WindowsUnlock::Handle(std::string_view data, const Devic
       out.event = Clock::now() < s.deadline ? status : "expired";
     }
     out.target = s.target;
+    out.platform = s.platform;
   } catch (const std::exception&) { /* Ignore malformed or obsolete control messages. */ }
   return out;
 }
@@ -122,7 +141,7 @@ std::string WindowsUnlock::Submit(const std::string& target, std::string_view pa
     value.text.assign(password);
     value.blank = blank;
     auto packet = unlock::Seal(s.offer, s.route, value);
-    packet.update(json{{"type", unlock::kWindowsType}, {"op", "submit"}, {"nonce", s.nonce}});
+    packet.update(json{{"type", s.offer.MessageType()}, {"op", "submit"}, {"nonce", s.nonce}});
     s.step = Step::submitted;
     s.deadline = Clock::now() + std::chrono::seconds(35);
     return packet.dump();

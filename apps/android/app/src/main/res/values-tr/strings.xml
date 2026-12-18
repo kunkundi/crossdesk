@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"Güncelleme paketi doğrulanamadı. Elle yüklemek için resmî siteden indirin."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Güncelleme tamamlanmadı. Tekrar deneyebilir veya elle kurabilirsiniz."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"Uzak macOS oturumu kilitli"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS hesabı parolası"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Bu macOS hesabı için kayıtlı parolanın kullanımını onaylayın"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS hesap parolasını reddetti. Bu iletiyi kapatın ve uzak oturum açma ekranında yeniden deneyin."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"macOS parolası gönderilemedi."</string>
 </resources>

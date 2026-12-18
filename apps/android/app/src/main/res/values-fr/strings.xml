@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"Le paquet de mise à jour n’a pas pu être vérifié. Téléchargez-le depuis le site officiel pour l’installer manuellement."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Autorisez CrossDesk à installer des applications inconnues, puis revenez et réessayez."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"La mise à jour n\'a pas été effectuée. Réessayez ou installez manuellement."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"La session macOS distante est verrouillée"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"Mot de passe du compte macOS"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Confirmer l’utilisation du mot de passe enregistré pour ce compte macOS"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS a refusé le mot de passe du compte. Fermez ce message et réessayez sur l’écran de connexion distant."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"Impossible d’envoyer le mot de passe macOS."</string>
 </resources>

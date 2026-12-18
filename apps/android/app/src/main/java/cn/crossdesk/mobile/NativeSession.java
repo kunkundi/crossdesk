@@ -75,6 +75,7 @@ final class NativeSession implements AutoCloseable {
     private volatile String unlockTarget = "";
     private String unlockToSave = "";
     private String unlockDraft = "";
+    String unlockPlatform = "windows";
     boolean hasUnlockDraft() { return !unlockDraft.isEmpty(); }
     boolean hasBlankUnlockDraft() { return unlockDraft.equals("B"); }
     private boolean unlockSubmitted, unlockFromStore;
@@ -122,6 +123,8 @@ final class NativeSession implements AutoCloseable {
     private void windowsUnlockEvent(JSONObject event) {
         String target = event.optString("target"), state = event.optString("state");
         if (target.isEmpty()) return;
+        String platform = event.optString("platform", "");
+        if (!platform.isEmpty()) unlockPlatform = platform;
         if (!"offer".equals(state)) {
             if (target.equals(unlockTarget)) finishWindowsUnlock(state);
             return;
@@ -187,13 +190,16 @@ final class NativeSession implements AutoCloseable {
         if (unlockSubmitted) {
             if ("accepted".equals(state) && !unlockToSave.isEmpty() && !viewOnly && unlockForeground) {
                 try { secrets.put(unlockKey(), unlockToSave); }
-                catch (Exception error) { listener.controlFeedback(L10n.tr("无法更新本机保存的 Windows 密码。")); }
+                catch (Exception error) { listener.controlFeedback(L10n.tr("无法保存密码，请检查系统凭据库后重试。")); }
             } else if ("accepted".equals(state) && hasUnlockDraft()) {
                 secrets.remove(unlockKey());
             } else if ("rejected".equals(state)) {
                 if (unlockFromStore) secrets.remove(unlockKey());
-                listener.controlFeedback(L10n.tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
-            } else if ("failed".equals(state)) listener.controlFeedback(L10n.tr("无法提交 Windows 密码。"));
+                listener.controlFeedback(L10n.tr("macos".equals(unlockPlatform)
+                        ? "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。"
+                        : "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
+            } else if ("failed".equals(state)) listener.controlFeedback(L10n.tr(
+                    "macos".equals(unlockPlatform) ? "无法提交 macOS 密码。" : "无法提交 Windows 密码。"));
             else if ("expired".equals(state)) listener.controlFeedback(L10n.tr("请在远端登录界面完成解锁。"));
         }
         cancelWindowsUnlock();
@@ -202,6 +208,7 @@ final class NativeSession implements AutoCloseable {
     void cancelWindowsUnlock() {
         main.removeCallbacks(unlockTimeout);
         unlockTarget = unlockToSave = unlockDraft = "";
+        unlockPlatform = "windows";
         unlockSubmitted = unlockFromStore = false;
     }
 

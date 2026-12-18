@@ -16,10 +16,11 @@ std::unordered_map<std::string, uint64_t> revisions;
 constexpr std::string_view kBlank = "blank:";
 constexpr std::string_view kBlankDraft = "blank:pending";
 constexpr std::string_view kWindows = "CrossDesk/WindowsUnlock/viewer/";
+constexpr std::string_view kMac = "CrossDesk/MacUnlock/viewer/";
 bool IsAccount(std::string_view entry) {
   const std::string_view prefix = entry.rfind("CrossDesk/LinuxUnlock/viewer/", 0) == 0
                                       ? "CrossDesk/LinuxUnlock/viewer/"
-                                      : kWindows;
+                                      : entry.rfind(kMac, 0) == 0 ? kMac : kWindows;
   return entry.size() == prefix.size() + 64 && entry.compare(0, prefix.size(), prefix) == 0 &&
          entry.find_first_not_of("0123456789abcdef", prefix.size()) == std::string::npos;
 }
