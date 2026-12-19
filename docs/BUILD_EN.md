@@ -214,9 +214,19 @@ Build a Debian package after compiling a release binary on the matching architec
 ./apps/desktop/scripts/linux/pkg_arm64.sh 1.4.3
 ```
 
-Each packaging run uses the same compiled application to create the standard `crossdesk-linux-<arch>-<version>.deb` and `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb`. Both contain the complete application; only the latter requires Xvfb, Xfce and D-Bus session tools. Building and packaging need none of these optional runtime components. To run a complete virtual desktop from source, install them as described in [headless operation](HEADLESS_EN.md). The build image and CI can retain them for testing.
+Arch Linux packages (`.pkg.tar.zst`) use the same compiled application and need `bsdtar` and `zstd`:
 
-The package scripts install the shared Slint runtime in the private `/usr/lib/crossdesk` directory, so users do not need to install `libslint_cpp.so` separately. The package-managed `package-name` file beside it identifies the update download variant without changing user settings.
+```bash
+# amd64
+./apps/desktop/scripts/linux/package_arch.sh amd64 1.4.3
+
+# arm64
+./apps/desktop/scripts/linux/package_arch.sh arm64 1.4.3
+```
+
+Each packaging run uses the same compiled application to create the standard `crossdesk-linux-<arch>-<version>.deb`/`.pkg.tar.zst` and `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb`/`.pkg.tar.zst`. Both contain the complete application; only the latter requires Xvfb, Xfce and D-Bus session tools. Building and packaging need none of these optional runtime components. To run a complete virtual desktop from source, install them as described in [headless operation](HEADLESS_EN.md). The build image and CI can retain them for testing.
+
+The package scripts install the shared Slint runtime in the private `/usr/lib/crossdesk` directory, so users do not need to install `libslint_cpp.so` separately. The package-managed `package-name` and `package-format` (`deb` or `arch`) files beside it identify the update download variant and installer without changing user settings.
 PipeWire is not a mandatory runtime dependency. CrossDesk detects the host's
 PipeWire 0.3 runtime dynamically and can still use X11 capture (and DRM when
 enabled at build time) when it is unavailable.

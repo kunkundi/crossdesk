@@ -206,9 +206,19 @@ xmake b -vy crossdesk
 ./apps/desktop/scripts/linux/pkg_arm64.sh 1.4.3
 ```
 
-每次打包从同一份编译产物生成普通版 `crossdesk-linux-<arch>-<version>.deb` 和虚拟桌面版 `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb`。两者都包含完整程序，只有后者强依赖 Xvfb、Xfce 和 D-Bus 会话工具；编译和打包本身不需要安装这些组件。源码运行时如需创建完整虚拟桌面，请按 [无头运行说明](HEADLESS.md) 准备可选依赖。项目构建镜像和 CI 可保留这些组件用于测试。
+Arch Linux 安装包（`.pkg.tar.zst`）使用同一份编译产物，需要 `bsdtar` 和 `zstd`：
 
-打包脚本会将 Slint 共享运行库安装到软件包私有目录 `/usr/lib/crossdesk`，无需用户另外安装 `libslint_cpp.so`。同目录的 `package-name` 标记由安装包管理，用于选择更新下载，不写入用户配置。
+```bash
+# amd64
+./apps/desktop/scripts/linux/package_arch.sh amd64 1.4.3
+
+# arm64
+./apps/desktop/scripts/linux/package_arch.sh arm64 1.4.3
+```
+
+每次打包从同一份编译产物生成普通版 `crossdesk-linux-<arch>-<version>.deb` / `.pkg.tar.zst` 和虚拟桌面版 `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb` / `.pkg.tar.zst`。两者都包含完整程序，只有后者强依赖 Xvfb、Xfce 和 D-Bus 会话工具；编译和打包本身不需要安装这些组件。源码运行时如需创建完整虚拟桌面，请按 [无头运行说明](HEADLESS.md) 准备可选依赖。项目构建镜像和 CI 可保留这些组件用于测试。
+
+打包脚本会将 Slint 共享运行库安装到软件包私有目录 `/usr/lib/crossdesk`，无需用户另外安装 `libslint_cpp.so`。同目录的 `package-name` 和 `package-format`（`deb` 或 `arch`）标记由安装包管理，用于选择更新下载和安装方式，不写入用户配置。
 PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统的 PipeWire 0.3，
 没有该运行库时仍可使用 X11（以及构建时启用的 DRM）捕获。
 
