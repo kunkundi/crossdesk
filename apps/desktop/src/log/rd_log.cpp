@@ -16,10 +16,13 @@
 #include <vector>
 
 #include "spdlog/sinks/rotating_file_sink.h"
-#include "spdlog/sinks/stdout_color_sinks.h"
-#if defined(__OHOS__)
+#if defined(_WIN32)
+#include "spdlog/sinks/msvc_sink.h"
+#elif defined(__OHOS__)
 #include <hilog/log.h>
 #include "spdlog/sinks/base_sink.h"
+#else
+#include "spdlog/sinks/stdout_color_sinks.h"
 #endif
 
 namespace crossdesk {
@@ -90,7 +93,11 @@ std::shared_ptr<spdlog::logger> get_logger() {
     std::filesystem::create_directories(g_log_dir, ec);
 
     std::vector<spdlog::sink_ptr> sinks;
-#if defined(__OHOS__)
+#if defined(_WIN32)
+    // A paused console can hold spdlog's shared console lock indefinitely.
+    // GUI and connection callbacks log synchronously on their own threads.
+    sinks.push_back(std::make_shared<spdlog::sinks::msvc_sink_mt>());
+#elif defined(__OHOS__)
     sinks.push_back(std::make_shared<HarmonyLogSink>());
 #else
     sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
