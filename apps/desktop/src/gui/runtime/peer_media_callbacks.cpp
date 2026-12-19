@@ -45,6 +45,12 @@ void PeerEventHandler::OnReceiveVideoBuffer(
     return;
   }
 
+  if (src_id && std::string_view(src_id, src_id_size) == kCameraStream) {
+    runtime->ReceiveCameraFrame(handler->ConnectionKey(user_id, user_id_size),
+                                handler, video_frame);
+    return;
+  }
+
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   auto props = runtime->FindRemoteSession(remote_id);
   if (!props) return;

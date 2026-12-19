@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>cn.crossdesk.camera.driver</string>
+    <key>CFBundleName</key><string>CrossDesk Camera</string>
+    <key>CFBundleDisplayName</key><string>CrossDesk Camera</string>
+    <key>CFBundleExecutable</key><string>CrossDeskCamera</string>
+    <key>CFBundlePackageType</key><string>BNDL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFPlugInFactories</key><dict>
+        <key>4A7C2F10-8B63-4D5E-9A21-C3E7B5D84F19</key><string>PlugInMain</string>
+    </dict>
+    <key>CFPlugInTypes</key><dict>
+        <key>30010C1C-93BF-11D8-8B5B-000A95AF9C6A</key>
+        <array><string>4A7C2F10-8B63-4D5E-9A21-C3E7B5D84F19</string></array>
+    </dict>
+</dict></plist>

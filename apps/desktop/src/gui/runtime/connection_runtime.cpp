@@ -418,6 +418,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
   }
   clipboard_.ForgetWeb(remote_id);
   ReleaseIncomingMicrophone(remote_id);
+  ReleaseIncomingCamera(remote_id);
   if (has_connected_controller) {
     remote_client_id_ = remaining_controller_id;
     return;
@@ -691,6 +692,7 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
   if (!props) return;
   if (microphone_target_ == props) StopMicrophone();
+  if (camera_target_ == props) StopCamera();
   if (props->lan_session_ && !props->lan_session_->closing) {
     if (lan_) lan_->Close(props->lan_session_);
     return;
@@ -1186,6 +1188,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
         props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
+        // Controllers only send the camera stream; keep its realtime video
+        // profile independent of the host's screen-content profile.
+        props->params_.video_content_type = MiniRtcVideoContentTypeRealtimeVideo;
         props->peer_events_ = std::make_shared<PeerEventHandler>(*this);
         props->peer_events_->BindIdViewer(remote_id);
         props->params_.user_data = props->peer_events_.get();
@@ -1206,6 +1211,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
             props->peer_, props->audio_label_.c_str(),
             MiniRtcAudioContentTypeSystemAudio);
         MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
+        MiniRtcAddVideoStream(props->peer_, kCameraStream);
         MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
         MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, kCursorImageStream, true);
@@ -1226,7 +1232,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     if (peer_to_init) {
       LOG_INFO("Create peer instance successful");
       LOG_DEBUG("Local peer id: [{}]", local_id);
-      if (MiniRtcInit(peer_to_init) != 0) {
+        if (MiniRtcInit(peer_to_init) != 0) {
         LOG_ERROR("Failed to initialize viewer signaling");
         if (auto session = FindRemoteSession(remote_id)) CloseRemoteSession(session);
         return -1;

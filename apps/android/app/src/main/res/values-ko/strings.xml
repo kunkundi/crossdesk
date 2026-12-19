@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"업데이트 패키지를 검증하지 못했습니다. 공식 웹사이트에서 다운로드해 설치하세요."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk에서 출처를 알 수 없는 앱을 설치하도록 허용한 뒤 돌아와 다시 시도하세요."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"카메라 공유"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"카메라 공유 중지"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"카메라 공유를 요청하는 중…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"다른 세션에서 카메라를 공유 중입니다. 잠시 후 다시 시도하세요."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"원격 컴퓨터에서 가상 카메라를 사용할 수 없습니다. 카메라 공유 지원 여부를 확인한 후 다시 시도하세요."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"기본 카메라를 사용할 수 없습니다. 다른 앱에서 사용 중이 아닌지, 카메라 권한이 허용되었는지 확인하세요."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"카메라 공유에 연결할 수 없습니다. 클릭해서 다시 시도하세요."</string>
 </resources>

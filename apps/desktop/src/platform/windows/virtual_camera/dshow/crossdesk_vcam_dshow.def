@@ -1,0 +1,6 @@
+LIBRARY crossdesk_vcam_dshow
+EXPORTS
+    DllCanUnloadNow
+    DllGetClassObject
+    DllRegisterServer
+    DllUnregisterServer

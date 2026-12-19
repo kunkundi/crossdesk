@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Das Updatepaket konnte nicht überprüft werden. Laden Sie es zur manuellen Installation von der offiziellen Website herunter."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Erlauben Sie CrossDesk die Installation unbekannter Apps. Kehren Sie dann zurück und versuchen Sie es erneut."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Das Update wurde nicht abgeschlossen. Versuchen Sie es erneut oder installieren Sie es manuell."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Kamera freigeben"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Kamerafreigabe beenden"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Kamerafreigabe wird angefordert…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Eine andere Sitzung gibt bereits eine Kamera frei. Später erneut versuchen."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"Die virtuelle Kamera ist auf dem gesteuerten Computer nicht verfügbar. Prüfen Sie die Unterstützung für die Kamerafreigabe und versuchen Sie es erneut."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Die Standardkamera kann nicht verwendet werden. Prüfen Sie, ob sie belegt ist und ob der Kamerazugriff erlaubt ist."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Kamerafreigabe konnte nicht verbunden werden. Zum Wiederholen klicken."</string>
 </resources>

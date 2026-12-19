@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Le paquet de mise à jour n’a pas pu être vérifié. Téléchargez-le depuis le site officiel pour l’installer manuellement."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Autorisez CrossDesk à installer des applications inconnues, puis revenez et réessayez."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"La mise à jour n\'a pas été effectuée. Réessayez ou installez manuellement."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Partager la caméra"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Arrêter le partage de la caméra"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Demande de partage de la caméra…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Une autre session partage déjà une caméra. Réessayez plus tard."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"La caméra virtuelle n’est pas disponible sur l’ordinateur distant. Vérifiez que la mise en miroir de la caméra est prise en charge, puis réessayez."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Impossible d’utiliser la caméra par défaut. Vérifiez si elle est déjà utilisée et si l’accès à la caméra est autorisé."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Impossible de connecter le partage de la caméra. Cliquez pour réessayer."</string>
 </resources>

@@ -33,7 +33,10 @@ final class BackgroundSession implements NativeSession.Listener {
         background = value;
         // With no visible window, release rendering buffers and stop remote
         // audio. The RTC/control connection and file transfers remain alive.
-        if (value) session.surface(null);
+        if (value) {
+            session.surface(null);
+            session.stopCamera();
+        }
         session.control(2, value || muted ? 0 : 1);
         RemoteSessionService.refresh(this);
     }
@@ -88,6 +91,7 @@ final class BackgroundSession implements NativeSession.Listener {
     @Override public void controlFeedback(String text) { if (view != null) view.controlFeedback(text); }
     @Override public void displayResolutionFailed(long requestId) { if(view!=null)view.displayResolutionFailed(requestId);else displayResolutions.expire(requestId); }
     @Override public void microphoneChanged() { if (view != null) view.microphoneChanged(); }
+    @Override public void cameraChanged() { if (view != null) view.cameraChanged(); }
     @Override public void windowsUnlockChanged() { if (view != null) view.windowsUnlockChanged(); }
     @Override public void privacyChanged() { if (view != null) view.privacyChanged(); }
     @Override public void presence(JSONObject message) { if (view != null) view.presence(message); }

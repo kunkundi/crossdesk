@@ -908,6 +908,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             public boolean preImeKey(KeyEvent event){ return forwardRemoteKey(event, true); }
             public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
+            public void toggleCamera(){MainActivity.this.toggleCamera();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
@@ -1873,6 +1874,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
     }
+    private static final int CAMERA_PERMISSION = 45;
+    private NativeSession cameraPermissionSession;
+    private long cameraPermissionRequest;
+    private static boolean cameraGranted(int[] results) {
+        return results != null && results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void toggleCamera() {
+        if (session == null || !ready || !foreground || pictureInPictureUi) return;
+        if (session.cameraPending()) { session.stopCamera(); return; }
+        long request = session.beginCamera();
+        if (request == 0) return;
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            session.cameraPermission(request, true);
+        } else {
+            cameraPermissionSession = session;
+            cameraPermissionRequest = request;
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+        }
+    }
     private static final int MICROPHONE_PERMISSION = 44;
     private NativeSession microphonePermissionSession;
     private long microphonePermissionRequest;
@@ -1891,6 +1911,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == CAMERA_PERMISSION) {
+            NativeSession target = cameraPermissionSession;
+            long request = cameraPermissionRequest;
+            cameraPermissionSession = null;
+            cameraPermissionRequest = 0;
+            if (target != null) {
+                boolean allowed = session == target && foreground && !pictureInPictureUi && cameraGranted(results);
+                target.cameraPermission(request, allowed);
+            }
+            return;
+        }
         if (code != MICROPHONE_PERMISSION) return;
         if (session != null && session == microphonePermissionSession && foreground && !pictureInPictureUi)
             session.microphonePermission(microphonePermissionRequest,
@@ -1898,6 +1929,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         microphonePermissionSession = null;
     }
     @Override public void microphoneChanged() {
+        if (controls != null) controls.refreshSessionControls();
+    }
+    @Override public void cameraChanged() {
         if (controls != null) controls.refreshSessionControls();
     }
     @Override public void privacyChanged() {
@@ -2169,7 +2203,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         updateClipboardFocus();
         if (value) dismissWindowsUnlock();
         if (session != null) session.setUnlockForeground(!value && foreground && resumed);
-        if (value && session != null) session.stopMicrophone();
+        if (value && session != null) { session.stopMicrophone(); session.stopCamera(); }
         syncKeyboardCapture();
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
         if(controls!=null)controls.setPictureInPicture(value);
@@ -2198,7 +2232,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;updateClipboardFocus();dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}
-    @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdateInstaller.stop();appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
+    @Override protected void onStop(){if(session!=null){session.stopMicrophone();session.stopCamera();}dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdateInstaller.stop();appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();
         if(connectionDialog!=null)connectionDialog.dismiss();
         // Closing native PiP is an explicit end, not a request for invisible

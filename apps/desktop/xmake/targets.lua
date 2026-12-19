@@ -797,6 +797,11 @@ function setup_targets()
         if is_os("windows") then
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
+            if is_arch("x64") then
+                add_defines("CROSSDESK_HAS_VIRTUAL_CAMERA=1")
+            else
+                add_defines("CROSSDESK_HAS_VIRTUAL_CAMERA=0")
+            end
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
                 "apps/desktop/src/platform/windows/gui/application/device_cli.cpp",
@@ -809,6 +814,9 @@ function setup_targets()
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
+            add_files("apps/desktop/src/platform/windows/camera_capturer/*.cpp",
+                "apps/desktop/src/platform/windows/virtual_camera/*.cpp")
+            add_syslinks("Mfreadwrite", "Mfplat", "Mfuuid", "OleAut32")
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
@@ -844,7 +852,9 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
             add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
-                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
+                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm",
+                "apps/desktop/src/platform/macos/virtual_camera/*.cpp")
+            add_includedirs("apps/desktop/src/platform/macos/virtual_camera")
             add_mxxflags("-fobjc-arc")
             add_frameworks("Security", "UniformTypeIdentifiers", {public = true})
             add_includedirs("apps/desktop/src/platform/macos/gui",
@@ -857,7 +867,9 @@ function setup_targets()
                 "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
+            add_defines("CROSSDESK_HAS_LINUX_CAMERA=1")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
+                "apps/desktop/src/platform/linux/camera_capturer/*.cpp",
                 "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
                 "apps/desktop/src/platform/linux/gui/wayland_activation.cpp",
                 "apps/desktop/src/platform/linux/input/wayland_keyboard_state.cpp",
@@ -895,6 +907,28 @@ function setup_targets()
             add_includedirs("apps/desktop/src/common", "apps/desktop/src/screen_capturer",
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "deps/submodules/minirtc/src/api")
+
+        if is_arch("x64") then
+            target("crossdesk_vcam_source")
+                set_kind("shared")
+                set_languages("c++20")
+                add_defines("UNICODE", "_UNICODE", "NOMINMAX")
+                add_files("apps/desktop/src/platform/windows/virtual_camera/vcam_source/*.cpp",
+                    "apps/desktop/src/platform/windows/virtual_camera/vcam_source/crossdesk_vcam_source.def")
+                add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
+                    "apps/desktop/src/platform/windows/virtual_camera/vcam_source")
+                add_syslinks("Mfplat", "Mfuuid", "Mfsensorgroup", "Ole32", "OleAut32", "Advapi32", "User32", "Wtsapi32", "Uuid")
+
+            target("crossdesk_vcam_dshow")
+                set_kind("shared")
+                set_languages("c++20")
+                add_defines("UNICODE", "_UNICODE", "NOMINMAX")
+                add_files("apps/desktop/src/platform/windows/virtual_camera/dshow/*.cpp",
+                    "apps/desktop/src/platform/windows/virtual_camera/dshow/crossdesk_vcam_dshow.def")
+                add_includedirs("apps/desktop/src/platform/windows/virtual_camera",
+                    "apps/desktop/src/platform/windows/virtual_camera/dshow")
+                add_syslinks("Strmiids", "Ole32", "OleAut32", "Advapi32", "User32", "Uuid")
+        end
 
         target("crossdesk_unlock")
             set_kind("shared")
@@ -958,6 +992,9 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer")
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
+            if is_arch("x64") then
+                add_deps("crossdesk_vcam_source", "crossdesk_vcam_dshow", {inherit = false})
+            end
             if not is_config("CROSSDESK_PORTABLE", true) then
                 add_deps("crossdesk_unlock", "crossdesk_install_files", {inherit = false})
             end
@@ -990,6 +1027,14 @@ function setup_targets()
                 end, {dependfile = target:dependfile(package), changed = not os.isfile(package),
                     files = {script, path.join(desktop, "resources/macos/CrossDeskMicrophone-Info.plist"),
                         path.join(desktop, "src/platform/macos/virtual_microphone/crossdesk_microphone.cpp")}})
+                local camera_script = path.join(desktop, "scripts/macos/bundle_camera.sh")
+                local camera_package = path.join(target:targetdir(), "CrossDeskCamera.pkg")
+                depend.on_changed(function()
+                    os.vrunv("bash", {camera_script, camera_package})
+                end, {dependfile = target:dependfile(camera_package), changed = not os.isfile(camera_package),
+                    files = {camera_script, path.join(desktop, "resources/macos/CrossDeskCamera-Info.plist"),
+                        path.join(desktop, "src/platform/macos/virtual_camera/dal/crossdesk_camera_plugin.cpp"),
+                        path.join(desktop, "src/platform/windows/virtual_camera/vcam_protocol.h")}})
             end)
         elseif is_os("windows") then
             after_build(copy_windows_driver_packages)
