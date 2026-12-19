@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,6 +52,27 @@ inline constexpr char kAllInterfaces[] = "::";
 // NICs.
 std::vector<Interface> LocalIpInterfaces(bool physical_only = false);
 std::vector<Interface> LocalMulticastInterfaces();
+
+using AdapterIds = std::set<std::string>;
+struct ListenerPolicy {
+  bool listen_all = true;
+  // Absent means automatic physical NICs when not listening on all interfaces.
+  // An explicit empty set means no incoming listeners.
+  std::optional<AdapterIds> selected;
+  bool operator==(const ListenerPolicy& other) const {
+    return listen_all == other.listen_all && selected == other.selected;
+  }
+};
+struct Adapter {
+  std::string id;
+  std::string label;
+  // Only live, usable unicast addresses. Offline adapters keep a row.
+  std::vector<Interface> addresses;
+};
+std::vector<Adapter> LocalAdapters();
+std::vector<Interface> SelectedIpInterfaces(const std::vector<Adapter>& adapters,
+                                           const AdapterIds& selected);
+std::vector<Interface> ListenerIpInterfaces(const ListenerPolicy& policy);
 std::string RandomHex(size_t bytes);
 bool ValidPassword(const std::string& password);
 // The desktop can share its authenticated UTC bounds. LAN never initiates
@@ -64,6 +87,7 @@ class Identity {
  public:
   explicit Identity(std::filesystem::path directory);
   static bool ReadListenAll(const std::filesystem::path& directory);
+  static ListenerPolicy ReadListenerPolicy(const std::filesystem::path& directory);
   void Load();
   const std::filesystem::path& directory() const { return directory_; }
   static std::pair<std::string, nlohmann::json> GeneratePassword();
@@ -79,8 +103,9 @@ class Identity {
   unsigned PortFor(const std::string& address) const;
   bool HasPortFor(const std::string& address) const;
   bool listen_all() const { return settings().value("listen_all", true); }
-  void SaveListenerMode(bool listen_all,
-                        const std::map<std::string, unsigned>& ports);
+  ListenerPolicy listener_policy() const;
+  void SaveListenerPolicy(const ListenerPolicy& policy,
+                          const std::map<std::string, unsigned>& ports);
   void SelectAddress(const std::string& address);
   const std::string& id() const { return id_; }
   std::filesystem::path certificate() const {

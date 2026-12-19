@@ -836,6 +836,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"快捷键习惯", {"快捷键习惯", "Familiar shortcuts", "Привычные сочетания", "慣用快速鍵", "使い慣れたショートカット", "익숙한 단축키", "Gewohnte Tastenkürzel", "Raccourcis habituels", "Atajos habituales", "Atalhos habituais", "Alışılmış kısayollar", "קיצורים מוכרים", "Phím tắt quen thuộc"}},
   {"物理位置", {"物理位置", "Physical positions", "По расположению", "實體位置", "キーの位置", "물리적 위치", "Tastenpositionen", "Position physique", "Posición física", "Posição física", "Fiziksel konum", "מיקום פיזי", "Vị trí phím"}},
   {"自定义", {"自定义", "Custom", "Пользовательский", "自定義", "カスタム", "커스텀", "Benutzerdefiniert", "Personnalisé", "Personalizado", "Personalizado", "Özel", "מותאם אישית", "Tùy chỉnh"}},
+  {"手动选择监听网卡", {"手动选择监听网卡", "Choose listening adapters manually", "Выбирать сетевые адаптеры вручную", "手動選擇監聽網路介面", "待ち受けるネットワークアダプターを手動で選択", "수신할 네트워크 어댑터 직접 선택", "Netzwerkadapter manuell auswählen", "Choisir manuellement les cartes réseau", "Elegir manualmente los adaptadores de red", "Escolher adaptadores de rede manualmente", "Dinlenecek ağ bağdaştırıcılarını elle seç", "בחירה ידנית של מתאמי רשת להאזנה", "Chọn bộ điều hợp lắng nghe thủ công"}},
+  {"没有可用地址", {"没有可用地址", "No available address", "Нет доступного адреса", "沒有可用位址", "利用可能なアドレスなし", "사용 가능한 주소 없음", "Keine verfügbare Adresse", "Aucune adresse disponible", "No hay dirección disponible", "Nenhum endereço disponível", "Kullanılabilir adres yok", "אין כתובת זמינה", "Không có địa chỉ khả dụng"}},
+  {"未选择网卡，不接受传入 IP 连接。", {"未选择网卡，不接受传入 IP 连接。", "No adapters selected. Incoming IP connections are disabled.", "Адаптеры не выбраны. Входящие IP-подключения отключены.", "未選擇網路介面，不接受傳入 IP 連線。", "アダプターが選択されていないため、受信 IP 接続は無効です。", "선택한 어댑터가 없어 들어오는 IP 연결이 차단됩니다.", "Keine Adapter ausgewählt. Eingehende IP-Verbindungen sind deaktiviert.", "Aucune carte sélectionnée. Les connexions IP entrantes sont désactivées.", "No se han seleccionado adaptadores. Las conexiones IP entrantes están desactivadas.", "Nenhum adaptador selecionado. As conexões IP de entrada estão desativadas.", "Bağdaştırıcı seçilmedi. Gelen IP bağlantıları devre dışı.", "לא נבחרו מתאמים. חיבורי IP נכנסים מושבתים.", "Chưa chọn bộ điều hợp. Không chấp nhận kết nối IP đến."}},
+  {"所选网卡没有可用地址，暂不接受传入 IP 连接。", {"所选网卡没有可用地址，暂不接受传入 IP 连接。", "Selected adapters have no available address. Incoming IP connections are paused.", "У выбранных адаптеров нет доступных адресов. Входящие IP-подключения приостановлены.", "所選網路介面沒有可用位址，暫不接受傳入 IP 連線。", "選択したアダプターに利用可能なアドレスがないため、受信 IP 接続を一時停止しています。", "선택한 어댑터에 사용 가능한 주소가 없어 들어오는 IP 연결이 일시 중지됩니다.", "Die ausgewählten Adapter haben keine verfügbare Adresse. Eingehende IP-Verbindungen pausieren.", "Les cartes sélectionnées n’ont aucune adresse disponible. Les connexions IP entrantes sont suspendues.", "Los adaptadores seleccionados no tienen ninguna dirección disponible. Las conexiones IP entrantes están en pausa.", "Os adaptadores selecionados não têm endereço disponível. As conexões IP de entrada estão pausadas.", "Seçili bağdaştırıcılarda kullanılabilir adres yok. Gelen IP bağlantıları duraklatıldı.", "למתאמים שנבחרו אין כתובת זמינה. חיבורי IP נכנסים מושהים.", "Bộ điều hợp đã chọn không có địa chỉ khả dụng. Tạm thời không chấp nhận kết nối IP đến."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1546,6 +1550,10 @@ inline constexpr const char* kSlintLiterals[] = {
   "采集方式",
   "翻转滚轮方向",
   "此账号未设置密码",
+  "手动选择监听网卡",
+  "没有可用地址",
+  "未选择网卡，不接受传入 IP 连接。",
+  "所选网卡没有可用地址，暂不接受传入 IP 连接。",
 };
 }  // namespace detail
 
