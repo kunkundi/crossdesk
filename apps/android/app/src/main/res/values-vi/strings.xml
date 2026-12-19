@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"Không thể xác minh gói cập nhật. Hãy tải gói từ trang web chính thức để cài đặt thủ công."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Cập nhật chưa hoàn tất. Hãy thử lại hoặc cài đặt thủ công."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"Phiên macOS từ xa đã khóa"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"Mật khẩu tài khoản macOS"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Xác nhận dùng mật khẩu đã lưu để mở khóa tài khoản macOS này"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS đã từ chối mật khẩu tài khoản. Hãy đóng thông báo này và thử lại trên màn hình đăng nhập của thiết bị từ xa."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"Không thể gửi mật khẩu macOS."</string>
 </resources>

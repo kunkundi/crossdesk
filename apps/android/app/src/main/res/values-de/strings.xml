@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"Das Updatepaket konnte nicht überprüft werden. Laden Sie es zur manuellen Installation von der offiziellen Website herunter."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Erlauben Sie CrossDesk die Installation unbekannter Apps. Kehren Sie dann zurück und versuchen Sie es erneut."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Das Update wurde nicht abgeschlossen. Versuchen Sie es erneut oder installieren Sie es manuell."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"Die macOS-Remotesitzung ist gesperrt"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS-Kontokennwort"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"Gespeichertes Passwort für dieses macOS-Konto verwenden?"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS hat das Kontokennwort abgelehnt. Schließen Sie diese Meldung und versuchen Sie es auf dem Remote-Anmeldebildschirm erneut."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"Das macOS-Kennwort konnte nicht gesendet werden."</string>
 </resources>

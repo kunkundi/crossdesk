@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"更新包校验失败。请从官网下载安装。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"请允许 CrossDesk 安装未知应用，然后返回重试。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重试或手动安装。"</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"远端 macOS 已锁屏"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS 账号密码"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"确认使用已填写的密码解锁此 macOS 账号"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。"</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"无法提交 macOS 密码。"</string>
 </resources>

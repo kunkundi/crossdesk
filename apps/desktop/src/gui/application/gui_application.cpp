@@ -3007,7 +3007,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     password.text.assign(input.data(), input.size());
     if (lock_screen) {
       if ((row->second.platform != HostPlatform::Windows && row->second.platform != HostPlatform::Linux &&
-           row->second.platform != HostPlatform::Unknown) ||
+           row->second.platform != HostPlatform::MacOS && row->second.platform != HostPlatform::Unknown) ||
           !unlock::EditPassword(thumbnail_->UnlockHistoryKey(remote_id), password))
         return error("无法保存密码，请检查系统凭据库后重试。");
     } else {
@@ -6303,11 +6303,14 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
   using unlock::Step;
   auto& state = view.session->unlock_;
   std::shared_ptr<unlock::Password> automatic;
-  bool prompt = false, linux_host = false, allow_blank = false, confirm_blank = false;
+  bool prompt = false, linux_host = false, mac_host = false, windows_host = false;
+  bool allow_blank = false, confirm_blank = false;
   std::string confirm_account, notice;
   {
     std::lock_guard lock(state.mutex);
     linux_host = state.offer.IsLinux();
+    mac_host = state.offer.IsMac();
+    windows_host = state.offer.IsWindows();
     allow_blank = state.offer.allow_blank;
     if (!view.session->CanPromptForSessionUnlock() ||
         ((state.step == Step::loading || state.step == Step::prompt || state.step == Step::submitted) &&
@@ -6348,7 +6351,8 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
       }
       state.to_save.reset();
       if (!accepted) state.notice = linux_host ? "Linux 拒绝了密码，请在远端登录界面重试。"
-                                             : "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。";
+                                   : mac_host   ? "macOS 拒绝了账号密码。请关闭此提示，在远端登录界面重试。"
+                                                : "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。";
       state.step = Step::done;
     }
     if (view.unlock_saved.valid() && view.unlock_saved.wait_for(0ms) == std::future_status::ready &&
@@ -6357,7 +6361,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
     if (prompt && state.saved && state.saved->confirm) {
       confirm_blank = state.saved->password.blank;
       const auto& account = state.offer.account;
-      confirm_account = linux_host ? account.substr(account.find(':', 6) + 1) : account;
+      confirm_account = (linux_host || mac_host) ? account.substr(account.find(':', 6) + 1) : account;
     }
     if (state.step == Step::done) state.saved.reset();
     notice = state.notice;
@@ -6365,13 +6369,16 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
   if (automatic) SubmitSessionUnlock(view.session, std::move(automatic), false);
   auto window = view.window;
   if (prompt || !notice.empty()) {
-    window->set_session_unlock_confirm_label(UiText(localization::Literal(linux_host ? "确认使用已填写的密码解锁此 Linux 账号" : "确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
-    window->set_session_unlock_password_label(UiText(localization::Literal(linux_host ? "Linux 账号密码" : "Windows 账号密码", localization_language_index_)));
+    window->set_session_unlock_confirm_label(UiText(localization::Literal(linux_host ? "确认使用已填写的密码解锁此 Linux 账号"
+        : mac_host ? "确认使用已填写的密码解锁此 macOS 账号" : "确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
+    window->set_session_unlock_password_label(UiText(localization::Literal(linux_host ? "Linux 账号密码"
+        : mac_host ? "macOS 账号密码" : "Windows 账号密码", localization_language_index_)));
     window->set_session_unlock_blank_label(allow_blank ?
         UiText(localization::Literal("此账号未设置密码", localization_language_index_)) : slint::SharedString{});
-    window->set_session_unlock_pin_label(linux_host ? slint::SharedString{} :
+    window->set_session_unlock_pin_label(!windows_host ? slint::SharedString{} :
         UiText(localization::Literal("在 Windows 登录界面使用 PIN", localization_language_index_)));
-    window->set_session_unlock_title(UiText(localization::Literal(linux_host ? "远端 Linux 已锁屏" : "远端 Windows 已锁屏", localization_language_index_)));
+    window->set_session_unlock_title(UiText(localization::Literal(linux_host ? "远端 Linux 已锁屏"
+        : mac_host ? "远端 macOS 已锁屏" : "远端 Windows 已锁屏", localization_language_index_)));
     window->set_session_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
     window->set_session_unlock_submit_label(UiText(localization::Literal("解锁", localization_language_index_)));
   }

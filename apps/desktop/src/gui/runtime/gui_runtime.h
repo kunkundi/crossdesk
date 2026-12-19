@@ -16,7 +16,7 @@
 #include <memory>
 #include <string>
 
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
 namespace crossdesk::unlock { struct HostExchange; }
 #endif
 
@@ -251,7 +251,7 @@ class GuiRuntime : protected gui_detail::GuiState {
                                   const nlohmann::json& message);
   void SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
                            std::shared_ptr<unlock::Password> password, bool remember);
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
   void TickSessionUnlock();
 #endif
   std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
@@ -269,9 +269,9 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
     std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
     bool supports_rejection_notice = false;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
     std::shared_ptr<unlock::HostExchange> unlock;
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
     std::string locked_session;
 #endif
     bool locked_on_connect = false;

@@ -676,7 +676,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
         List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "修改名称", "修改分组", "修改连接密码"));
-        if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
+        if (RecentConnections.supportsScreenUnlock(item)) actions.add("修改锁屏密码");
         actions.add("删除记录");
         String[] labels = actions.stream().map(L10n::tr).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(labels, (dialog, index) -> {
@@ -696,7 +696,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         fields.setPadding(dp(22), dp(12), dp(22), dp(4));
         fields.addView(text(RecentConnections.displayName(item) + " · " + id, 13, false));
         ui.gap(fields, 12);
-        EditText password = field(lock ? L10n.tr("Windows 账号密码") : L10n.tr("访问密码"),
+        boolean mac = lock && "macos".equals(item.optString("platform"));
+        EditText password = field(lock ? L10n.tr(mac ? "macOS 账号密码" : "Windows 账号密码")
+                : L10n.tr("访问密码"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setSaveEnabled(false);
         fields.addView(password, ui.size(-1, 48));
@@ -1824,7 +1826,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (video != null) video.releaseMouse();
         LinearLayout content = column();
         content.setPadding(dp(24), dp(12), dp(24), dp(4));
-        EditText password = field(L10n.tr("Windows 账号密码"),
+        boolean mac = "macos".equals(current.unlockPlatform);
+        EditText password = field(L10n.tr(mac ? "macOS 账号密码" : "Windows 账号密码"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setSaveEnabled(false);
         password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -1834,7 +1837,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         blank.setChecked(current.hasBlankUnlockDraft());
         CheckBox useDraft = new CheckBox(this);
         if (current.hasUnlockDraft() && !current.hasBlankUnlockDraft()) {
-            useDraft.setText(L10n.tr("确认使用已填写的密码解锁此 Windows 账号"));
+            useDraft.setText(L10n.tr(mac ? "确认使用已填写的密码解锁此 macOS 账号"
+                    : "确认使用已填写的密码解锁此 Windows 账号"));
             useDraft.setOnCheckedChangeListener((button, checked) -> {
                 if (checked) { blank.setChecked(false); password.setText(""); }
                 password.setVisibility(checked ? View.GONE : View.VISIBLE);
@@ -1848,10 +1852,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         remember.setChecked(current.hasUnlockDraft());
         content.addView(remember);
         content.addView(text(L10n.tr("保存在本机，供解锁此设备上的账号时使用。"), 12, false));
-        content.addView(ui.action(L10n.tr("在 Windows 登录界面使用 PIN"), ui.blue, this::dismissWindowsUnlock));
+        if (!mac) content.addView(ui.action(L10n.tr("在 Windows 登录界面使用 PIN"), ui.blue, this::dismissWindowsUnlock));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L10n.tr("远端 Windows 已锁屏"))
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L10n.tr(
+                mac ? "远端 macOS 已锁屏" : "远端 Windows 已锁屏"))
                 .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
                 .setPositiveButton(L10n.tr("解锁"), null).create();
         windowsUnlockDialog = dialog;
@@ -1866,7 +1871,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             if (current == session && current.confirmWindowsUnlock(password.getText().toString(),
                     blank.isChecked(), remember.isChecked(), useDraft.isChecked())) dialog.dismiss();
-            else toast(L10n.tr("无法提交 Windows 密码。"));
+            else toast(L10n.tr(mac ? "无法提交 macOS 密码。" : "无法提交 Windows 密码。"));
         });
     }
 

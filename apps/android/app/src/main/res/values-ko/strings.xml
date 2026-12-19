@@ -546,4 +546,9 @@
     <string name="text_c25686ae83767293" formatted="false">"업데이트 패키지를 검증하지 못했습니다. 공식 웹사이트에서 다운로드해 설치하세요."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk에서 출처를 알 수 없는 앱을 설치하도록 허용한 뒤 돌아와 다시 시도하세요."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
+    <string name="text_047aff92b8beda5c" formatted="false">"원격 macOS가 잠겨 있습니다"</string>
+    <string name="text_62c925178b3b7baf" formatted="false">"macOS 계정 암호"</string>
+    <string name="text_1bb6aaaad8fea2bc" formatted="false">"저장한 암호로 이 macOS 계정의 잠금을 해제할지 확인하세요"</string>
+    <string name="text_b12f040737327096" formatted="false">"macOS에서 계정 암호를 거부했습니다. 이 메시지를 닫고 원격 로그인 화면에서 다시 시도하세요."</string>
+    <string name="text_4932e171edaff2d1" formatted="false">"macOS 암호를 전송할 수 없습니다."</string>
 </resources>

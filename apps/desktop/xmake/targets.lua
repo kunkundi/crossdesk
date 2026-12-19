@@ -221,6 +221,14 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("unlock_exchange_test")
+        set_kind("binary")
+        set_default(false)
+        add_packages("openssl3", "nlohmann_json")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/gui", "apps/desktop/src/common")
+        add_files("apps/desktop/tests/unlock_exchange_test.cpp",
+            "apps/desktop/src/gui/runtime/unlock_exchange.cpp")
+
     target("disconnect_lock_policy_test")
         set_kind("binary")
         set_default(false)
@@ -844,7 +852,8 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
             add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
-                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
+                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm",
+                "apps/desktop/src/platform/macos/unlock/macos_unlock.mm")
             add_mxxflags("-fobjc-arc")
             add_frameworks("Security", "UniformTypeIdentifiers", {public = true})
             add_includedirs("apps/desktop/src/platform/macos/gui",

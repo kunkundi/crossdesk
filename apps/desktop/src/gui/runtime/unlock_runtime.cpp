@@ -5,6 +5,8 @@
 #include "platform/windows/unlock/windows_unlock.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/linux_unlock.h"
+#elif defined(__APPLE__)
+#include "platform/macos/unlock/macos_unlock.h"
 #endif
 
 namespace crossdesk {
@@ -18,6 +20,9 @@ constexpr auto kHostType = unlock::kWindowsType;
 #elif defined(__linux__) && !defined(__OHOS__)
 namespace host_unlock = linux_unlock;
 constexpr auto kHostType = unlock::kLinuxType;
+#elif defined(__APPLE__)
+namespace host_unlock = macos_unlock;
+constexpr auto kHostType = unlock::kMacType;
 #endif
 std::string Route(const PeerEventHandler& events, const ConfigCenter& config,
                   const std::string& host_id) {
@@ -31,7 +36,7 @@ std::string Route(const PeerEventHandler& events, const ConfigCenter& config,
 }
 }  // namespace
 
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
 struct unlock::HostExchange {
   host_unlock::LockedConsole console;
   unlock::Offer offer;
@@ -88,6 +93,9 @@ void GuiRuntime::TickSessionUnlock() {
         if (!console.pid || console.sid.empty()) continue;
         std::string account;
         for (wchar_t c : console.sid) account.push_back(static_cast<char>(c));
+#elif defined(__APPLE__)
+        if (console.account.empty() || console.account != it->second.locked_session) continue;
+        std::string account = console.account;
 #else
         if (console.session.empty() || console.session != it->second.locked_session) continue;
         auto account = console.account;
@@ -120,6 +128,9 @@ void GuiRuntime::TickSessionUnlock() {
           if (now < current->deadline) {
 #ifdef _WIN32
             if (windows_unlock::ConsoleLocked()) continue;
+#elif defined(__APPLE__)
+            current->next_check = now + std::chrono::seconds(1);
+            if (macos_unlock::StillLocked(current->console)) continue;
 #else
             current->next_check = now + std::chrono::seconds(1);
             if (linux_unlock::StillLocked(current->console)) continue;
@@ -149,7 +160,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
                                             const json& message) {
   const auto op = message.at("op").get<std::string>();
   if (op == "hello") {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
     if (message.at("type") != kHostType) return;
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);
@@ -162,7 +173,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
   const auto nonce = message.at("nonce").get<std::string>();
   if (nonce.size() != 64) return;
   if (op == "submit") {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
     if (message.at("type") != kHostType) return;
     if (ControllerEvents(id).get() != events || !IsAuthorizedController(id)) return;
     std::lock_guard lock(controller_trust_mutex_);
@@ -217,7 +228,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
     else if (status == "rejected" && state.step == Step::submitted)
       state.step = Step::rejected;
     else if (status == "expired") {
-      if (state.step == Step::submitted && (state.offer.IsLinux() || state.submitted_blank))
+      if (state.step == Step::submitted && (!state.offer.IsWindows() || state.submitted_blank))
         state.notice = "请在远端登录界面完成解锁。";
       state.to_save.reset();
       state.step = Step::done;
@@ -228,6 +239,10 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
 void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
                                      std::shared_ptr<unlock::Password> password, bool remember) {
   auto& state = session->unlock_;
+  const auto failure_notice = [&state] {
+    return state.offer.IsLinux() ? "无法提交 Linux 密码。"
+         : state.offer.IsMac() ? "无法提交 macOS 密码。" : "无法提交 Windows 密码。";
+  };
   std::string message;
   {
     std::lock_guard lock(state.mutex);
@@ -246,7 +261,7 @@ void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& sessi
       packet.update(json{{"type", state.offer.MessageType()}, {"op", "submit"}, {"nonce", state.offer.nonce}});
       message = packet.dump();
     } catch (const std::exception&) {
-      state.notice = state.offer.IsLinux() ? "无法提交 Linux 密码。" : "无法提交 Windows 密码。";
+      state.notice = failure_notice();
       return;
     }
     state.step = Step::submitted;
@@ -260,7 +275,7 @@ void GuiRuntime::SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& sessi
     std::lock_guard lock(state.mutex);
     state.to_save.reset();
     state.step = Step::done;
-    state.notice = state.offer.IsLinux() ? "无法提交 Linux 密码。" : "无法提交 Windows 密码。";
+    state.notice = failure_notice();
   }
 }
 }  // namespace crossdesk

@@ -914,13 +914,15 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
   if (DeferDisplayPublication()) return;
 #endif
   auto message = BuildHostInformation();
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
   {
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);
     if (it != controller_trust_.end() && it->second.locked_on_connect) {
 #ifdef _WIN32
       message["windows_unlock_probe"] = true;
+#elif defined(__APPLE__)
+      message["macos_unlock_probe"] = true;
 #else
       message["linux_unlock_probe"] = true;
 #endif

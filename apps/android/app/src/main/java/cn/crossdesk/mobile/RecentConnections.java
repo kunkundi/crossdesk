@@ -73,9 +73,10 @@ final class RecentConnections {
         String ref=item.optString("credentialRef");
         if(!ref.isEmpty())secrets.remove(boundCredential(server,item.optString("id"),ref));
     }
-    static boolean supportsWindowsUnlock(JSONObject item) {
+    static boolean supportsScreenUnlock(JSONObject item) {
         String platform = item.optString("platform");
-        return platform.isEmpty() || platform.equals("unknown") || platform.equals("windows");
+        return platform.isEmpty() || platform.equals("unknown") ||
+                platform.equals("windows") || platform.equals("macos");
     }
 
     String editPassword(String server, String id, boolean lock, String password, boolean blank) {
@@ -84,8 +85,10 @@ final class RecentConnections {
         if (item == null) return L10n.tr("保存失败，请重试");
         try {
             if (lock) {
-                if (!supportsWindowsUnlock(item) || (blank && !"windows".equals(item.optString("platform"))) ||
-                        !validUnlockPassword(password, blank)) return L10n.tr("无法提交 Windows 密码。");
+                String platform = item.optString("platform");
+                if (!supportsScreenUnlock(item) || (blank && !"windows".equals(platform)) ||
+                        !validUnlockPassword(password, blank)) return L10n.tr(
+                        "macos".equals(platform) ? "无法提交 macOS 密码。" : "无法提交 Windows 密码。");
                 String key = unlockKey(server, id);
                 String previous = secrets.get(key);
                 int separator = previous.indexOf(':');

@@ -29,9 +29,11 @@ class DeviceTrustIdentity {
   const std::string& Fingerprint() const;
   // nullopt: ordinary control message; empty: unsupported/malformed challenge.
   // Supplying the output nonce also advertises Windows unlock in the signed-in session.
+  // macos_unlock additionally advertises the macOS unlock exchange to this host.
   std::optional<std::string> ChallengeResponse(std::string_view data,
       const std::string& device_id, const std::string& name,
-      std::string* windows_unlock_nonce = nullptr) const noexcept;
+      std::string* windows_unlock_nonce = nullptr,
+      bool macos_unlock = false) const noexcept;
  private:
   class Impl;
   std::unique_ptr<Impl> impl_;

@@ -15,19 +15,21 @@ namespace crossdesk::mobile_controller {
 class DeviceTrustIdentity;
 class DirectConnection;
 
-// One exchange per outgoing connection. Only verified, local events cross the
-// platform bridge. Neither the account identifier nor plaintext goes into them.
+// One exchange per outgoing connection for Windows and, when enabled by the
+// platform controller, macOS. Only verified, local events cross the platform
+// bridge. Neither the account identifier nor plaintext goes into them.
 class WindowsUnlock {
  public:
   struct Response {
     bool consumed = false;
     std::string reply;
-    std::string event, target;
+    std::string event, target, platform;
     bool allow_blank = false;
   };
   WindowsUnlock();
   ~WindowsUnlock();
-  void Start(bool enabled, const std::string& server, int port, const std::string& remote);
+  void Start(bool enabled, const std::string& server, int port, const std::string& remote,
+             bool macos_supported = false);
   static bool MayHandle(std::string_view data);
   Response Handle(std::string_view data, const DeviceTrustIdentity& trust,
                   const std::string& id, const std::string& name,
