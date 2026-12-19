@@ -33,8 +33,10 @@ struct PortForwardRuleStatus {
 class PortForwardEngine {
  public:
   enum class Role { Controller, Host };
+  // Returns false when the transport could not accept the frame. The engine
+  // tears down the affected channel instead of silently truncating a stream.
   using SendFn =
-      std::function<void(const std::uint8_t* data, std::size_t size)>;
+      std::function<bool(const std::uint8_t* data, std::size_t size)>;
 
   PortForwardEngine(Role role, SendFn send);
   ~PortForwardEngine();

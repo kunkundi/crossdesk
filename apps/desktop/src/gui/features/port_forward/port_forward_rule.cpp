@@ -1,9 +1,12 @@
 #include "features/port_forward/port_forward_rule.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
 #include <random>
+
+#include <asio/ip/address.hpp>
 
 namespace crossdesk {
 namespace {
@@ -65,6 +68,18 @@ bool ValidPortForwardRemoteHost(const std::string& host) {
   // Reject an unbracketed value that still carries bracket artifacts.
   return host.find('[') == std::string::npos &&
          host.find(']') == std::string::npos;
+}
+
+bool IsPortForwardLoopbackHost(const std::string& host) {
+  if (!ValidPortForwardRemoteHost(host)) return false;
+  std::string lower = host;
+  std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  if (lower == "localhost") return true;
+  asio::error_code error;
+  const auto address = asio::ip::make_address(host, error);
+  return !error && address.is_loopback();
 }
 
 bool ValidPortForwardName(const std::string& name) {

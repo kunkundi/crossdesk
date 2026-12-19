@@ -31,6 +31,9 @@ std::string TrimPortForwardText(const std::string& value);
 // Accepts host names, IPv4 and IPv6 literals (with or without brackets).
 std::string NormalizePortForwardRemoteHost(const std::string& value);
 bool ValidPortForwardRemoteHost(const std::string& host);
+// The host relay only dials loopback targets on the controlled computer:
+// 127.0.0.0/8, ::1, or the literal name localhost.
+bool IsPortForwardLoopbackHost(const std::string& host);
 bool ValidPortForwardName(const std::string& name);
 // Returns an empty string when the rule is valid, otherwise a stable
 // machine-readable error code that the UI translates.

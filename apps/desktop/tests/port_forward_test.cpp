@@ -222,6 +222,16 @@ void TestRulesAndStore() {
             !crossdesk::ValidPortForwardRemoteHost("http://x") &&
             !crossdesk::ValidPortForwardRemoteHost(""),
         "HOST VALIDATION");
+  Check(crossdesk::IsPortForwardLoopbackHost("127.0.0.1") &&
+            crossdesk::IsPortForwardLoopbackHost("127.1.2.3") &&
+            crossdesk::IsPortForwardLoopbackHost("::1") &&
+            crossdesk::IsPortForwardLoopbackHost("localhost") &&
+            crossdesk::IsPortForwardLoopbackHost("LOCALHOST") &&
+            !crossdesk::IsPortForwardLoopbackHost("192.168.1.10") &&
+            !crossdesk::IsPortForwardLoopbackHost("0.0.0.0") &&
+            !crossdesk::IsPortForwardLoopbackHost("::") &&
+            !crossdesk::IsPortForwardLoopbackHost("example.com"),
+        "LOOPBACK HOST POLICY");
 
   auto json = crossdesk::PortForwardRuleToJson(rule);
   PortForwardRule parsed;
@@ -298,21 +308,27 @@ void TestEngine() {
   std::mutex engines_mutex;
   std::shared_ptr<PortForwardEngine> controller;
   std::shared_ptr<PortForwardEngine> host;
-  auto send_to_host = [&](const std::uint8_t* data, std::size_t size) {
+  auto send_to_host = [&](const std::uint8_t* data,
+                          std::size_t size) -> bool {
     std::shared_ptr<PortForwardEngine> target;
     {
       std::lock_guard lock(engines_mutex);
       target = host;
     }
-    if (target) target->Receive(data, size);
+    if (!target) return false;
+    target->Receive(data, size);
+    return true;
   };
-  auto send_to_controller = [&](const std::uint8_t* data, std::size_t size) {
+  auto send_to_controller = [&](const std::uint8_t* data,
+                                std::size_t size) -> bool {
     std::shared_ptr<PortForwardEngine> target;
     {
       std::lock_guard lock(engines_mutex);
       target = controller;
     }
-    if (target) target->Receive(data, size);
+    if (!target) return false;
+    target->Receive(data, size);
+    return true;
   };
   host = std::make_shared<PortForwardEngine>(
       PortForwardEngine::Role::Host, send_to_controller);
@@ -445,6 +461,35 @@ void TestEngine() {
           "REMOTE CONNECT FAILURE REPORTED");
     Check(status_of(failing.id).error == "connect_failed",
           "REMOTE CONNECT FAILURE CODE");
+    client.close();
+  }
+
+  // The host relay enforces loopback targets even when a rule bypasses the
+  // controller's validation and names an arbitrary LAN or public address.
+  {
+    const auto nonloopback_port = ReserveEphemeralPort(client_io);
+    PortForwardRule nonloopback;
+    nonloopback.id = "rule-nonloopback";
+    nonloopback.name = "lan";
+    nonloopback.local_port = nonloopback_port;
+    nonloopback.remote_host = "192.0.2.10";
+    nonloopback.remote_port = 80;
+    nonloopback.enabled = true;
+    controller->SetRules({rule, nonloopback});
+    Check(WaitFor([&] {
+            return status_of(nonloopback.id).state ==
+                   PortForwardRuleStatus::State::Listening;
+          }),
+          "NON-LOOPBACK RULE LISTENING");
+    tcp::socket client(client_io);
+    client.connect(tcp::endpoint(asio::ip::address_v4::loopback(),
+                                 nonloopback_port));
+    Check(WaitFor([&] {
+            const auto status = status_of(nonloopback.id);
+            return status.active_connections == 0 &&
+                   status.error == "invalid_target";
+          }),
+          "NON-LOOPBACK TARGET REJECTED BY HOST");
     client.close();
   }
 

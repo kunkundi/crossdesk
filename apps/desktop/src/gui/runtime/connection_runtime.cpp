@@ -356,9 +356,6 @@ void GuiRuntime::HandlePresenceProbeTimeout() {
 
 void GuiRuntime::HandleServerControllerDisconnected(
     const std::string& remote_id, const char* reason) {
-  // Close any host relay channels owned by this controller before it can be
-  // admitted again under the same key.
-  StopPortForwardHost(remote_id);
   if (auto events = ControllerEvents(remote_id)) {
     events->ClipboardText().Forget(remote_id);
     transfers_.Cancel(events.get(), remote_id);
@@ -419,6 +416,9 @@ void GuiRuntime::HandleServerControllerDisconnected(
       if (managed_host_frontend_) privacy_.CaptureChanged(false);
     }
   }
+  // Authorization is already revoked above; now close any host relay channels
+  // owned by this controller before it can be admitted again under this key.
+  StopPortForwardHost(remote_id);
   clipboard_.ForgetWeb(remote_id);
   ReleaseIncomingMicrophone(remote_id);
   if (has_connected_controller) {

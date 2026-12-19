@@ -75,6 +75,10 @@ GuiRuntime::PortForwardRuleUpdate GuiRuntime::SavePortForwardRule(
     update.error = invalid;
     return update;
   }
+  if (!IsPortForwardLoopbackHost(rule.remote_host)) {
+    update.error = "remote_host_not_loopback";
+    return update;
+  }
   for (const auto& other : rules) {
     if (other.id != rule.id && other.local_port == rule.local_port) {
       update.error = "local_port_conflict";
@@ -212,6 +216,14 @@ void GuiRuntime::RefreshPortForwardClient(const std::string& remote_id,
                           ? remote_id
                           : session->device_preference_key_;
   const auto rules = port_forward_store_.Rules(device);
+  const std::shared_ptr<PeerEventHandler> live_events = session->peer_events_;
+  auto still_ready = [&]() {
+    return live_events && !session->closing_.load() &&
+           session->connection_status_.load() ==
+               MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+           session->remote_port_forward_supported_.load() &&
+           session->peer_events_.get() == live_events.get();
+  };
 
   std::shared_ptr<PortForwardEngine> engine;
   {
@@ -221,19 +233,21 @@ void GuiRuntime::RefreshPortForwardClient(const std::string& remote_id,
   }
   if (!engine) {
     const std::string key = remote_id;
-    const std::string wire_id = session->peer_events_->WireId(remote_id);
-    std::weak_ptr<PeerEventHandler> weak_handler = session->peer_events_;
+    const std::string wire_id = live_events->WireId(remote_id);
+    std::weak_ptr<PeerEventHandler> weak_handler = live_events;
     PortForwardEngine::SendFn send =
         [this, key, wire_id,
-         weak_handler](const std::uint8_t* data, std::size_t size) {
+         weak_handler](const std::uint8_t* data, std::size_t size) -> bool {
           if (auto locked = weak_handler.lock())
-            SendPortForwardClientFrame(key, wire_id, locked.get(),
-                                       reinterpret_cast<const char*>(data),
-                                       size);
+            return SendPortForwardClientFrame(
+                       key, wire_id, locked.get(),
+                       reinterpret_cast<const char*>(data), size) == 0;
+          return false;
         };
     auto created = std::make_shared<PortForwardEngine>(
         PortForwardEngine::Role::Controller, std::move(send));
     std::shared_ptr<PortForwardEngine> discard;
+    bool valid = false;
     {
       std::lock_guard lock(port_forward_mutex_);
       auto& slot = port_forward_clients_[remote_id];
@@ -242,9 +256,39 @@ void GuiRuntime::RefreshPortForwardClient(const std::string& remote_id,
       else
         discard = created;
       engine = slot;
+      // Close the window between the readiness check above and insertion: a
+      // concurrent disconnect may have cleared the map before this engine was
+      // published. Re-check atomically with the insertion.
+      valid = still_ready();
+      if (!valid) {
+        const auto found = port_forward_clients_.find(remote_id);
+        if (found != port_forward_clients_.end() && found->second == slot)
+          port_forward_clients_.erase(found);
+      }
     }
     // Destroy an unused raced instance outside the lock.
     discard.reset();
+    if (!valid) {
+      if (engine) engine->Shutdown();
+      return;
+    }
+  } else {
+    bool valid = false;
+    {
+      std::lock_guard lock(port_forward_mutex_);
+      const auto found = port_forward_clients_.find(remote_id);
+      valid = found != port_forward_clients_.end() &&
+              found->second == engine && still_ready();
+      if (!valid && found != port_forward_clients_.end() &&
+          found->second == engine)
+        port_forward_clients_.erase(found);
+    }
+    if (!valid) {
+      // Another thread may have already shut this engine down when removing
+      // it; Shutdown is idempotent.
+      engine->Shutdown();
+      return;
+    }
   }
   if (engine) engine->SetRules(rules);
 }
@@ -359,15 +403,33 @@ bool GuiRuntime::HandlePortForwardFrame(const std::string& remote_id,
     if (!slot) {
       const std::string key = remote_id;
       PortForwardEngine::SendFn send =
-          [this, key](const std::uint8_t* bytes, std::size_t bytes_size) {
-            SendPortForwardHostFrame(key,
-                                     reinterpret_cast<const char*>(bytes),
-                                     bytes_size);
+          [this, key](const std::uint8_t* bytes,
+                      std::size_t bytes_size) -> bool {
+            return SendPortForwardHostFrame(
+                       key, reinterpret_cast<const char*>(bytes), bytes_size) ==
+                   0;
           };
       slot = std::make_shared<PortForwardEngine>(
           PortForwardEngine::Role::Host, std::move(send));
     }
     engine = slot;
+  }
+  // Disconnect revokes authorization before stopping the host engine. If this
+  // frame created an engine after that stop already ran, remove it again.
+  if (!UserSessionFeaturesAvailable() || !IsAuthorizedController(remote_id)) {
+    std::shared_ptr<PortForwardEngine> removed;
+    {
+      std::lock_guard lock(port_forward_mutex_);
+      const auto found = port_forward_hosts_.find(remote_id);
+      if (found != port_forward_hosts_.end() && found->second == engine) {
+        removed = std::move(found->second);
+        port_forward_hosts_.erase(found);
+      }
+    }
+    // Shut down an engine retired from the map (or an orphan that another
+    // frame already replaced) outside the mutex.
+    (removed ? removed : engine)->Shutdown();
+    return true;
   }
   if (engine) engine->Receive(payload, size);
   return true;

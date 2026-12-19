@@ -1,6 +1,7 @@
 #include "features/port_forward/port_forward_engine.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -96,7 +97,10 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
         CloseChannelsForRule(old.id, "rule_changed");
         last_attempt_.erase(old.id);
       }
-      if (removed) internal_.erase(old.id);
+      if (removed) {
+        internal_.erase(old.id);
+        last_attempt_.erase(old.id);
+      }
     }
     rules_ = std::move(filtered);
     for (const auto& rule : rules_) {
@@ -164,6 +168,9 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
     std::string remote_host;
     std::uint16_t remote_port = 0;
     std::uint32_t send_window = pf::kInitialWindow;
+    // Credit still available to the peer for DATA on this channel. DATA that
+    // exceeds it is a peer flow-control violation, never queued.
+    std::uint32_t recv_window = pf::kInitialWindow;
     std::uint32_t recv_unacked = 0;
     bool read_in_progress = false;
     bool read_paused = false;
@@ -198,23 +205,24 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
     }
   }
 
-  void Send(pf::FrameType type, std::uint32_t channel,
+  bool Send(pf::FrameType type, std::uint32_t channel,
             std::vector<std::uint8_t> payload = {}) {
     pf::Frame frame{type, channel, std::move(payload)};
     std::vector<std::uint8_t> bytes;
-    if (!pf::EncodeFrame(frame, &bytes)) return;
-    if (!send_) return;
+    if (!pf::EncodeFrame(frame, &bytes)) return false;
+    if (!send_) return false;
     try {
-      send_(bytes.data(), bytes.size());
+      return send_(bytes.data(), bytes.size());
     } catch (...) {
+      return false;
     }
   }
 
-  void SendCode(pf::FrameType type, std::uint32_t channel,
+  bool SendCode(pf::FrameType type, std::uint32_t channel,
                 const std::string& code) {
     const std::string safe = pf::ValidResetCode(code) ? code : "remote_error";
-    Send(type, channel,
-         std::vector<std::uint8_t>(safe.begin(), safe.end()));
+    return Send(type, channel,
+                std::vector<std::uint8_t>(safe.begin(), safe.end()));
   }
 
   static std::string PayloadCode(const std::vector<std::uint8_t>& payload) {
@@ -400,7 +408,10 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
       return;
     }
     PublishStatus();
-    Send(pf::FrameType::Open, id, std::move(open_payload));
+    if (!Send(pf::FrameType::Open, id, std::move(open_payload))) {
+      CloseChannel(channel, false);
+      return;
+    }
     ArmOpenTimer(channel);
   }
 
@@ -459,7 +470,11 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
           std::vector<std::uint8_t> payload(
               channel->read_buffer.begin(),
               channel->read_buffer.begin() + size);
-          self->Send(pf::FrameType::Data, channel->id, std::move(payload));
+          if (!self->Send(pf::FrameType::Data, channel->id,
+                          std::move(payload))) {
+            self->CloseChannel(channel, true, "send_failed");
+            return;
+          }
           self->StartRead(channel);
         });
   }
@@ -467,7 +482,10 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
   void OnLocalEof(const std::shared_ptr<Channel>& channel) {
     if (!channel || channel->closed || channel->fin_sent) return;
     channel->fin_sent = true;
-    Send(pf::FrameType::Fin, channel->id);
+    if (!Send(pf::FrameType::Fin, channel->id)) {
+      CloseChannel(channel, false);
+      return;
+    }
     MaybeFinish(channel);
   }
 
@@ -507,10 +525,14 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
                              (channel->fin_received || channel->fin_sent))) {
                           const auto increment = channel->recv_unacked;
                           channel->recv_unacked = 0;
+                          channel->recv_window += increment;
                           std::vector<std::uint8_t> payload;
-                          if (pf::EncodeWindowPayload(increment, &payload))
-                            self->Send(pf::FrameType::Window, channel->id,
-                                       std::move(payload));
+                          if (pf::EncodeWindowPayload(increment, &payload) &&
+                              !self->Send(pf::FrameType::Window, channel->id,
+                                          std::move(payload))) {
+                            self->CloseChannel(channel, false);
+                            return;
+                          }
                         }
                         if (!channel->write_queue.empty()) {
                           self->StartWrite(channel);
@@ -591,9 +613,29 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
       return;
     }
     host = NormalizePortForwardRemoteHost(host);
-    if (port == 0 || !ValidPortForwardRemoteHost(host)) {
+    if (port == 0 || !ValidPortForwardRemoteHost(host) ||
+        !IsPortForwardLoopbackHost(host)) {
       SendCode(pf::FrameType::OpenError, id, "invalid_target");
       return;
+    }
+    // Only loopback destinations on the controlled computer are reachable.
+    // Numeric addresses need no DNS lookup; the sole hostname alias is
+    // localhost, mapped directly to IPv4 loopback.
+    std::string lower = host;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) {
+                     return static_cast<char>(std::tolower(c));
+                   });
+    asio::ip::address address;
+    if (lower == "localhost") {
+      address = asio::ip::make_address_v4("127.0.0.1");
+    } else {
+      asio::error_code address_error;
+      address = asio::ip::make_address(host, address_error);
+      if (address_error) {
+        SendCode(pf::FrameType::OpenError, id, "invalid_target");
+        return;
+      }
     }
 
     auto channel = std::make_shared<Channel>(io_);
@@ -616,46 +658,32 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
       self->CloseChannel(channel, false);
     });
 
-    auto resolver = std::make_shared<tcp::resolver>(io_);
-    resolver->async_resolve(
-        host, std::to_string(port),
-        [weak, weak_channel, resolver](
-            const asio::error_code& error,
-            const tcp::resolver::results_type& results) {
+    std::array<tcp::endpoint, 1> endpoints{
+        tcp::endpoint(address, port)};
+    asio::async_connect(
+        channel->socket, endpoints,
+        [weak, weak_channel](const asio::error_code& connect_error,
+                             const tcp::endpoint&) {
           auto self = weak.lock();
           auto channel = weak_channel.lock();
           if (!self || !channel || channel->closed) return;
           if (channel->state != Channel::State::Connecting) return;
-          if (error || results.empty()) {
+          if (connect_error) {
+            if (connect_error == asio::error::operation_aborted) return;
             self->SendCode(pf::FrameType::OpenError, channel->id,
                            "connect_failed");
             self->CloseChannel(channel, false);
             return;
           }
-          auto weak2 = self->weak_from_this();
-          asio::async_connect(
-              channel->socket, results,
-              [weak2, weak_channel](
-                  const asio::error_code& connect_error,
-                  const tcp::endpoint&) {
-                auto self = weak2.lock();
-                auto channel = weak_channel.lock();
-                if (!self || !channel || channel->closed) return;
-                if (channel->state != Channel::State::Connecting) return;
-                if (connect_error) {
-                  if (connect_error == asio::error::operation_aborted) return;
-                  self->SendCode(pf::FrameType::OpenError, channel->id,
-                                 "connect_failed");
-                  self->CloseChannel(channel, false);
-                  return;
-                }
-                asio::error_code option_error;
-                channel->socket.set_option(tcp::no_delay(true), option_error);
-                channel->state = Channel::State::Open;
-                channel->timer.cancel();
-                self->Send(pf::FrameType::OpenOk, channel->id);
-                self->StartRead(channel);
-              });
+          asio::error_code option_error;
+          channel->socket.set_option(tcp::no_delay(true), option_error);
+          channel->state = Channel::State::Open;
+          channel->timer.cancel();
+          if (!self->Send(pf::FrameType::OpenOk, channel->id)) {
+            self->CloseChannel(channel, false);
+            return;
+          }
+          self->StartRead(channel);
         });
   }
 
@@ -705,6 +733,11 @@ class PortForwardEngine::Impl : public std::enable_shared_from_this<Impl> {
       CloseChannel(channel, true, "protocol_error");
       return;
     }
+    if (payload.empty() || payload.size() > channel->recv_window) {
+      CloseChannel(channel, true, "flow_control_error");
+      return;
+    }
+    channel->recv_window -= static_cast<std::uint32_t>(payload.size());
     channel->write_queue.emplace_back(
         reinterpret_cast<const char*>(payload.data()), payload.size());
     StartWrite(channel);
