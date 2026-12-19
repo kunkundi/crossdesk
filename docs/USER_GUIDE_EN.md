@@ -268,7 +268,7 @@ While connected, open **Settings** (the sliders icon in the session toolbar), ch
 
 - **Name** (optional): a label such as `Project admin`.
 - **Local port**: the `127.0.0.1` port to open on this computer.
-- **Remote host** and **remote port**: the TCP destination as seen from the remote computer. Keep `127.0.0.1` to reach a service listening on the remote computer itself, or enter another address reachable from the remote computer.
+- **Remote host** and **remote port**: the TCP destination on the remote computer itself. Use `127.0.0.1` (the default), `::1`, or `localhost`; other targets are rejected so the tunnel cannot reach other machines.
 
 Enable the rule and open `http://127.0.0.1:<local port>` (or connect your client to that address) on this computer. You can minimize the remote session window; the mapping stays active while that session remains connected. Closing the session, disconnecting, or disabling the rule immediately closes its listeners and active forwarded connections. Rules are saved per remote device and automatically resume the next time you connect.
 

@@ -20939,6 +20939,21 @@
       "tr": "Eşleme mevcut değil ve silinmiş olabilir",
       "he": "המיפוי אינו קיים וייתכן שנמחק",
       "vi": "Ánh xạ không tồn tại và có thể đã bị xóa"
+    },
+    "仅支持远端本机回环地址（127.0.0.1、::1 或 localhost）": {
+      "zh-Hans": "仅支持远端本机回环地址（127.0.0.1、::1 或 localhost）",
+      "en": "Only loopback addresses on the remote computer are allowed (127.0.0.1, ::1, or localhost)",
+      "ru": "Разрешены только петлевые адреса на удалённом компьютере (127.0.0.1, ::1 или localhost)",
+      "zh-Hant": "僅支援遠端電腦本機的回送位址（127.0.0.1、::1 或 localhost）",
+      "ja": "リモートコンピューター自身のループバックアドレスのみ使用できます（127.0.0.1、::1、localhost）",
+      "ko": "원격 컴퓨터의 루프백 주소만 사용할 수 있습니다(127.0.0.1, ::1, localhost)",
+      "de": "Nur Loopback-Adressen auf dem Remote-Computer sind zulässig (127.0.0.1, ::1 oder localhost)",
+      "fr": "Seules les adresses de bouclage de l’ordinateur distant sont autorisées (127.0.0.1, ::1 ou localhost)",
+      "es": "Solo se permiten direcciones de bucle invertido en el equipo remoto (127.0.0.1, ::1 o localhost)",
+      "pt-BR": "Somente endereços de loopback no computador remoto são permitidos (127.0.0.1, ::1 ou localhost)",
+      "tr": "Uzak bilgisayarda yalnızca geri döngü adreslerine izin verilir (127.0.0.1, ::1 veya localhost)",
+      "he": "רק כתובות לולאה במחשב המרוחק מותרות (127.0.0.1, ::1 או localhost)",
+      "vi": "Chỉ cho phép địa chỉ loopback trên máy tính từ xa (127.0.0.1, ::1 hoặc localhost)"
     }
   },
   "desktop": {
@@ -22513,7 +22528,8 @@
       "本地端口与其他映射冲突",
       "映射数量已达上限",
       "映射不存在，可能已被删除",
-      "等待连接"
+      "等待连接",
+      "仅支持远端本机回环地址（127.0.0.1、::1 或 localhost）"
     ],
     "android": [
       "主题模式",

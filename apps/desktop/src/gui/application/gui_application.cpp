@@ -1315,6 +1315,9 @@ std::string PortForwardSaveErrorLabel(const std::string &code, int language) {
     return localization::Literal("远端端口需在 1–65535 之间", language);
   if (code == "invalid_remote_host")
     return localization::Literal("远端地址格式无效", language);
+  if (code == "remote_host_not_loopback")
+    return localization::Literal(
+        "仅支持远端本机回环地址（127.0.0.1、::1 或 localhost）", language);
   if (code == "invalid_name")
     return localization::Literal("名称过长或包含控制字符", language);
   if (code == "local_port_conflict")
@@ -2571,6 +2574,8 @@ void GuiApplication::ApplyWindowThemes() {
   ui_theme::Apply(ui_->wall, preference);
   for (const auto& [_, stream] : ui_->streams) {
     ui_theme::Apply(stream.window, preference);
+    if (stream.port_forward)
+      ui_theme::Apply(stream.port_forward->window, preference);
     for (const auto& [_, display] : stream.display_windows)
       ui_theme::Apply(display.window, preference);
   }
@@ -5331,8 +5336,11 @@ void GuiApplication::UpdateLocalization() {
   for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
     ui_localization::ApplyPortForwardWindowStrings(view.window, language);
-    if (view.port_forward)
-      ui_localization::ApplyPortForwardWindowStrings(view.port_forward->window, language);
+    if (view.port_forward) {
+      ui_localization::ApplyPortForwardWindowStrings(view.port_forward->window,
+                                                     language);
+      RefreshPortForwardWindow(view);
+    }
     for (auto& [slot, display] : view.display_windows) {
       ui_localization::ApplyStreamWindowStrings(display.window, language);
 #if defined(__APPLE__)

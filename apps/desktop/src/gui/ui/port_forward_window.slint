@@ -145,7 +145,6 @@ component PortForwardRow inherits FlatSurface {
                         text-size: 11px;
                         destructive: true;
                         text: PortForwardStrings.delete;
-                        enabled: root.supported;
                         clicked => { root.confirming = true; }
                     }
                 }
@@ -175,7 +174,6 @@ component PortForwardRow inherits FlatSurface {
                 text-size: 11px;
                 destructive: true;
                 text: PortForwardStrings.delete;
-                enabled: root.supported;
                 clicked => {
                     root.confirming = false;
                     root.remove-requested();
