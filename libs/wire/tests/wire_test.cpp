@@ -204,11 +204,12 @@ int main() {
   advertised.i.supports_cursor_image = true;
   advertised.i.supports_separate_display_cursor = true;
   advertised.i.uses_wayland_pointer = true;
+  advertised.i.supports_port_forward = true;
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
                    std::string(parsed_host.i.app_version) == "1.5.3-20260928" &&
                    parsed_host.i.supports_cursor_image && parsed_host.i.supports_separate_display_cursor &&
-                   parsed_host.i.uses_wayland_pointer,
-               "host information should advertise both cursor images and the Wayland pointer");
+                   parsed_host.i.uses_wayland_pointer && parsed_host.i.supports_port_forward,
+               "host information should advertise cursor images, port mapping and the Wayland pointer");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 
@@ -242,6 +243,7 @@ int main() {
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
                      !parsed_host.i.supports_cursor_image && !parsed_host.i.supports_separate_display_cursor &&
+                     !parsed_host.i.supports_port_forward &&
                      !parsed_host.i.uses_wayland_pointer &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&
