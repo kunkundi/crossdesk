@@ -25,6 +25,7 @@
 #include "keep_awake_mode.h"
 #include "proxy_settings.h"
 #include "network/https_proxy.h"
+#include "privacy/privacy_picture.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
 #include "theme_preference.h"
@@ -217,8 +218,13 @@ class ConfigCenter {
   bool IsEnableDaemon() const;
   bool IsEnablePrivacyScreen() const;
   bool IsPrivacyLocalUnlockAllowed() const;
+  std::string GetPrivacyPicture() const;
+  int SetPrivacyPicture(const std::string& selection);
+  std::filesystem::path GetPrivacyPicturePath() const;
 #if defined(_WIN32) || defined(__APPLE__)
   int SetPrivacyScreenMode(PrivacyScreenMode mode);
+  // Mirrors the attached GUI's privacy presentation without rewriting config.
+  void AdoptPrivacyPresentation(PrivacyScreenMode mode, const std::string& picture);
   PrivacyScreenMode GetPrivacyScreenMode() const { return privacy_screen_mode_.load(); }
 #else
   static constexpr PrivacyScreenMode GetPrivacyScreenMode() { return PrivacyScreenMode::black; }
@@ -292,6 +298,8 @@ class ConfigCenter {
   bool enable_daemon_ = false;
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
+  mutable std::mutex privacy_picture_mutex_;
+  std::string privacy_picture_ = "preset:aurora";
 #if defined(_WIN32) || defined(__APPLE__)
   std::atomic<PrivacyScreenMode> privacy_screen_mode_{kDefaultPrivacyScreenMode};
 #endif

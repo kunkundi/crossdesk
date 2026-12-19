@@ -393,6 +393,8 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
          {"keep_lan_policy", reconcile_host_lan_policy_},
          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
+         {"privacy_screen_mode", static_cast<int>(config_center_->GetPrivacyScreenMode())},
+         {"privacy_picture", config_center_->GetPrivacyPicture()},
          {"request", ++next_local_config_request_}};
     local_config_sent_ = false;
     return true;  // Tick sends after startup/reattachment; errors return to the UI.

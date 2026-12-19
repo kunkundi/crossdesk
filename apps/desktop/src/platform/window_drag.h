@@ -84,7 +84,8 @@ void PrepareNativeFileDialog();
 // Opens a macOS file picker asynchronously on the main thread, without a
 // nested modal loop. Completion receives an empty path on cancel or failure.
 void OpenNativeFileDialog(const std::string& title,
-                          std::function<void(std::string)> completion);
+                          std::function<void(std::string)> completion,
+                          bool images_only = false);
 // Asynchronous ZIP destination picker with native overwrite confirmation.
 void SaveNativeFileDialog(const std::string& title, const std::string& filename,
                           std::function<void(std::string)> completion);

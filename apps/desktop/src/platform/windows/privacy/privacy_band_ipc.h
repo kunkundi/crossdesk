@@ -14,10 +14,11 @@
 namespace crossdesk {
 
 constexpr uint32_t kPrivacyBandMagic = 0x43534231;
-constexpr uint32_t kPrivacyBandVersion = 5;
+constexpr uint32_t kPrivacyBandVersion = 6;
 constexpr UINT kPrivacyTextChanged = WM_APP + 72;
 constexpr DWORD kPrivacyWindowBand = 18;  // ZBID_ABOVELOCK_UX, current desktop.
 constexpr size_t kPrivacyMaxMonitors = 64;
+constexpr size_t kPrivacyPicturePathLength = 1024;
 constexpr wchar_t kPrivacyBandBootstrap[] = L"CROSSDESK_PRIVACY_BAND_BOOTSTRAP";
 constexpr wchar_t kPrivacyBandDll[] = L"crossdesk_privacy_window.dll";
 
@@ -26,7 +27,7 @@ struct PrivacyBandWindow {
   RECT rect{};
 };
 
-enum class PrivacyCoverStyle : LONG { branded, unlock_hint, black };
+enum class PrivacyCoverStyle : LONG { branded, unlock_hint, black, picture };
 
 // Unnamed mapping and synchronization/process handles are inherited only by
 // the newly created broker. No global window-name/PID discovery or named IPC.
@@ -44,6 +45,7 @@ struct PrivacyBandShared {
   wchar_t operation[128]{};
   wchar_t unlock_hint[128]{};
   wchar_t locked_hint[128]{};
+  wchar_t picture_path[kPrivacyPicturePathLength]{};
   volatile LONG cover_style = static_cast<LONG>(PrivacyCoverStyle::unlock_hint);
   uint32_t count = 0;
   PrivacyBandWindow windows[kPrivacyMaxMonitors]{};

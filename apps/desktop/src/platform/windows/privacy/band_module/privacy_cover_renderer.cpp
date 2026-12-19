@@ -6,6 +6,8 @@
 
 #include "privacy_cover_renderer.h"
 
+#include <gdiplus.h>
+
 #include <algorithm>
 #include <array>
 
@@ -38,15 +40,60 @@ bool Select(HDC dc, HGDIOBJ object) {
   return previous && previous != HGDI_ERROR;
 }
 
+bool DrawPrivacyPicture(HDC dc, const RECT& rect, const wchar_t* picture_path) {
+  if (!picture_path || !*picture_path) return false;
+  Gdiplus::GdiplusStartupInput input;
+  ULONG_PTR token = 0;
+  if (Gdiplus::GdiplusStartup(&token, &input, nullptr) != Gdiplus::Ok)
+    return false;
+  bool drawn = false;
+  {
+    // Scale uniformly and centre-crop so every monitor is fully covered
+    // without stretching the picture.
+    Gdiplus::Graphics graphics(dc);
+    graphics.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    Gdiplus::Image image(picture_path);
+    const UINT image_width = image.GetWidth();
+    const UINT image_height = image.GetHeight();
+    if (image.GetLastStatus() == Gdiplus::Ok && image_width > 0 &&
+        image_height > 0) {
+      const float width = static_cast<float>(rect.right - rect.left);
+      const float height = static_cast<float>(rect.bottom - rect.top);
+      const float scale =
+          (std::max)(width / static_cast<float>(image_width),
+                     height / static_cast<float>(image_height));
+      const float source_width = width / scale;
+      const float source_height = height / scale;
+      const float source_x =
+          (static_cast<float>(image_width) - source_width) / 2.0f;
+      const float source_y =
+          (static_cast<float>(image_height) - source_height) / 2.0f;
+      drawn = graphics.DrawImage(
+                  &image,
+                  Gdiplus::RectF(static_cast<float>(rect.left),
+                                 static_cast<float>(rect.top), width, height),
+                  source_x, source_y, source_width, source_height,
+                  Gdiplus::UnitPixel) == Gdiplus::Ok;
+    }
+  }
+  Gdiplus::GdiplusShutdown(token);
+  return drawn;
+}
+
 }  // namespace
 
 bool DrawPrivacyCover(HDC dc, const RECT& rect, UINT dpi, HINSTANCE module,
-                      const wchar_t* unlock_hint, PrivacyCoverStyle style) {
+                      const wchar_t* unlock_hint, PrivacyCoverStyle style,
+                      const wchar_t* picture_path) {
   if (!FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH))))
     return false;
   const int width = rect.right - rect.left;
   const int height = rect.bottom - rect.top;
   if (width <= 0 || height <= 0) return false;
+  if (style == PrivacyCoverStyle::picture)
+    return DrawPrivacyPicture(dc, rect, picture_path);
   if (style == PrivacyCoverStyle::black) return true;
   const bool allow_local_unlock = style == PrivacyCoverStyle::unlock_hint;
   // Scale with the monitor DPI, shrinking the whole group on small displays.

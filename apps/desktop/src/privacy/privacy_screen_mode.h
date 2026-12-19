@@ -9,13 +9,14 @@
 
 namespace crossdesk {
 
-enum class PrivacyScreenMode { cover, black, display_off };
+enum class PrivacyScreenMode { cover, black, picture, display_off };
 
 #if defined(_WIN32) || defined(__APPLE__)
 // Display order in settings. Unavailable modes can still appear in older profiles.
 inline constexpr PrivacyScreenMode kPrivacyScreenModes[] = {
     PrivacyScreenMode::cover,
     PrivacyScreenMode::black,
+    PrivacyScreenMode::picture,
     PrivacyScreenMode::display_off,
 };
 

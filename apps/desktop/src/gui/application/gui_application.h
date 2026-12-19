@@ -211,6 +211,8 @@ private:
 #endif
   void UpdateLocalization();
   void ResetSettingsUi(bool gallery_window = false);
+  void RefreshPrivacyPictureOptions(bool select_custom);
+  void ChoosePrivacyPictureFile();
   bool SaveClipboardSyncSetting(bool enabled);
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);
@@ -288,7 +290,8 @@ private:
   void Cleanup();
 
   void OpenFileDialog(const std::string& title,
-                      std::function<void(std::string)> completion);
+                      std::function<void(std::string)> completion,
+                      bool images_only = false);
 #if _WIN32
   void PollWindowsPathDialog();
   void CancelWindowsPathDialog();
