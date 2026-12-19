@@ -232,8 +232,19 @@ inline int ApplyMainWindowStrings(
   strings.set_immersive_fullscreen_hint(Text(localization::immersive_fullscreen_hint[language]));
 #if defined(_WIN32) || defined(__APPLE__)
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
+  strings.set_privacy_picture(Text(localization::Literal("隐私屏图片", language)));
+  strings.set_privacy_picture_choose(Text(localization::Literal("选择图片", language)));
+  auto& picture_strings = window->global<ui::PrivacyPictureStrings>();
+  picture_strings.set_title(Text(localization::Literal("选择隐私屏图片", language)));
+  picture_strings.set_close(Text(localization::Literal("关闭", language)));
+  picture_strings.set_hint(Text(localization::Literal(
+      "图片仅在有连接时显示于本机屏幕，远端仍看到真实桌面。", language)));
+  picture_strings.set_choose_local(Text(localization::Literal("选择本地图片…", language)));
+  picture_strings.set_done(Text(localization::Literal("完成", language)));
   std::vector<slint::SharedString> privacy_modes;
   std::vector<bool> privacy_modes_enabled;
+  int picture_mode_index = -1;
+  int mode_index = 0;
   for (auto mode : kPrivacyScreenModes) {
     privacy_modes_enabled.push_back(IsPrivacyScreenModeSupported(mode));
     switch (mode) {
@@ -243,15 +254,21 @@ inline int ApplyMainWindowStrings(
       case PrivacyScreenMode::black:
         privacy_modes.emplace_back(localization::Literal("纯黑画面", language));
         break;
+      case PrivacyScreenMode::picture:
+        picture_mode_index = mode_index;
+        privacy_modes.emplace_back(localization::Literal("隐私屏保图片", language));
+        break;
       case PrivacyScreenMode::display_off:
         privacy_modes.emplace_back(localization::Literal("关闭实体显示器", language));
         break;
     }
+    ++mode_index;
   }
   window->set_privacy_mode_options(
       std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(privacy_modes)));
   window->set_privacy_modes_enabled(
       std::make_shared<slint::VectorModel<bool>>(std::move(privacy_modes_enabled)));
+  window->set_privacy_picture_mode_index(picture_mode_index);
 #endif
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_capture_all_audio_outputs(Text(localization::capture_all_audio_outputs[language]));

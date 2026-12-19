@@ -18,6 +18,7 @@
 namespace crossdesk {
 namespace {
 PrivacyCoverStyle CoverStyle(const PrivacyScreenText& text) {
+  if (text.picture) return PrivacyCoverStyle::picture;
   if (text.black_screen) return PrivacyCoverStyle::black;
   return text.allow_local_unlock ? PrivacyCoverStyle::unlock_hint : PrivacyCoverStyle::branded;
 }
@@ -162,6 +163,18 @@ bool PrivacyBandGuard::Start(const PrivacyScreenText& text,
                            text.locked_hint.c_str(), -1, shared_->locked_hint,
                            static_cast<int>(std::size(shared_->locked_hint))))
     return Failed("Encode locked privacy screen text", error);
+  if (text.picture) {
+    if (text.picture_path.empty() ||
+        !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                             text.picture_path.c_str(), -1, shared_->picture_path,
+                             static_cast<int>(kPrivacyPicturePathLength)))
+      return Failed("Encode privacy picture path", error);
+    const DWORD attributes = GetFileAttributesW(shared_->picture_path);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_DIRECTORY))
+      return Failed("Privacy picture file is missing", error,
+                    attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_FILE_INVALID);
+  }
   shared_->cover_style = static_cast<LONG>(CoverStyle(text));
   shared_->parent_pid = GetCurrentProcessId();
   HANDLE handles[] = {parent.value, stop_, ready_, mapping_};
@@ -316,8 +329,24 @@ bool PrivacyBandGuard::Windows(std::vector<PrivacyBandWindow>& windows,
 }
 
 void PrivacyBandGuard::UpdateCoverStyle(const PrivacyScreenText& text) {
+  if (!shared_) return;
   const LONG style = static_cast<LONG>(CoverStyle(text));
-  if (!shared_ || InterlockedExchange(&shared_->cover_style, style) == style) return;
+  bool changed = false;
+  if (text.picture) {
+    wchar_t path[kPrivacyPicturePathLength]{};
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                            text.picture_path.c_str(), -1, path,
+                            static_cast<int>(kPrivacyPicturePathLength))) {
+      if (wcscmp(path, shared_->picture_path) != 0) {
+        for (size_t i = 0; i < kPrivacyPicturePathLength; ++i)
+          shared_->picture_path[i] = path[i];
+        changed = true;
+      }
+    }
+  }
+  if (InterlockedExchange(&shared_->cover_style, style) != style) changed = true;
+  if (!changed) return;
+  MemoryBarrier();
   std::vector<PrivacyBandWindow> windows;
   std::string error;
   if (Windows(windows, error))

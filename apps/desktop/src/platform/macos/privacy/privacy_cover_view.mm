@@ -107,9 +107,12 @@ void DrawUnlockInstructions(NSString* value, NSSize size, CGFloat scale,
 
 @interface CrossDeskPrivacyCoverView : NSView
 @property(nonatomic, strong) NSImage* logo;
+@property(nonatomic, strong) NSImage* picture;
+@property(nonatomic, copy) NSString* picturePath;
 @property(nonatomic, copy) NSString* unlockHint;
 @property(nonatomic) BOOL allowLocalUnlock;
 @property(nonatomic) BOOL blackScreen;
+@property(nonatomic) BOOL pictureScreen;
 @end
 
 @implementation CrossDeskPrivacyCoverView
@@ -121,6 +124,25 @@ void DrawUnlockInstructions(NSString* value, NSSize size, CGFloat scale,
   if (self.blackScreen) return;
   const CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
   if (width <= 0 || height <= 0) return;
+  if (self.pictureScreen) {
+    if (!self.picture || self.picture.size.width <= 0 || self.picture.size.height <= 0)
+      return;
+    // Scale uniformly and centre-crop so the picture covers the whole display
+    // without stretching it.
+    const NSSize image = self.picture.size;
+    const CGFloat scale = std::max(width / image.width, height / image.height);
+    const CGFloat sourceWidth = width / scale, sourceHeight = height / scale;
+    const NSRect source = NSMakeRect((image.width - sourceWidth) / 2.0,
+                                     (image.height - sourceHeight) / 2.0,
+                                     sourceWidth, sourceHeight);
+    [self.picture drawInRect:self.bounds
+                     fromRect:source
+                    operation:NSCompositingOperationCopy
+                     fraction:1.0
+               respectFlipped:YES
+                        hints:@{NSImageHintInterpolation : @(NSImageInterpolationHigh)}];
+    return;
+  }
   // Match the Windows cover's sizes, colors and bottom-left alignment.
   // AppKit coordinates are points; Retina backing scale is applied by AppKit.
   const CGFloat scale = std::min({CGFloat(1), width / 960, height / 280});
@@ -148,22 +170,40 @@ void DrawUnlockInstructions(NSString* value, NSSize size, CGFloat scale,
 
 namespace crossdesk {
 bool UpdateMacPrivacyCoverView(NSView* view, NSString* hint, bool allow_local_unlock,
-                               bool black_screen) {
+                               bool black_screen, bool picture,
+                               NSString* picture_path) {
   auto* cover = static_cast<CrossDeskPrivacyCoverView*>(view);
-  if (!black_screen && !cover.logo) {
-    cover.logo = LoadPrivacyLogo();
-    if (!cover.logo) return false;
-  }
   cover.unlockHint = hint ?: @"To turn off the privacy screen, press";
   cover.allowLocalUnlock = allow_local_unlock;
   cover.blackScreen = black_screen;
+  cover.pictureScreen = picture;
+  if (picture) {
+    NSString* path = picture_path ?: @"";
+    if (!cover.picture || ![cover.picturePath isEqualToString:path]) {
+      if (path.length == 0) return false;
+      NSImage* image = [[NSImage alloc] initWithContentsOfFile:path];
+      if (!image.valid) return false;
+      cover.picture = image;
+      cover.picturePath = path;
+    }
+  } else {
+    cover.picture = nil;
+    cover.picturePath = nil;
+  }
+  if (!black_screen && !picture && !cover.logo) {
+    cover.logo = LoadPrivacyLogo();
+    if (!cover.logo) return false;
+  }
   cover.needsDisplay = YES;
   return true;
 }
 NSView* CreateMacPrivacyCoverView(NSRect frame, NSString* unlock_hint, bool allow_local_unlock,
-                                  bool black_screen) {
+                                  bool black_screen, bool picture,
+                                  NSString* picture_path) {
   auto* view = [[CrossDeskPrivacyCoverView alloc] initWithFrame:frame];
-  if (!UpdateMacPrivacyCoverView(view, unlock_hint, allow_local_unlock, black_screen)) return nil;
+  if (!UpdateMacPrivacyCoverView(view, unlock_hint, allow_local_unlock, black_screen,
+                                 picture, picture_path))
+    return nil;
   view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   return view;
 }

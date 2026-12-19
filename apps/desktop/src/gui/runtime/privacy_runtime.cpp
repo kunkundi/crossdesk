@@ -11,6 +11,7 @@
 
 #include "rd_log.h"
 #include "localization.h"
+#include "common/filesystem_utf8.h"
 #include "runtime/gui_runtime.h"
 
 namespace crossdesk {
@@ -110,10 +111,13 @@ void GuiRuntime::SyncPrivacyScreenSettings() {
   const int language = localization::detail::ClampLanguageIndex(
       static_cast<int>(config_center_->GetLanguage()));
   const auto mode = config_center_->GetPrivacyScreenMode();
+  const bool picture = mode == PrivacyScreenMode::picture;
   privacy_.SetText({localization::privacy_screen_unlock_hint[language],
                     localization::privacy_screen_locked_hint[language],
                     config_center_->IsPrivacyLocalUnlockAllowed(),
-                    mode == PrivacyScreenMode::black,
+                    mode == PrivacyScreenMode::black, picture,
+                    picture ? PathToUtf8(config_center_->GetPrivacyPicturePath())
+                            : std::string{},
                     mode == PrivacyScreenMode::display_off});
 }
 
