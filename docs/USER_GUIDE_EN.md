@@ -260,6 +260,20 @@ The task list shows transfer status and progress, with controls to cancel unfini
   <img src="images/desktop-files-en.png" width="960" alt="File transfer window with local and remote file lists, transfer direction, and task status; all data is illustrative" />
 </p>
 
+### Map remote ports to local ports
+
+Port mapping exposes a TCP service reachable from the remote computer on a loopback port of this computer. It works in both connection modes: connect by device ID, or use IP direct on a LAN or VPN. The remote computer must run a CrossDesk version that supports port mapping.
+
+While connected, open **Settings** (the sliders icon in the session toolbar), choose **Port mapping**, and click **Manage**. Click **Add mapping** and fill in:
+
+- **Name** (optional): a label such as `Project admin`.
+- **Local port**: the `127.0.0.1` port to open on this computer.
+- **Remote host** and **remote port**: the TCP destination on the remote computer itself. Use `127.0.0.1` (the default), `::1`, or `localhost`; other targets are rejected so the tunnel cannot reach other machines.
+
+Enable the rule and open `http://127.0.0.1:<local port>` (or connect your client to that address) on this computer. You can minimize the remote session window; the mapping stays active while that session remains connected. Closing the session, disconnecting, or disabling the rule immediately closes its listeners and active forwarded connections. Rules are saved per remote device and automatically resume the next time you connect.
+
+Port mapping forwards TCP only and listens on `127.0.0.1` only. Only an authorized controller of the active session can open a mapping; tunnel frames use the same connection as the session. If adding a rule fails, check whether the local port is already used by another program or rule; if a connection fails, verify that the remote address and port accept TCP connections on the remote computer.
+
 ### Adjust video during a session
 
 After connecting, open **Video settings** (the sliders icon) to change quality (low, medium, or high) and target frame rate. Updated hosts automatically adjust video resolution and frame rate as network conditions and encoder load change. Hosts with high frame rate support offer **30 / 60 / 120 / 144 FPS**. Older hosts with live video settings offer 30 / 60 FPS. The visible frame rate depends on how often the content changes, both displays’ refresh rates, encoding and decoding performance, and network conditions.

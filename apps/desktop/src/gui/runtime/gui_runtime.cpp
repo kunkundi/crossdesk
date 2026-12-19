@@ -74,6 +74,10 @@ GuiRuntime::GuiRuntime()
           }) {}
 
 GuiRuntime::~GuiRuntime() {
+  // Engines capture this runtime in their send callbacks; stop and join them
+  // before any member they reach is destroyed.
+  StopAllPortForwardClients();
+  StopAllPortForwardHosts();
   {
     std::lock_guard lock(automation_mutex_);
     automation_closing_ = true;

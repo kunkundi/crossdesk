@@ -26,6 +26,7 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
         file_feedback_label_, clipboard_label_})
     MiniRtcAddDataStream(peer, label.c_str(), true);
   MiniRtcAddDataStream(peer, kClipboardFilesStream, true);
+  MiniRtcAddDataStream(peer, kPortForwardStream, true);
 }
 std::filesystem::path GuiRuntime::LanDirectory() const {
 #ifdef _WIN32

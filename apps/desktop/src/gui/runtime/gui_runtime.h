@@ -30,6 +30,9 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "features/input/remote_input_dispatcher.h"
 #include "features/settings/settings_manager.h"
 #include "features/settings/remote_display_settings_store.h"
+#include "features/port_forward/port_forward_engine.h"
+#include "features/port_forward/port_forward_rule.h"
+#include "features/port_forward/port_forward_store.h"
 #include "network/lan/lan_session_manager.h"
 #include "privacy_controller.h"
 #include "runtime/gui_state.h"
@@ -218,6 +221,42 @@ class GuiRuntime : protected gui_detail::GuiState {
   int SendRegistrationMessage(const char* data, size_t size);
   void HandleServerControllerDisconnected(const std::string& remote_id,
                                           const char* reason);
+  // Port mapping (controller side). UI-facing methods run on the UI thread.
+  struct PortForwardRuleUpdate {
+    bool ok = false;
+    std::string error;
+    std::string rule_id;
+    std::vector<PortForwardRule> rules;
+  };
+  std::vector<PortForwardRule> PortForwardRules(const std::string& remote_id);
+  PortForwardRuleUpdate SavePortForwardRule(const std::string& remote_id,
+                                            const PortForwardRule& draft);
+  bool RemovePortForwardRule(const std::string& remote_id,
+                             const std::string& rule_id);
+  bool SetPortForwardRuleEnabled(const std::string& remote_id,
+                                 const std::string& rule_id, bool enabled);
+  std::vector<PortForwardRuleStatus> PortForwardStatuses(
+      const std::string& remote_id);
+  bool PortForwardSessionConnected(const std::string& remote_id);
+  bool PortForwardRemoteSupported(const std::string& remote_id);
+  bool PortForwardSessionReady(const std::string& remote_id);
+  void EnsurePortForwardStoreLoaded();
+  std::string PortForwardDeviceKey(const std::string& remote_id);
+  void RefreshPortForwardClient(const std::string& remote_id,
+                                PeerEventHandler* handler = nullptr);
+  void StopPortForwardClient(const std::string& remote_id);
+  void StopAllPortForwardClients();
+  bool HandlePortForwardFrame(const std::string& remote_id,
+                              PeerEventHandler* handler, const char* data,
+                              size_t size);
+  void StopPortForwardHost(const std::string& remote_id);
+  void StopAllPortForwardHosts();
+  int SendPortForwardClientFrame(const std::string& remote_id,
+                                 const std::string& wire_id,
+                                 PeerEventHandler* handler, const char* data,
+                                 size_t size);
+  int SendPortForwardHostFrame(const std::string& remote_id, const char* data,
+                               size_t size);
   void HandleWindowsServiceIntegration();
   void ProcessAutomationRequests();
   void HandlePrivacy();
@@ -540,6 +579,11 @@ class GuiRuntime : protected gui_detail::GuiState {
   FileTransferManager transfers_;
   SettingsManager settings_;
   RemoteDisplaySettingsStore remote_display_settings_;
+  PortForwardStore port_forward_store_;
+  std::once_flag port_forward_store_once_;
+  std::mutex port_forward_mutex_;
+  std::map<std::string, std::shared_ptr<PortForwardEngine>> port_forward_clients_;
+  std::map<std::string, std::shared_ptr<PortForwardEngine>> port_forward_hosts_;
   KeyboardController keyboard_;
   RemoteInputDispatcher remote_input_;
   std::shared_ptr<PeerEventHandler> peer_events_;

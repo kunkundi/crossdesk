@@ -228,6 +228,20 @@ function setup_targets()
         add_includedirs("apps/desktop/src/gui")
         add_files("apps/desktop/tests/disconnect_lock_policy_test.cpp")
 
+    target("port_forward_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_defines("ASIO_STANDALONE")
+        add_packages("asio", "nlohmann_json", "openssl3")
+        add_includedirs("apps/desktop/src/gui", "apps/desktop/src")
+        add_files("apps/desktop/tests/port_forward_test.cpp",
+            "apps/desktop/src/gui/features/port_forward/*.cpp",
+            "apps/desktop/src/common/private_file.cpp")
+        if is_os("linux") then
+            add_syslinks("pthread")
+        end
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
@@ -781,6 +795,7 @@ function setup_targets()
             "apps/desktop/src/platform/common/gui/service_status_runtime.cpp",
             "apps/desktop/src/gui/features/devices/*.cpp", "apps/desktop/src/gui/features/input/*.cpp",
             "apps/desktop/src/gui/features/clipboard/*.cpp", "apps/desktop/src/gui/features/file_transfer/*.cpp",
+            "apps/desktop/src/gui/features/port_forward/*.cpp",
             "apps/desktop/src/gui/features/settings/*.cpp", "apps/desktop/src/gui/features/gallery/*.cpp")
         -- Only these translation units consume the application version. Keep
         -- version changes out of the flags for media and the rest of the GUI.

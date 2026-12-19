@@ -416,6 +416,9 @@ void GuiRuntime::HandleServerControllerDisconnected(
       if (managed_host_frontend_) privacy_.CaptureChanged(false);
     }
   }
+  // Authorization is already revoked above; now close any host relay channels
+  // owned by this controller before it can be admitted again under this key.
+  StopPortForwardHost(remote_id);
   clipboard_.ForgetWeb(remote_id);
   ReleaseIncomingMicrophone(remote_id);
   if (has_connected_controller) {
@@ -690,6 +693,8 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
 
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
   if (!props) return;
+  props->remote_port_forward_supported_ = false;
+  StopPortForwardClient(props->remote_id_);
   if (microphone_target_ == props) StopMicrophone();
   if (props->lan_session_ && !props->lan_session_->closing) {
     if (lan_) lan_->Close(props->lan_session_);
@@ -818,6 +823,7 @@ void GuiRuntime::CloseServerController(const std::string& remote_id) {
 }
 
 void GuiRuntime::CloseConnectionPeer() {
+  StopAllPortForwardHosts();
   signal_retry_at_ = {};
   if (!HasRegistration()) {
     announcements_.Reset();
@@ -897,6 +903,8 @@ void GuiRuntime::CloseAllRemoteSessions() {
     for (const auto& [id, props] : remote_sessions_) sessions.push_back(props);
   }
   for (const auto& props : sessions) CloseRemoteSession(props);
+  StopAllPortForwardClients();
+  StopAllPortForwardHosts();
   {
     std::unique_lock lock(remote_sessions_mutex_);
     remote_sessions_.clear();
@@ -1215,6 +1223,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         MiniRtcAddDataStream(props->peer_, props->file_feedback_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, props->clipboard_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, kClipboardFilesStream, true);
+        MiniRtcAddDataStream(props->peer_, kPortForwardStream, true);
 
         props->connection_status_.store(MiniRtcConnectionConnecting);
 

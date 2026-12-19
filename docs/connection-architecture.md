@@ -186,6 +186,18 @@ WSS 在连接成功后继续承担心跳和会话关闭消息。当前心跳约�
 
 对应代码：[LAN 传输层](../apps/desktop/src/network/lan/lan_transport.cpp)、[LAN 会话管理](../apps/desktop/src/network/lan/lan_session_manager.cpp)、[MiniRTC Direct Peer](../deps/submodules/minirtc/src/pc/direct_peer.cpp)、[候选策略](../deps/submodules/minirtc/src/ice/direct_ice_policy.h)、[libnice 补丁](../deps/submodules/minirtc/thirdparty/libnice/patches/direct_peer_0.1.24.patch)。
 
+## 3.4 端口映射隧道
+
+端口映射让控制端通过已建立并被授权的远控会话访问远端电脑可达的 TCP 服务，等价于把远端服务监听在本机 `127.0.0.1` 上。它直接复用两种模式共有的 MiniRTC 可靠数据通道，不新增信令、中继或云端依赖，因此在 ID 连接和 IP 直连下走同一套实现。
+
+- **能力协商**：被控端在 host information 中声明 `supports_port_forward`；控制端收到且会话已连接后才为对应设备启动监听。旧版本被控端不会声明该能力，界面提示升级。
+- **数据通道**：两端都在 SDP 注册名为 `port_forward` 的可靠数据通道（KCP，消息边界保留）。帧格式为固定 16 字节网络序头部（魔数 `CDPF`、版本 1、类型、保留位、逻辑通道号、负载长度）加负载；类型包括 `OPEN`、`OPEN_OK`、`OPEN_ERROR`、`DATA`、`WINDOW`、`FIN` 和 `RESET`。
+- **多路 TCP**：控制端接受本地连接后为每条连接分配递增的逻辑通道号并发送 `OPEN`（远端地址与端口），被控端再连接目标。被控端只允许回环目标（`127.0.0.0/8`、`::1` 或 `localhost`），直接连接数字地址、不做 DNS 解析，也不能借被控端访问其他主机。`DATA` 负载最多 16 KiB；每个方向初始信用窗口 256 KiB，接收方在数据实际写入本端 TCP 套接字后按 `WINDOW` 归还额度，并拒绝超出已授予窗口的 `DATA`，避免把 KCP 队列或内存塞满并影响交互流量。`FIN` 表示半关闭，双方都结束后正常回收；异常用 `RESET` 结束并关闭两端套接字。单引擎上限 64 条并发通道。
+- **授权与监听范围**：被控端仅接受 `IsAuthorizedController` 为真的当前会话控制端发来的帧，且只在具备用户会话功能时启用（SYSTEM 无人值守服务默认不声明能力也不接受帧）；控制端监听固定绑定 `127.0.0.1`（仅回环）。只转发 TCP，不提供 UDP 或 SOCKS 代理。
+- **生命周期**：会话连接建立且能力就绪后按已启用规则启动监听；禁用、删除、修改规则会关闭旧监听及该规则的转发连接。会话断开、窗口关闭或程序退出时立即停止引擎、关闭监听和全部连接。规则保存在用户配置目录的 `port_forward.json`，按设备偏好键分组，下次连接自动恢复，不保存密码或会话密钥。
+
+对应代码：[隧道引擎](../apps/desktop/src/gui/features/port_forward/port_forward_engine.cpp)、[协议](../apps/desktop/src/gui/features/port_forward/port_forward_protocol.cpp)、[规则存储](../apps/desktop/src/gui/features/port_forward/port_forward_store.cpp)、[运行时接线](../apps/desktop/src/gui/runtime/port_forward_runtime.cpp)。
+
 ## 4. 密码、加密与身份的职责
 
 ### 4.1 ID 模式

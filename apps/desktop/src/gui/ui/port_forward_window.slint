@@ -1,0 +1,529 @@
+import { UiTheme } from "ui_theme.slint";
+import { FlatSurface, UiSurface } from "ui_surface.slint";
+import { UiRadius } from "ui_radius.slint";
+import { ScrollView } from "std-widgets.slint";
+import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { SettingsButton } from "settings_controls.slint";
+import { WorkbenchStyle } from "workbench_controls.slint";
+import { IconButton, FontAwesomeIcons, ControlStyle, ToggleSwitch } from "common.slint";
+
+export struct PortForwardEntry {
+    id: string,
+    name: string,
+    local-port: int,
+    remote-host: string,
+    remote-port: int,
+    enabled: bool,
+    status: string,
+    error: string,
+}
+
+export global PortForwardStrings {
+    in-out property <string> title: "Port mapping";
+    in-out property <string> manage: "Manage";
+    in-out property <string> close: "Close";
+    in-out property <string> add: "Add mapping";
+    in-out property <string> edit-title: "Edit mapping";
+    in-out property <string> edit: "Edit";
+    in-out property <string> delete: "Delete";
+    in-out property <string> cancel: "Cancel";
+    in-out property <string> save: "Save";
+    in-out property <string> remote-device: "Remote device";
+    in-out property <string> description: "Map TCP services on the remote device to ports on this computer at 127.0.0.1. Mappings only stay active for this connected session.";
+    in-out property <string> unsupported: "The remote device version does not support port mapping. Upgrade CrossDesk on the remote device.";
+    in-out property <string> list-title: "Mapping rules";
+    in-out property <string> empty: "No port mappings yet";
+    in-out property <string> empty-hint: "Click “Add mapping” to expose a remote service on a local 127.0.0.1 port.";
+    in-out property <string> unnamed: "Unnamed mapping";
+    in-out property <string> enable: "Enable";
+    in-out property <string> disable: "Disable";
+    in-out property <string> confirm-delete: "Delete this mapping?";
+    in-out property <string> name-label: "Name (optional)";
+    in-out property <string> name-placeholder: "Project admin";
+    in-out property <string> local-port-label: "Local port (127.0.0.1)";
+    in-out property <string> local-port-placeholder: "1–65535";
+    in-out property <string> remote-host-label: "Remote host";
+    in-out property <string> remote-host-placeholder: "127.0.0.1";
+    in-out property <string> remote-port-label: "Remote port";
+    in-out property <string> remote-port-placeholder: "1–65535";
+}
+
+component PortForwardRow inherits FlatSurface {
+    in property <PortForwardEntry> entry;
+    in property <bool> supported: true;
+    private property <bool> confirming: false;
+    changed entry => { root.confirming = false; }
+    callback toggle(bool);
+    callback edit-requested();
+    callback remove-requested();
+
+    height: content.preferred-height;
+    background: UiTheme.surface;
+    outline-color: UiSurface.edge;
+    border-radius: UiRadius.control;
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: self.preferred-height;
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: 4px;
+                Text {
+                    text: root.entry.name == "" ? PortForwardStrings.unnamed : root.entry.name;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: WorkbenchStyle.text;
+                    overflow: elide;
+                }
+                FlatSurface {
+                    background: UiTheme.neutral-fill(#f0f4fa);
+                    outline-enabled: false;
+                    border-radius: 4px;
+                    height: endpoint-text.preferred-height + 10px;
+                    endpoint-text := Text {
+                        x: 8px;
+                        y: 5px;
+                        width: parent.width - 16px;
+                        text: "127.0.0.1:" + root.entry.local-port + " → " + root.entry.remote-host + ":" + root.entry.remote-port;
+                        font-size: 12px;
+                        color: UiTheme.secondary-text(#465a76);
+                        wrap: word-wrap;
+                    }
+                }
+                if root.entry.status != "": Text {
+                    text: root.entry.status;
+                    font-size: 11px;
+                    color: root.entry.error != "" ? UiTheme.failure-text : WorkbenchStyle.muted;
+                    wrap: word-wrap;
+                }
+                if root.entry.error != "": Text {
+                    text: root.entry.error;
+                    font-size: 11px;
+                    color: UiTheme.failure-text;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if !root.confirming: HorizontalLayout {
+                    height: 28px;
+                    spacing: 4px;
+                    Rectangle {
+                        width: 36px;
+                        height: 28px;
+                        ToggleSwitch {
+                            y: 4px;
+                            checked: root.entry.enabled;
+                            toggle-on-click: false;
+                            enabled: root.supported;
+                            accessible-role: switch;
+                            accessible-label: root.entry.enabled ? PortForwardStrings.disable : PortForwardStrings.enable;
+                            accessible-checked: root.entry.enabled;
+                            accessible-action-default => { if root.supported { root.toggle(!root.entry.enabled); } }
+                            clicked => { root.toggle(!root.entry.enabled); }
+                        }
+                    }
+                    SettingsButton {
+                        width: max(56px, self.label-width);
+                        height: 28px;
+                        quiet: true;
+                        text-size: 11px;
+                        text: PortForwardStrings.edit;
+                        enabled: root.supported;
+                        clicked => { root.edit-requested(); }
+                    }
+                    SettingsButton {
+                        width: max(56px, self.label-width);
+                        height: 28px;
+                        quiet: true;
+                        text-size: 11px;
+                        destructive: true;
+                        text: PortForwardStrings.delete;
+                        clicked => { root.confirming = true; }
+                    }
+                }
+            }
+        }
+        if root.confirming: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: PortForwardStrings.confirm-delete;
+                font-size: 11px;
+                color: WorkbenchStyle.muted;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                vertical-alignment: center;
+            }
+            SettingsButton {
+                width: max(56px, self.label-width);
+                height: 28px;
+                text-size: 11px;
+                text: PortForwardStrings.cancel;
+                clicked => { root.confirming = false; }
+            }
+            SettingsButton {
+                width: max(56px, self.label-width);
+                height: 28px;
+                text-size: 11px;
+                destructive: true;
+                text: PortForwardStrings.delete;
+                clicked => {
+                    root.confirming = false;
+                    root.remove-requested();
+                }
+            }
+        }
+    }
+}
+
+export component PortForwardWindow inherits Window {
+    title: PortForwardStrings.title;
+    icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
+    preferred-width: 600px;
+    preferred-height: 580px;
+    min-width: 520px;
+    min-height: 540px;
+    background: UiTheme.panel;
+    default-font-size: 12px;
+
+    in property <string> session-name: "";
+    in property <bool> supported: true;
+    in property <[PortForwardEntry]> entries;
+    in-out property <bool> form-open: false;
+    in-out property <string> editing-id: "";
+    in-out property <string> draft-name: "";
+    in-out property <string> draft-local-port: "";
+    in-out property <string> draft-remote-host: "127.0.0.1";
+    in-out property <string> draft-remote-port: "";
+    in-out property <string> form-error: "";
+
+    callback close();
+    callback save(string, string, string, string);
+    callback cancel-form();
+    callback toggle(string, bool);
+    callback remove(string);
+
+    function request-save() {
+        root.save(root.draft-name, root.draft-local-port, root.draft-remote-host, root.draft-remote-port);
+    }
+    function open-add-form() {
+        root.editing-id = "";
+        root.draft-name = "";
+        root.draft-local-port = "";
+        root.draft-remote-host = "127.0.0.1";
+        root.draft-remote-port = "";
+        root.form-error = "";
+        root.form-open = true;
+    }
+    function open-edit-form(entry: PortForwardEntry) {
+        root.editing-id = entry.id;
+        root.draft-name = entry.name;
+        root.draft-local-port = entry.local-port > 0 ? "" + entry.local-port : "";
+        root.draft-remote-host = entry.remote-host;
+        root.draft-remote-port = entry.remote-port > 0 ? "" + entry.remote-port : "";
+        root.form-error = "";
+        root.form-open = true;
+    }
+
+    forward-focus: focus;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.form-open {
+                root.cancel-form();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            height: 32px;
+            spacing: 8px;
+            Text {
+                text: PortForwardStrings.title;
+                font-size: 20px;
+                font-weight: 600;
+                color: WorkbenchStyle.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            SettingsButton {
+                width: min(190px, max(96px, self.label-width));
+                height: 32px;
+                primary: true;
+                text: PortForwardStrings.add;
+                enabled: root.supported;
+                clicked => { root.open-add-form(); }
+            }
+            IconButton {
+                width: 32px;
+                height: 32px;
+                icon: FontAwesomeIcons.xmark;
+                icon-size: 14px;
+                icon-color: WorkbenchStyle.muted;
+                normal-background: ControlStyle.surface;
+                hover-background: WorkbenchStyle.hover-surface;
+                pressed-background: WorkbenchStyle.pressed-surface;
+                accessible-role: button;
+                accessible-label: PortForwardStrings.close;
+                accessible-action-default => { root.close(); }
+                clicked => { root.close(); }
+            }
+        }
+
+        HorizontalLayout {
+            height: 20px;
+            spacing: 8px;
+            Text {
+                text: PortForwardStrings.remote-device;
+                font-size: 12px;
+                color: WorkbenchStyle.muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.session-name == "" ? "—" : root.session-name;
+                font-size: 13px;
+                font-weight: 500;
+                color: WorkbenchStyle.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: PortForwardStrings.description;
+            font-size: 12px;
+            color: WorkbenchStyle.muted;
+            wrap: word-wrap;
+        }
+
+        if !root.supported: FlatSurface {
+            height: notice-text.preferred-height + 20px;
+            background: UiTheme.warning-fill(#fff4d6);
+            outline-color: UiTheme.pick(#e8c56a, #a27e42);
+            border-radius: UiRadius.control;
+            notice-text := Text {
+                x: 12px;
+                y: 10px;
+                width: parent.width - 24px;
+                text: PortForwardStrings.unsupported;
+                color: UiTheme.warning-text(#805b12);
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.form-open && root.supported: FlatSurface {
+            height: form-content.preferred-height;
+            background: UiTheme.accent-fill(#f1f6ff);
+            outline-color: UiTheme.pick(#d7e3f7, #414348);
+            border-radius: UiRadius.surface;
+            form-content := VerticalLayout {
+                width: parent.width;
+                height: self.preferred-height;
+                padding: 14px;
+                spacing: 8px;
+                Text {
+                    text: root.editing-id == "" ? PortForwardStrings.add : PortForwardStrings.edit-title;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: WorkbenchStyle.text;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        spacing: 4px;
+                        Text {
+                            text: PortForwardStrings.name-label;
+                            font-size: 11px;
+                            font-weight: 500;
+                            color: WorkbenchStyle.muted;
+                        }
+                        RoundedLineEdit {
+                            height: 32px;
+                            text <=> root.draft-name;
+                            placeholder-text: PortForwardStrings.name-placeholder;
+                            surrounding-background: UiTheme.accent-fill(#f1f6ff);
+                            accepted => { root.request-save(); }
+                        }
+                    }
+                    VerticalLayout {
+                        width: 164px;
+                        spacing: 4px;
+                        Text {
+                            text: PortForwardStrings.local-port-label;
+                            font-size: 11px;
+                            font-weight: 500;
+                            color: WorkbenchStyle.muted;
+                            wrap: word-wrap;
+                        }
+                        RoundedLineEdit {
+                            height: 32px;
+                            text <=> root.draft-local-port;
+                            placeholder-text: PortForwardStrings.local-port-placeholder;
+                            input-type: InputType.number;
+                            surrounding-background: UiTheme.accent-fill(#f1f6ff);
+                            accepted => { root.request-save(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        spacing: 4px;
+                        Text {
+                            text: PortForwardStrings.remote-host-label;
+                            font-size: 11px;
+                            font-weight: 500;
+                            color: WorkbenchStyle.muted;
+                        }
+                        RoundedLineEdit {
+                            height: 32px;
+                            text <=> root.draft-remote-host;
+                            placeholder-text: PortForwardStrings.remote-host-placeholder;
+                            surrounding-background: UiTheme.accent-fill(#f1f6ff);
+                            accepted => { root.request-save(); }
+                        }
+                    }
+                    VerticalLayout {
+                        width: 164px;
+                        spacing: 4px;
+                        Text {
+                            text: PortForwardStrings.remote-port-label;
+                            font-size: 11px;
+                            font-weight: 500;
+                            color: WorkbenchStyle.muted;
+                        }
+                        RoundedLineEdit {
+                            height: 32px;
+                            text <=> root.draft-remote-port;
+                            placeholder-text: PortForwardStrings.remote-port-placeholder;
+                            input-type: InputType.number;
+                            surrounding-background: UiTheme.accent-fill(#f1f6ff);
+                            accepted => { root.request-save(); }
+                        }
+                    }
+                }
+                if root.form-error != "": Text {
+                    text: root.form-error;
+                    font-size: 11px;
+                    color: UiTheme.error-text(#b33c39);
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    SettingsButton {
+                        width: max(64px, self.label-width);
+                        height: 32px;
+                        text: PortForwardStrings.cancel;
+                        clicked => { root.cancel-form(); }
+                    }
+                    SettingsButton {
+                        width: max(72px, self.label-width);
+                        height: 32px;
+                        primary: true;
+                        text: PortForwardStrings.save;
+                        enabled: root.supported;
+                        clicked => { root.request-save(); }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 22px;
+            spacing: 6px;
+            Text {
+                text: PortForwardStrings.list-title;
+                font-size: 13px;
+                font-weight: 600;
+                color: WorkbenchStyle.text;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "" + root.entries.length;
+                font-size: 12px;
+                color: WorkbenchStyle.muted;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.entries.length == 0: FlatSurface {
+            height: 96px;
+            background: UiTheme.surface;
+            outline-color: UiSurface.edge;
+            border-radius: UiRadius.control;
+            VerticalLayout {
+                x: 16px;
+                y: 0px;
+                width: parent.width - 32px;
+                height: parent.height;
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: PortForwardStrings.empty;
+                    font-size: 13px;
+                    font-weight: 500;
+                    color: WorkbenchStyle.text;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: PortForwardStrings.empty-hint;
+                    font-size: 11px;
+                    color: WorkbenchStyle.muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.entries.length > 0: list-scroll := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: as-needed;
+            content-width: self.visible-width;
+            content-height: entries-layout.preferred-height;
+            entries-layout := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: max(0px, list-scroll.visible-width - 16px);
+                height: self.preferred-height;
+                spacing: 8px;
+                padding-top: 1px;
+                padding-bottom: 4px;
+                for entry in root.entries: PortForwardRow {
+                    entry: entry;
+                    supported: root.supported;
+                    toggle(enabled) => { root.toggle(entry.id, enabled); }
+                    edit-requested => { root.open-edit-form(entry); }
+                    remove-requested => { root.remove(entry.id); }
+                }
+            }
+        }
+    }
+}

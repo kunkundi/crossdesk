@@ -1246,6 +1246,91 @@ void SyncWindowCursor(Window& window, void* handle, const CapturedCursorImage* b
   window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
 }
 
+std::string SharedToStd(const slint::SharedString &value) {
+  return std::string(value.data(), value.size());
+}
+
+bool ParsePortForwardPort(const std::string &text, std::uint16_t *port) {
+  const auto trimmed = TrimPortForwardText(text);
+  if (trimmed.empty()) return false;
+  unsigned int value = 0;
+  const auto result = std::from_chars(
+      trimmed.data(), trimmed.data() + trimmed.size(), value);
+  if (result.ec != std::errc{} ||
+      result.ptr != trimmed.data() + trimmed.size() || value == 0 ||
+      value > 65535)
+    return false;
+  *port = static_cast<std::uint16_t>(value);
+  return true;
+}
+
+std::string PortForwardRuleStatusLabel(const PortForwardRuleStatus &status,
+                                       bool connected, int language) {
+  using State = PortForwardRuleStatus::State;
+  switch (status.state) {
+    case State::Disabled:
+      return localization::Literal("已禁用", language);
+    case State::Error:
+      return localization::Literal("启动失败", language);
+    case State::Starting:
+      return localization::Literal(connected ? "正在启动…" : "等待连接",
+                                   language);
+    case State::Listening: {
+      if (status.active_connections <= 0)
+        return localization::Literal("监听中", language);
+      auto pattern = localization::Literal("监听中 · {0} 个连接", language);
+      if (const auto pos = pattern.find("{0}"); pos != std::string::npos)
+        pattern.replace(pos, 3, std::to_string(status.active_connections));
+      return pattern;
+    }
+  }
+  return {};
+}
+
+std::string PortForwardErrorLabel(const std::string &code, int language) {
+  if (code.empty()) return {};
+  if (code == "local_port_in_use")
+    return localization::Literal("本地端口已被占用", language);
+  if (code == "listen_failed")
+    return localization::Literal("无法监听本地端口", language);
+  if (code == "connect_failed")
+    return localization::Literal("无法连接远端服务", language);
+  if (code == "connect_timeout")
+    return localization::Literal("连接远端服务超时", language);
+  if (code == "remote_timeout" || code == "open_timeout" ||
+      code == "timeout")
+    return localization::Literal("远端响应超时", language);
+  if (code == "too_many_connections")
+    return localization::Literal("连接数已达上限", language);
+  if (code == "remote_rejected" || code == "invalid_target" ||
+      code == "duplicate_channel")
+    return localization::Literal("远端拒绝连接", language);
+  return localization::Literal("转发连接异常中断", language);
+}
+
+std::string PortForwardSaveErrorLabel(const std::string &code, int language) {
+  if (code == "invalid_local_port")
+    return localization::Literal("本地端口需在 1–65535 之间", language);
+  if (code == "invalid_remote_port")
+    return localization::Literal("远端端口需在 1–65535 之间", language);
+  if (code == "invalid_remote_host")
+    return localization::Literal("远端地址格式无效", language);
+  if (code == "remote_host_not_loopback")
+    return localization::Literal(
+        "仅支持远端本机回环地址（127.0.0.1、::1 或 localhost）", language);
+  if (code == "invalid_name")
+    return localization::Literal("名称过长或包含控制字符", language);
+  if (code == "local_port_conflict")
+    return localization::Literal("本地端口与其他映射冲突", language);
+  if (code == "too_many_rules")
+    return localization::Literal("映射数量已达上限", language);
+  if (code == "not_found")
+    return localization::Literal("映射不存在，可能已被删除", language);
+  if (code == "save_failed")
+    return localization::Literal("保存失败，请重试", language);
+  return localization::Literal("保存失败，请重试", language);
+}
+
 }  // namespace
 
 struct GuiApplication::StreamView {
@@ -1354,6 +1439,13 @@ struct GuiApplication::StreamView {
   std::string lookup_nonce;
   std::future<bool> unlock_saved;
   bool was_visible = false;
+  struct PortForwardWindowState {
+    slint::ComponentHandle<ui::PortForwardWindow> window =
+        ui::PortForwardWindow::create();
+    std::vector<ui::PortForwardEntry> entries;
+    std::string session_name;
+  };
+  std::unique_ptr<PortForwardWindowState> port_forward;
   slint::ComponentHandle<ui::StreamWindow> window = ui::StreamWindow::create();
 
   bool Visible() const {
@@ -1500,6 +1592,7 @@ struct GuiApplication::StreamView {
   }
 
   ~StreamView() {
+    if (port_forward) port_forward->window->hide();
 #ifndef __OHOS__
     if (sensitivity_capture == SensitivityCapture::Active)
       window->window().set_relative_mouse_capture(false);
@@ -2481,6 +2574,8 @@ void GuiApplication::ApplyWindowThemes() {
   ui_theme::Apply(ui_->wall, preference);
   for (const auto& [_, stream] : ui_->streams) {
     ui_theme::Apply(stream.window, preference);
+    if (stream.port_forward)
+      ui_theme::Apply(stream.port_forward->window, preference);
     for (const auto& [_, display] : stream.display_windows)
       ui_theme::Apply(display.window, preference);
   }
@@ -3473,6 +3568,7 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   BindKeyboardMapping(view);
   auto& stream = view.window;
+  stream->on_open_port_forward([this, &view] { OpenPortForwardWindow(view); });
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
   stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember, bool blank) {
     if (text.size() > 1024) return;
@@ -5239,6 +5335,12 @@ void GuiApplication::UpdateLocalization() {
   ui_localization::ApplyStreamWindowStrings(ui_->wall, language);
   for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
+    ui_localization::ApplyPortForwardWindowStrings(view.window, language);
+    if (view.port_forward) {
+      ui_localization::ApplyPortForwardWindowStrings(view.port_forward->window,
+                                                     language);
+      RefreshPortForwardWindow(view);
+    }
     for (auto& [slot, display] : view.display_windows) {
       ui_localization::ApplyStreamWindowStrings(display.window, language);
 #if defined(__APPLE__)
@@ -6249,6 +6351,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
   RegisterFontAwesome(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
+  ui_localization::ApplyPortForwardWindowStrings(stream, localization_language_index_);
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
   stream->set_remote_resolutions(view.resolution_model);
@@ -6631,6 +6734,170 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     session.display_windows_.Unsubscribed();
 }
 
+void GuiApplication::ClosePortForwardWindow(StreamView& view) {
+  if (!view.port_forward) return;
+  auto& window = view.port_forward->window;
+  window->set_form_open(false);
+  window->set_form_error("");
+  window->set_editing_id("");
+  window->hide();
+}
+
+void GuiApplication::RefreshPortForwardWindow(StreamView& view) {
+  if (!view.port_forward) return;
+  auto& state = *view.port_forward;
+  const auto& remote_id = view.session->remote_id_;
+  const bool supported = PortForwardRemoteSupported(remote_id);
+  const bool connected = PortForwardSessionConnected(remote_id);
+  const auto rules = PortForwardRules(remote_id);
+  const auto statuses = PortForwardStatuses(remote_id);
+  const int language = localization_language_index_;
+  std::vector<ui::PortForwardEntry> entries;
+  entries.reserve(rules.size());
+  for (const auto& rule : rules) {
+    PortForwardRuleStatus fallback;
+    fallback.rule_id = rule.id;
+    fallback.state = rule.enabled ? PortForwardRuleStatus::State::Starting
+                                  : PortForwardRuleStatus::State::Disabled;
+    const PortForwardRuleStatus* status = &fallback;
+    for (const auto& candidate : statuses) {
+      if (candidate.rule_id == rule.id) {
+        status = &candidate;
+        break;
+      }
+    }
+    ui::PortForwardEntry entry;
+    entry.id = UiText(rule.id);
+    entry.name = UiText(rule.name);
+    entry.local_port = rule.local_port;
+    entry.remote_host = UiText(rule.remote_host);
+    entry.remote_port = rule.remote_port;
+    entry.enabled = rule.enabled;
+    if (supported) {
+      entry.status =
+          UiText(PortForwardRuleStatusLabel(*status, connected, language));
+      entry.error = UiText(PortForwardErrorLabel(status->error, language));
+    }
+    entries.push_back(std::move(entry));
+  }
+  state.window->set_supported(supported);
+  const auto session_name = SessionDisplayName(remote_id);
+  if (state.session_name != session_name) {
+    state.session_name = session_name;
+    state.window->set_session_name(UiText(session_name));
+  }
+  if (entries != state.entries) {
+    state.entries = std::move(entries);
+    state.window->set_entries(
+        std::make_shared<slint::VectorModel<ui::PortForwardEntry>>(
+            state.entries));
+  }
+}
+
+void GuiApplication::OpenPortForwardWindow(StreamView& view) {
+  if (!view.port_forward) {
+    auto state = std::make_unique<StreamView::PortForwardWindowState>();
+    auto& window = state->window;
+    ui_theme::Apply(window, config_center_->GetThemePreference());
+    ui_localization::ApplyPortForwardWindowStrings(window,
+                                                   localization_language_index_);
+    window->on_close([this, &view] { ClosePortForwardWindow(view); });
+    window->on_cancel_form([this, &view] {
+      if (!view.port_forward) return;
+      auto& window = view.port_forward->window;
+      window->set_form_open(false);
+      window->set_form_error("");
+      window->set_editing_id("");
+    });
+    window->on_save([this, &view](slint::SharedString name,
+                                  slint::SharedString local_port,
+                                  slint::SharedString remote_host,
+                                  slint::SharedString remote_port) {
+      SavePortForwardDraft(view, SharedToStd(name), SharedToStd(local_port),
+                           SharedToStd(remote_host), SharedToStd(remote_port));
+    });
+    window->on_toggle([this, &view](slint::SharedString id, bool enabled) {
+      if (!view.port_forward) return;
+      if (!SetPortForwardRuleEnabled(view.session->remote_id_, SharedToStd(id),
+                                     enabled)) {
+        view.port_forward->window->set_form_error(UiText(
+            PortForwardSaveErrorLabel("save_failed",
+                                      localization_language_index_)));
+      } else {
+        view.port_forward->window->set_form_error("");
+      }
+      RefreshPortForwardWindow(view);
+    });
+    window->on_remove([this, &view](slint::SharedString id) {
+      if (!view.port_forward) return;
+      RemovePortForwardRule(view.session->remote_id_, SharedToStd(id));
+      RefreshPortForwardWindow(view);
+    });
+    window->window().on_close_requested([this, &view] {
+      ClosePortForwardWindow(view);
+      return slint::CloseRequestResponse::HideWindow;
+    });
+    view.port_forward = std::move(state);
+  }
+  RefreshPortForwardWindow(view);
+  view.port_forward->window->show();
+}
+
+void GuiApplication::SavePortForwardDraft(StreamView& view,
+                                          const std::string& name,
+                                          const std::string& local_port,
+                                          const std::string& remote_host,
+                                          const std::string& remote_port) {
+  if (!view.port_forward) return;
+  auto& window = view.port_forward->window;
+  const int language = localization_language_index_;
+  std::uint16_t parsed_local = 0;
+  std::uint16_t parsed_remote = 0;
+  std::string error;
+  if (!ParsePortForwardPort(local_port, &parsed_local))
+    error = "invalid_local_port";
+  else if (!ParsePortForwardPort(remote_port, &parsed_remote))
+    error = "invalid_remote_port";
+  else if (NormalizePortForwardRemoteHost(remote_host).empty())
+    error = "invalid_remote_host";
+  if (!error.empty()) {
+    window->set_form_error(UiText(PortForwardSaveErrorLabel(error, language)));
+    return;
+  }
+  PortForwardRule draft;
+  draft.id = SharedToStd(window->get_editing_id());
+  draft.name = name;
+  draft.local_port = parsed_local;
+  draft.remote_host = remote_host;
+  draft.remote_port = parsed_remote;
+  draft.enabled = true;
+  if (!draft.id.empty()) {
+    const auto rules = PortForwardRules(view.session->remote_id_);
+    const auto found = std::find_if(
+        rules.begin(), rules.end(),
+        [&draft](const PortForwardRule& rule) { return rule.id == draft.id; });
+    if (found == rules.end()) {
+      window->set_form_error(
+          UiText(PortForwardSaveErrorLabel("not_found", language)));
+      return;
+    }
+    draft.enabled = found->enabled;
+  }
+  const auto update = SavePortForwardRule(view.session->remote_id_, draft);
+  if (!update.ok) {
+    window->set_form_error(UiText(PortForwardSaveErrorLabel(update.error, language)));
+    return;
+  }
+  window->set_form_open(false);
+  window->set_form_error("");
+  window->set_editing_id("");
+  window->set_draft_name("");
+  window->set_draft_local_port("");
+  window->set_draft_remote_host("127.0.0.1");
+  window->set_draft_remote_port("");
+  RefreshPortForwardWindow(view);
+}
+
 void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   auto& stream = view.window;
   const auto& props = view.session;
@@ -6722,6 +6989,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
 
 void GuiApplication::SyncStreamWindow(StreamView& view) {
   SyncSessionUnlock(view);
+  if (view.port_forward) RefreshPortForwardWindow(view);
   auto& stream = view.window;
   const auto& props = view.session;
   const auto name = SessionDisplayName(props->remote_id_);

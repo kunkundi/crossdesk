@@ -25,6 +25,8 @@ inline constexpr char kFileFeedbackStream[] = "file_feedback";
 inline constexpr char kClipboardStream[] = "clipboard";
 inline constexpr unsigned char kClipboardFileChunk = 3;
 inline constexpr char kClipboardFilesStream[] = "clipboard_files";
+// Reliable data stream carrying the port mapping tunnel frames.
+inline constexpr char kPortForwardStream[] = "port_forward";
 
 inline constexpr std::size_t kFileChunkSize = 64 * 1024;
 inline constexpr std::size_t kMaxClipboardBytes = 128 * 1024;
