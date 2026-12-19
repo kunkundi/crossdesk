@@ -479,6 +479,50 @@ inline int ApplyStreamWindowStrings(
   return language;
 }
 
+template <typename Window>
+inline int ApplyPortForwardWindowStrings(
+    const slint::ComponentHandle<Window>& window, int language_index) {
+  const int language =
+      localization::detail::ClampLanguageIndex(language_index);
+  auto& strings = window->template global<ui::PortForwardStrings>();
+  strings.set_title(Text(localization::Literal("端口映射", language)));
+  strings.set_manage(Text(localization::Literal("管理", language)));
+  strings.set_close(Text(localization::Literal("关闭", language)));
+  strings.set_add(Text(localization::Literal("新增映射", language)));
+  strings.set_edit_title(Text(localization::Literal("编辑映射", language)));
+  strings.set_edit(Text(localization::Literal("编辑", language)));
+  strings.set_delete(Text(localization::Literal("删除", language)));
+  strings.set_cancel(Text(localization::Literal("取消", language)));
+  strings.set_save(Text(localization::Literal("保存", language)));
+  strings.set_remote_device(Text(localization::Literal("远端设备", language)));
+  strings.set_description(Text(localization::Literal(
+      "把远端设备上的 TCP 服务映射到本机 127.0.0.1 端口。映射仅在本次已连接的会话期间生效。",
+      language)));
+  strings.set_unsupported(Text(localization::Literal(
+      "远端设备版本不支持端口映射，请升级远端 CrossDesk", language)));
+  strings.set_list_title(Text(localization::Literal("映射规则", language)));
+  strings.set_empty(Text(localization::Literal("还没有端口映射", language)));
+  strings.set_empty_hint(Text(localization::Literal(
+      "点击“新增映射”把远端服务映射到本机 127.0.0.1 端口。", language)));
+  strings.set_unnamed(Text(localization::Literal("未命名映射", language)));
+  strings.set_enable(Text(localization::Literal("启用", language)));
+  strings.set_disable(Text(localization::Literal("禁用", language)));
+  strings.set_confirm_delete(Text(localization::Literal("确认删除这条映射？", language)));
+  strings.set_name_label(Text(localization::Literal("名称（可选）", language)));
+  strings.set_name_placeholder(Text(localization::Literal("项目后台", language)));
+  strings.set_local_port_label(
+      Text(localization::Literal("本地端口（127.0.0.1）", language)));
+  strings.set_local_port_placeholder(
+      Text(localization::Literal("1–65535", language)));
+  strings.set_remote_host_label(Text(localization::Literal("远端地址", language)));
+  strings.set_remote_host_placeholder(
+      Text(localization::Literal("127.0.0.1", language)));
+  strings.set_remote_port_label(Text(localization::Literal("远端端口", language)));
+  strings.set_remote_port_placeholder(
+      Text(localization::Literal("1–65535", language)));
+  return language;
+}
+
 }  // namespace crossdesk::ui_localization
 
 

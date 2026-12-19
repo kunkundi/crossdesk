@@ -170,6 +170,13 @@ private:
   void InitializeStreamWindow(StreamView& view);
   void SetStreamFullscreen(StreamView& view, bool fullscreen);
   void SyncStreamWindow(StreamView& view);
+  void OpenPortForwardWindow(StreamView& view);
+  void RefreshPortForwardWindow(StreamView& view);
+  void ClosePortForwardWindow(StreamView& view);
+  void SavePortForwardDraft(StreamView& view, const std::string& name,
+                            const std::string& local_port,
+                            const std::string& remote_host,
+                            const std::string& remote_port);
   void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
   void BindDisplayWindowInput(StreamView& view, int slot);

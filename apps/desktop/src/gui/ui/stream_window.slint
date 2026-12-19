@@ -6,6 +6,7 @@ import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
 import { SettingsSelect, SettingsButton } from "settings_controls.slint";
+import { PortForwardStrings } from "port_forward_window.slint";
 import { KeyboardMappingDialog, MappingStrings } from "keyboard_mapping.slint";
 import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
@@ -1298,6 +1299,7 @@ export component StreamWindow inherits Window {
         }
     }
     callback open-display-window(int);
+    callback open-port-forward();
     in property <bool> display-windows-supported;
     in property <length> native-display-hint-x: -1px;
     in property <length> native-display-hint-y;
@@ -1411,10 +1413,10 @@ export component StreamWindow inherits Window {
     in-out property <bool> video-menu-open: false;
     changed video-menu-open => { if !self.video-menu-open { root.commit-input-sensitivity(); } }
     private property <length> video-menu-width: min(320px, video.width - 8px);
-    // Quality, frame rate, keyboard and two sensitivity rows, plus optional resolution.
+    // Quality, frame rate, keyboard, port mapping and two sensitivity rows, plus optional resolution.
     private property <length> settings-content-height:
         2 * 10px - StreamSettingsStyle.row-spacing
-        + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + (root.remote-resolution-visible ? 7 : 6) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
         + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
         + (root.sensitivity-error == "" ? 0px : 28px)
@@ -2897,6 +2899,22 @@ export component StreamWindow inherits Window {
                                     x: parent.width - 30px; width: 20px; height: parent.height;
                                     text: FontAwesomeIcons.angle-right; font-family: "Font Awesome 6 Free";
                                     font-weight: 900; font-size: 11px; color: parent.enabled ? UiTheme.secondary-text(#5c626c) : UiTheme.disabled-text;
+                                    horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
+                                }
+                            }
+                        }
+                        StreamSettingRow {
+                            label: PortForwardStrings.title;
+                            SettingsButton {
+                                width: parent.width; height: StreamSettingsStyle.control-height;
+                                text: PortForwardStrings.manage;
+                                normal-outline-color: UiSurface.edge; hover-outline-color: UiSurface.hover;
+                                text-size: ImGuiFontStyle.body; text-color: UiTheme.text;
+                                clicked => { root.close-control-menus(); root.open-port-forward(); }
+                                Text {
+                                    x: parent.width - 30px; width: 20px; height: parent.height;
+                                    text: FontAwesomeIcons.angle-right; font-family: "Font Awesome 6 Free";
+                                    font-weight: 900; font-size: 11px; color: UiTheme.secondary-text(#5c626c);
                                     horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
                                 }
                             }
