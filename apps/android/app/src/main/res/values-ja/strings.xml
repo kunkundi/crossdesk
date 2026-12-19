@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"更新パッケージを検証できませんでした。公式サイトからダウンロードしてインストールしてください。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk に不明なアプリのインストールを許可してから、戻ってやり直してください。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"アップデートが完了しませんでした。再試行するか、手動でインストールしてください。"</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"カメラを共有"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"カメラの共有を停止"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"カメラの共有を要求しています…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"別のセッションがカメラを共有しています。後でもう一度お試しください。"</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"リモートコンピューターで仮想カメラを利用できません。カメラ共有に対応しているか確認して再試行してください。"</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"既定のカメラを使用できません。他のアプリで使用中でないか、カメラへのアクセスが許可されているか確認してください。"</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"カメラ共有に接続できません。クリックして再試行してください。"</string>
 </resources>

@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Không thể xác minh gói cập nhật. Hãy tải gói từ trang web chính thức để cài đặt thủ công."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Cập nhật chưa hoàn tất. Hãy thử lại hoặc cài đặt thủ công."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Chia sẻ camera"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Dừng chia sẻ camera"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Đang yêu cầu chia sẻ camera…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Một phiên khác đang chia sẻ camera. Hãy thử lại sau."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"Camera ảo không khả dụng trên máy được điều khiển. Kiểm tra xem máy có hỗ trợ ánh xạ camera không rồi thử lại."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Không thể dùng camera mặc định. Hãy kiểm tra xem camera có đang bị chiếm dụng không và đã cấp quyền camera chưa."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Không thể kết nối chia sẻ camera. Nhấp để thử lại."</string>
 </resources>

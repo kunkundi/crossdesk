@@ -13,6 +13,7 @@ namespace crossdesk {
 
 inline constexpr char kAudioStream[] = "control_audio";
 inline constexpr char kMicrophoneStream[] = "microphone";
+inline constexpr char kCameraStream[] = "camera";
 inline constexpr char kDataStream[] = "data";
 inline constexpr char kMouseStream[] = "mouse";
 inline constexpr char kCursorImageStream[] = "cursor_image";

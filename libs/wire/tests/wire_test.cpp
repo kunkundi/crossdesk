@@ -61,6 +61,51 @@ int main() {
   ok &= Expect(unknown_action.to_json().empty(),
                "unknown RemoteAction type should not be serialized");
 
+  ok &= Expect(static_cast<int>(crossdesk::ControlType::camera_request) == 24 &&
+                   static_cast<int>(crossdesk::ControlType::camera_status) == 25,
+               "camera control message values changed");
+  crossdesk::RemoteAction camera_request{};
+  camera_request.type = crossdesk::ControlType::camera_request;
+  camera_request.camera = {7, crossdesk::CameraState::ready};
+  const auto camera_request_json = camera_request.to_json();
+  crossdesk::RemoteAction parsed_camera_request{};
+  ok &= Expect(!camera_request_json.empty() &&
+                   parsed_camera_request.from_json(camera_request_json) &&
+                   parsed_camera_request.type == crossdesk::ControlType::camera_request &&
+                   parsed_camera_request.camera.request_id == 7 &&
+                   parsed_camera_request.camera.state == crossdesk::CameraState::ready,
+               "camera request should round trip");
+  crossdesk::RemoteAction camera_status{};
+  camera_status.type = crossdesk::ControlType::camera_status;
+  camera_status.camera = {7, crossdesk::CameraState::busy};
+  crossdesk::RemoteAction parsed_camera_status{};
+  ok &= Expect(parsed_camera_status.from_json(camera_status.to_json()) &&
+                   parsed_camera_status.camera.state == crossdesk::CameraState::busy,
+               "camera busy status should round trip");
+  crossdesk::RemoteAction invalid_camera_request{};
+  invalid_camera_request.type = crossdesk::ControlType::camera_request;
+  invalid_camera_request.camera = {7, crossdesk::CameraState::busy};
+  crossdesk::RemoteAction parsed_invalid_camera_request{};
+  ok &= Expect(!parsed_invalid_camera_request.from_json(invalid_camera_request.to_json()),
+               "camera request must only use off or ready");
+  crossdesk::RemoteAction invalid_camera_status{};
+  ok &= Expect(!invalid_camera_status.from_json(
+                   "{\"type\":25,\"camera\":{\"request_id\":1,\"state\":4}}"),
+               "unknown camera state should be rejected");
+
+  auto host_with_camera =
+      crossdesk::MakeHostInformation("crossdesk-camera", {}, false);
+  host_with_camera.i.supports_camera_mapping = true;
+  crossdesk::RemoteAction parsed_host_camera{};
+  const bool host_round_trip =
+      parsed_host_camera.from_json(host_with_camera.to_json()) &&
+      parsed_host_camera.type == crossdesk::ControlType::host_infomation &&
+      parsed_host_camera.i.supports_camera_mapping;
+  crossdesk::FreeRemoteAction(host_with_camera);
+  crossdesk::FreeRemoteAction(parsed_host_camera);
+  ok &= Expect(host_round_trip,
+               "host camera mapping capability should round trip");
+
   crossdesk::RemoteAction mouse{};
   mouse.type = crossdesk::ControlType::mouse;
   mouse.m = {0.25f, 0.75f, -1, crossdesk::MouseFlag::wheel_vertical};
@@ -354,7 +399,8 @@ int main() {
   ok &= Expect(std::string(crossdesk::kControlStream) ==
                        "control_data" &&
                    std::string(crossdesk::kFileFeedbackStream) ==
-                       "file_feedback",
+                       "file_feedback" &&
+                   std::string(crossdesk::kCameraStream) == "camera",
                "stream names changed");
   ok &= Expect(crossdesk::MakeDisplayStreamId(0) == "Display1" &&
                    crossdesk::MakeDisplayStreamId(2) == "Display3" &&

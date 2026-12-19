@@ -123,6 +123,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_privacy_screen = false;
   info.supports_video_settings = false;
   info.supports_microphone = false;
+  info.supports_camera_mapping = false;
   info.supports_high_frame_rate = false;
   info.supports_video_codec_status = false;
   info.supports_text_input = false;
@@ -420,6 +421,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       object["microphone"] = {{"request_id", action.microphone.request_id},
                               {"state", static_cast<int>(action.microphone.state)}};
       break;
+    case ControlType::camera_request:
+    case ControlType::camera_status:
+      object["camera"] = {{"request_id", action.camera.request_id},
+                          {"state", static_cast<int>(action.camera.state)}};
+      break;
     case ControlType::display_windows:
       object["displays"] = action.window_displays;
       if (action.separate_display_cursor) object["separate_cursor"] = true;
@@ -473,6 +479,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_privacy_screen", action.i.supports_privacy_screen},
           {"supports_video_settings", action.i.supports_video_settings},
           {"supports_microphone", action.i.supports_microphone},
+          {"supports_camera_mapping", action.i.supports_camera_mapping},
           {"supports_high_frame_rate", action.i.supports_high_frame_rate},
           {"supports_video_codec_status", action.i.supports_video_codec_status},
           {"supports_text_input", action.i.supports_text_input},
@@ -786,6 +793,17 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.microphone = {static_cast<uint32_t>(id), static_cast<MicrophoneState>(state)};
         break;
       }
+      case ControlType::camera_request:
+      case ControlType::camera_status: {
+        const auto& camera = object.at("camera");
+        const auto max_state = output.type == ControlType::camera_request
+                                   ? CameraState::ready : CameraState::unavailable;
+        int64_t id, state;
+        if (!ReadInteger(camera, "request_id", 1, UINT32_MAX, id) ||
+            !ReadInteger(camera, "state", 0, static_cast<int>(max_state), state)) return false;
+        output.camera = {static_cast<uint32_t>(id), static_cast<CameraState>(state)};
+        break;
+      }
       case ControlType::display_windows: {
         const auto& displays = object.at("displays");
         if (!displays.is_array() || displays.size() > kMaxResolutionDisplays) return false;
@@ -913,6 +931,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_video_settings =
             host_info_object.value("supports_video_settings", false);
         output.i.supports_microphone = host_info_object.value("supports_microphone", false);
+        output.i.supports_camera_mapping =
+            host_info_object.value("supports_camera_mapping", false);
         output.i.supports_video_codec_status =
             host_info_object.value("supports_video_codec_status", false);
         output.i.supports_deskhub_preview =

@@ -31,6 +31,7 @@ final class SessionControls extends FrameLayout {
         default void releasePhysicalKeys() { }
         default boolean preImeKey(KeyEvent event) { return false; }
         default void toggleMicrophone() { }
+        default void toggleCamera() { }
         default void togglePrivacy() { }
     }
     private final MobileUi ui;
@@ -183,6 +184,7 @@ final class SessionControls extends FrameLayout {
     private static final int INVERT_WHEEL = 17;
     private static final int FOLLOW_POINTER = 18;
     private static final int KEYBOARD_MAPPING = 19;
+    private static final int CAMERA = 20;
     boolean gameModeActive() { return gameActive; }
     boolean toggleGameMouse() {
         return gameActive && gamePad.toggleGameMouse();
@@ -475,8 +477,10 @@ final class SessionControls extends FrameLayout {
             boolean inverted = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false);
             String[] labels={L10n.tr("键盘"),mouseVisible()?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("文件传输"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
                     L10n.tr(gameSession != null && gameSession.microphoneSharing ? "停止共享麦克风" :
-                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向"), L10n.tr("跟随指针"), L10n.tr("按键映射")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel","cursor_follow","keyboard"};
+                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向"), L10n.tr("跟随指针"), L10n.tr("按键映射"),
+                    L10n.tr(gameSession != null && gameSession.cameraSharing() ? "停止共享摄像头" :
+                            gameSession != null && gameSession.cameraPending() ? "正在请求共享摄像头…" : "共享摄像头")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel","cursor_follow","keyboard","camera"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,()->openMenu("files"),()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
                     () -> { closeMenu(); gamePad.setEditing(true); }, actions::toggleMicrophone,
@@ -501,10 +505,10 @@ final class SessionControls extends FrameLayout {
                         mouse.setMode(next);
                         openMenu("controls");
                     },
-                    () -> { closeMenu(); actions.releasePhysicalKeys(); actions.keyboardMapping(); }};
+                    () -> { closeMenu(); actions.releasePhysicalKeys(); actions.keyboardMapping(); }, actions::toggleCamera};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] controlOrder = {12, 0, 1, PIN_POINTER, FOLLOW_POINTER, INVERT_WHEEL, KEYBOARD_MAPPING, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
+            int[] controlOrder = {12, 0, 1, PIN_POINTER, FOLLOW_POINTER, INVERT_WHEEL, KEYBOARD_MAPPING, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, CAMERA, 8, 6, 7, 9};
             for (int index : controlOrder) {
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if ((index == PIN_POINTER || index == FOLLOW_POINTER) && (gameActive || gameVideo == null)) continue;
@@ -515,6 +519,7 @@ final class SessionControls extends FrameLayout {
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 12 && index != 13) continue;
                 if (index == 15 && (gameSession == null || !gameSession.supportsMicrophone)) continue;
+                if (index == CAMERA && (gameSession == null || !gameSession.supportsCamera || gameSession.isViewOnly())) continue;
                 if (index == 11 && (gameSession == null || !gameSession.supportsNativeTouch())) continue;
                 if (index == 2 && gameVideo != null && (gameVideo.nativeTouchEnabled() || gameVideo.pointerPinned())) continue;
                 if (gameActive && (index == 0 || index == 2 || index == INVERT_WHEEL)) continue;
@@ -531,7 +536,8 @@ final class SessionControls extends FrameLayout {
                     if ((index == 1 && gameActive && gameMouseVisible)
                             || (index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
                             || (index == 8 && gameSession != null && gameSession.clipboardSync.enabled())
-                            || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
+                            || (index == 15 && gameSession.microphoneSharing) || (index == CAMERA && gameSession.cameraSharing())
+                            || (index == 13 && actions.autoRotate())
                             || (index == PIN_POINTER && pinned) || (index == FOLLOW_POINTER && follows)
                             || (index == INVERT_WHEEL && inverted)) {
                         control.setSelected(true);

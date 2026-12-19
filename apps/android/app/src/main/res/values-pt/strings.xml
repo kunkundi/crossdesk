@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Não foi possível verificar o pacote de atualização. Baixe-o do site oficial para instalá-lo manualmente."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Permita que o CrossDesk instale apps desconhecidos, depois volte e tente novamente."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"A atualização não foi concluída. Tente novamente ou instale manualmente."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Compartilhar câmera"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Parar de compartilhar a câmera"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Solicitando compartilhamento da câmera…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Outra sessão já está compartilhando uma câmera. Tente novamente mais tarde."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"A câmera virtual não está disponível no computador remoto. Verifique se ele oferece suporte ao mapeamento de câmera e tente novamente."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Não foi possível usar a câmera padrão. Verifique se ela está em uso e se o acesso à câmera está permitido."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Não foi possível conectar o compartilhamento de câmera. Clique para tentar de novo."</string>
 </resources>

@@ -125,6 +125,7 @@ void GuiRuntime::InitializeLan() {
       displays = devices_.display_info_list().size();
     } else {
       params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
+      params.video_content_type = MiniRtcVideoContentTypeRealtimeVideo;
       auto props = FindRemoteSession(session->key);
       if (!props) throw std::runtime_error("LAN session cancelled");
       InitializeViewerPreferences(*props,
@@ -140,7 +141,10 @@ void GuiRuntime::InitializeLan() {
       events->BindPeer(result.peer);
       if (result.peer) {
         RegisterStreams(result.peer, displays);
-        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+        if (!session->incoming) {
+          MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+          MiniRtcAddVideoStream(result.peer, kCameraStream);
+        }
       }
       return result;
     };
@@ -331,6 +335,7 @@ void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
   StopMicrophone();
+  StopCamera();
 #ifdef _WIN32
   session_microphone_defaults_.SetSharing(false);
 #endif

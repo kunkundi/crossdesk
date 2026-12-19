@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"לא ניתן היה לאמת את חבילת העדכון. אפשר להוריד אותה מהאתר הרשמי ולהתקין ידנית."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"העדכון לא הושלם. אפשר לנסות שוב או להתקין ידנית."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"שיתוף המצלמה"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"הפסקת שיתוף המצלמה"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"מבקש שיתוף מצלמה…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"מצלמה משותפת כרגע בהפעלה אחרת. נסו שוב מאוחר יותר."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"המצלמה הווירטואלית אינה זמינה במחשב הנשלט. בדקו שהמחשב תומך במיפוי מצלמה ונסו שוב."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"לא ניתן להשתמש במצלמת ברירת המחדל. בדקו שהיא לא בשימוש ושניתנה הרשאת גישה למצלמה."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"חיבור שיתוף המצלמה נכשל. לחצו כדי לנסות שוב."</string>
 </resources>

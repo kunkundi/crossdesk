@@ -96,6 +96,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const bool preview = type == "deskhub_preview";
   const bool user_control = type == "file_browser" ||
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
+      (stream == control_data_label_ && type == static_cast<int>(ControlType::camera_request)) ||
       type == static_cast<int>(ControlType::privacy_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture) &&
       action.contains("audio_capture") && action.at("audio_capture").is_boolean();
@@ -373,6 +374,17 @@ void GuiApplication::TickLocalHost() {
               request = std::exchange(incoming_microphone_request_, 0);
             }
             if (request) SendMicrophoneStatus(id, {request, MicrophoneState::unavailable});
+            {
+              std::string camera_id;
+              uint32_t camera_request;
+              {
+                std::lock_guard lock(incoming_camera_mutex_);
+                camera_id.swap(incoming_camera_controller_);
+                camera_request = std::exchange(incoming_camera_request_, 0);
+              }
+              if (camera_request)
+                SendCameraStatus(camera_id, {camera_request, CameraState::unavailable});
+            }
             SharedDxgiCursorState().SetExternalCursorHidden(false);
             devices_.SetNativeCursorPolicy(true, true);
           }
@@ -468,6 +480,20 @@ void GuiApplication::TickLocalHost() {
                              incoming_microphone_request_ == status.microphone.request_id) {
                     incoming_microphone_controller_.clear();
                     incoming_microphone_request_ = 0;
+                  }
+                }
+              }
+              if (payload.find("\"camera\"") != std::string_view::npos) {
+                RemoteAction status{};
+                if (status.from_json(std::string(payload)) && status.type == ControlType::camera_status) {
+                  std::lock_guard lock(incoming_camera_mutex_);
+                  if (status.camera.state == CameraState::ready) {
+                    incoming_camera_controller_ = id;
+                    incoming_camera_request_ = status.camera.request_id;
+                  } else if (id == incoming_camera_controller_ &&
+                             incoming_camera_request_ == status.camera.request_id) {
+                    incoming_camera_controller_.clear();
+                    incoming_camera_request_ = 0;
                   }
                 }
               }
@@ -819,6 +845,19 @@ void GuiApplication::TickLocalHost() {
         const auto& data = message.at("bytes").get_binary();
         ReceiveMicrophoneAudio(id, peer_events_.get(), reinterpret_cast<const char*>(data.data()),
                                data.size(), request);
+      } else if (op == "camera_nv12") {
+        const auto id = message.at("id").get<std::string>();
+        {
+          std::lock_guard lock(local_host_state_mutex_);
+          const auto it = mirrored_controllers_.find(id);
+          if (it == mirrored_controllers_.end() || it->second != message.at("epoch")) continue;
+        }
+        const auto request = message.at("request_id").get<uint32_t>();
+        if (!request || GetTickCount64() - message.at("tick").get<uint64_t>() > 500) continue;
+        const auto& data = message.at("bytes").get_binary();
+        ReceiveCameraFrameFromLocalHost(id, request, data.data(), data.size(),
+                                        message.at("width").get<uint32_t>(),
+                                        message.at("height").get<uint32_t>());
       } else if (op == "relay_failure") {
         const auto id = message.at("id").get<std::string>();
         {

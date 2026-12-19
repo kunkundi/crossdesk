@@ -27,5 +27,17 @@ with tempfile.TemporaryDirectory(prefix='crossdesk-android-protocol-') as tempor
                     str(ANDROID / 'test/native/video_pipeline_test.cpp'),
                     '-o', str(video_test)], check=True)
     subprocess.run([str(video_test)], check=True, timeout=10)
+    camera_test = Path(temporary) / 'camera-test'
+    subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-pthread',
+                    '-I' + str(ANDROID / 'native'),
+                    '-I' + str(ROOT / 'libs/controller/include'),
+                    '-I' + str(ROOT / 'libs/wire/include'),
+                    '-I' + str(ROOT / 'deps/submodules/minirtc/src/api'),
+                    '-I' + str(headers[0].parents[1]),
+                    str(ANDROID / 'test/native/camera_test.cpp'),
+                    str(ROOT / 'libs/wire/src/remote_action.cpp'),
+                    '-o', str(camera_test)], check=True)
+    subprocess.run([str(camera_test)], check=True, timeout=30)
 print('PASS: Android video settings / desktop wire round-trip and native network fields')
 print('PASS: long video latency, invalid clocks, latest-frame rendering and shutdown')
+print('PASS: camera frame mailbox, MobileCamera protocol/state machine, timeouts and request isolation')

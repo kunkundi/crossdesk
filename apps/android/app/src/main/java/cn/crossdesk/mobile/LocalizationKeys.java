@@ -552,6 +552,13 @@ final class LocalizationKeys {
         IDS.put("更新包校验失败。请从官网下载安装。", R.string.text_c25686ae83767293);
         IDS.put("请允许 CrossDesk 安装未知应用，然后返回重试。", R.string.text_64cd6fc7a7333370);
         IDS.put("更新未完成，可重试或手动安装。", R.string.text_d1e5056462f19dab);
+        IDS.put("共享摄像头", R.string.text_63c6fe378b612c5b);
+        IDS.put("停止共享摄像头", R.string.text_e2380bea59c552ca);
+        IDS.put("正在请求共享摄像头…", R.string.text_eac5bac50029e187);
+        IDS.put("另一会话正在共享摄像头，请稍后重试", R.string.text_f853961f657acc1a);
+        IDS.put("被控电脑的虚拟摄像头不可用。请检查被控端是否支持摄像头映射后重试。", R.string.text_27aac96e78dc56c6);
+        IDS.put("无法使用默认摄像头。请检查摄像头是否被占用，并确认已授予相机权限。", R.string.text_9dc8e6e55e581a87);
+        IDS.put("无法连接摄像头共享，点击重试", R.string.text_cf2b27297dc011e2);
     }
     private LocalizationKeys() {}
 }

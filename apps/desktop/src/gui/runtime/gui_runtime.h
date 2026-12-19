@@ -25,6 +25,8 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "features/devices/session_device_manager.h"
 #include "features/devices/microphone_capture.h"
 #include "features/devices/virtual_microphone.h"
+#include "features/devices/camera_capture.h"
+#include "features/devices/virtual_camera.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include "features/input/keyboard_controller.h"
 #include "features/input/remote_input_dispatcher.h"
@@ -167,6 +169,18 @@ class GuiRuntime : protected gui_detail::GuiState {
   void ReleaseIncomingMicrophone(const std::string& id);
   void HandleMicrophoneDeviceRemoved(uint32_t device);
   void SendMicrophoneStatus(const std::string& id, MicrophoneControl status);
+  void ToggleCamera(const std::shared_ptr<RemoteSession>& session);
+  void TickCamera();
+  void StopCamera(RemoteSession::CameraUi result = RemoteSession::CameraUi::off);
+  void HandleCameraRequest(const std::string& id, PeerEventHandler* source,
+                           CameraControl request);
+  void ReceiveCameraFrame(const std::string& id, PeerEventHandler* source,
+                          const MiniRtcVideoFrame* frame);
+  void ReceiveCameraFrameFromLocalHost(const std::string& id, uint32_t request,
+                                       const uint8_t* nv12, size_t size,
+                                       uint32_t width, uint32_t height);
+  void ReleaseIncomingCamera(const std::string& id);
+  void SendCameraStatus(const std::string& id, CameraControl status);
   MicrophoneCapture microphone_capture_;
   std::shared_ptr<RemoteSession> microphone_target_;  // UI thread.
   uint32_t next_microphone_request_ = 0;
@@ -174,6 +188,16 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool microphone_capture_started_ = false;
   std::mutex incoming_microphone_mutex_;
   VirtualMicrophone virtual_microphone_;
+  CameraCapture camera_capture_;
+  std::shared_ptr<RemoteSession> camera_target_;  // UI thread.
+  uint32_t next_camera_request_ = 0;
+  std::chrono::steady_clock::time_point camera_reply_deadline_{};
+  bool camera_capture_started_ = false;
+  std::mutex incoming_camera_mutex_;
+  VirtualCamera virtual_camera_;
+  std::string incoming_camera_controller_;
+  uint32_t incoming_camera_request_ = 0;
+  std::vector<uint8_t> incoming_camera_nv12_;
 #ifdef _WIN32
   // The setup job is shared by Settings and the authorized controller waiting for it.
   void RefreshVbCableEndpoint();

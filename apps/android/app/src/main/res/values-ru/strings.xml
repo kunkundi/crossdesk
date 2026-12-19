@@ -546,4 +546,11 @@
     <string name="text_c25686ae83767293" formatted="false">"Не удалось проверить пакет обновления. Скачайте его с официального сайта для ручной установки."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Разрешите CrossDesk устанавливать неизвестные приложения, затем вернитесь и повторите попытку."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Обновление не завершено. Повторите или установите вручную."</string>
+    <string name="text_63c6fe378b612c5b" formatted="false">"Поделиться камерой"</string>
+    <string name="text_e2380bea59c552ca" formatted="false">"Отключить общий доступ к камере"</string>
+    <string name="text_eac5bac50029e187" formatted="false">"Запрос общего доступа к камере…"</string>
+    <string name="text_f853961f657acc1a" formatted="false">"Другой сеанс уже передаёт изображение с камеры. Повторите попытку позже."</string>
+    <string name="text_27aac96e78dc56c6" formatted="false">"Виртуальная камера недоступна на управляемом компьютере. Проверьте поддержку трансляции камеры и повторите попытку."</string>
+    <string name="text_9dc8e6e55e581a87" formatted="false">"Не удалось использовать камеру по умолчанию. Проверьте, не занята ли она, и разрешён ли доступ к камере."</string>
+    <string name="text_cf2b27297dc011e2" formatted="false">"Не удалось подключить камеру. Нажмите, чтобы повторить попытку."</string>
 </resources>

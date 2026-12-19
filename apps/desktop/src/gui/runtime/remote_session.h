@@ -214,6 +214,12 @@ struct RemoteSession {
   std::mutex microphone_reply_mutex_;
   uint32_t microphone_request_id_ = 0;
   std::optional<MicrophoneState> microphone_reply_;
+  enum class CameraUi { off, waiting, sending, busy, remote_error, local_error, connection_error };
+  CameraUi camera_ui_ = CameraUi::off;  // UI thread.
+  std::atomic<bool> camera_supported_{false};
+  std::mutex camera_reply_mutex_;
+  uint32_t camera_request_id_ = 0;
+  std::optional<CameraState> camera_reply_;
   // Explicit viewer choice. DeskHub background previews also start without mouse focus.
   std::atomic<bool> view_only_{false};
   bool control_mouse_ = true;
