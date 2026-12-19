@@ -622,10 +622,16 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         props->preview_needs_sync_ = true;
         props->audio_allowed_ = false;
         props->microphone_supported_ = false;
+        props->camera_supported_ = false;
         {
           std::lock_guard lock(props->microphone_reply_mutex_);
           props->microphone_request_id_ = 0;
           props->microphone_reply_.reset();
+        }
+        {
+          std::lock_guard lock(props->camera_reply_mutex_);
+          props->camera_request_id_ = 0;
+          props->camera_reply_.reset();
         }
         handler->ClipboardText().Forget(remote_id);
         {
@@ -860,6 +866,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
 #ifndef __OHOS__
   action.i.supports_microphone = UserSessionFeaturesAvailable();
 #endif
+  action.i.supports_camera_mapping =
+      VirtualCamera::Available() && UserSessionFeaturesAvailable();
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
   // Controller HostInfo is sent after the receive side has entered Connected.
@@ -899,6 +907,9 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
+  // Web controllers upload camera frames as bounded control-channel chunks.
+  information["host_info"]["supports_web_camera_mapping"] =
+      information["host_info"].value("supports_camera_mapping", false);
   if (advertise_trust) information["device_trust_version"] = 1;
   return information;
 }

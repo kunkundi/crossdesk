@@ -101,7 +101,8 @@ LocalHostChannel::Packet LocalHostChannel::Describe(const nlohmann::json& messag
       !message.contains("id") || !message.at("id").is_string()) return packet;
   const auto& data = bytes->get_binary();
   const auto& op = message.at("op").get_ref<const std::string&>();
-  if (op == "audio" || op == "microphone_pcm") packet.audio = data.size();
+  if (op == "audio" || op == "microphone_pcm" || op == "camera_nv12")
+    packet.audio = data.size();
   else if (op == "data" && message.contains("stream") && message["stream"].is_string()) {
     const auto& stream = message.at("stream").get_ref<const std::string&>();
     if (IsFilePayload(stream, reinterpret_cast<const char*>(data.data()), data.size())) packet.file = data.size();

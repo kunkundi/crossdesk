@@ -836,6 +836,15 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"快捷键习惯", {"快捷键习惯", "Familiar shortcuts", "Привычные сочетания", "慣用快速鍵", "使い慣れたショートカット", "익숙한 단축키", "Gewohnte Tastenkürzel", "Raccourcis habituels", "Atajos habituales", "Atalhos habituais", "Alışılmış kısayollar", "קיצורים מוכרים", "Phím tắt quen thuộc"}},
   {"物理位置", {"物理位置", "Physical positions", "По расположению", "實體位置", "キーの位置", "물리적 위치", "Tastenpositionen", "Position physique", "Posición física", "Posição física", "Fiziksel konum", "מיקום פיזי", "Vị trí phím"}},
   {"自定义", {"自定义", "Custom", "Пользовательский", "自定義", "カスタム", "커스텀", "Benutzerdefiniert", "Personnalisé", "Personalizado", "Personalizado", "Özel", "מותאם אישית", "Tùy chỉnh"}},
+  {"共享摄像头", {"共享摄像头", "Share camera", "Поделиться камерой", "分享攝影機", "カメラを共有", "카메라 공유", "Kamera freigeben", "Partager la caméra", "Compartir cámara", "Compartilhar câmera", "Kamerayı paylaş", "שיתוף המצלמה", "Chia sẻ camera"}},
+  {"停止共享摄像头", {"停止共享摄像头", "Stop sharing camera", "Отключить общий доступ к камере", "停止分享攝影機", "カメラの共有を停止", "카메라 공유 중지", "Kamerafreigabe beenden", "Arrêter le partage de la caméra", "Dejar de compartir la cámara", "Parar de compartilhar a câmera", "Kamera paylaşımını durdur", "הפסקת שיתוף המצלמה", "Dừng chia sẻ camera"}},
+  {"正在请求共享摄像头…", {"正在请求共享摄像头…", "Requesting camera sharing…", "Запрос общего доступа к камере…", "正在要求分享攝影機…", "カメラの共有を要求しています…", "카메라 공유를 요청하는 중…", "Kamerafreigabe wird angefordert…", "Demande de partage de la caméra…", "Solicitando compartir la cámara…", "Solicitando compartilhamento da câmera…", "Kamera paylaşımı isteniyor…", "מבקש שיתוף מצלמה…", "Đang yêu cầu chia sẻ camera…"}},
+  {"另一会话正在共享摄像头，请稍后重试", {"另一会话正在共享摄像头，请稍后重试", "Another session is sharing a camera. Try again later.", "Другой сеанс уже передаёт изображение с камеры. Повторите попытку позже.", "另一個工作階段正在分享攝影機，請稍後再試", "別のセッションがカメラを共有しています。後でもう一度お試しください。", "다른 세션에서 카메라를 공유 중입니다. 잠시 후 다시 시도하세요.", "Eine andere Sitzung gibt bereits eine Kamera frei. Später erneut versuchen.", "Une autre session partage déjà une caméra. Réessayez plus tard.", "Otra sesión está compartiendo una cámara. Inténtalo más tarde.", "Outra sessão já está compartilhando uma câmera. Tente novamente mais tarde.", "Başka bir oturum kamera paylaşıyor. Daha sonra tekrar deneyin.", "מצלמה משותפת כרגע בהפעלה אחרת. נסו שוב מאוחר יותר.", "Một phiên khác đang chia sẻ camera. Hãy thử lại sau."}},
+  {"被控电脑的虚拟摄像头不可用。请检查被控端是否支持摄像头映射后重试。", {"被控电脑的虚拟摄像头不可用。请检查被控端是否支持摄像头映射后重试。", "The virtual camera is unavailable on the host. Check that the host supports camera mapping and try again.", "Виртуальная камера недоступна на управляемом компьютере. Проверьте поддержку трансляции камеры и повторите попытку.", "被控電腦的虛擬攝影機無法使用。請確認被控端支援攝影機映射後再試。", "リモートコンピューターで仮想カメラを利用できません。カメラ共有に対応しているか確認して再試行してください。", "원격 컴퓨터에서 가상 카메라를 사용할 수 없습니다. 카메라 공유 지원 여부를 확인한 후 다시 시도하세요.", "Die virtuelle Kamera ist auf dem gesteuerten Computer nicht verfügbar. Prüfen Sie die Unterstützung für die Kamerafreigabe und versuchen Sie es erneut.", "La caméra virtuelle n’est pas disponible sur l’ordinateur distant. Vérifiez que la mise en miroir de la caméra est prise en charge, puis réessayez.", "La cámara virtual no está disponible en el equipo remoto. Comprueba que admite la asignación de cámara e inténtalo de nuevo.", "A câmera virtual não está disponível no computador remoto. Verifique se ele oferece suporte ao mapeamento de câmera e tente novamente.", "Uzak bilgisayarda sanal kamera kullanılamıyor. Kamera eşlemesini desteklediğini kontrol edip tekrar deneyin.", "המצלמה הווירטואלית אינה זמינה במחשב הנשלט. בדקו שהמחשב תומך במיפוי מצלמה ונסו שוב.", "Camera ảo không khả dụng trên máy được điều khiển. Kiểm tra xem máy có hỗ trợ ánh xạ camera không rồi thử lại."}},
+  {"无法使用默认摄像头。请检查摄像头是否被占用，并确认已授予相机权限。", {"无法使用默认摄像头。请检查摄像头是否被占用，并确认已授予相机权限。", "Cannot use the default camera. Check whether it is in use and that camera access is allowed.", "Не удалось использовать камеру по умолчанию. Проверьте, не занята ли она, и разрешён ли доступ к камере.", "無法使用預設攝影機。請檢查攝影機是否被占用，並確認已授予相機權限。", "既定のカメラを使用できません。他のアプリで使用中でないか、カメラへのアクセスが許可されているか確認してください。", "기본 카메라를 사용할 수 없습니다. 다른 앱에서 사용 중이 아닌지, 카메라 권한이 허용되었는지 확인하세요.", "Die Standardkamera kann nicht verwendet werden. Prüfen Sie, ob sie belegt ist und ob der Kamerazugriff erlaubt ist.", "Impossible d’utiliser la caméra par défaut. Vérifiez si elle est déjà utilisée et si l’accès à la caméra est autorisé.", "No se puede usar la cámara predeterminada. Comprueba si está en uso y si se ha permitido el acceso a la cámara.", "Não foi possível usar a câmera padrão. Verifique se ela está em uso e se o acesso à câmera está permitido.", "Varsayılan kamera kullanılamıyor. Başka bir uygulama tarafından kullanılmadığından ve kamera erişiminin izinli olduğundan emin olun.", "לא ניתן להשתמש במצלמת ברירת המחדל. בדקו שהיא לא בשימוש ושניתנה הרשאת גישה למצלמה.", "Không thể dùng camera mặc định. Hãy kiểm tra xem camera có đang bị chiếm dụng không và đã cấp quyền camera chưa."}},
+  {"无法连接摄像头共享，点击重试", {"无法连接摄像头共享，点击重试", "Couldn’t connect camera sharing. Click to retry.", "Не удалось подключить камеру. Нажмите, чтобы повторить попытку.", "無法連線攝影機共享，點一下重試", "カメラ共有に接続できません。クリックして再試行してください。", "카메라 공유에 연결할 수 없습니다. 클릭해서 다시 시도하세요.", "Kamerafreigabe konnte nicht verbunden werden. Zum Wiederholen klicken.", "Impossible de connecter le partage de la caméra. Cliquez pour réessayer.", "No se pudo conectar el uso compartido de la cámara. Haz clic para reintentar.", "Não foi possível conectar o compartilhamento de câmera. Clique para tentar de novo.", "Kamera paylaşımına bağlanılamadı. Yeniden denemek için tıklayın.", "חיבור שיתוף המצלמה נכשל. לחצו כדי לנסות שוב.", "Không thể kết nối chia sẻ camera. Nhấp để thử lại."}},
+  {"共享摄像头（被控端需 Windows 11）", {"共享摄像头（被控端需 Windows 11）", "Share camera (host requires Windows 11)", "Поделиться камерой (требуется Windows 11 на управляемом ПК)", "分享攝影機（被控端需 Windows 11）", "カメラを共有（被控端は Windows 11 が必要）", "카메라 공유(원격 컴퓨터에 Windows 11 필요)", "Kamera freigeben (Host erfordert Windows 11)", "Partager la caméra (hôte Windows 11 requis)", "Compartir cámara (el host requiere Windows 11)", "Compartilhar câmera (computador remoto requer Windows 11)", "Kamerayı paylaş (uzak bilgisayarda Windows 11 gerekir)", "שיתוף המצלמה (נדרש Windows 11 במחשב הנשלט)", "Chia sẻ camera (máy được điều khiển cần Windows 11)"}},
+  {"被控端的 CrossDesk 虚拟摄像头不可用。摄像头映射需要 Windows 11 被控端。", {"被控端的 CrossDesk 虚拟摄像头不可用。摄像头映射需要 Windows 11 被控端。", "The CrossDesk virtual camera is unavailable on the host. Camera mapping requires a Windows 11 host.", "Виртуальная камера CrossDesk недоступна на управляемом компьютере. Для трансляции камеры требуется Windows 11.", "被控端的 CrossDesk 虛擬攝影機無法使用。攝影機映射需要 Windows 11 被控端。", "被控端の CrossDesk 仮想カメラを利用できません。カメラ共有には Windows 11 の被控端が必要です。", "원격 컴퓨터의 CrossDesk 가상 카메라를 사용할 수 없습니다. 카메라 공유에는 Windows 11 원격 컴퓨터가 필요합니다.", "Die virtuelle CrossDesk-Kamera ist auf dem Host nicht verfügbar. Die Kamerafreigabe erfordert einen Windows-11-Host.", "La caméra virtuelle CrossDesk n’est pas disponible sur l’hôte. Le partage de caméra nécessite un hôte Windows 11.", "La cámara virtual de CrossDesk no está disponible en el host. La asignación de cámara requiere un host con Windows 11.", "A câmera virtual do CrossDesk não está disponível no computador remoto. O mapeamento de câmera requer Windows 11 no computador remoto.", "Uzak bilgisayarda CrossDesk sanal kamerası kullanılamıyor. Kamera paylaşımı için Windows 11 gerekiyor.", "המצלמה הווירטואלית של CrossDesk אינה זמינה במחשב הנשלט. מיפוי מצלמה דורש Windows 11 במחשב הנשלט.", "Camera ảo CrossDesk không khả dụng trên máy được điều khiển. Ánh xạ camera cần máy được điều khiển chạy Windows 11."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1250,6 +1259,15 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"server_tls", "服务器证书无效或已过期"},
   {"server_recovery", "请先在原服务器完成密码修改。"},
   {"invert_wheel", "翻转滚轮方向"},
+  {"camera_enable", "共享摄像头"},
+  {"camera_disable", "停止共享摄像头"},
+  {"camera_pending", "正在请求共享摄像头…"},
+  {"camera_busy", "另一会话正在共享摄像头，请稍后重试"},
+  {"camera_remote_error", "被控电脑的虚拟摄像头不可用。请检查被控端是否支持摄像头映射后重试。"},
+  {"camera_local_error", "无法使用默认摄像头。请检查摄像头是否被占用，并确认已授予相机权限。"},
+  {"camera_connection_error", "无法连接摄像头共享，点击重试"},
+  {"camera_windows_enable", "共享摄像头（被控端需 Windows 11）"},
+  {"camera_windows_remote_error", "被控端的 CrossDesk 虚拟摄像头不可用。摄像头映射需要 Windows 11 被控端。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1959,7 +1977,16 @@ inline constexpr const char* kSlintLiterals[] = {
   X(server_switch_failed) \
   X(server_tls) \
   X(server_recovery) \
-  X(invert_wheel)
+  X(invert_wheel) \
+  X(camera_enable) \
+  X(camera_disable) \
+  X(camera_pending) \
+  X(camera_busy) \
+  X(camera_remote_error) \
+  X(camera_local_error) \
+  X(camera_connection_error) \
+  X(camera_windows_enable) \
+  X(camera_windows_remote_error)
 
 }  // namespace localization
 }  // namespace crossdesk

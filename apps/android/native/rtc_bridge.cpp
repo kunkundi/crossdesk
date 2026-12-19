@@ -23,6 +23,8 @@
 #include <vector>
 #include "controller_protocol.h"
 #include "microphone_input.h"
+#include "camera_frames.h"
+#include <mobile_camera.h>
 #include <mobile_game_input.h>
 #include <mobile_game_layout.h>
 #include <mobile_keyboard_mapping.h>
@@ -66,6 +68,7 @@ struct Session {
   jobject owner = nullptr;
   jmethodID event_method, audio_method, frame_method, cursor_method;
   mobile_controller::MobileMicrophone<android_controller::MicrophoneInput> microphone;
+  mobile_controller::MobileCamera<> camera;
   mobile_controller::DirectConnection direct;
   mobile_controller::WindowsUnlock windows_unlock;
   MiniRtcPeerPtr* identity = nullptr;
@@ -215,6 +218,7 @@ struct Session {
     width = height = 0;
   }
   ~Session() {
+    camera.Stop();
     microphone.Stop();
     // API calls and destruction share the Java RTC executor. Release any
     // delivered input even when queued Java key-up events were cancelled.
@@ -346,6 +350,10 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
         if (sender) ctx->owner->microphone.Reply(std::string_view(sender, sender_size), action.microphone);
         return;
       }
+      if (action.type == camera_status) {
+        if (sender) ctx->owner->camera.Reply(std::string_view(sender, sender_size), action.camera);
+        return;
+      }
       const auto message = action.to_json();
       ctx->owner->Event(4, message.data(), message.size());
       FreeRemoteAction(action);
@@ -467,7 +475,10 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   p.native_video_output = controller;
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
-  p.video_content_type = MiniRtcVideoContentTypeScreenContent;
+  // The controller sends only the real-time camera stream; the host keeps
+  // ScreenContent for its desktop stream. Content type is peer-level.
+  p.video_content_type = controller ? MiniRtcVideoContentTypeRealtimeVideo
+                                    : MiniRtcVideoContentTypeScreenContent;
   p.video_quality = MiniRtcVideoQualityMedium;
   p.video_frame_rate = 30;
   p.video_degradation_preference = MiniRtcVideoDegradationPreferenceBalanced;
@@ -630,6 +641,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
   MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
+  MiniRtcAddVideoStream(s->controller, kCameraStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
                           kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
@@ -788,6 +800,48 @@ extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickMicrophone)(JNIEnv*, jclass, j
   if (!s) return 0;
   s->microphone.Tick();
   return s->microphone.pending() ? s->microphone.pollDelayMs() : 0;
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nCamera)(
+    JNIEnv*, jclass, jlong handle, jlong request, jboolean front) {
+  (void)front;  // Capture selects the camera; native only tracks the request.
+  auto* s = From(handle);
+  if (!s) return;
+  if (request <= 0 || request > UINT32_MAX || !s->controller || s->stopping) {
+    s->camera.Stop();
+    return;
+  }
+  const auto target = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  s->camera.Start(s->controller, target, static_cast<uint32_t>(request),
+      [s](uint32_t id, bool capturing, bool sharing, const char* error) {
+        s->Event(16, {{"request", id}, {"capturing", capturing}, {"sharing", sharing},
+                      {"error", error ? error : ""}});
+      });
+}
+// Called from the Camera2 thread. Only copies the direct NV12 bytes into the
+// native single-slot mailbox; all MiniRTC access stays on the RTC executor.
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nCameraFrame)(
+    JNIEnv* env, jclass, jlong handle, jlong request, jobject nv12, jint width, jint height,
+    jlong captured_micros) {
+  auto* s = From(handle);
+  if (!s || s->stopping || !nv12 || request <= 0 || request > UINT32_MAX ||
+      width <= 0 || height <= 0 || (width & 1) != 0 || (height & 1) != 0 ||
+      width > static_cast<jint>(mobile_controller::kMaxCameraDimension) ||
+      height > static_cast<jint>(mobile_controller::kMaxCameraDimension)) return JNI_FALSE;
+  const size_t bytes = size_t(width) * size_t(height) * 3 / 2;
+  if (bytes > mobile_controller::kMaxCameraFrameBytes) return JNI_FALSE;
+  const auto capacity = env->GetDirectBufferCapacity(nv12);
+  const auto* data = static_cast<const uint8_t*>(env->GetDirectBufferAddress(nv12));
+  if (!data || capacity < static_cast<jlong>(bytes)) return JNI_FALSE;
+  const uint64_t captured = captured_micros > 0 ? static_cast<uint64_t>(captured_micros) : 0;
+  return s->camera.PushFrame(static_cast<uint32_t>(request), data, bytes,
+                             static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+                             captured) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickCamera)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s) return 0;
+  s->camera.Tick();
+  return s->camera.pending() ? s->camera.pollDelayMs() : 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nVideoSettings)(
     JNIEnv*, jclass, jlong handle, jint quality, jint rate, jlong request_id) {

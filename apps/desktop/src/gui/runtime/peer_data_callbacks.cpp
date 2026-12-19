@@ -344,6 +344,27 @@ void PeerEventHandler::OnReceiveDataBuffer(
     }
     return;
   }
+  if (remote_action.type == ControlType::camera_request) {
+    if (!viewer && (source_id == runtime->control_data_label_ ||
+                    source_id == kWebControlStream))
+      runtime->HandleCameraRequest(remote_id, handler, remote_action.camera);
+    return;
+  }
+  if (remote_action.type == ControlType::camera_frame) {
+    if (!viewer && (source_id == runtime->control_data_label_ ||
+                    source_id == kWebControlStream) &&
+        runtime->IsAuthorizedController(remote_id))
+      runtime->HandleCameraFrame(remote_id, handler, remote_action.camera_frame);
+    return;
+  }
+  if (remote_action.type == ControlType::camera_status) {
+    if (viewer && source_id == viewer->control_data_label_) {
+      std::lock_guard lock(viewer->camera_reply_mutex_);
+      if (viewer->camera_request_id_ == remote_action.camera.request_id)
+        viewer->camera_reply_ = remote_action.camera.state;
+    }
+    return;
+  }
 
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
@@ -655,6 +676,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->supports_text_input_ = remote_action.i.supports_text_input;
         props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
+        props->camera_supported_ = remote_action.i.supports_camera_mapping;
         if (props->remote_platform_ != platform) {
           props->remote_platform_ = platform;
           props->LoadKeyboardMapping(*runtime->config_center_);
