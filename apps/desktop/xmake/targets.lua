@@ -411,7 +411,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/privacy/band_module/privacy_cover_renderer.cpp")
             add_files("apps/desktop/resources/windows/crossdesk_privacy_window.rc",
                 {defines = windows_resource_defines})
-            add_syslinks("user32", "gdi32", "dwmapi")
+            add_syslinks("user32", "gdi32", "dwmapi", "gdiplus")
 
         target("crossdesk_privacy_cursor_helper")
             set_kind("binary")
@@ -748,7 +748,7 @@ function setup_targets()
 
     target("gui")
         set_kind("object")
-        add_rules("crossdesk.about_resources")
+        add_rules("crossdesk.about_resources", "crossdesk.privacy_picture_assets")
         set_languages("c++20")
         -- spdlog 1.14 bundles fmt 10, whose consteval parser is rejected by
         -- current Apple Clang in C++20 mode. Keep the established dependency

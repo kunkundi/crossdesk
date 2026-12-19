@@ -138,11 +138,15 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
       continue;
     }
     const auto& text = state.text;
+    NSString* picture_path = text.picture
+        ? [NSString stringWithUTF8String:text.picture_path.c_str()] : nil;
     NSView* content = CreateMacPrivacyCoverView(NSMakeRect(0, 0, frame.size.width, frame.size.height),
         [NSString stringWithUTF8String:(text.allow_local_unlock ? text.unlock_hint : text.locked_hint).c_str()],
-        text.allow_local_unlock, text.black_screen);
+        text.allow_local_unlock, text.black_screen, text.picture, picture_path);
     if (!content) {
-      state.failure = "Could not load the CrossDesk privacy screen logo";
+      state.failure = text.picture
+          ? "Could not load the privacy screen picture"
+          : "Could not load the CrossDesk privacy screen logo";
       return;
     }
     // Cover high-level input method panels while keeping the system cursor plane above us.
@@ -372,11 +376,15 @@ class MacPrivacyBackend final : public PrivacyBackend {
     OnMain([state, text] {
       std::lock_guard lock(state->mutex);
       state->text = text;
+      NSString* picture_path = text.picture
+          ? [NSString stringWithUTF8String:text.picture_path.c_str()] : nil;
       for (const auto& monitor : state->monitors) {
         if (!UpdateMacPrivacyCoverView(monitor.cover.contentView,
             [NSString stringWithUTF8String:(text.allow_local_unlock ? text.unlock_hint : text.locked_hint).c_str()],
-            text.allow_local_unlock, text.black_screen)) {
-          state->failure = "Could not load the CrossDesk privacy screen logo";
+            text.allow_local_unlock, text.black_screen, text.picture, picture_path)) {
+          state->failure = text.picture
+              ? "Could not load the privacy screen picture"
+              : "Could not load the CrossDesk privacy screen logo";
           break;
         }
       }
