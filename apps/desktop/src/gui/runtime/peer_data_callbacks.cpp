@@ -246,6 +246,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         accepted = MiniRtcUpdateVideoResolution(bound_peer, wire_id.data(),
                                          wire_id.size(), subscription->width,
                                          subscription->height) == 0;
+      if (accepted && subscription->fps > 0)
+        accepted = PreviewSubscriptions::ApplyVideoMinimums(bound_peer, wire_id, subscription);
       if (accepted)
         accepted =
             MiniRtcSetVideoSendPaused(bound_peer, wire_id.data(), wire_id.size(),

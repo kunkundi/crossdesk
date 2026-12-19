@@ -487,6 +487,15 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
   if (!props) {
     if (status == MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
+      // Set the sender policy before capture starts, including for legacy
+      // controllers that never send a live video settings request.
+      if (!runtime->UsesHostMirror(remote_id)) {
+        const auto wire_id = handler->WireId(remote_id);
+        const auto preview = runtime->preview_subscriptions_.Get(remote_id);
+        if (!PreviewSubscriptions::ApplyVideoMinimums(
+                handler->BoundPeer(runtime->peer_), wire_id, preview))
+          LOG_WARN("Could not set desktop video minimums");
+      }
       if (connected_at <= 0) connected_at = std::time(nullptr);
       runtime->BeginDisplayResolutionStartup(remote_id, handler);
     } else {
