@@ -570,6 +570,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         props->connection_established_ = true;
         props->was_connected_ = true;
         props->recent_connection_dirty_ = true;
+        runtime->RefreshPortForwardClient(remote_id, handler);
         break;
       }
       case MiniRtcConnectionDisconnected:
@@ -610,6 +611,8 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         }
         props->traversal_mode_ = MiniRtcTraversalUnknown;
         props->enable_mouse_control_ = false;
+        props->remote_port_forward_supported_ = false;
+        runtime->StopPortForwardClient(remote_id);
         props->display_windows_supported_ = false;
         props->display_input_supported_ = false;
         props->separate_display_cursor_supported_ = false;
@@ -879,6 +882,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;
   action.i.supports_deskhub_bandwidth = true;
+  // Keep SYSTEM-only unattended service sessions out of arbitrary TCP dialing.
+  action.i.supports_port_forward = UserSessionFeaturesAvailable();
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
   action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
   action.i.supports_clipboard_write_ack = SupportsClipboardWriteAck();

@@ -134,6 +134,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
   const auto remote_id = handler->ConnectionKey(user_id, user_id_size);
   if (source_id == runtime->control_data_label_ &&
       runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
+  if (source_id == kPortForwardStream) {
+    runtime->HandlePortForwardFrame(remote_id, handler, data, size);
+    return;
+  }
   const auto viewer = runtime->FindRemoteSession(remote_id);
   if (viewer && viewer->peer_events_.get() != handler) return;
 #ifdef _WIN32
@@ -690,6 +694,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         props->preview_fps15_supported_ = remote_action.i.supports_deskhub_fps15;
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
+        props->remote_port_forward_supported_ =
+            remote_action.i.supports_port_forward;
         props->video_settings_supported_ =
             remote_action.i.supports_video_settings;
         if (restore_settings) {
@@ -705,6 +711,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
               props->control_data_label_.c_str());
         }
       }
+      // Host capabilities are known only after the hello arrives; start or
+      // stop listeners as soon as both transport and capability are ready.
+      if (props && source_id == props->control_data_label_ && !props->closing_)
+        runtime->RefreshPortForwardClient(remote_id, handler);
       // client mode
       if (props) {
         std::lock_guard lock(props->remote_version_mutex_);

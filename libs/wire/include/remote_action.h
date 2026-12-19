@@ -260,6 +260,8 @@ struct HostInfo {
   bool supports_clipboard_folders;
   bool supports_clipboard_images;
   int file_clipboard_version;
+  // Optional; the host can accept port mapping requests over kPortForwardStream.
+  bool supports_port_forward;
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
   bool wayland_share_ended;  // The host needs a new portal session to resume capture.
