@@ -1,7 +1,6 @@
 {
   "zh-CN": [
     "1.7.13-3 更新内容",
-    "普通桌面会话将视频短边下限设为 540 像素，仍受源画面、编码器和接收端限制。桌面墙预览按自身尺寸和带宽调整。",
     "减少滚动页面或拖动窗口时分辨率提高导致的掉帧。改善高延迟和连续丢包时的画面恢复。",
     "安装本版后，桌面端下载后续更新时可在临时断网后续传。更新窗口会显示自动重试倒计时和校验状态，也可手动重试。",
     "修复 Windows 控制台暂停输出时，界面可能卡住、连接状态更新延迟的问题。",
@@ -35,7 +34,6 @@
   ],
   "en-US": [
     "What’s New in 1.7.13-3",
-    "Regular desktop sessions set a 540-pixel minimum for the shorter video edge, subject to source, encoder and receiver limits. DeskHub previews adapt to their own size and bandwidth.",
     "Fewer frames drop when resolution increases while you scroll or drag a window. Video recovers more reliably on high-latency connections and after bursts of packet loss.",
     "After installing this release, you can resume future desktop updates after a temporary disconnection. The update window shows the retry countdown and verification status and lets you retry manually.",
     "Fixed a freeze and delayed connection status updates when Windows console output was paused.",
@@ -69,7 +67,6 @@
   ],
   "zh-Hant": [
     "1.7.13-3 更新內容",
-    "一般桌面工作階段的影片短邊下限為 540 像素，仍受來源畫面、編碼器與接收端限制。桌面牆預覽依自身尺寸與頻寬調整。",
     "減少捲動頁面或拖曳視窗時因解析度提高而掉幀的情況。改善高延遲和連續遺失封包時的畫面恢復。",
     "安裝本版後，桌面版下載後續更新時可在暫時斷線後續傳。更新視窗會顯示自動重試倒數和驗證狀態，也可手動重試。",
     "修正 Windows 主控台暫停輸出時，介面可能卡住、連線狀態延遲更新的問題。",
@@ -103,7 +100,6 @@
   ],
   "ru-RU": [
     "Что нового в версии 1.7.13-3",
-    "В обычных сеансах минимальный размер короткой стороны видео составляет 540 пикселей с учётом ограничений источника, кодировщика и получателя. Предпросмотр в DeskHub зависит от размера плитки и пропускной способности.",
     "При повышении разрешения во время прокрутки или перемещения окон теряется меньше кадров. Улучшено восстановление видео при высокой задержке и серии потерь пакетов.",
     "После установки этой версии загрузку будущих обновлений на компьютере можно продолжить после обрыва связи. В окне обновления видны время до повтора и статус проверки. Повторить попытку можно и вручную.",
     "Исправлены зависание интерфейса и задержка обновления состояния подключения при остановке вывода в консоли Windows.",
@@ -137,7 +133,6 @@
   ],
   "ja": [
     "1.7.13-3 の更新内容",
-    "通常のデスクトップセッションでは映像の短辺の下限を 540 ピクセルに設定します。元の映像、エンコーダー、受信側の制限が優先されます。DeskHub のプレビューは表示サイズと帯域幅に応じて調整されます。",
     "スクロールやウィンドウの移動中に解像度が上がる際のフレーム落ちを軽減しました。遅延が大きい場合やパケットが連続して失われた場合の映像復旧も改善しました。",
     "本バージョンのインストール後は、デスクトップ版の更新中に通信が途切れてもダウンロードを再開できます。更新画面で再試行までの時間と検証状況を確認でき、手動でも再試行できます。",
     "Windows のコンソール出力を一時停止すると画面が固まり、接続状態の更新が遅れる問題を修正しました。",
@@ -171,7 +166,6 @@
   ],
   "ko": [
     "1.7.13-3 업데이트 내용",
-    "일반 데스크톱 세션에서 영상의 짧은 변을 최소 540픽셀로 설정합니다. 원본, 인코더 및 수신 측의 제한이 우선합니다. DeskHub 미리보기는 크기와 대역폭에 맞춰 조절됩니다.",
     "스크롤하거나 창을 끌 때 해상도가 높아지면서 발생하는 프레임 손실을 줄였습니다. 지연이 크거나 패킷이 연속으로 손실될 때 영상 복구를 개선했습니다.",
     "이번 버전을 설치하면 이후 데스크톱 업데이트 중 연결이 끊겨도 다운로드를 이어갈 수 있습니다. 업데이트 창에서 재시도까지 남은 시간과 검증 상태를 확인하고 직접 재시도할 수 있습니다.",
     "Windows 콘솔 출력이 일시 중지되면 화면이 멈추거나 연결 상태 갱신이 지연되는 문제를 해결했습니다.",
@@ -205,7 +199,6 @@
   ],
   "de": [
     "Neuerungen in 1.7.13-3",
-    "Für normale Desktopsitzungen gilt eine Mindestlänge von 540 Pixeln für die kürzere Bildseite. Die Grenzen von Quelle, Encoder und Empfänger gelten weiterhin. DeskHub-Vorschauen richten sich nach Größe und Bandbreite.",
     "Beim Scrollen und Verschieben von Fenstern sinkt die Bildrate beim Wechsel zu höherer Auflösung seltener. Das Bild erholt sich bei hoher Latenz und nach mehreren Paketverlusten in Folge zuverlässiger.",
     "Nach der Installation dieser Version können künftige Desktop-Updates nach einer Verbindungsunterbrechung fortgesetzt werden. Das Updatefenster zeigt die Zeit bis zum nächsten Versuch und den Prüfstatus. Sie können es auch manuell erneut versuchen.",
     "Das Anhalten der Windows-Konsolenausgabe konnte die Oberfläche blockieren und die Anzeige des Verbindungsstatus verzögern. Das wurde behoben.",
@@ -239,7 +232,6 @@
   ],
   "fr": [
     "Nouveautés de la version 1.7.13-3",
-    "Dans les sessions de bureau classiques, le côté court de la vidéo a un minimum de 540 pixels, sous réserve des limites de la source, de l’encodeur et du récepteur. Les aperçus DeskHub s’adaptent à leur taille et à la bande passante.",
     "La fréquence d’images baisse moins souvent quand la résolution augmente pendant le défilement ou le déplacement d’une fenêtre. La vidéo se rétablit mieux en cas de latence élevée ou de pertes de paquets successives.",
     "Après cette installation, les prochains téléchargements de mises à jour sur ordinateur pourront reprendre après une coupure. La fenêtre de mise à jour affiche le délai avant le prochain essai et l’état de la vérification. Vous pouvez aussi réessayer manuellement.",
     "Correction du blocage de l’interface et du retard d’affichage de l’état de la connexion lorsque la sortie de la console Windows était suspendue.",
@@ -273,7 +265,6 @@
   ],
   "es": [
     "Novedades de la versión 1.7.13-3",
-    "En las sesiones de escritorio normales, el lado corto del vídeo tiene un mínimo de 540 píxeles, sujeto a los límites del origen, el codificador y el receptor. Las vistas previas de DeskHub se adaptan al tamaño y al ancho de banda.",
     "Se pierden menos fotogramas si la resolución aumenta al desplazarse o arrastrar una ventana. El vídeo se recupera mejor cuando hay mucha latencia o se pierden varios paquetes seguidos.",
     "Tras instalar esta versión, podrás reanudar la descarga de futuras actualizaciones de escritorio después de un corte de red. La ventana muestra la cuenta atrás para el reintento y el estado de la verificación. También puedes reintentarlo manualmente.",
     "Se corrigieron el bloqueo de la interfaz y el retraso al actualizar el estado de la conexión al pausar la salida de la consola de Windows.",
@@ -307,7 +298,6 @@
   ],
   "pt-BR": [
     "Novidades da versão 1.7.13-3",
-    "Nas sessões normais de área de trabalho, o lado menor do vídeo tem um mínimo de 540 pixels, sujeito aos limites da fonte, do codificador e do receptor. As prévias do DeskHub se ajustam ao tamanho e à largura de banda.",
     "Há menos quedas de quadros quando a resolução aumenta durante a rolagem ou ao arrastar janelas. O vídeo se recupera melhor em redes com alta latência ou após perdas consecutivas de pacotes.",
     "Após instalar esta versão, você poderá retomar o download de futuras atualizações no computador após uma queda de conexão. A janela de atualização mostra a contagem regressiva e o status da verificação. Também é possível tentar novamente de forma manual.",
     "Corrigimos o travamento da interface e o atraso na atualização do status da conexão ao pausar a saída do console do Windows.",
@@ -341,7 +331,6 @@
   ],
   "tr": [
     "1.7.13-3 sürümündeki yenilikler",
-    "Normal masaüstü oturumlarında videonun kısa kenarı için alt sınır 540 pikseldir. Kaynak, kodlayıcı ve alıcı sınırları geçerlidir. DeskHub önizlemeleri boyuta ve bant genişliğine uyum sağlar.",
     "Kaydırma veya pencere sürükleme sırasında çözünürlük yükseldiğinde kare hızı daha az düşüyor. Yüksek gecikme ve art arda paket kaybı sonrasında görüntü daha iyi toparlanıyor.",
     "Bu sürümü yükledikten sonra bağlantı kesilirse sonraki masaüstü güncellemelerinin indirmesine kaldığınız yerden devam edebilirsiniz. Güncelleme penceresi yeniden denemeye kalan süreyi ve doğrulama durumunu gösterir. Elle de yeniden deneyebilirsiniz.",
     "Windows konsol çıkışı duraklatıldığında arayüzün donması ve bağlantı durumu güncellemelerinin gecikmesi düzeltildi.",
@@ -375,7 +364,6 @@
   ],
   "he": [
     "מה חדש בגרסה 1.7.13-3",
-    "בהפעלות שולחן עבודה רגילות נקבע מינימום של 540 פיקסלים לצלע הקצרה של הווידאו, בכפוף למגבלות המקור, המקודד והמקלט. התצוגות המקדימות ב־DeskHub מותאמות לגודל ולרוחב הפס.",
     "קצב הפריימים יציב יותר כשהרזולוציה עולה בזמן גלילה או גרירת חלון. הווידאו מתאושש טוב יותר בהשהיה גבוהה ואחרי אובדן של כמה מנות ברצף.",
     "לאחר התקנת גרסה זו אפשר להמשיך להוריד עדכונים עתידיים למחשב לאחר ניתוק זמני. בחלון העדכון מוצגים הזמן עד לניסיון הבא ומצב האימות. אפשר גם לנסות שוב באופן ידני.",
     "תוקנו קפיאת הממשק והעיכוב בעדכון מצב החיבור בעת השהיית הפלט במסוף של Windows.",
@@ -409,7 +397,6 @@
   ],
   "vi": [
     "Có gì mới trong phiên bản 1.7.13-3",
-    "Trong phiên điều khiển máy tính thông thường, cạnh ngắn của video có mức tối thiểu 540 pixel, tùy giới hạn của nguồn, bộ mã hóa và bên nhận. Bản xem trước DeskHub tự điều chỉnh theo kích thước và băng thông.",
     "Giảm tình trạng tụt tốc độ khung hình khi tăng độ phân giải lúc cuộn trang hoặc kéo cửa sổ. Video phục hồi tốt hơn khi độ trễ cao hoặc mất nhiều gói tin liên tiếp.",
     "Sau khi cài phiên bản này, bạn có thể tải tiếp các bản cập nhật máy tính khi kết nối được khôi phục. Cửa sổ cập nhật hiển thị thời gian đếm ngược đến lần thử lại và trạng thái xác minh. Bạn cũng có thể thử lại thủ công.",
     "Đã sửa lỗi giao diện bị treo và trạng thái kết nối cập nhật chậm khi tạm dừng đầu ra của bảng điều khiển Windows.",
