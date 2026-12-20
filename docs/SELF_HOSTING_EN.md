@@ -59,7 +59,9 @@ Before upgrading an unattended host, back up the full identity and arrange alter
 
 ## 3. Trust the TLS certificate
 
-The signaling certificate must cover the configured hostname/IP and be trusted by the client OS. For a public CA certificate, configure the server's certificate chain as instructed by the server project. For a self-signed deployment, trust the root certificate belonging to your own server.
+The client OS must trust the signaling server's certificate. For a public CA certificate, configure the server's certificate chain as instructed by the server project. For a self-signed deployment, trust the root certificate belonging to your own server.
+
+Before upgrading, check the server certificate's Subject Alternative Name (SAN) extension. A configured hostname must match a DNS entry (`dNSName`). An IPv4 or IPv6 address must match an IP entry (`iPAddress`). If the server address appears only in the Common Name (CN), replace the certificate with one that includes the appropriate SAN before upgrading.
 
 The default certificate generator includes only `EXTERNAL_IP` in the certificate's subject alternative name. Use that IP in the client, or supply a certificate covering your custom domain. The startup script reuses existing certificates across image upgrades and IP changes in `.env`. If iOS rejects a 3650-day server certificate from the old generator, replace it and trust the new root on each device. [Server certificate replacement steps](https://github.com/kunkundi/crossdesk-server/blob/HEAD/docs/DEPLOYMENT_EN.md#certificate-rotation)
 
