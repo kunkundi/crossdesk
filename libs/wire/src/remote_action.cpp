@@ -290,6 +290,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       break;
     }
     case ControlType::mouse:
+      if (!ValidWheelSteps(action.m.s)) return {};
       object["mouse"] = {{"x", action.m.x},
                          {"y", action.m.y},
                          {"s", action.m.s},
@@ -579,10 +580,11 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.pointer_sequence = mouse.value("seq", uint64_t{0});
         output.m.x = mouse.at("x").get<float>();
         output.m.y = mouse.at("y").get<float>();
-        output.m.s = mouse.at("s").get<int>();
-        int64_t flag = 0;
-        if (!ReadInteger(mouse, "flag", MouseFlag::move, MouseFlag::forward_up, flag))
+        int64_t steps = 0, flag = 0;
+        if (!ReadInteger(mouse, "s", -kMaxWheelSteps, kMaxWheelSteps, steps) ||
+            !ReadInteger(mouse, "flag", MouseFlag::move, MouseFlag::forward_up, flag))
           return false;
+        output.m.s = static_cast<int>(steps);
         output.m.flag = static_cast<MouseFlag>(flag);
         int64_t wheel_delta = 0;
         if (mouse.contains("wheel_delta") &&

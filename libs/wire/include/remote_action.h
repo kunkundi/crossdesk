@@ -97,6 +97,14 @@ enum ServiceCommandFlag { send_sas = 0, lock_workstation };
 // Largest relative displacement accepted from one packet, in host pixels.
 inline constexpr float kMaxRelativeMouseDelta = 10000.0f;
 
+// Legacy wheel steps are signed. Allow the CLI's 10 x 120 maximum while
+// bounding the number of button pairs X11 emits for a single action.
+inline constexpr int kMaxWheelSteps = 1200;
+
+constexpr bool ValidWheelSteps(int steps) {
+  return steps >= -kMaxWheelSteps && steps <= kMaxWheelSteps;
+}
+
 // stationary is used only in reconstructed host frames.
 enum class TouchPhase { down, move, up, cancel, stationary };
 inline constexpr int kMaxTouchContacts = 10;

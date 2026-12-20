@@ -545,7 +545,7 @@ bool ControllerSession::Pointer(float x, float y, int flag, int wheel) {
       flag >= 2 && flag <= 6 && !(flag & 1) && buttons_.count(flag - 1);
   if ((!control_ && !releasing) || !Connected() || !std::isfinite(x) ||
       !std::isfinite(y) || x < 0 || y < 0 || x > 1 || y > 1 || flag < 0 || flag > 8 ||
-      std::abs(int64_t(wheel)) > 1200)
+      !ValidWheelSteps(wheel))
     return false;
   RemoteAction a{};
   a.type = mouse;

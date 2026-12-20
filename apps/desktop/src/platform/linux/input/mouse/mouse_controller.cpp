@@ -126,6 +126,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   Mouse& mouse = remote_action.m;
+  if (!ValidWheelSteps(mouse.s)) return -1;
   const int index = MouseButtonIndex(mouse.flag);
   const bool button = index >= 0;
   const bool down = button && !IsMouseButtonUp(mouse.flag);
