@@ -42,6 +42,7 @@
 #include "rendering/video_latency.h"
 #include "runtime/net_traffic_stats_cache.h"
 #include "runtime/received_video_stats.h"
+#include "runtime/stream_liveness.h"
 #include "runtime/connection_auth_state.h"
 #include "runtime/unlock_exchange.h"
 #include "runtime/confirmed_video_frame_rate.h"
@@ -355,6 +356,7 @@ struct RemoteSession {
   std::chrono::steady_clock::time_point last_latency_refresh_{};
   std::optional<VideoLatencyStats::Snapshot> video_latency_snapshot_;
   NetTrafficStatsCache net_traffic_stats_;
+  StreamLiveness stream_liveness_;
   ReceivedVideoStats received_video_stats_;
 
   using QueuedFile = FileTransferState::QueuedFile;

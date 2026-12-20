@@ -47,7 +47,7 @@ void PeerEventHandler::OnReceiveVideoBuffer(
 
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   auto props = runtime->FindRemoteSession(remote_id);
-  if (!props) return;
+  if (!props || props->peer_events_.get() != handler) return;
 
   if (props->connection_established_) {
     const auto source = src_id ? std::string_view(src_id, src_id_size) : std::string_view{};
@@ -57,6 +57,7 @@ void PeerEventHandler::OnReceiveVideoBuffer(
     if (!width || !height || width > 16384 || height > 16384 || (width & 1) || (height & 1) ||
         (!received_native && (!video_frame->data || video_frame->size < size_t(width) * height * 3 / 2)))
       return;
+    props->stream_liveness_.Received();
     const uint64_t sequence = ++props->video_input_sequence_;
     const int selected = props->display_windows_.Deliver(source, *video_frame);
     if (selected < 0) return;
