@@ -1,6 +1,6 @@
 # 更新 CrossDesk
 
-[返回首页](../README_ZH.md) · [设置与更新](USER_GUIDE.md#settings) · [构建与发布](#升级器构建与发布)
+[返回首页](README_ZH.md) · [设置与更新](USER_GUIDE.md#settings) · [构建与发布](#升级器构建与发布)
 
 桌面端启动后会检查版本，成功后每 6 小时再检查一次。也可以在 **主菜单 → 关于 → 检查更新** 手动检查。
 
