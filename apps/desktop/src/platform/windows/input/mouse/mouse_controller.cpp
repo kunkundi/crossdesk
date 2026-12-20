@@ -351,13 +351,9 @@ void PlatformMouseController::UpdateDisplayInfoList(
     const std::vector<DisplayInfo>& display_info_list) {
   if (display_info_list.empty()) return;
   std::lock_guard<std::mutex> lock(display_info_mutex_);
-  if (std::equal(display_info_list.begin(), display_info_list.end(),
-                 display_info_list_.begin(), display_info_list_.end(),
-                 [](const auto& a, const auto& b) {
-                   return a.handle == b.handle && a.left == b.left &&
-                          a.top == b.top && a.width == b.width &&
-                          a.height == b.height;
-                 })) return;
+  // Absolute input checks the device name, which can change in privacy
+  // mode even when the monitor handle and bounds stay the same.
+  if (display_info_list == display_info_list_) return;
   display_info_list_ = display_info_list;
   LOG_INFO("Windows mouse display geometry updated: displays={}",
            display_info_list_.size());
