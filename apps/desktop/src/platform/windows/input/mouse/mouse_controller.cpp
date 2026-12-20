@@ -21,6 +21,9 @@
 namespace crossdesk {
 
 namespace {
+constexpr unsigned kLeftButton = 1u << MouseButtonIndex(MouseFlag::left_down);
+constexpr auto kDragFrame = std::chrono::milliseconds(16);
+
 // X buttons carry their identity in mouseData, which is also used by wheels.
 void SetButtonInput(MOUSEINPUT& input, MouseFlag flag) {
   switch (flag) {
@@ -91,6 +94,32 @@ bool SetAbsoluteMove(MOUSEINPUT& input, POINT point, POINT origin) {
   return true;
 }
 
+bool IsAnyMouseButtonDown() {
+  for (int key : {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2}) {
+    if (GetAsyncKeyState(key) < 0) return true;
+  }
+  return false;
+}
+
+bool IsCaption(HWND hit, POINT point) {
+  // Ask the actual target, including custom frames. Never guess from the
+  // window bounds or let an unresponsive app stall the input worker.
+  if (point.x != static_cast<SHORT>(point.x) || point.y != static_cast<SHORT>(point.y))
+    return false;
+  DWORD_PTR result = 0;
+  return SendMessageTimeoutW(hit, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+                             30, &result) && result == HTCAPTION;
+}
+
+bool MoveTouchMouse(POINT point, POINT origin, DWORD flags = 0) {
+  INPUT input{};
+  input.type = INPUT_MOUSE;
+  input.mi.dwExtraInfo = kInjectedMouseInputMarker;
+  input.mi.dwFlags = flags;
+  return SetAbsoluteMove(input.mi, point, origin) && SendInputOnUserDesktop(input) == 1;
+}
+
 // Desktop tools such as PecoFence read GetCursorPos on the raw button-down
 // report, before Windows has moved the cursor for the promoted touch.
 void PositionDesktopTouchCursor(HWND hit, POINT point, POINT origin) {
@@ -101,16 +130,9 @@ void PositionDesktopTouchCursor(HWND hit, POINT point, POINT origin) {
       !BelongsToShell(root)) return;
   POINT cursor{};
   if (!GetCursorPos(&cursor) || (cursor.x == point.x && cursor.y == point.y)) return;
-  for (int key : {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2}) {
-    if (GetAsyncKeyState(key) < 0) return;
-  }
-
   // SetCursorPos cannot carry the marker through the privacy mouse hook.
   // A failed move must still leave the native contact intact.
-  INPUT move{};
-  move.type = INPUT_MOUSE;
-  move.mi.dwExtraInfo = kInjectedMouseInputMarker;
-  if (SetAbsoluteMove(move.mi, point, origin)) SendInputOnUserDesktop(move);
+  MoveTouchMouse(point, origin);
 }
 
 // A phone may display a 4K desktop in a few hundred points. Even taps on
@@ -147,6 +169,34 @@ std::optional<POINT> DesktopIconTarget(HWND list, POINT point, const POINT* prev
 }
 }  // namespace
 
+bool PlatformMouseController::ReleaseCaptionDrag() {
+  return !finger_ || finger_->route != FingerRoute::caption ||
+         ReleasePressedButtons(kLeftButton) == kLeftButton;
+}
+
+bool PlatformMouseController::UpdateCaptionDrag(POINT point, TouchPhase phase,
+                                                POINT virtual_origin) {
+  auto& stroke = *finger_;
+  if (stroke.route == FingerRoute::caption && (pressed_buttons_.load() & kLeftButton) &&
+      stroke.dragging && (point.x != stroke.last.x || point.y != stroke.last.y)) {
+    if (!MoveTouchMouse(point, virtual_origin)) {
+      ReleaseCaptionDrag();  // Session cleanup retries an unsuccessful release.
+      return false;
+    }
+    stroke.last = point;
+    stroke.last_move = Clock::now();
+  }
+  if (phase == TouchPhase::up) {
+    // The lift packet can contain the only move. Give the window's move
+    // loop one frame to process it before releasing the button.
+    if (stroke.route == FingerRoute::caption && stroke.dragging)
+      std::this_thread::sleep_until(stroke.last_move + kDragFrame);
+    if (!ReleaseCaptionDrag()) return false;
+    finger_.reset();
+  }
+  return true;
+}
+
 bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
                                                  POINTER_TYPE_INFO& pointer,
                                                  TouchPhase phase, POINT virtual_origin) {
@@ -160,9 +210,6 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
                                 ? &last_tap_->position : nullptr;
     const HWND hit = WindowFromPoint(raw);
     const auto icon = DesktopIconTarget(hit, raw, previous);
-    if (hit && !icon && !pressed_buttons_.load()) {
-      PositionDesktopTouchCursor(hit, raw, virtual_origin);
-    }
     const POINT target = icon.value_or(raw);
     // Scale finger jitter with Windows' icon metric. Only shell icons get
     // this dead zone; drawing surfaces and the start of a marquee stay exact.
@@ -170,7 +217,18 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
     const SIZE threshold{std::max(icon_slop, GetSystemMetrics(SM_CXDRAG)),
                          std::max(icon_slop, GetSystemMetrics(SM_CYDRAG))};
     last_tap_.reset();
-    finger_ = FingerStroke{raw, target, target, threshold, icon.has_value(), now};
+    finger_ = FingerStroke{raw, target, target, threshold,
+                           icon ? FingerRoute::desktop_icon : FingerRoute::native, now};
+    if (hit && !icon && !pressed_buttons_.load() && !IsAnyMouseButtonDown()) {
+      // Choose one route at contact down, before Windows can turn a long
+      // press into a context menu. Buttons and resize borders stay native.
+      if (IsCaption(hit, raw) && MoveTouchMouse(raw, virtual_origin, MOUSEEVENTF_LEFTDOWN)) {
+        pressed_buttons_.fetch_or(kLeftButton);
+        finger_->route = FingerRoute::caption;
+        return true;
+      }
+      PositionDesktopTouchCursor(hit, raw, virtual_origin);
+    }
   }
   // A remaining finger after a pinch keeps its original native stream.
   if (!finger_) return InjectPointers(device, &pointer, 1, virtual_origin);
@@ -178,7 +236,9 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
   if (std::abs(raw.x - stroke.down.x) > stroke.drag_threshold.cx ||
       std::abs(raw.y - stroke.down.y) > stroke.drag_threshold.cy)
     stroke.dragging = true;
-  const POINT position = stroke.desktop_icon && !stroke.dragging ? stroke.target : raw;
+  if (stroke.UsesMouse()) return UpdateCaptionDrag(raw, phase, virtual_origin);
+  const bool icon = stroke.route == FingerRoute::desktop_icon;
+  const POINT position = icon && !stroke.dragging ? stroke.target : raw;
   info.ptPixelLocation = {position.x - virtual_origin.x, position.y - virtual_origin.y};
   const bool changed = position.x != stroke.last.x || position.y != stroke.last.y;
   if (phase == TouchPhase::up && stroke.dragging) {
@@ -191,13 +251,13 @@ bool PlatformMouseController::InjectSingleFinger(HSYNTHETICPOINTERDEVICE device,
       if (!InjectPointers(device, &move, 1, virtual_origin)) return false;
       stroke.last_move = Clock::now();
     }
-    std::this_thread::sleep_until(stroke.last_move + std::chrono::milliseconds(16));
+    std::this_thread::sleep_until(stroke.last_move + kDragFrame);
   }
   if (!InjectPointers(device, &pointer, 1, virtual_origin)) return false;
   if (phase == TouchPhase::move && changed) stroke.last_move = Clock::now();
   stroke.last = position;
   if (phase == TouchPhase::up) {
-    if (stroke.desktop_icon && !stroke.dragging && now - stroke.down_time <= tap_time)
+    if (icon && !stroke.dragging && now - stroke.down_time <= tap_time)
       last_tap_ = DesktopTap{stroke.target, now};
     finger_.reset();
   }
@@ -218,6 +278,7 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
   const bool cancel_all = std::all_of(frame.begin(), frame.end(),
       [](const TouchContact& p) { return p.phase == TouchPhase::cancel; });
   if (cancel_all || !SupportsNativeTouch()) {
+    if (!ReleaseCaptionDrag()) return false;
     finger_.reset();
     ClearTouchTapHistory();
     if (device) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(device));
@@ -230,14 +291,20 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
   const POINT virtual_origin = VirtualDesktopOrigin();
   const int left = display.left - virtual_origin.x;
   const int top = display.top - virtual_origin.y;
+  // A second finger switches the whole gesture to native touch. Windows
+  // hasn't seen a DOWN for the first finger, so restart only live contacts.
+  const bool restart = !pen && frame.size() > 1 && finger_ && finger_->UsesMouse();
+  if (restart && !ReleaseCaptionDrag()) return false;
   POINTER_TYPE_INFO pointers[kMaxTouchContacts]{};
-  for (size_t i = 0; i < frame.size(); ++i) {
-    const auto& p = frame[i];
-    pointers[i].type = type;
-    auto& info = pen ? pointers[i].penInfo.pointerInfo : pointers[i].touchInfo.pointerInfo;
+  UINT32 count = 0;
+  for (const auto& p : frame) {
+    if (restart && (p.phase == TouchPhase::up || p.phase == TouchPhase::cancel)) continue;
+    auto& pointer = pointers[count++];
+    pointer.type = type;
+    auto& info = pen ? pointer.penInfo.pointerInfo : pointer.touchInfo.pointerInfo;
     info.pointerType = type;
     if (pen) {
-      auto& data = pointers[i].penInfo;
+      auto& data = pointer.penInfo;
       data.penMask = PEN_MASK_PRESSURE | PEN_MASK_TILT_X | PEN_MASK_TILT_Y;
       data.pressure = static_cast<UINT32>(std::lround(p.pen->pressure * 1024));
       data.tiltX = p.pen->tilt_x;
@@ -248,7 +315,7 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
     info.pointerId = p.id + 1;
     info.ptPixelLocation = {left + LONG(std::lround(p.x * (display.width - 1))),
                             top + LONG(std::lround(p.y * (display.height - 1)))};
-    switch (p.phase) {
+    switch (restart ? TouchPhase::down : p.phase) {
       case TouchPhase::down: info.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT; break;
       case TouchPhase::stationary:
       case TouchPhase::move: info.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT; break;
@@ -261,7 +328,7 @@ bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame
     return InjectSingleFinger(handle, pointers[0], frame.front().phase, virtual_origin);
   finger_.reset();
   last_tap_.reset();
-  return InjectPointers(handle, pointers, static_cast<UINT32>(frame.size()), virtual_origin);
+  return !count || InjectPointers(handle, pointers, count, virtual_origin);
 }
 
 PlatformMouseController::PlatformMouseController() {}
@@ -404,6 +471,11 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     return -1;
   }
   if (flag == MouseFlag::left_down) left_down_time_ = Clock::now();
+  // An explicit mouse command now owns the button. Consume the remaining finger
+  // frames without moving the cursor or releasing the new press.
+  if ((flag == MouseFlag::left_down || flag == MouseFlag::left_up) &&
+      finger_ && finger_->route == FingerRoute::caption)
+    finger_->route = FingerRoute::interrupted_caption;
   if (button >= 0) {
     const unsigned bit = 1u << button;
     if (IsMouseButtonUp(flag)) pressed_buttons_.fetch_and(~bit);

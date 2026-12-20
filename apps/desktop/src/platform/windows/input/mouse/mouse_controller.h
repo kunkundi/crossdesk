@@ -1,7 +1,7 @@
 /*
  * @Author: DI JUNKUN
  * @Date: 2023-12-14
- * Copyright (c) 2023 by DI JUNKUN, All Rights Reserved.
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
  */
 
 #ifndef _MOUSE_CONTROLLER_H_
@@ -42,15 +42,20 @@ class PlatformMouseController final : public MouseController {
 
  private:
   using Clock = std::chrono::steady_clock;
+  enum class FingerRoute { native, desktop_icon, caption, interrupted_caption };
   struct FingerStroke {
     POINT down;
     POINT target;
     POINT last;
     SIZE drag_threshold;
-    bool desktop_icon;
+    FingerRoute route;
     Clock::time_point down_time;
     Clock::time_point last_move{};
     bool dragging = false;
+
+    bool UsesMouse() const {
+      return route == FingerRoute::caption || route == FingerRoute::interrupted_caption;
+    }
   };
   struct DesktopTap {
     POINT position;
@@ -58,6 +63,8 @@ class PlatformMouseController final : public MouseController {
   };
   bool InjectSingleFinger(HSYNTHETICPOINTERDEVICE device, POINTER_TYPE_INFO& pointer,
                           TouchPhase phase, POINT virtual_origin);
+  bool UpdateCaptionDrag(POINT point, TouchPhase phase, POINT virtual_origin);
+  bool ReleaseCaptionDrag();
   std::optional<FingerStroke> finger_;
   std::optional<DesktopTap> last_tap_;
   Clock::time_point left_down_time_{};
