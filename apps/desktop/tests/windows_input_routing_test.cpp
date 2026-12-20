@@ -14,9 +14,12 @@ namespace mock {
 const HWND ordinary = reinterpret_cast<HWND>(1);
 const HWND higher = reinterpret_cast<HWND>(2);
 HWND foreground = ordinary;
+HWND hit = nullptr;
 bool switching = false;
+bool change_on_open = false;
 bool host_available = false;
 bool target_available = false;
+DWORD open_error = ERROR_INVALID_PARAMETER;
 int probes = 0;
 ULONGLONG now = 1000;
 int samples = 0;
@@ -46,7 +49,11 @@ DWORD WindowProcess(HWND window, DWORD* pid) {
 
 HANDLE Open(DWORD, BOOL, DWORD pid) {
   ++probes;
-  if (!target_available) return nullptr;
+  if (change_on_open) foreground = ordinary;
+  if (!target_available) {
+    SetLastError(open_error);
+    return nullptr;
+  }
   return pid == GetCurrentProcessId() + 2 ? higher : ordinary;
 }
 
@@ -84,7 +91,7 @@ void Expect(bool ok, const char* message) {
 #define GetForegroundWindow() mock::foreground
 #define GetGUIThreadInfo mock::GuiInfo
 #define GetWindowThreadProcessId mock::WindowProcess
-#define WindowFromPhysicalPoint(point) mock::foreground
+#define WindowFromPhysicalPoint(point) (mock::hit ? mock::hit : mock::foreground)
 #define GetClassNameW(...) 0
 #define GetTickCount64() mock::now
 #define OpenProcess mock::Open
@@ -145,6 +152,34 @@ int main() {
   switching = true;
   Expect(!key(), "refresh the foreground window if it changes during sampling");
 
+  now += 5001;
+  target_available = false;
+  open_error = ERROR_ACCESS_DENIED;
+  {
+    ScopedUserDesktopInputThread input;
+    Expect(!move(), "a denied foreground query needs the service path");
+    input.LogResult("applied");
+    Expect(last_reason == "foreground_access_denied" && last_route == "service",
+           "distinguish a denied foreground query from a missing process");
+  }
+  const int denied_probes = probes;
+  Expect(!move() && probes == denied_probes, "retain the denial during motion throttling");
+  Expect(!click() && !key(), "persistent denial must route clicks and keys to the service");
+  Expect(!ShouldTryUserDesktopInput(false, false),
+         "a denied foreground query must allow the service startup path");
+  change_on_open = true;
+  Expect(key(), "discard a denial if the foreground changed during the probe");
+  change_on_open = false;
+  target_available = true;
+  Expect(key(), "an ordinary foreground must immediately resume local input");
+  hit = higher;
+  target_available = false;
+  Expect(click(), "a denied background hit alone must not change the route");
+  hit = nullptr;
+  foreground = higher;
+  open_error = ERROR_INVALID_PARAMETER;
+  Expect(key(), "a stale process id must not be treated as access denied");
+  open_error = ERROR_ACCESS_DENIED;
   int sends = 0;
   const auto send = [&] { ++sends; return DesktopInputResult{}; };
   Expect(!DispatchDesktopInput(key, send, send) && sends == 1,
