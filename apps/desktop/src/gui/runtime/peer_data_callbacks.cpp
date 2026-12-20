@@ -28,6 +28,9 @@
 #include "runtime/gui_runtime.h"
 #include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
+#if defined(__linux__) && !defined(__OHOS__)
+#include "platform/linux/x11_greeter.h"
+#endif
 #ifdef __OHOS__
 #include "platform/harmony/input/system_shortcuts.h"
 #endif
@@ -149,8 +152,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
 #endif
     if (!trusted) return;
   }
-  // The service-owned host runs as SYSTEM. Do not expose filesystem or
-  // clipboard operations in that security context.
+  // A service host must not expose its filesystem or clipboard.
   if (runtime->unattended_host_ &&
       (source_id == runtime->file_label_ ||
        source_id == runtime->file_feedback_label_ ||
@@ -203,6 +205,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
   if (json_str.find("\"automation\"") != std::string::npos) {
     const auto request = nlohmann::json::parse(json_str, nullptr, false);
     if (request.is_object() && request.value("type", nlohmann::json{}) == "automation") {
+#if defined(__linux__) && !defined(__OHOS__)
+      if (runtime->greeter_) return;
+#endif
       if (source_id == runtime->control_data_label_ && runtime->IsAuthorizedController(remote_id))
         runtime->HandleAutomation(remote_id, request);
       return;
@@ -302,6 +307,22 @@ void PeerEventHandler::OnReceiveDataBuffer(
       LOG_ERROR("Failed to parse RemoteAction JSON payload");
     return;
   }
+#if defined(__linux__) && !defined(__OHOS__)
+  if (runtime->greeter_) {
+    switch (remote_action.type) {
+      case ControlType::host_infomation:
+      case ControlType::video_settings:
+      case ControlType::mouse:
+      case ControlType::keyboard:
+      case ControlType::keyboard_state:
+      case ControlType::text_input:
+      case ControlType::display_id:
+        break;
+      default:
+        return;
+    }
+  }
+#endif
 
   if (remote_action.type == ControlType::disconnect_lock_request) {
     if (!viewer && source_id == runtime->control_data_label_)
@@ -792,6 +813,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
 InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
                                   const RemoteAction& remote_action) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (greeter_ && !greeter_->Active()) return InputOutcome::ignored;
+#endif
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
   if (remote_action.type == ControlType::mouse && remote_action.m.relative &&
       !HostSupportsRelativeMouse())

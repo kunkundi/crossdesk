@@ -1,0 +1,19 @@
+[Unit]
+Description=CrossDesk X11 login profile
+ConditionPathExists=/etc/systemd/system/crossdesk-x11-profile@.service.d/owner.conf
+
+[Service]
+# The owner override names the desktop user. Never read a user's files as root.
+User=nobody
+ExecStart=/usr/bin/crossdesk --x11-login-profile
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+RuntimeMaxSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0

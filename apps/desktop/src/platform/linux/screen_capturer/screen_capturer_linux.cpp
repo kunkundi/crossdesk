@@ -79,6 +79,7 @@ int ScreenCapturerLinux::Init(const int fps, cb_desktop_data cb) {
     }
   };
 
+  if (require_x11_) return InitX11();
   const char* force_backend = getenv("CROSSDESK_SCREEN_BACKEND");
   if (force_backend && force_backend[0] != '\0') {
     if (strcmp(force_backend, "drm") == 0) {
@@ -226,6 +227,7 @@ int ScreenCapturerLinux::Start(bool show_cursor) {
 
   LOG_WARN("Linux screen capturer backend {} start failed: {}", backend_name,
            ret);
+  if (require_x11_) return ret;
 
   if (backend_ == BackendType::kX11 && kDrmBuildEnabled &&
       TryFallbackToDrm(show_cursor)) {

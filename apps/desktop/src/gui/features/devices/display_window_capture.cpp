@@ -68,7 +68,7 @@ SessionDeviceManager::DisplayCapture::Source::~Source() {
 
 bool SessionDeviceManager::SupportsDisplayWindows() const {
 #if defined(__linux__) && !defined(__OHOS__)
-  return !IsWaylandSession();
+  return !owner_.greeter_ && !IsWaylandSession();
 #elif defined(_WIN32) || defined(__APPLE__)
   return true;
 #else

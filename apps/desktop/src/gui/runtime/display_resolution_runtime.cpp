@@ -30,6 +30,7 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
   std::lock_guard lock(native_display_resolution_mutex);
   return QueryMacDisplayResolutions(devices_.display_info_list());
 #elif defined(__linux__) && !defined(__OHOS__)
+  if (greeter_) return {};
   std::lock_guard lock(native_display_resolution_mutex);
   return QueryLinuxDisplayResolutions(devices_.display_info_list());
 #else
@@ -54,6 +55,9 @@ void GuiRuntime::QueueDisplayResolutionChange(
 
 void GuiRuntime::BeginDisplayResolutionStartup(const std::string &id,
                                                PeerEventHandler *source) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (greeter_) return;
+#endif
   const auto events = ControllerEvents(id);
   if (events.get() != source) return;
   std::lock_guard lock(display_resolution_commands_mutex_);
@@ -68,6 +72,9 @@ void GuiRuntime::BeginDisplayResolutionStartup(const std::string &id,
 void GuiRuntime::ReceiveDisplayResolutionStartup(
     const std::string &id, PeerEventHandler *source,
     std::vector<DisplayResolutionPreference> preferences) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (greeter_) return;
+#endif
   const auto events = ControllerEvents(id);
   if (events.get() != source) return;
   // The Windows host service owns display modes for its mirrored sessions.

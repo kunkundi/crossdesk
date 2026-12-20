@@ -26,6 +26,7 @@
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
 #include "platform/linux/input/mouse/mouse_controller.h"
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
+#include "platform/linux/x11_greeter.h"
 #endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
@@ -266,6 +267,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
   }
   screen_capturer_->SetPrivacyController(&owner_.privacy_);
 #if defined(__linux__) && !defined(__OHOS__)
+  if (owner_.greeter_) static_cast<ScreenCapturerLinux*>(screen_capturer_)->RequireX11();
   static_cast<ScreenCapturerLinux*>(screen_capturer_)->SetWaylandShareEndedCallback([this] {
     // Order the failure with admissions, before PipeWire and portal cleanup.
     // Sampling on the next UI tick could include a controller that reconnected.
@@ -299,6 +301,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
           capture_restart_pending_ = true;
           return;
         }
+#if defined(__linux__) && !defined(__OHOS__)
+        if (owner_.greeter_ && !owner_.greeter_->Active()) return;
+#endif
         // Normal and secure desktop callbacks can overlap during handoff.
         std::lock_guard delivery_lock(capture_delivery_mutex_);
         const int fps = capture_frame_rate_.load(std::memory_order_relaxed);

@@ -1,0 +1,64 @@
+#!/bin/bash
+# Configure the dedicated greeter profile without running CrossDesk as root.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+usage() {
+    echo "Usage: sudo crossdesk-x11-login <greeter-account> {enable [public|host:port]|status|disable}" >&2
+    exit 2
+}
+
+[[ $EUID == 0 ]] || { echo "Administrator access required." >&2; exit 1; }
+[[ $# == 2 || ( $# == 3 && $2 == enable ) ]] || usage
+account=$1
+case "$account" in
+    lightdm|gdm|Debian-gdm|sddm) ;;
+    *) usage ;;
+esac
+unit="crossdesk-x11-login@$account.service"
+state="/var/lib/crossdesk-x11-login-$account"
+if [[ -f /etc/systemd/system/crossdesk-x11-profile@.service.d/owner.conf ]]; then
+    if [[ $2 == status ]]; then
+        systemctl show "$unit" -p UnitFileState -p ActiveState
+        echo "Login access follows CrossDesk desktop autostart and uses the desktop device ID."
+        exit 0
+    fi
+    echo "Manage login access with the desktop autostart setting." >&2
+    exit 1
+fi
+if [[ $2 == disable ]]; then
+    systemctl disable --now "$unit"
+    exit 0
+fi
+[[ $(id -u "$account") -gt 0 ]] || { echo "Missing or invalid greeter account." >&2; exit 1; }
+
+device() {
+    runuser -u "$account" -- env -i PATH=/usr/bin:/bin HOME="$state" \
+        XDG_CACHE_HOME="$state/cache" XDG_CONFIG_HOME="$state/config" \
+        /usr/bin/crossdesk "$@"
+}
+
+case "$2" in
+    status)
+        systemctl show "$unit" -p UnitFileState -p ActiveState
+        device --device-status
+        ;;
+    enable)
+        if systemctl is-active --quiet "$unit"; then
+            echo "Already active. Disable the login host before reconfiguring it." >&2
+            exit 1
+        fi
+        install -d -m 0700 -o "$account" -g "$(id -g "$account")" "$state"
+        unset password
+        IFS= read -rs -p "New CrossDesk connection password (6 letters or digits): " password
+        echo >&2
+        [[ $password =~ ^[a-zA-Z0-9]{6}$ ]] || { echo "Invalid connection password." >&2; exit 2; }
+        if [[ $# == 3 ]]; then device --device-set-server "$3"; fi
+        printf '%s\n' "$password" | device --device-set-password
+        unset password
+        device --device-status
+        systemctl enable --now "$unit"
+        ;;
+    *) usage ;;
+esac

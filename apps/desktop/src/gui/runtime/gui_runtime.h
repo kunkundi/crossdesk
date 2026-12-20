@@ -58,6 +58,8 @@ namespace crossdesk {
 
 #ifdef _WIN32
 class DeviceRegistration;
+#elif defined(__linux__) && !defined(__OHOS__)
+class X11Greeter;
 #endif
 
 // Shared GUI runtime. It owns subsystem controllers and cross-cutting session
@@ -368,6 +370,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   PrivacyController privacy_;
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
+#if defined(__linux__) && !defined(__OHOS__)
+  const X11Greeter* greeter_ = nullptr;
+#endif
 #if CROSSDESK_HAS_DEVICE_CLI
   bool UpdateMaintenanceActive() const;
   bool device_cli_only_ = false;

@@ -854,6 +854,8 @@ function setup_targets()
             add_syslinks("fribidi", {public = true})
             add_deps("headless_console")
             add_files("apps/desktop/src/platform/linux/linux_unlock.cpp",
+                "apps/desktop/src/platform/linux/x11_greeter.cpp",
+                "apps/desktop/src/platform/linux/gui/x11_login_application.cpp",
                 "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")

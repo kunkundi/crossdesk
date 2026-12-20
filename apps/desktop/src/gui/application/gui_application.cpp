@@ -112,6 +112,7 @@
 #include <X11/extensions/Xrandr.h>
 #include <unistd.h>
 
+#include "platform/autostart_backend.h"
 #include "platform/linux/gui/cuda_graphics.h"
 #include "platform/linux/gui/tray/linux_tray.h"
 #include "platform/linux/gui/wayland_activation.h"
@@ -5258,6 +5259,14 @@ void GuiApplication::UpdateLocalization() {
     main->set_service_autostart_hint(UiText(localization::Literal(available
         ? "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。建议为无人值守设备开启“连接断开后锁屏”。"
         : "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。", language)));
+  }
+#elif defined(__linux__) && !defined(__OHOS__)
+  if (platform::SupportsX11LoginAutostart()) {
+    for (const auto& main : {ui_->main, ui_->wall}) {
+      main->set_service_autostart_platform(true);
+      main->set_service_autostart_hint(UiText(localization::Literal(
+          "开启后可用本机 ID 和连接密码远控 X11 登录界面。登录后请用同一 ID 重新连接。", language)));
+    }
   }
 #endif
   about::SetInstalledReleaseNotes(ui_->main, locale);

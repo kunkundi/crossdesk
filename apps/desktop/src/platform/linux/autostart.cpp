@@ -1,8 +1,11 @@
 #include "platform/autostart_backend.h"
 
 #include <limits.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -14,6 +17,9 @@ namespace {
 
 constexpr const char* kInstalledExecutable = "/usr/lib/crossdesk/crossdesk-bin";
 constexpr const char* kInstalledLauncher = "/usr/bin/crossdesk";
+constexpr const char* kLoginSetup = "/usr/lib/crossdesk/crossdesk-x11-autostart";
+constexpr const char* kLoginOwner =
+    "/etc/systemd/system/crossdesk-x11-profile@.service.d/owner.conf";
 
 std::string LoginCommand(const std::string& executable) {
   std::string command = "Exec=\"";
@@ -148,6 +154,69 @@ bool DisableAutostart(const std::string& app_name) {
 bool IsAutostartEnabled(const std::string& app_name) {
   const std::filesystem::path path = AutostartPath(app_name);
   return !path.empty() && std::filesystem::is_regular_file(path);
+}
+
+bool InstalledLoginAutostart() {
+  if (GetAutostartExecutablePath() != kInstalledLauncher) return false;
+  std::ifstream file(AutostartPath("CrossDesk"));
+  bool section = false, found = false;
+  for (std::string line; std::getline(file, line);) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!line.empty() && line.front() == '[') section = line == "[Desktop Entry]";
+    if (!section) continue;
+    if (line == "Hidden=true" || line == "X-GNOME-Autostart-enabled=false") return false;
+    if (line.rfind("Exec=", 0) == 0) {
+      if (found || line != LoginCommand(kInstalledLauncher)) return false;
+      found = true;
+    }
+  }
+  return found && !file.bad();
+}
+
+bool SupportsX11LoginAutostart() {
+  if (GetAutostartExecutablePath() != kInstalledLauncher || access(kLoginSetup, X_OK) ||
+      access("/run/systemd/system", F_OK) || !getuid()) return false;
+  if (access(kLoginOwner, F_OK) == 0) {
+    // A second account can still manage its own desktop autostart.
+    std::ifstream owner(kLoginOwner);
+    std::string section, line;
+    return std::getline(owner, section) && std::getline(owner, line) &&
+           line == "User=" + std::to_string(getuid());
+  }
+  // A system unit can resolve the installed account's standard XDG paths,
+  // but cannot inherit custom paths from an interactive shell.
+  const char* home = std::getenv("HOME");
+  if (!home || !*home) return false;
+  const char* config = std::getenv("XDG_CONFIG_HOME");
+  const char* cache = std::getenv("XDG_CACHE_HOME");
+  if ((config && *config && config != std::filesystem::path(home) / ".config") ||
+      (cache && *cache && cache != std::filesystem::path(home) / ".cache")) return false;
+  std::error_code error;
+  auto dm = std::filesystem::read_symlink("/etc/systemd/system/display-manager.service", error);
+  if (error) {
+    std::string name;
+    std::ifstream input("/etc/X11/default-display-manager");
+    if (!std::getline(input, name)) return false;
+    dm = name;
+  }
+  const auto name = dm.stem();
+  return name == "lightdm" || name == "gdm" || name == "gdm3" || name == "sddm";
+}
+
+bool SetX11LoginAutostart(bool enabled) {
+  if (!SupportsX11LoginAutostart()) return true;
+  if (!enabled && access(kLoginOwner, F_OK) != 0) return true;
+  // Authorize only the fixed, installed system helper. Credentials never
+  // appear in the command line or in the administrator's environment.
+  const char* args[] = {"/usr/bin/pkexec", kLoginSetup, enabled ? "enable" : "disable", nullptr};
+  pid_t pid;
+  if (posix_spawn(&pid, args[0], nullptr, nullptr, const_cast<char**>(args), environ) != 0)
+    return false;
+  int status;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR) return false;
+  }
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 }  // namespace crossdesk::platform

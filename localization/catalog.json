@@ -14490,6 +14490,21 @@
       "he": "הפעלה עם הדלקת המחשב דורשת גרסת Release מותקנת. גרסה ניידת וגרסת Debug לא תומכות בשירות ללא השגחה.",
       "vi": "Tính năng tự khởi động cùng hệ thống yêu cầu bản Release đã cài đặt. Bản portable và bản Debug không hỗ trợ dịch vụ không giám sát."
     },
+    "开启后可用本机 ID 和连接密码远控 X11 登录界面。登录后请用同一 ID 重新连接。": {
+      "zh-Hans": "开启后可用本机 ID 和连接密码远控 X11 登录界面。登录后请用同一 ID 重新连接。",
+      "en": "Use this device’s ID and connection password to control the X11 sign-in screen. Reconnect with the same ID after sign-in.",
+      "ru": "Для управления экраном входа X11 используйте ID и пароль подключения этого устройства. После входа подключитесь снова с тем же ID.",
+      "zh-Hant": "開啟後可用本機 ID 和連線密碼遠端控制 X11 登入畫面。登入後請用相同 ID 重新連線。",
+      "ja": "この端末の ID と接続パスワードで X11 のログイン画面を遠隔操作できます。ログイン後は同じ ID で再接続してください。",
+      "ko": "이 기기의 ID와 연결 암호로 X11 로그인 화면을 원격 제어할 수 있습니다. 로그인 후 같은 ID로 다시 연결하세요.",
+      "de": "Mit der ID und dem Verbindungspasswort dieses Geräts können Sie den X11-Anmeldebildschirm steuern. Verbinden Sie sich nach der Anmeldung erneut mit derselben ID.",
+      "fr": "Utilisez l’ID et le mot de passe de connexion de cet appareil pour contrôler l’écran de connexion X11. Après ouverture de session, reconnectez-vous avec le même ID.",
+      "es": "Usa el ID y la contraseña de conexión de este equipo para controlar la pantalla de inicio de sesión X11. Después, vuelve a conectarte con el mismo ID.",
+      "pt-BR": "Use o ID e a senha de conexão deste dispositivo para controlar a tela de login do X11. Após entrar, reconecte-se com o mesmo ID.",
+      "tr": "X11 oturum açma ekranını bu cihazın kimliği ve bağlantı parolasıyla kontrol edin. Oturum açtıktan sonra aynı kimlikle yeniden bağlanın.",
+      "he": "אפשר לשלוט במסך הכניסה של X11 באמצעות מזהה המכשיר וסיסמת החיבור. לאחר הכניסה יש להתחבר שוב עם אותו מזהה.",
+      "vi": "Dùng ID và mật khẩu kết nối của thiết bị này để điều khiển màn hình đăng nhập X11. Sau khi đăng nhập, hãy kết nối lại bằng cùng ID."
+    },
     "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。建议为无人值守设备开启“连接断开后锁屏”。": {
       "zh-Hans": "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。建议为无人值守设备开启“连接断开后锁屏”。",
       "en": "Connect after boot without signing in. After login, keep the same ID, password and full functionality. For unattended devices, we recommend enabling “Lock screen on disconnect”.",
@@ -21803,6 +21818,7 @@
       "Could not configure the user-session login task",
       "Could not save the unattended startup preference",
       "Cannot save local settings",
+      "开启后可用本机 ID 和连接密码远控 X11 登录界面。登录后请用同一 ID 重新连接。",
       "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。建议为无人值守设备开启“连接断开后锁屏”。",
       "前往 GitHub 反馈",
       "反馈与建议",

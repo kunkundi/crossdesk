@@ -155,6 +155,13 @@ void GuiApplication::StartDeviceCommand(const Command& command) {
     return;
   }
 
+#if defined(__linux__) && !defined(__OHOS__)
+  // Provision the greeter offline. Its live CLI is status-only.
+  if (greeter_) {
+    device_result_ = Result{Code::Busy};
+    return;
+  }
+#endif
   device_operation_ = command.operation;
   device_deadline_ = std::chrono::steady_clock::now() + device_cli::kOperationTimeout;
   if (UpdateMaintenanceActive() || server_switching_ || SessionWorkPending())

@@ -352,7 +352,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Network proxy | In Network settings, select **Use fixed system proxy** or **Manual setup**. For manual setup, enter an HTTP or SOCKS5 endpoint and any required credentials separately. **Test proxy** checks the current settings against the ID signaling service. **Save** applies them to incoming and outgoing ID sessions on this computer. Saving **No proxy** clears saved manual proxy settings. |
 | Signaling server | Choose Manage to add servers. Select one and save. |
 | Keep computer awake | Under **General → Startup & background**, choose **Disabled** (default), **Only when plugged in**, or **Always**. While enabled, CrossDesk requests that the system stay awake when idle even without a remote connection. The display can still turn off. Quitting CrossDesk releases the request. This setting cannot wake a computer that is already asleep. |
-| Auto Start | Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
+| Auto Start | Linux DEB installations support the [X11 sign-in screen](#linux-x11-login). Reconnect with the same ID after sign-in. Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
 | Enable Daemon | On Windows / macOS / Linux desktops, saving immediately enables or disables restart after an abnormal exit. Normal exit or logoff does not relaunch the app; headless console mode does not use the built-in daemon |
 | File Save Path | Choose where received files are saved |
 
@@ -555,11 +555,43 @@ Mobile clients use the system file picker to send and export files; PC users can
 
 These are development builds. Follow the [HarmonyOS build guide](../apps/harmony/README.md) to build and sign them with DevEco before installation. PC screen capture and input control require system authorization, and physical-device and long-session validation are ongoing. See the [PC guide](../apps/harmony/desktop-port/README.md) and [mobile feature guide](../apps/harmony/MOBILE_PARITY.md) for permissions, platform differences, and validation coverage (Chinese).
 
+<a id="linux-x11-login"></a>
+
+## Control the Linux X11 sign-in screen after boot
+
+Both Linux DEB packages support this feature. On the host, enable **Settings → Auto Start**, save, and approve the system prompt. You do not need terminal commands or a separate device password. Turning off Auto Start for the bound account also disables remote access before sign-in.
+
+1. Check that CrossDesk has a device ID. Note the ID and connection password.
+2. After reboot or logout, connect with those credentials and sign in to Linux on the remote screen.
+3. Signing in or switching sessions ends the connection. Wait for CrossDesk to start on the desktop, then reconnect with the same ID.
+
+Upgrades automatically bind the one local user who has Auto Start enabled for the installed app. Accounts with Auto Start off remain unchanged. If several users have it enabled, turn it off and save, then turn it back on and authorize the desired account. Another user cannot replace a binding. To switch accounts, disable Auto Start in the original account first.
+
+**Requirements and limits**
+
+- The local `seat0` must have an X11 greeter with XTEST, valid X11 authorization for its own account and systemd-logind. The installer recognizes LightDM, GDM and SDDM. Choosing an X11 user desktop does not change the greeter's display protocol.
+- The host uses the current server, device ID, connection password and trusted-device restrictions. Sign-in supports ID connections, video, keyboard and mouse. Files, clipboard, audio, privacy screen and IP-only mode are unavailable. An unconfirmed password change, an authenticated proxy or a profile unavailable at boot (for example an encrypted home directory) prevents access.
+- The service runs as the display manager account. It obtains the current connection settings over a restricted local socket only when the greeter is active. Its temporary profile in `/run` is removed when the service stops. CrossDesk does not save the Linux sign-in password for this feature.
+
+**Troubleshooting**
+
+If the host stays offline, check over SSH while the sign-in screen is visible. Replace `lightdm` with the actual greeter account.
+
+```bash
+loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" \
+  -p Name -p Class -p Type -p Active -p Remote -p Display
+sudo journalctl -u crossdesk-x11-login@lightdm.service -b
+```
+
+Expect `Class=greeter`, `Type=x11`, `Active=yes`, `Remote=no` and a local `Display` such as `:0`. Missing display numbers, inaccessible dynamic authorization paths, Wayland greeters and pre-boot disk decryption are unsupported.
+
+Administrators who provisioned a separate device with `sudo crossdesk-x11-login lightdm enable` can keep that configuration. Upgrades preserve its separate ID and password. To switch to the desktop ID, run `sudo crossdesk-x11-login lightdm disable`, then re-enable Auto Start in the desktop app.
+
 ## Unlock Linux when connecting
 
 Update both desktop clients. The Linux host must have an existing local GNOME session managed by GDM. Select **Remember password** on the controller. A foreground control connection to the locked desktop prompts for the Linux account password. Select **Sign in automatically next time** to save it in the controller’s system credential store after GDM authenticates the account and the desktop unlocks. The saved password applies to that device and account.
 
-View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Initial sign-in after boot, virtual desktops and other desktop environments are outside the current support scope.
+View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Automatic unlock does not cover initial sign-in after boot, virtual desktops or other desktop environments.
 
 <a id="windows-service"></a>
 

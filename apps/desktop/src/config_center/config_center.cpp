@@ -1106,6 +1106,15 @@ int ConfigCenter::SetAutostart(bool enabled) {
       LOG_ERROR("Cannot restore autostart");
     return -1;
   }
+#if defined(__linux__) && !defined(__OHOS__)
+  if (enabled != previous && !platform::SetX11LoginAutostart(enabled)) {
+    LOG_ERROR("Could not configure X11 login access");
+    if (!configure(previous) ||
+        StoreValues({{"enable_autostart", previous ? "true" : "false"}}) != 0)
+      LOG_ERROR("Cannot restore autostart after login service setup failed");
+    return -1;
+  }
+#endif
   enable_autostart_ = enabled;
   return 0;
 #endif

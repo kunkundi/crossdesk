@@ -6,6 +6,7 @@ CrossDesk can reuse an existing X11 desktop or create a separate Xvfb desktop on
 
 Choose the mode that matches what you want to see:
 
+- For the X11 sign-in screen after boot, [enable Auto Start](USER_GUIDE_EN.md#linux-x11-login).
 - **Existing desktop and open apps:** start normally using the first section below.
 - **A separate desktop on a server:** use [Create a separate virtual desktop](#create-a-separate-virtual-desktop).
 - **Keep it running after closing the terminal:** see [Run as a service](#run-as-a-service).

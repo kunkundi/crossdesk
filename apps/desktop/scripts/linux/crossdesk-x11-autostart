@@ -1,0 +1,137 @@
+#!/bin/bash
+# Called by dpkg during migration and through polkit on an explicit toggle.
+# The only machine-wide settings are the two non-root service accounts.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+units=/etc/systemd/system
+socket=crossdesk-x11-profile.socket
+owner_conf=$units/crossdesk-x11-profile@.service.d/owner.conf
+socket_conf=$units/$socket.d/greeter.conf
+
+detect_greeter() {
+    local manager
+    manager=$(readlink -f "$units/display-manager.service" 2>/dev/null || true)
+    if [[ ! -f $manager ]]; then
+        manager=$(cat /etc/X11/default-display-manager 2>/dev/null || true)
+    fi
+    case "${manager##*/}" in
+        lightdm|lightdm.service) echo lightdm ;;
+        gdm|gdm3|gdm.service|gdm3.service)
+            if id Debian-gdm >/dev/null 2>&1; then echo Debian-gdm; else echo gdm; fi ;;
+        sddm|sddm.service) echo sddm ;;
+        *) return 1 ;;
+    esac
+}
+
+# The eligibility check runs with exactly the same UID and paths as the
+# socket-activated reader. The privileged helper never parses desktop files.
+eligible() {
+    runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
+        /usr/bin/crossdesk --x11-login-eligible
+}
+
+[[ $EUID == 0 && $# == 1 ]] || exit 2
+exec 9>/run/crossdesk-x11-autostart.lock
+flock -x 9
+owner=
+bound=
+if [[ -f $owner_conf ]]; then
+    owner=$(sed -n 's/^User=//p' "$owner_conf")
+    bound=$(sed -n 's/^SocketUser=//p' "$socket_conf")
+    [[ $owner =~ ^[1-9][0-9]*$ ]] || exit 1
+    case "$bound" in lightdm|gdm|Debian-gdm|sddm) ;; *) exit 1 ;; esac
+fi
+
+remove_binding() {
+    local unit="crossdesk-x11-login@$bound.service"
+    if [[ -d /run/systemd/system ]]; then
+        systemctl stop "$unit" "$socket"
+    fi
+    systemctl disable "$unit"
+    for file in "$owner_conf" "$socket_conf" "$units/$unit.d/profile.conf"; do
+        if [[ -e $file ]]; then unlink "$file"; fi
+    done
+    if [[ -d /run/systemd/system ]]; then systemctl daemon-reload; fi
+}
+
+case "$1" in
+    disable|uninstall)
+        [[ -n $owner ]] || exit 0
+        if [[ $1 == disable ]]; then [[ $owner == "${PKEXEC_UID:-}" ]] || exit 0; fi
+        remove_binding
+        exit 0 ;;
+    migrate)
+        [[ -z $owner ]] || exit 0
+        uid=
+        while IFS=: read -r user _ number _ _ home _; do
+            [[ $number =~ ^[0-9]+$ && $number -ge 1000 && $number -lt 65534 && $home == /* ]] || continue
+            [[ -f $home/.config/autostart/CrossDesk.desktop ]] || continue
+            eligible "$user" "$home" || continue
+            if [[ -n $uid ]]; then
+                echo 'Multiple CrossDesk startup accounts. Select one by toggling autostart in that desktop.' >&2
+                exit 0
+            fi
+            uid=$number
+        done < /etc/passwd
+        [[ -n $uid ]] || exit 0 ;;
+    enable)
+        uid=${PKEXEC_UID:-}
+        [[ $uid =~ ^[1-9][0-9]*$ ]] || exit 1
+        [[ -z $owner || $owner == "$uid" ]] || exit 1
+        IFS=: read -r user _ number _ _ home _ < <(getent passwd "$uid")
+        [[ $number == "$uid" && $home == /* ]] || exit 1
+        eligible "$user" "$home" || exit 1 ;;
+    *) exit 2 ;;
+esac
+
+greeter=$(detect_greeter) || exit 0
+[[ $(id -u "$greeter") -gt 0 && $(id -u "$greeter") != "$uid" ]] || exit 1
+unit=crossdesk-x11-login@$greeter.service
+if [[ -n $owner ]]; then
+    [[ $bound == "$greeter" ]] || exit 1
+    systemctl enable --now "$unit"
+    exit 0
+fi
+# An explicitly provisioned standalone service takes precedence.
+for account in lightdm gdm Debian-gdm sddm; do
+    if systemctl is-enabled --quiet "crossdesk-x11-login@$account.service"; then exit 0; fi
+done
+
+write_override() {
+    local temp
+    install -d -m 0755 "${1%/*}"
+    temp=$(mktemp "$1.XXXXXX")
+    cat > "$temp"
+    chmod 0644 "$temp"
+    mv -fT "$temp" "$1"
+}
+bound=$greeter
+trap 'remove_binding || true' ERR
+write_override "$socket_conf" <<UNIT
+[Socket]
+SocketUser=$greeter
+UNIT
+write_override "$units/$unit.d/profile.conf" <<UNIT
+[Unit]
+Requires=$socket
+After=$socket
+[Service]
+StateDirectory=
+RuntimeDirectory=crossdesk-x11-login-%i
+RuntimeDirectoryMode=0700
+Environment=CROSSDESK_X11_SHARED=1
+Environment=XDG_CACHE_HOME=/run/crossdesk-x11-login-%i/cache
+Environment=XDG_CONFIG_HOME=/run/crossdesk-x11-login-%i/config
+UNIT
+write_override "$owner_conf" <<UNIT
+[Service]
+User=$uid
+UNIT
+if [[ -d /run/systemd/system ]]; then
+    systemctl daemon-reload
+    systemctl enable --now "$unit"
+else
+    systemctl enable "$unit"
+fi
+trap - ERR

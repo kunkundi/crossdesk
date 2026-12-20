@@ -71,7 +71,7 @@ if (-not $reply.ok) { throw $reply.error }
 {"ok":true,"code":0,"error":null,"data":{"device_id":"012345678","online":false,"mode":"stopped","shared":false,"ip_only":false,"password_pending":false,"server":"public","self_hosted":false,"turn":"auto"}}
 ```
 
-`device_id` 是字符串，尚未注册时为空。`mode` 为 `desktop`、`headless`（Linux 无头进程）、`service`（Windows 后台主机）或 `stopped`。`shared` 表示是否使用 Windows 机器共享身份，Linux 始终为 `false`。`online` 表示已连接信令服务器。旧版 `--service-*` 和 `--unattended-*` 命令沿用原有输出和退出码。
+`device_id` 是字符串，尚未注册时为空。`mode` 为 `desktop`、`headless`（Linux 无头进程）、`service`（Windows 后台主机或 [Linux X11 登录界面服务](USER_GUIDE.md#linux-x11-login)）或 `stopped`。`shared` 表示是否使用 Windows 机器共享身份，Linux 始终为 `false`。`online` 表示已连接信令服务器。旧版 `--service-*` 和 `--unattended-*` 命令沿用原有输出和退出码。
 
 | 退出码 | `error` | 含义 |
 | --- | --- | --- |

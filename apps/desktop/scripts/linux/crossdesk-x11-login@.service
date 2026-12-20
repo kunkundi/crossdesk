@@ -1,0 +1,28 @@
+[Unit]
+Description=CrossDesk X11 login screen (%i)
+After=systemd-logind.service display-manager.service
+Wants=systemd-logind.service
+
+[Service]
+Type=simple
+User=%i
+StateDirectory=crossdesk-x11-login-%i
+StateDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/lib/crossdesk-x11-login-%i/cache
+Environment=XDG_CONFIG_HOME=/var/lib/crossdesk-x11-login-%i/config
+ExecStart=/usr/bin/crossdesk --x11-login
+Restart=always
+RestartSec=3
+RestartPreventExitStatus=78
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+# CrossDesk uses per-UID locks in /tmp. Keep the same namespace as X11 and the CLI.
+ReadWritePaths=/tmp
+ProtectHome=read-only
+PrivateDevices=yes
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=graphical.target

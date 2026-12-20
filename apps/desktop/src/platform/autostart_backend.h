@@ -12,6 +12,11 @@ bool DisableAutostart(const std::string& app_name);
 bool IsAutostartEnabled(const std::string& app_name);
 // Upgrade existing login entries for this installation without enabling startup.
 bool MigrateLegacyAutostart(const std::string& app_name);
+#if defined(__linux__) && !defined(__OHOS__)
+bool InstalledLoginAutostart();
+bool SupportsX11LoginAutostart();
+bool SetX11LoginAutostart(bool enabled);
+#endif
 
 }  // namespace crossdesk::platform
 
