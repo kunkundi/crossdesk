@@ -1645,6 +1645,7 @@ struct GuiApplication::SlintUi {
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
   std::string confirming_update;
   std::map<std::string, StreamView> streams;
+  std::map<std::string, std::chrono::steady_clock::time_point> next_auto_reconnect;
   bool releasing_input = false;
   bool gallery_video_focused = false;
   bool gallery_previous_mouse_control = false;
@@ -6373,19 +6374,35 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
     }
   }
 
-  if (!timed_out && !props->recovery_from_ && !props->direct_retry_pending_) return;
-  const bool retry_pending = props->direct_retry_pending_.exchange(false);
+  using Retry = RemoteSession::DirectRetry;
+  if (!timed_out && !props->recovery_from_ && props->direct_retry_ == Retry::Idle) return;
+  const auto retry = props->direct_retry_.exchange(Retry::Idle);
   const bool manual = std::exchange(view.retry_requested, false);
   if (exit_ || server_switching_ || !IdConnectionsAllowed() || !props->stream_window_open_ ||
       props->lan_session_ || props->wall_managed_ || props->remote_close_pending_ ||
       props->remote_trust_rejected_ || FindRemoteSession(id) != props) return;
 
-  if ((timed_out || retry_pending) && !props->recovery_from_)
-    BeginStreamRecovery(view, timed_out);
+  const bool starting = !props->recovery_from_;
+  if (starting) BeginStreamRecovery(view, timed_out && retry == Retry::Idle);
   if (!props->recovery_from_) return;
   const auto auth = props->connection_auth_.Get();
-  if (manual && !pending_reconnects_.count(id) && !auth.retry_after) {
-    view.prompt_on_retry = true;
+  bool automatic = false;
+  if (starting && retry == Retry::ConsentExpired && !manual && view.Visible() &&
+      props->remember_password_ && !props->used_temporary_password_ &&
+      !auth.password_required && !auth.retry_after && !auth.unresponsive &&
+      auth.error == MiniRtcJoinFailureKindUnknown && HasRegistration()) {
+    // The cooldown must survive replacement of the failed session.
+    auto& limits = ui_->next_auto_reconnect;
+    std::erase_if(limits, [now](const auto& entry) { return entry.second <= now; });
+    const char* disabled = std::getenv("CROSSDESK_DISABLE_AUTO_RECONNECT");
+    if ((!disabled || std::string_view(disabled) != "1") &&
+        limits.try_emplace(id, now + seconds(60)).second) {
+      automatic = true;
+      LOG_INFO("Direct ICE consent expired, recovering Join {}", props->join_attempt_);
+    }
+  }
+  if ((automatic || manual) && !pending_reconnects_.count(id) && !auth.retry_after) {
+    view.prompt_on_retry = manual;
     if (props->closing_ || !auth.password_required) {
       // Reload the saved credential after history writes and peer cleanup.
       const RemoteSession::StartMode mode{false, props->view_only_.load(),

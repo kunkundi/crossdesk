@@ -86,6 +86,7 @@ public:
   static int OnSignalExchange(MiniRtcSignalExchangeStage stage, const char* message,
                               size_t size, char* response, size_t capacity,
                               void* user_data);
+  static void OnIceFailure(MiniRtcIceFailure failure, const char* id, size_t size, void* context);
   static void OnConnectionStatus(MiniRtcConnectionStatus status, const char *user_id,
                                  size_t user_id_size, void *user_data);
   static void OnNetStatusReport(const char *client_id, size_t client_id_size,
@@ -105,9 +106,10 @@ private:
   std::atomic<bool> endpoint_closed_{false};
 #endif
   void ProcessConnectionStatus(MiniRtcConnectionStatus status, const std::string& remote_id,
-                               int64_t connected_at);
+                               int64_t connected_at, MiniRtcIceFailure failure);
   static void DispatchConnectionStatus(MiniRtcConnectionStatus status, const char* id,
-                                       size_t size, void* context, int64_t connected_at = 0);
+                                       size_t size, void* context, int64_t connected_at = 0,
+                                       MiniRtcIceFailure failure = MiniRtcIceFailureUnknown);
   std::string HistoryControllerId(const std::string& remote_id) const;
   void RecordIncomingConnection(const std::string& remote_id, int64_t connected_at);
   void SendClientInfo(MiniRtcPeerPtr* viewer = nullptr);

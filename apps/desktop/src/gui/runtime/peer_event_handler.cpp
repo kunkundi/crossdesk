@@ -423,6 +423,12 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   }
 }
 
+void PeerEventHandler::OnIceFailure(MiniRtcIceFailure failure, const char* id,
+                                    size_t size, void* context) {
+  // For ID viewers a classified failure replaces the generic Failed callback.
+  DispatchConnectionStatus(MiniRtcConnectionFailed, id, size, context, 0, failure);
+}
+
 void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
                                           const char* user_id, size_t size,
                                           void* context) {
@@ -449,17 +455,19 @@ void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
 void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
                                                 const char* user_id,
                                                 const size_t user_id_size,
-                                                void* user_data, int64_t connected_at) {
+                                                void* user_data, int64_t connected_at,
+                                                MiniRtcIceFailure failure) {
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
   if (!callback) return;
-  handler->ProcessConnectionStatus(status, handler->ConnectionKey(user_id, user_id_size), connected_at);
+  handler->ProcessConnectionStatus(status, handler->ConnectionKey(user_id, user_id_size),
+                                   connected_at, failure);
 }
 
 void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
                                                 const std::string& remote_id,
-                                                int64_t connected_at) {
+                                                int64_t connected_at, MiniRtcIceFailure failure) {
   auto* handler = this;
   auto* runtime = &owner_;
   const bool disconnected = status == MiniRtcConnectionDisconnected ||
@@ -692,11 +700,14 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
 
         if (status == MiniRtcConnectionClosed) {
           props->remote_close_pending_.store(true, std::memory_order_release);
-        } else if (status == MiniRtcConnectionFailed && props->was_connected_ &&
-                   last_path == MiniRtcTraversalP2P) {
-          // MiniRTC reports the last path but no failure cause. Offer a manual
-          // retry only after input, audio and the previous image are retired.
-          props->direct_retry_pending_ = true;
+        } else if (status == MiniRtcConnectionFailed && props->was_connected_) {
+          // Publish after retiring input, audio and video. A path report alone
+          // can offer a manual retry, but never authorizes an automatic Join.
+          using Retry = GuiRuntime::RemoteSession::DirectRetry;
+          if (failure == MiniRtcIceFailureDirectConsentExpired)
+            props->direct_retry_ = Retry::ConsentExpired;
+          else if (last_path == MiniRtcTraversalP2P)
+            props->direct_retry_ = Retry::Manual;
         }
 
         break;
