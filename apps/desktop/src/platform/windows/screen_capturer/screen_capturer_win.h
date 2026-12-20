@@ -86,9 +86,18 @@ class ScreenCapturerWin : public ScreenCapturer {
 
  private:
   // Outlives each backend, including replacement sessions after fallback.
-  std::atomic<int> capture_frame_rate_{60};
+  const std::shared_ptr<std::atomic<int>> capture_frame_rate_ = std::make_shared<std::atomic<int>>(60);
   std::atomic<const char*> delivered_method_{""};
   std::unique_ptr<ScreenCapturer> impl_;
+  // A stalled DXGI worker may still own a duplication while WGC/GDI starts.
+  // Revoke its callbacks before transferring ownership to the cleanup task.
+  struct BackendDelivery {
+    std::mutex mutex;
+    std::atomic<bool> committed{false};
+  };
+  std::shared_ptr<BackendDelivery> dxgi_delivery_;
+  std::future<std::unique_ptr<ScreenCapturer>> retiring_dxgi_;
+  void RetireDxgi(std::unique_ptr<ScreenCapturer> backend, bool keep_stopped);
   // Serializes backend replacement (secure-desktop recovery runs on the
   // management thread) against the public entry points that dereference it.
   // Lock order: impl_mutex_ before alias_mutex_; never the reverse.

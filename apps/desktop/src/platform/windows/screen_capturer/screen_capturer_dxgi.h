@@ -57,7 +57,9 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 
-  ScreenCaptureMethod RequestedFallback() const { return requested_fallback_.load(); }
+  ScreenCaptureMethod RequestedFallback() const {
+    return switch_timed_out_ ? ScreenCaptureMethod::Wgc : requested_fallback_.load();
+  }
 
   bool RequestedCursorFallback() const { return cursor_fallback_.load(); }
 
@@ -79,6 +81,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   struct FrameCursor;
   bool EnumerateDisplays();
   bool CreateDuplicationForMonitor(int monitor_index);
+  void ApplyMonitorSwitch();
   void CaptureLoop();
   bool QueueReadback(ID3D11Texture2D* texture, bool cursor_embedded,
                      bool cursor_refresh = false);
@@ -98,7 +101,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> d3d_context_;
   Microsoft::WRL::ComPtr<IDXGIOutputDuplication> duplication_;
-  bool frame_acquired_ = false;  // Guarded by switch_mutex_ while capturing.
+  bool frame_acquired_ = false;  // Owned by the capture thread while running.
   struct ReadbackSlot {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
     bool cursor_embedded = false;
@@ -119,7 +122,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<int> display_refresh_hz_{0};
   uint64_t duplication_generation_ = 0;
   bool software_cursor_output_ = false;
-  std::optional<bool> separate_pointer_visible_;  // Per duplication, under switch_mutex_.
+  std::optional<bool> separate_pointer_visible_;  // Per duplication.
   int last_logged_cursor_embedding_ = -1;
 
   std::atomic<bool> running_{false};
@@ -131,9 +134,14 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int fps_ = 60;
   const std::atomic<int>* const live_frame_rate_;
   cb_desktop_data callback_ = nullptr;
+  // Never hold this mutex during a driver call. Only the capture thread
+  // changes a live duplication, between frames.
   std::mutex switch_mutex_;
-  std::condition_variable acquire_finished_;
-  bool acquiring_ = false;  // Guarded by switch_mutex_.
+  std::condition_variable switch_finished_;
+  int pending_monitor_ = -1;
+  int switch_result_ = 0;
+  std::atomic<bool> switch_timed_out_{false};
+  std::atomic<bool> discard_pending_{false};
 
   unsigned char* nv12_frame_ = nullptr;
   int nv12_width_ = 0;

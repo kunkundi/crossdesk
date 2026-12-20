@@ -154,6 +154,8 @@ int ScreenCapturerDxgi::Start(bool show_cursor) {
   show_cursor_ = show_cursor;
   cpu_readback_monitors_.clear();
 
+  switch_timed_out_ = false;
+  pending_monitor_ = -1;
   if (!CreateDuplicationForMonitor(monitor_index_)) {
     if (RequestedFallback() == ScreenCaptureMethod::Auto)
       LOG_ERROR("DXGI: create duplication failed for monitor {}",
@@ -176,10 +178,8 @@ int ScreenCapturerDxgi::Stop() {
 }
 
 int ScreenCapturerDxgi::Pause(int monitor_index) {
-  std::lock_guard lock(switch_mutex_);
   paused_ = true;
-  pending_readbacks_ = 0;
-  ++duplication_generation_;
+  discard_pending_ = true;
   return 0;
 }
 
@@ -194,35 +194,46 @@ int ScreenCapturerDxgi::SwitchTo(int monitor_index) {
     LOG_ERROR("DXGI: invalid monitor index {}", monitor_index);
     return -1;
   }
-  if (monitor_index == monitor_index_ && (!running_ || duplication_)) return 0;
-  // Select before Start without allocating a second D3D device/duplication.
+  if (switch_timed_out_ || pending_monitor_ >= 0) return -2;
+  if (monitor_index == monitor_index_) return 0;
   if (!running_) {
     monitor_index_ = monitor_index;
     return 0;
   }
-  paused_ = true;
-  // Let the capture thread release any frame returned by the in-flight acquire
-  // before retiring this duplication or creating its replacement.
-  acquire_finished_.wait(lock, [this] { return !acquiring_; });
-  const int previous = monitor_index_.exchange(monitor_index);
-  ReleaseDuplication();
-  // Keep the requested output selected while the wrapper changes backends.
-  if (!CreateDuplicationForMonitor(monitor_index) &&
-      RequestedFallback() == ScreenCaptureMethod::Auto) {
-    LOG_ERROR("DXGI: create duplication failed for monitor {}", monitor_index);
-    // Keep the backend on the output it was capturing so the wrapper's index
-    // and ours do not diverge after a rejected switch.
-    monitor_index_ = previous;
-    if (!CreateDuplicationForMonitor(previous)) {
-      LOG_WARN("DXGI: could not restore duplication for monitor {}", previous);
-    }
-    paused_ = false;
+
+  pending_monitor_ = monitor_index;
+  if (!switch_finished_.wait_for(lock, std::chrono::milliseconds(500),
+                                 [this] { return pending_monitor_ < 0; })) {
+    // Keep the last committed display. The wrapper can immediately select
+    // another backend even if AcquireNextFrame or DuplicateOutput is stuck.
+    switch_timed_out_ = true;
+    LOG_WARN("DXGI: switching to monitor {} timed out", monitor_index);
     return -2;
   }
-  paused_ = false;
-  LOG_INFO("DXGI: switched to monitor {}:{}", monitor_index_.load(),
-           display_info_list_[monitor_index_].name);
-  return 0;
+  return switch_result_;
+}
+
+void ScreenCapturerDxgi::ApplyMonitorSwitch() {
+  int target;
+  {
+    std::lock_guard lock(switch_mutex_);
+    if (pending_monitor_ < 0 || switch_timed_out_) return;
+    target = pending_monitor_;
+  }
+  const int previous = monitor_index_.load();
+  ReleaseDuplication();
+  const bool selected = CreateDuplicationForMonitor(target) ||
+                        RequestedFallback() != ScreenCaptureMethod::Auto;
+  if (!selected && !CreateDuplicationForMonitor(previous))
+    LOG_WARN("DXGI: could not restore duplication for monitor {}", previous);
+  {
+    std::lock_guard lock(switch_mutex_);
+    if (switch_timed_out_) return;
+    if (selected) monitor_index_ = target;
+    switch_result_ = selected ? 0 : -2;
+    pending_monitor_ = -1;
+  }
+  switch_finished_.notify_one();
 }
 
 int ScreenCapturerDxgi::ResetToInitialMonitor() {
@@ -300,7 +311,10 @@ bool ScreenCapturerDxgi::EnumerateDisplays() {
               before.right != after.right || before.bottom != after.bottom ||
               before.is_primary != after.is_primary || before.name != after.name;
   }
-  display_info_list_ = std::move(displays);
+  {
+    std::lock_guard lock(switch_mutex_);
+    display_info_list_ = std::move(displays);
+  }
   outputs_ = std::move(outputs);
   if (changed) {
     for (size_t slot = 0; slot < display_info_list_.size(); ++slot) {
@@ -634,6 +648,12 @@ void ScreenCapturerDxgi::CaptureLoop() {
   };
   auto cursor_revision = SharedDxgiCursorState().CursorVisibilityRevision();
   while (running_) {
+    ApplyMonitorSwitch();
+    if (switch_timed_out_) break;
+    if (discard_pending_.exchange(false)) {
+      pending_readbacks_ = 0;
+      ++duplication_generation_;
+    }
     if (paused_) {
       cached_gpu.Reset();
       cached_cpu.reset();
@@ -668,9 +688,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       pacer.Reset();
     }
 
-    // Protect the selected output and its staging textures during processing.
-    std::unique_lock capture_lock(switch_mutex_);
-    if (paused_ || !running_) continue;
+    if (paused_ || discard_pending_ || !running_) continue;
     if (show_cursor_.load(std::memory_order_relaxed)) cursor_probe_deadline.reset();
     if (cached_generation != duplication_generation_) {
       // A switched or lost output may never deliver another present.
@@ -747,7 +765,6 @@ void ScreenCapturerDxgi::CaptureLoop() {
           requested_fallback_ = ScreenCaptureMethod::Wgc;
         }
         lost_output.reset();
-        capture_lock.unlock();
         if (!same_output && callback_)
           callback_(nullptr, ScreenCapturer::kDisplayTopologyChanged,
                     0, 0, "", nullptr);
@@ -762,7 +779,6 @@ void ScreenCapturerDxgi::CaptureLoop() {
       last_sample = {};
       last_outcome = DxgiAcquireOutcome::kNone;
       pacer.Reset();
-      capture_lock.unlock();
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
       continue;
     }
@@ -795,8 +811,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       final_refresh_pending = changed;
       last_delivery = std::chrono::steady_clock::now();
       const auto stream_id = MakeDisplayStreamId(frame_monitor);
-      capture_lock.unlock();
-      if (callback_ && running_ && !paused_ && frame_monitor == monitor_index_.load())
+      if (callback_ && running_ && !paused_ && !discard_pending_ && !switch_timed_out_)
         deliver(stream_id, embedded);
     };
     // Report only cursor-driven publications to the pacer. A desktop readback
@@ -876,7 +891,6 @@ void ScreenCapturerDxgi::CaptureLoop() {
       cached_frame_valid = false;
       cursor_fallback_ = cursor;
       requested_fallback_ = ScreenCaptureMethod::Wgc;
-      capture_lock.unlock();
       if (callback_)
         callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
     };
@@ -936,19 +950,13 @@ void ScreenCapturerDxgi::CaptureLoop() {
     timeout_input.idle_refresh_interval = kIdleRefreshInterval;
     const uint32_t acquire_timeout_ms =
         ComputeDxgiAcquireTimeoutMs(timeout_input);
-    // Queries and Pause need no duplication access. Only a real output switch
-    // must wait for this call. Stop joins the capture thread before teardown.
-    acquiring_ = true;
-    capture_lock.unlock();
     const HRESULT hr = duplication_->AcquireNextFrame(
         acquire_timeout_ms, &frame_info, desktop_resource.GetAddressOf());
     last_sample = CaptureFramePacer::Clock::now();
-    capture_lock.lock();
-    acquiring_ = false;
-    acquire_finished_.notify_all();
     frame_acquired_ = SUCCEEDED(hr);
     // Pause followed by Resume can invalidate the sample while DXGI waits.
-    if (!running_ || paused_ || cached_generation != duplication_generation_) {
+    if (!running_ || paused_ || discard_pending_ || switch_timed_out_ ||
+        cached_generation != duplication_generation_) {
       desktop_resource.Reset();
       release_frame();
       last_outcome = DxgiAcquireOutcome::kNone;

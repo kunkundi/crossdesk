@@ -8,10 +8,31 @@
 #define _CAPTURE_BACKEND_POLICY_H_
 
 #include <array>
+#include <cstdint>
 
 #include "screen_capture_method.h"
 
 namespace crossdesk {
+
+enum class CaptureStallAction { Wait, RefreshDxgi, SwitchBackend };
+
+// A healthy DXGI desktop offers an idle frame every second. Allow two
+// missed deliveries, then one refresh interval before changing backends.
+// Keep the longer startup allowance for the first frame and other backends.
+inline constexpr CaptureStallAction CheckCaptureStall(
+    uint64_t now, uint64_t progress, uint64_t last_retry, bool dxgi,
+    bool delivered, bool reset_pending) {
+  if (!progress || now < progress || now < last_retry)
+    return CaptureStallAction::Wait;
+  if (dxgi && last_retry && progress <= last_retry)
+    return now - last_retry >= 1000 ? CaptureStallAction::SwitchBackend
+                                    : CaptureStallAction::Wait;
+  if (now - progress < (dxgi && delivered ? 2000u : 3000u) ||
+      (last_retry && now - last_retry < 3000))
+    return CaptureStallAction::Wait;
+  return dxgi && !reset_pending ? CaptureStallAction::RefreshDxgi
+                                 : CaptureStallAction::SwitchBackend;
+}
 
 inline constexpr std::array<ScreenCaptureMethod, 3> WindowsCaptureBackendOrder(
     bool prefer_gdi = false) {

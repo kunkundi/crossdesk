@@ -550,8 +550,8 @@ void ScreenCapturerWin::NotifyPrivacyCapture(bool running) {
 }
 
 void ScreenCapturerWin::SetCaptureFrameRate(int fps) {
-  if (capture_frame_rate_.load(std::memory_order_relaxed) == fps) return;
-  capture_frame_rate_.store(fps, std::memory_order_relaxed);
+  if (capture_frame_rate_->load(std::memory_order_relaxed) == fps) return;
+  capture_frame_rate_->store(fps, std::memory_order_relaxed);
   LOG_INFO("Windows capturer: target frame rate {} fps", fps);
 }
 
@@ -680,7 +680,7 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
   const bool headless = DetectDisplayPresence() == DisplayPresence::headless;
   int ret = -1;
   for (const auto backend : WindowsCaptureBackendOrder()) {
-    auto candidate = CreateCaptureBackend(backend, capture_frame_rate_);
+    auto candidate = CreateCaptureBackend(backend, *capture_frame_rate_);
     ret = candidate ? candidate->Init(fps_, cb_) : -1;
     if (ret == 0) {
       impl_ = std::move(candidate);
@@ -870,6 +870,14 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     LOG_WARN("Windows capturer: WGC plugin unavailable");
     return false;
   }
+  const bool dxgi_candidate = dynamic_cast<ScreenCapturerDxgi*>(candidate.get()) != nullptr;
+  // Never accumulate stalled workers or open a second duplication on the
+  // same output while the previous driver call is still in flight.
+  if (dxgi_candidate && retiring_dxgi_.valid()) {
+    if (retiring_dxgi_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+      return false;
+    (void)retiring_dxgi_.get();
+  }
   // A Web viewer can join a native viewer on a static desktop. Older WGC
   // plugins only refresh on pointer motion when they burn it into the frame.
   if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(candidate.get());
@@ -881,11 +889,13 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
   const bool show_cursor = show_cursor_.load(std::memory_order_relaxed);
   // A candidate may deliver immediately from Start(). Publish frames only
   // after its display selection and wire aliases have been committed.
-  auto committed = std::make_shared<std::atomic<bool>>(false);
-  int ret = candidate->Init(fps_, [this, committed](
+  auto delivery = std::make_shared<BackendDelivery>();
+  int ret = candidate->Init(fps_, [this, delivery, dxgi_candidate](
       unsigned char* data, int size, int width, int height,
       const char* stream, const MiniRtcNativeVideoFrame* native) {
-    if (committed->load(std::memory_order_acquire))
+    std::unique_lock gate(delivery->mutex, std::defer_lock);
+    if (dxgi_candidate) gate.lock();
+    if (delivery->committed.load(std::memory_order_acquire))
       cb_(data, size, width, height, stream, native);
   });
   std::string required_display, requested_display;
@@ -959,11 +969,13 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     last_backend_delivery_tick_.store(0, std::memory_order_relaxed);
     backend_reset_pending_.store(false, std::memory_order_relaxed);
     last_capture_progress_tick_.store(GetTickCount64(), std::memory_order_relaxed);
+    last_capture_retry_tick_ = 0;
   }
   // A failed replacement must leave the previous display mapping intact.
   {
     std::lock_guard<std::mutex> lock(impl_mutex_);
     impl_ = std::move(candidate);
+    dxgi_delivery_ = dxgi_candidate ? delivery : nullptr;
   }
   if (start_capture) applied_show_cursor_ = capture_cursor;
   RestoreMonitor(monitor_index);
@@ -974,7 +986,7 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
         GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated &&
         CapturesUsbmmiddOutput(impl_.get()));
   }
-  committed->store(true, std::memory_order_release);
+  delivery->committed.store(true, std::memory_order_release);
   if (start_capture) LOG_INFO("Windows capturer: started {}", name);
   if (start_capture && !required_display.empty())
     LOG_INFO("Windows capturer: replacement display '{}' captured via {}",
@@ -994,7 +1006,7 @@ bool ScreenCapturerWin::StartPreferredBackend(int monitor_index, ScreenCaptureMe
       continue;
     }
     if (!running_.load(std::memory_order_relaxed)) return false;
-    if (PrepareBackend(CreateCaptureBackend(method, capture_frame_rate_), monitor_index, true))
+    if (PrepareBackend(CreateCaptureBackend(method, *capture_frame_rate_), monitor_index, true))
       return true;
   }
   return false;
@@ -1013,7 +1025,9 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   // consumes the previous capture task before reusing its backend.
   if (capture_task_.valid()) return running_.load() ? 0 : -1;
   delivered_method_.store("");
-  if (!impl_) {
+  // A previous session can end while a stalled backend is being retired.
+  // The display mapping is still valid for a fresh ordered startup.
+  if (!impl_ && GetDisplayInfoList().empty()) {
     ReleaseNativeCursor();
     return -1;
   }
@@ -1101,6 +1115,22 @@ int ScreenCapturerWin::Stop() {
   return capture_task_.valid() ? capture_task_.get() : FinishStop();
 }
 
+void ScreenCapturerWin::RetireDxgi(std::unique_ptr<ScreenCapturer> backend,
+                                    bool keep_stopped) {
+  // The callback has been revoked under its own gate. Keep the live FPS
+  // storage alive until Stop joins the worker, even across disconnect.
+  // Unlike an async future, dropping this completion handle never joins.
+  std::packaged_task<std::unique_ptr<ScreenCapturer>()> task(
+      [old = std::move(backend), rate = capture_frame_rate_, keep_stopped]() mutable {
+        ScopedWinRtApartment apartment;
+        old->Stop();
+        if (!keep_stopped) old.reset();
+        return std::move(old);
+      });
+  retiring_dxgi_ = task.get_future();
+  std::thread(std::move(task)).detach();
+}
+
 int ScreenCapturerWin::FinishStop() {
   // Management and backend teardown share the capture thread and its WinRT
   // apartment. Publish completion only after the final callback has drained.
@@ -1110,7 +1140,19 @@ int ScreenCapturerWin::FinishStop() {
   ResetPostSecureDesktopState();
   physical_display_since_ = 0;
   int ret = 0;
-  {
+  if (auto delivery = std::move(dxgi_delivery_); delivery && impl_) {
+    {
+      std::lock_guard gate(delivery->mutex);
+      delivery->committed = false;
+    }
+    std::lock_guard lock(impl_mutex_);
+    RetireDxgi(std::move(impl_), true);
+    // Keep the usual idle display selection if shutdown completes promptly.
+    if (retiring_dxgi_.wait_for(std::chrono::milliseconds(200)) == std::future_status::ready)
+      impl_ = retiring_dxgi_.get();
+    else
+      LOG_WARN("DXGI: cleanup still in progress at disconnect");
+  } else {
     std::lock_guard lock(impl_mutex_);
     if (impl_) ret = impl_->Stop();
   }
@@ -1265,7 +1307,8 @@ int ScreenCapturerWin::GetCurrentMonitorIndex() const {
 
 bool ScreenCapturerWin::RefreshIdleDisplays(const std::function<bool(size_t)>& accept) {
   const auto now = GetTickCount64();
-  if (capture_task_.valid() || !impl_ || now < next_idle_display_probe_) return false;
+  if (capture_task_.valid() || now < next_idle_display_probe_ ||
+      (!impl_ && GetDisplayInfoList().empty())) return false;
   next_idle_display_probe_ = now + 1000;
 
   if (virtual_display_busy_.load(std::memory_order_acquire)) return false;
@@ -1462,10 +1505,10 @@ bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
     privacy_->CaptureDisplayLost();
   else
     NotifyPrivacyCapture(false);
-  if (!impl_ || !running_.load(std::memory_order_relaxed)) return false;
+  if (!running_.load(std::memory_order_relaxed)) return false;
   const int monitor = monitor_index_.load(std::memory_order_relaxed);
   LOG_INFO("Windows capturer: restarting DXGI/WGC/GDI after secure desktop");
-  impl_->Stop();
+  if (impl_) impl_->Stop();
   if (StartPreferredBackend(monitor)) {
     NotifyPrivacyCapture(true);
     return true;
@@ -1691,10 +1734,21 @@ void ScreenCapturerWin::RestorePhysicalDisplay() {
 }
 
 void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
-  if (!running_.load() || !impl_) return;
+  if (!running_.load()) return;
   // The display guard can take longer than the stall timeout to switch
   // outputs. Resume normal recovery once the isolated backend is bound.
   if (pre_privacy_monitor_ >= 0 && !privacy_virtual_capture_.load()) return;
+  if (!impl_) {
+    // Both fallbacks failed after retiring DXGI. Keep retrying in the normal
+    // backend order without spinning on every management tick.
+    if (now < last_capture_retry_tick_ || now - last_capture_retry_tick_ < kCaptureStallTimeoutMs)
+      return;
+    last_capture_retry_tick_ = now;
+    const bool started = StartPreferredBackend(monitor_index_.load());
+    NotifyPrivacyCapture(started);
+    if (!started) ReleaseNativeCursor();
+    return;
+  }
   auto last_progress = last_capture_progress_tick_.load(std::memory_order_relaxed);
   if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(impl_.get());
       wgc && !backend_reset_pending_.load(std::memory_order_relaxed)) {
@@ -1713,7 +1767,7 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
       } else if (now - cursor_safe_since_ >= 2000) {
         cursor_retry_used_ = true;
         LOG_INFO("Windows capturer: cursor exclusion resolved, retrying DXGI");
-        if (PrepareBackend(CreateCaptureBackend(ScreenCaptureMethod::Dxgi, capture_frame_rate_),
+        if (PrepareBackend(CreateCaptureBackend(ScreenCaptureMethod::Dxgi, *capture_frame_rate_),
                            monitor_index_.load(), true)) {
           NotifyPrivacyCapture(true);
           return;
@@ -1728,16 +1782,19 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
   auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
   const auto fallback = dxgi ? dxgi->RequestedFallback() : ScreenCaptureMethod::Auto;
   const bool fallback_requested = fallback != ScreenCaptureMethod::Auto;
-  if (!fallback_requested) {
-    if (!last_progress || now < last_progress || now - last_progress < kCaptureStallTimeoutMs) return;
-    if (last_capture_retry_tick_ && now - last_capture_retry_tick_ < kCaptureStallTimeoutMs) return;
-  }
-  if (dxgi && !fallback_requested && !backend_reset_pending_.load(std::memory_order_relaxed) &&
-      (!last_capture_retry_tick_ || last_progress > last_capture_retry_tick_)) {
+  const auto action = fallback_requested ? CaptureStallAction::SwitchBackend :
+      CheckCaptureStall(now, last_progress, last_capture_retry_tick_, dxgi != nullptr,
+                        last_backend_delivery_tick_.load(std::memory_order_relaxed) != 0,
+                        backend_reset_pending_.load(std::memory_order_relaxed));
+  if (action == CaptureStallAction::Wait) return;
+  if (action == CaptureStallAction::RefreshDxgi) {
     LOG_WARN("Windows capturer: DXGI has no frame; refreshing the selected output");
     dxgi->RequestTopologyRefresh();
+    last_capture_retry_tick_ = now;
   } else {
     const auto failed = CaptureBackendMethod(impl_.get());
+    const auto* name = CaptureBackendName(impl_.get());
+    std::unique_ptr<ScreenCapturer> stalled;
     bool cursor_fallback = false;
     int monitor;
     {
@@ -1747,13 +1804,29 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
       cursor_fallback = fallback == ScreenCaptureMethod::Wgc && dxgi->RequestedCursorFallback();
       ApplyDxgiFallback(fallback);
       monitor = monitor_index_.load(std::memory_order_relaxed);
+      if (dxgi && dxgi_delivery_) {
+        // A frame or topology notification may have raced the watchdog.
+        // Never retire during delivery, or let a late callback use new aliases.
+        auto delivery = dxgi_delivery_;
+        std::unique_lock gate(delivery->mutex, std::try_to_lock);
+        if (!gate || (!fallback_requested && last_capture_progress_tick_.load() != last_progress) ||
+            dxgi->RequestedFallback() != fallback || paused_.load()) return;
+        delivery->committed = false;
+        dxgi_delivery_.reset();
+        stalled = std::move(impl_);
+      }
     }
     LOG_WARN("Windows capturer: advancing from {} to the next capture backend "
              "(last progress {} ms ago, reset pending={})",
-             CaptureBackendName(impl_.get()), now >= last_progress ? now - last_progress : 0,
+             name, now >= last_progress ? now - last_progress : 0,
              backend_reset_pending_.load(std::memory_order_relaxed));
     if (privacy_) privacy_->CaptureDisplayLost();
-    impl_->Stop();
+    last_capture_retry_tick_ = now;
+    if (stalled) {
+      RetireDxgi(std::move(stalled), false);
+    } else {
+      impl_->Stop();
+    }
     // Exhausting the sequence starts a fresh ordered recovery cycle.
     const bool started = StartPreferredBackend(monitor, failed) || StartPreferredBackend(monitor);
     cursor_fallback_active_ = started && cursor_fallback &&
@@ -1761,7 +1834,6 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
     NotifyPrivacyCapture(started);
     if (!started) ReleaseNativeCursor();
   }
-  last_capture_retry_tick_ = now;
 }
 
 void ScreenCapturerWin::ApplyCursorCaptureSetting() {
@@ -2352,7 +2424,7 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
     bool frame_delivered = false;
     const bool show_cursor = show_cursor_.load(std::memory_order_relaxed);
     const int shared_fps = (std::max)(kSecureDesktopCaptureMinFps,
-        capture_frame_rate_.load(std::memory_order_relaxed));
+        capture_frame_rate_->load(std::memory_order_relaxed));
     const int frame_interval_ms = (std::max)(1, 1000 / shared_fps);
 
     if (secure_shared_capture_started_ &&
