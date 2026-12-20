@@ -147,23 +147,3 @@ if build_cli then
     end
     includes(path.join(source_dir, "apps/cli/xmake.lua"))
 end
-
--- The pinned MiniRTC recipe hardcodes macOS 14. Keep its libyuv sources
--- and tests, but build the archive for the same deployment target as CrossDesk.
-if (build_desktop or build_cli) and is_plat("macosx") then
-    local minver = get_config("target_minver")
-    if not minver or minver == "" then minver = os.getenv("MACOSX_DEPLOYMENT_TARGET") end
-    if not minver or minver == "" then minver = "13.0" end
-    package("libyuv")
-        add_configs("macos_deployment_target", {description = "Minimum macOS version",
-            default = minver, type = "string", readonly = true})
-        on_install("macosx", function (package)
-            import("package.tools.cmake").install(package, {
-                "-DUNIT_TEST=OFF",
-                "-DCMAKE_BUILD_TYPE=" .. (package:debug() and "Debug" or "Release"),
-                "-DCMAKE_OSX_DEPLOYMENT_TARGET=" .. package:config("macos_deployment_target")
-            })
-            os.tryrm(package:installdir("lib", package:config("shared") and "*.a" or "*.dylib"))
-        end)
-    package_end()
-end
