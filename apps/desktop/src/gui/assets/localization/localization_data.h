@@ -229,6 +229,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"收起控制栏", {"收起控制栏", "Collapse Control Bar", "Свернуть панель управления", "收起控制欄", "コントロールバーを折りたたむ", "축소 컨트롤 바", "Steuerleiste ausblenden", "Réduire la barre de contrôle", "Contraer barra de control", "Recolher barra de controle", "Denetim çubuğunu daralt", "כיווץ סרגל השליטה", "Thu gọn thanh điều khiển"}},
   {"数据", {"数据", "Data", "Данные", "資料", "データ", "데이터", "Daten", "Données", "Datos", "Dados", "Veriler", "נתונים", "Dữ liệu"}},
   {"文件传输:", {"文件传输:", "File Transfer:", "Передача файлов:", "檔案傳輸:", "ファイル転送:", "파일 전송:", "Dateiübertragung:", "Transfert de fichiers :", "Transferencia de archivos:", "Transferência de arquivos:", "Dosya aktarımı:", "העברת קבצים:", "Truyền tệp:"}},
+  {"接收端已达并发上限，请稍后重试", {"接收端已达并发上限，请稍后重试", "Receiver’s concurrent transfer limit reached. Try again later.", "У получателя слишком много одновременных передач. Повторите позже.", "接收端已達同時傳輸上限，請稍後再試", "受信側の同時受信数が上限に達しました。後で再試行してください。", "동시 수신 한도에 도달했습니다. 나중에 다시 시도하세요.", "Limit für parallele Übertragungen beim Empfänger erreicht. Später erneut versuchen.", "Limite de réceptions simultanées atteinte. Réessayez plus tard.", "Límite de recepciones simultáneas alcanzado. Reintenta más tarde.", "Limite de recebimentos simultâneos atingido. Tente mais tarde.", "Eşzamanlı alım sınırına ulaşıldı. Daha sonra tekrar deneyin.", "מספר ההעברות במקביל אצל המקבל הגיע למגבלה. נסו שוב מאוחר יותר.", "Đã đạt giới hạn nhận tệp đồng thời. Hãy thử lại sau."}},
   {"文件传输进度", {"文件传输进度", "File Transfer Progress", "Прогресс передачи файлов", "檔案傳輸進度", "ファイル転送の進行状況", "파일 전송 진행", "Dateiübertragungsfortschritt", "Progression du transfert de fichiers", "Progreso de la transferencia de archivos", "Progresso da transferência de arquivos", "Dosya aktarımının ilerlemesi", "התקדמות העברת הקבצים", "Tiến độ truyền tệp"}},
   {"文件保存目录", {"文件保存目录", "Received file directory", "Каталог получаемых файлов", "檔案儲存目錄", "受信ファイルディレクトリ", "수신된 파일 디렉터리", "Verzeichnis der empfangenen Dateien", "Répertoire des fichiers reçus", "Directorio de archivos recibidos", "Diretório de arquivo recebido", "Alınan dosyaların klasörü", "תיקיית הקבצים שהתקבלו", "Thư mục lưu tệp nhận"}},
   {"文件发送进度", {"文件发送进度", "File Sending Progress", "Отправка файла", "檔案傳送進度", "ファイル送信の進行状況", "파일 전송 진행 상황", "Fortschritt beim Senden der Datei", "Progression de l'envoi du fichier", "Progreso del envío de archivos", "Progresso do envio de arquivos", "Dosya gönderiminin ilerlemesi", "התקדמות שליחת הקבצים", "Tiến độ gửi tệp"}},
@@ -1089,6 +1090,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"lock_on_disconnect", "连接断开后锁屏"},
   {"takes_effect_after_restart", "重启后生效"},
   {"select_file", "选择文件发送"},
+  {"file_receive_limit_reached", "接收端已达并发上限，请稍后重试"},
   {"file_transfer_progress", "文件传输进度"},
   {"file_sending_progress", "文件发送进度"},
   {"file_receiving_progress", "文件接收进度"},
@@ -1803,6 +1805,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(lock_on_disconnect) \
   X(takes_effect_after_restart) \
   X(select_file) \
+  X(file_receive_limit_reached) \
   X(file_transfer_progress) \
   X(file_sending_progress) \
   X(file_receiving_progress) \

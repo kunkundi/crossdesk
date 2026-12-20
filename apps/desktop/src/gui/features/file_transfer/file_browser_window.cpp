@@ -49,19 +49,20 @@ bool Matches(const std::string& text, const std::string& filter) {
       [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) != text.end();
 }
 }
-std::string FileBrowserWindow::Tr(const char* chinese, const char* english) const { return chinese_ ? chinese : english; }
+std::string FileBrowserWindow::Tr(const char* chinese, const char* english) const {
+  return language_ == 0 || language_ == 3 ? chinese : english;
+}
 FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string remote,
     bool controller, int language)
     : transfers_(transfers), remote_(std::move(remote)),
       connection_generation_(transfers_.browser().Generation(remote_)),
-      chinese_(language == 0 || language == 3) {
+      language_(language) {
   transfers_.browser().TakeEvents(remote_);
   window_->window().window_handle().register_font_from_data(
       fa_solid_900_ttf, fa_solid_900_ttf_len);
   // Resolve the native frame at its final size while it is still hidden.
   // Otherwise show() applies the preferred size after we have centered it.
   window_->window().set_size(slint::LogicalSize({900, 620}));
-  window_->set_chinese(chinese_);
   UpdateActionLabels(language);
   SetPeerName("");
   window_->set_local_role(S(controller ? Tr("控制端", "Controller") : Tr("被控端", "Host")));
@@ -207,6 +208,8 @@ void FileBrowserWindow::SetPeerName(const std::string& name) {
   if (window_->get_peer_name() != text) window_->set_peer_name(text);
 }
 void FileBrowserWindow::UpdateActionLabels(int language) {
+  language_ = language;
+  window_->set_chinese(language == 0 || language == 3);
   window_->set_send_local_text(S(localization::Literal("发送到本机", language)));
   window_->set_send_remote_text(S(localization::Literal("发送到远端", language)));
   window_->set_clear_completed_text(S(localization::Literal("清除已完成", language)));
@@ -481,15 +484,17 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.failed = task.status == Status::Failed;
   row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
-  const auto detail = Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
-      (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
-  row.detail = S(detail);
+  if (row.active)
+    row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
+        (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : ""));
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
     case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
     case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
-    case Status::Failed: row.status = S(Tr("失败 · 请重试", "Failed · Retry")); break;
+    case Status::Failed:
+      row.status = S(task.receiver_at_limit ? localization::failed[language_] : Tr("失败 · 请重试", "Failed · Retry"));
+      break;
     case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;
     case Status::Cancelled: row.status = S(Tr("已取消", "Cancelled")); break;
   }
@@ -504,6 +509,10 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
     row.detail = S(counts + " · " + Size(task.sent_bytes) + " / " + Size(task.file_size));
     if (!batch.error.empty()) row.detail = S(std::string(row.detail) + " · " + Error(batch.error));
     if (task.status == Status::Queued) row.status = S(Tr("正在准备", "Preparing"));
+  }
+  if (task.receiver_at_limit) {
+    const auto& reason = localization::file_receive_limit_reached[language_];
+    row.detail = S(task.batch ? reason + " · " + std::string(row.detail) : reason);
   }
   row.child = task.parent_id != 0;
   return row;

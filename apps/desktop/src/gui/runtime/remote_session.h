@@ -101,6 +101,7 @@ struct FileTransferState {
     uint32_t wire_file_id = 0;
     uint32_t parent_id = 0;
     bool notify_locally = true;
+    bool receiver_at_limit = false;
     std::optional<BatchProgress> batch;
   };
   std::vector<FileTransferInfo> file_transfer_list_;

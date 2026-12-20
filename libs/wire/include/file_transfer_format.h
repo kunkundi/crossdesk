@@ -20,6 +20,9 @@ namespace crossdesk {
 
 inline constexpr uint32_t kFileChunkMagic = 0x4A4E544D;  // 'JNTM'
 inline constexpr uint32_t kFileAckMagic = 0x4A4E5443;    // 'JNTC'
+// Legacy senders check the rejection bit (0x02) before the completion bit.
+// Keep the 28-byte ACK and distinguish a full receiver from a generic rejection.
+inline constexpr uint32_t kFileIncomingLimitAck = 0x03;
 // Optional, separate acknowledgement advertising room for a larger sender window.
 inline constexpr uint32_t kFileLargeWindowAck = 0x04;
 inline constexpr uint8_t kFileCancelFlag = 0x04;

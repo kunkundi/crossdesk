@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 #include <random>
+#include <string_view>
 #include <thread>
 
 #include "filesystem_utf8.h"
@@ -264,6 +265,8 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
             ? FileTransferState::FileTransferStatus::Completed
             : cancelled ? FileTransferState::FileTransferStatus::Cancelled
                         : FileTransferState::FileTransferStatus::Failed;
+        info.receiver_at_limit = !cancelled &&
+            std::string_view(progress.failure) == file_transfer::kIncomingLimitFailure;
         info.rate_bps = 0;
         if (info.status == FileTransferState::FileTransferStatus::Completed) info.sent_bytes = info.file_size;
         break;
@@ -396,6 +399,7 @@ void FileTransferManager::UpdateReceiveProgress(
     case file_transfer::ReceiveStatus::Failed:
       LOG_WARN("File receive failed: id={} reason={} received={} total={}", progress.id,
                progress.failure, progress.received, progress.total);
+      info.receiver_at_limit = std::string_view(progress.failure) == file_transfer::kIncomingLimitFailure;
       info.status = Status::Failed;
       break;
     case file_transfer::ReceiveStatus::Cancelled: info.status = Status::Cancelled; break;
@@ -806,6 +810,7 @@ FileTransferManager::TransferTasks(const std::string& remote) {
         uint64_t(group.rate_bps) + file.rate_bps));
     progress.completed += file.status == Status::Completed;
     progress.failed += file.status == Status::Failed;
+    group.receiver_at_limit |= file.receiver_at_limit;
     progress.cancelled += file.status == Status::Cancelled;
   }
   for (auto& [id, group] : groups) {

@@ -5865,6 +5865,21 @@
       "he": "העברת קבצים:",
       "vi": "Truyền tệp:"
     },
+    "接收端已达并发上限，请稍后重试": {
+      "zh-Hans": "接收端已达并发上限，请稍后重试",
+      "en": "Receiver’s concurrent transfer limit reached. Try again later.",
+      "ru": "У получателя слишком много одновременных передач. Повторите позже.",
+      "zh-Hant": "接收端已達同時傳輸上限，請稍後再試",
+      "ja": "受信側の同時受信数が上限に達しました。後で再試行してください。",
+      "ko": "동시 수신 한도에 도달했습니다. 나중에 다시 시도하세요.",
+      "de": "Limit für parallele Übertragungen beim Empfänger erreicht. Später erneut versuchen.",
+      "fr": "Limite de réceptions simultanées atteinte. Réessayez plus tard.",
+      "es": "Límite de recepciones simultáneas alcanzado. Reintenta más tarde.",
+      "pt-BR": "Limite de recebimentos simultâneos atingido. Tente mais tarde.",
+      "tr": "Eşzamanlı alım sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+      "he": "מספר ההעברות במקביל אצל המקבל הגיע למגבלה. נסו שוב מאוחר יותר.",
+      "vi": "Đã đạt giới hạn nhận tệp đồng thời. Hãy thử lại sau."
+    },
     "文件传输进度": {
       "zh-Hans": "文件传输进度",
       "en": "File Transfer Progress",
@@ -20778,6 +20793,7 @@
     "lock_on_disconnect": "连接断开后锁屏",
     "takes_effect_after_restart": "重启后生效",
     "select_file": "选择文件发送",
+    "file_receive_limit_reached": "接收端已达并发上限，请稍后重试",
     "file_transfer_progress": "文件传输进度",
     "file_sending_progress": "文件发送进度",
     "file_receiving_progress": "文件接收进度",
@@ -21466,6 +21482,7 @@
       "收起控制栏",
       "数据",
       "文件传输:",
+      "接收端已达并发上限，请稍后重试",
       "文件传输进度",
       "文件保存目录",
       "文件发送进度",

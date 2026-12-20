@@ -7930,6 +7930,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   ids.clear();
   uint64_t bytes = 0, total = 0, rate = 0;
   size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
+  bool receiver_at_limit = false;
   ui_->transfer_details_peer.clear();
   std::erase_if(ui_->transfer_notifications, [&](const auto& item) {
     const auto& notification = item.second;
@@ -7954,6 +7955,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       }
     }
     ids.push_back(id);
+    receiver_at_limit |= info.receiver_at_limit;
     failed += info.batch ? std::max(size_t(info.status == Status::Failed), info.batch->failed)
                          : size_t(info.status == Status::Failed);
     cancelled += info.batch ? info.batch->cancelled : size_t(info.status == Status::Cancelled);
@@ -8040,6 +8042,9 @@ void GuiApplication::SyncFileTransferNotifications() {
   entry.speed = UiText(FormatTransferRate(static_cast<uint32_t>(std::min<uint64_t>(rate, UINT32_MAX))));
   entry.size = UiText(FormatFileSize(bytes) + " / " + FormatFileSize(total));
   component->set_entry(entry);
+  component->set_failure_reason(receiver_at_limit
+      ? UiText(localization::file_receive_limit_reached[localization_language_index_])
+      : slint::SharedString{});
   auto device = ids.size() == 1 ? first.remote_id : ui_->transfer_details_peer;
   if (!device.empty()) {
     const auto name = SessionDisplayName(device);
