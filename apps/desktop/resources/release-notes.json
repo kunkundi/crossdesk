@@ -1,5 +1,11 @@
 {
   "zh-CN": [
+    "1.7.13-3 更新内容",
+    "普通桌面会话将视频短边下限设为 540 像素，仍受源画面、编码器和接收端限制。桌面墙预览按自身尺寸和带宽调整。",
+    "减少滚动页面或拖动窗口时分辨率提高导致的掉帧。改善高延迟和连续丢包时的画面恢复。",
+    "安装本版后，桌面端下载后续更新时可在临时断网后续传。更新窗口会显示自动重试倒计时和校验状态，也可手动重试。",
+    "修复 Windows 控制台暂停输出时，界面可能卡住、连接状态更新延迟的问题。",
+    "修复鸿蒙移动端在 API 20 下绘制虚拟摇杆和菜单圆点的兼容性问题。",
     "1.7.13-2 更新内容",
     "改善滚动页面时的清晰度和丢包后的画面恢复。修复 NVIDIA 硬件解码在分辨率变化后可能出现的显示异常。",
     "桌面端「网络状态」中的帧率改为显示每秒收到的已解码帧数。悬停可查看目标帧率，桌面静止时读数可能为 0。",
@@ -28,6 +34,12 @@
     "在 Windows 上升级时，若远程解锁组件正在使用，安装程序可延后更新该组件。收到重启提示后，可在方便时重启 Windows 完成更新。"
   ],
   "en-US": [
+    "What’s New in 1.7.13-3",
+    "Regular desktop sessions set a 540-pixel minimum for the shorter video edge, subject to source, encoder and receiver limits. DeskHub previews adapt to their own size and bandwidth.",
+    "Fewer frames drop when resolution increases while you scroll or drag a window. Video recovers more reliably on high-latency connections and after bursts of packet loss.",
+    "After installing this release, you can resume future desktop updates after a temporary disconnection. The update window shows the retry countdown and verification status and lets you retry manually.",
+    "Fixed a freeze and delayed connection status updates when Windows console output was paused.",
+    "Fixed compatibility issues when drawing the virtual joystick and menu dots on HarmonyOS mobile devices running API 20.",
     "What’s New in 1.7.13-2",
     "Scrolling is clearer and video recovers more reliably after packet loss. Fixed a display issue with NVIDIA hardware decoding after resolution changes.",
     "Frame rate in Network status now counts decoded frames received per second. Hover to see the target. An idle desktop may show 0 FPS.",
@@ -56,6 +68,12 @@
     "On Windows, the installer can defer updating the remote unlock component if it is in use. If prompted, restart Windows when convenient to finish the update."
   ],
   "zh-Hant": [
+    "1.7.13-3 更新內容",
+    "一般桌面工作階段的影片短邊下限為 540 像素，仍受來源畫面、編碼器與接收端限制。桌面牆預覽依自身尺寸與頻寬調整。",
+    "減少捲動頁面或拖曳視窗時因解析度提高而掉幀的情況。改善高延遲和連續遺失封包時的畫面恢復。",
+    "安裝本版後，桌面版下載後續更新時可在暫時斷線後續傳。更新視窗會顯示自動重試倒數和驗證狀態，也可手動重試。",
+    "修正 Windows 主控台暫停輸出時，介面可能卡住、連線狀態延遲更新的問題。",
+    "修正鴻蒙行動版在 API 20 下繪製虛擬搖桿和選單圓點的相容性問題。",
     "1.7.13-2 更新內容",
     "改善捲動頁面時的清晰度和封包遺失後的畫面恢復。修正 NVIDIA 硬體解碼在解析度變更後可能出現的顯示異常。",
     "桌面版「網路狀態」中的幀率改為顯示每秒收到的已解碼影格數。將滑鼠移至數值上可查看目標幀率，桌面靜止時讀數可能為 0。",
@@ -84,6 +102,12 @@
     "在 Windows 上升級時，若遠端解鎖元件正在使用中，可延後更新。若安裝程式提示需要重新啟動，可在方便時重新啟動 Windows 完成更新。"
   ],
   "ru-RU": [
+    "Что нового в версии 1.7.13-3",
+    "В обычных сеансах минимальный размер короткой стороны видео составляет 540 пикселей с учётом ограничений источника, кодировщика и получателя. Предпросмотр в DeskHub зависит от размера плитки и пропускной способности.",
+    "При повышении разрешения во время прокрутки или перемещения окон теряется меньше кадров. Улучшено восстановление видео при высокой задержке и серии потерь пакетов.",
+    "После установки этой версии загрузку будущих обновлений на компьютере можно продолжить после обрыва связи. В окне обновления видны время до повтора и статус проверки. Повторить попытку можно и вручную.",
+    "Исправлены зависание интерфейса и задержка обновления состояния подключения при остановке вывода в консоли Windows.",
+    "Исправлены ошибки отрисовки виртуального джойстика и точек меню на мобильных устройствах с HarmonyOS API 20.",
     "Что нового в версии 1.7.13-2",
     "Повысилась чёткость при прокрутке, видео лучше восстанавливается после потери пакетов. Исправлены искажения после смены разрешения при аппаратном декодировании NVIDIA.",
     "Частота кадров в разделе состояния сети теперь показывает число декодированных кадров в секунду. Наведите указатель, чтобы увидеть целевую частоту. На неподвижном экране значение может быть 0.",
@@ -112,6 +136,12 @@
     "Если компонент удалённой разблокировки используется, установщик может отложить его обновление. При появлении соответствующего сообщения перезагрузите Windows в удобное время, чтобы завершить обновление."
   ],
   "ja": [
+    "1.7.13-3 の更新内容",
+    "通常のデスクトップセッションでは映像の短辺の下限を 540 ピクセルに設定します。元の映像、エンコーダー、受信側の制限が優先されます。DeskHub のプレビューは表示サイズと帯域幅に応じて調整されます。",
+    "スクロールやウィンドウの移動中に解像度が上がる際のフレーム落ちを軽減しました。遅延が大きい場合やパケットが連続して失われた場合の映像復旧も改善しました。",
+    "本バージョンのインストール後は、デスクトップ版の更新中に通信が途切れてもダウンロードを再開できます。更新画面で再試行までの時間と検証状況を確認でき、手動でも再試行できます。",
+    "Windows のコンソール出力を一時停止すると画面が固まり、接続状態の更新が遅れる問題を修正しました。",
+    "HarmonyOS API 20 のモバイル端末で仮想ジョイスティックとメニューのドットの描画に関する互換性の問題を修正しました。",
     "1.7.13-2 の更新内容",
     "スクロール中の鮮明さとパケット損失後の映像復旧を改善しました。NVIDIA ハードウェアデコードで解像度変更後に表示が乱れる問題を修正しました。",
     "ネットワーク状態のフレームレートに、毎秒受信したデコード済みフレーム数を表示します。マウスを合わせると目標値を確認できます。画面が静止していると 0 になることがあります。",
@@ -140,6 +170,12 @@
     "Windows でリモートロック解除コンポーネントが使用中の場合、更新を延期できるようになりました。再起動の案内が表示されたら、都合のよいときに Windows を再起動して更新を完了してください。"
   ],
   "ko": [
+    "1.7.13-3 업데이트 내용",
+    "일반 데스크톱 세션에서 영상의 짧은 변을 최소 540픽셀로 설정합니다. 원본, 인코더 및 수신 측의 제한이 우선합니다. DeskHub 미리보기는 크기와 대역폭에 맞춰 조절됩니다.",
+    "스크롤하거나 창을 끌 때 해상도가 높아지면서 발생하는 프레임 손실을 줄였습니다. 지연이 크거나 패킷이 연속으로 손실될 때 영상 복구를 개선했습니다.",
+    "이번 버전을 설치하면 이후 데스크톱 업데이트 중 연결이 끊겨도 다운로드를 이어갈 수 있습니다. 업데이트 창에서 재시도까지 남은 시간과 검증 상태를 확인하고 직접 재시도할 수 있습니다.",
+    "Windows 콘솔 출력이 일시 중지되면 화면이 멈추거나 연결 상태 갱신이 지연되는 문제를 해결했습니다.",
+    "HarmonyOS API 20 모바일 기기에서 가상 조이스틱과 메뉴 점을 그릴 때 발생하는 호환성 문제를 해결했습니다.",
     "1.7.13-2 업데이트 내용",
     "스크롤 중 화면이 더 선명해지고 패킷 손실 후 영상이 더 안정적으로 복구됩니다. NVIDIA 하드웨어 디코딩 사용 중 해상도 변경 후 화면이 깨지는 문제를 해결했습니다.",
     "네트워크 상태의 프레임 속도는 초당 수신한 디코딩된 프레임 수를 표시합니다. 마우스를 올리면 목표값이 표시되며 화면이 정지해 있으면 0으로 나올 수 있습니다.",
@@ -168,6 +204,12 @@
     "Windows에서 원격 잠금 해제 구성 요소가 사용 중이면 설치 프로그램이 해당 업데이트를 미룰 수 있습니다. 다시 시작하라는 안내가 표시되면 편한 시간에 Windows를 다시 시작해 업데이트를 완료하세요."
   ],
   "de": [
+    "Neuerungen in 1.7.13-3",
+    "Für normale Desktopsitzungen gilt eine Mindestlänge von 540 Pixeln für die kürzere Bildseite. Die Grenzen von Quelle, Encoder und Empfänger gelten weiterhin. DeskHub-Vorschauen richten sich nach Größe und Bandbreite.",
+    "Beim Scrollen und Verschieben von Fenstern sinkt die Bildrate beim Wechsel zu höherer Auflösung seltener. Das Bild erholt sich bei hoher Latenz und nach mehreren Paketverlusten in Folge zuverlässiger.",
+    "Nach der Installation dieser Version können künftige Desktop-Updates nach einer Verbindungsunterbrechung fortgesetzt werden. Das Updatefenster zeigt die Zeit bis zum nächsten Versuch und den Prüfstatus. Sie können es auch manuell erneut versuchen.",
+    "Das Anhalten der Windows-Konsolenausgabe konnte die Oberfläche blockieren und die Anzeige des Verbindungsstatus verzögern. Das wurde behoben.",
+    "Darstellungsprobleme beim virtuellen Joystick und den Menüpunkten auf Mobilgeräten mit HarmonyOS API 20 wurden behoben.",
     "Neuerungen in 1.7.13-2",
     "Beim Scrollen bleibt das Bild schärfer und nach Paketverlusten erholt es sich zuverlässiger. Ein Anzeigefehler nach Auflösungswechseln bei der NVIDIA-Hardwaredecodierung wurde behoben.",
     "Die Bildrate im Netzwerkstatus zeigt jetzt die pro Sekunde empfangenen dekodierten Bilder. Bewegen Sie den Mauszeiger darüber, um den Zielwert zu sehen. Bei ruhendem Bild kann der Wert auf 0 fallen.",
@@ -196,6 +238,12 @@
     "Ist die Komponente zur Fernentsperrung in Gebrauch, kann das Installationsprogramm die Aktualisierung verschieben. Starten Sie Windows bei entsprechender Aufforderung zu einem passenden Zeitpunkt neu, um das Update abzuschließen."
   ],
   "fr": [
+    "Nouveautés de la version 1.7.13-3",
+    "Dans les sessions de bureau classiques, le côté court de la vidéo a un minimum de 540 pixels, sous réserve des limites de la source, de l’encodeur et du récepteur. Les aperçus DeskHub s’adaptent à leur taille et à la bande passante.",
+    "La fréquence d’images baisse moins souvent quand la résolution augmente pendant le défilement ou le déplacement d’une fenêtre. La vidéo se rétablit mieux en cas de latence élevée ou de pertes de paquets successives.",
+    "Après cette installation, les prochains téléchargements de mises à jour sur ordinateur pourront reprendre après une coupure. La fenêtre de mise à jour affiche le délai avant le prochain essai et l’état de la vérification. Vous pouvez aussi réessayer manuellement.",
+    "Correction du blocage de l’interface et du retard d’affichage de l’état de la connexion lorsque la sortie de la console Windows était suspendue.",
+    "Correction de problèmes d’affichage du joystick virtuel et des points du menu sur les appareils mobiles sous HarmonyOS API 20.",
     "Nouveautés de la version 1.7.13-2",
     "L’image reste plus nette pendant le défilement et se rétablit mieux après une perte de paquets. Correction d’un défaut d’affichage après un changement de résolution avec le décodage matériel NVIDIA.",
     "Dans l’état du réseau, la fréquence d’images indique le nombre d’images décodées reçues par seconde. Survolez la valeur pour voir la cible. Elle peut tomber à 0 si le bureau reste immobile.",
@@ -224,6 +272,12 @@
     "Si le composant de déverrouillage à distance est en cours d’utilisation, le programme d’installation peut reporter sa mise à jour. Si vous y êtes invité, redémarrez Windows à votre convenance pour la terminer."
   ],
   "es": [
+    "Novedades de la versión 1.7.13-3",
+    "En las sesiones de escritorio normales, el lado corto del vídeo tiene un mínimo de 540 píxeles, sujeto a los límites del origen, el codificador y el receptor. Las vistas previas de DeskHub se adaptan al tamaño y al ancho de banda.",
+    "Se pierden menos fotogramas si la resolución aumenta al desplazarse o arrastrar una ventana. El vídeo se recupera mejor cuando hay mucha latencia o se pierden varios paquetes seguidos.",
+    "Tras instalar esta versión, podrás reanudar la descarga de futuras actualizaciones de escritorio después de un corte de red. La ventana muestra la cuenta atrás para el reintento y el estado de la verificación. También puedes reintentarlo manualmente.",
+    "Se corrigieron el bloqueo de la interfaz y el retraso al actualizar el estado de la conexión al pausar la salida de la consola de Windows.",
+    "Se corrigieron problemas al dibujar el joystick virtual y los puntos del menú en dispositivos móviles con HarmonyOS API 20.",
     "Novedades de la versión 1.7.13-2",
     "Mejoran la nitidez al desplazarse y la recuperación del vídeo tras perder paquetes. Se corrigió un fallo de imagen al cambiar de resolución con la decodificación por hardware de NVIDIA.",
     "En el estado de la red se muestran los fotogramas decodificados recibidos por segundo. Pasa el puntero sobre la cifra para ver el objetivo. Si el escritorio está quieto, el valor puede bajar a 0.",
@@ -252,6 +306,12 @@
     "Si el componente de desbloqueo remoto está en uso, el instalador puede aplazar su actualización. Si aparece el aviso, reinicia Windows cuando te resulte conveniente para completarla."
   ],
   "pt-BR": [
+    "Novidades da versão 1.7.13-3",
+    "Nas sessões normais de área de trabalho, o lado menor do vídeo tem um mínimo de 540 pixels, sujeito aos limites da fonte, do codificador e do receptor. As prévias do DeskHub se ajustam ao tamanho e à largura de banda.",
+    "Há menos quedas de quadros quando a resolução aumenta durante a rolagem ou ao arrastar janelas. O vídeo se recupera melhor em redes com alta latência ou após perdas consecutivas de pacotes.",
+    "Após instalar esta versão, você poderá retomar o download de futuras atualizações no computador após uma queda de conexão. A janela de atualização mostra a contagem regressiva e o status da verificação. Também é possível tentar novamente de forma manual.",
+    "Corrigimos o travamento da interface e o atraso na atualização do status da conexão ao pausar a saída do console do Windows.",
+    "Corrigimos problemas de exibição do joystick virtual e dos pontos do menu em dispositivos móveis com HarmonyOS API 20.",
     "Novidades da versão 1.7.13-2",
     "A imagem fica mais nítida durante a rolagem e se recupera melhor após a perda de pacotes. Corrigimos uma falha de exibição ao mudar a resolução com a decodificação por hardware da NVIDIA.",
     "A taxa de quadros no status da rede mostra os quadros decodificados recebidos por segundo. Passe o ponteiro sobre o valor para ver a meta. Com a tela parada, a taxa pode cair para 0.",
@@ -280,6 +340,12 @@
     "Se o componente de desbloqueio remoto estiver em uso, o instalador poderá adiar a atualização dele. Se solicitado, reinicie o Windows quando for conveniente para concluir a atualização."
   ],
   "tr": [
+    "1.7.13-3 sürümündeki yenilikler",
+    "Normal masaüstü oturumlarında videonun kısa kenarı için alt sınır 540 pikseldir. Kaynak, kodlayıcı ve alıcı sınırları geçerlidir. DeskHub önizlemeleri boyuta ve bant genişliğine uyum sağlar.",
+    "Kaydırma veya pencere sürükleme sırasında çözünürlük yükseldiğinde kare hızı daha az düşüyor. Yüksek gecikme ve art arda paket kaybı sonrasında görüntü daha iyi toparlanıyor.",
+    "Bu sürümü yükledikten sonra bağlantı kesilirse sonraki masaüstü güncellemelerinin indirmesine kaldığınız yerden devam edebilirsiniz. Güncelleme penceresi yeniden denemeye kalan süreyi ve doğrulama durumunu gösterir. Elle de yeniden deneyebilirsiniz.",
+    "Windows konsol çıkışı duraklatıldığında arayüzün donması ve bağlantı durumu güncellemelerinin gecikmesi düzeltildi.",
+    "HarmonyOS API 20 kullanan mobil cihazlarda sanal oyun çubuğu ve menü noktalarının çizimiyle ilgili uyumluluk sorunları giderildi.",
     "1.7.13-2 sürümündeki yenilikler",
     "Kaydırma sırasında görüntü daha net, paket kaybından sonra toparlanma daha kararlı. NVIDIA donanım kod çözümünde çözünürlük değişince oluşan görüntü sorunu düzeltildi.",
     "Ağ durumundaki kare hızı, saniyede alınan ve kodu çözülmüş kare sayısını gösterir. Hedefi görmek için imleci değerin üzerine getirin. Ekran sabitken değer 0 olabilir.",
@@ -308,6 +374,12 @@
     "Uzaktan kilit açma bileşeni kullanımdaysa yükleyici bileşenin güncellemesini erteleyebilir. Yeniden başlatma uyarısı görürseniz güncellemeyi tamamlamak için uygun olduğunuzda Windows’u yeniden başlatın."
   ],
   "he": [
+    "מה חדש בגרסה 1.7.13-3",
+    "בהפעלות שולחן עבודה רגילות נקבע מינימום של 540 פיקסלים לצלע הקצרה של הווידאו, בכפוף למגבלות המקור, המקודד והמקלט. התצוגות המקדימות ב־DeskHub מותאמות לגודל ולרוחב הפס.",
+    "קצב הפריימים יציב יותר כשהרזולוציה עולה בזמן גלילה או גרירת חלון. הווידאו מתאושש טוב יותר בהשהיה גבוהה ואחרי אובדן של כמה מנות ברצף.",
+    "לאחר התקנת גרסה זו אפשר להמשיך להוריד עדכונים עתידיים למחשב לאחר ניתוק זמני. בחלון העדכון מוצגים הזמן עד לניסיון הבא ומצב האימות. אפשר גם לנסות שוב באופן ידני.",
+    "תוקנו קפיאת הממשק והעיכוב בעדכון מצב החיבור בעת השהיית הפלט במסוף של Windows.",
+    "תוקנו בעיות תאימות בהצגת מוט ההיגוי הווירטואלי ונקודות התפריט במכשירים ניידים עם HarmonyOS API 20.",
     "מה חדש בגרסה 1.7.13-2",
     "התמונה ברורה יותר בגלילה ומתאוששת טוב יותר לאחר אובדן מנות. תוקנה בעיית תצוגה לאחר שינוי רזולוציה בפענוח חומרה של NVIDIA.",
     "קצב הפריימים במצב הרשת מציג את מספר הפריימים המפוענחים שהתקבלו בשנייה. ריחוף מעל הערך מציג את היעד. כשהתמונה לא משתנה הערך עשוי לרדת ל־0.",
@@ -336,6 +408,12 @@
     "אם הרכיב לביטול נעילה מרחוק נמצא בשימוש, תוכנית ההתקנה יכולה לדחות את עדכונו. אם תתבקשו להפעיל מחדש את Windows, עשו זאת בזמן שנוח לכם כדי להשלים את העדכון."
   ],
   "vi": [
+    "Có gì mới trong phiên bản 1.7.13-3",
+    "Trong phiên điều khiển máy tính thông thường, cạnh ngắn của video có mức tối thiểu 540 pixel, tùy giới hạn của nguồn, bộ mã hóa và bên nhận. Bản xem trước DeskHub tự điều chỉnh theo kích thước và băng thông.",
+    "Giảm tình trạng tụt tốc độ khung hình khi tăng độ phân giải lúc cuộn trang hoặc kéo cửa sổ. Video phục hồi tốt hơn khi độ trễ cao hoặc mất nhiều gói tin liên tiếp.",
+    "Sau khi cài phiên bản này, bạn có thể tải tiếp các bản cập nhật máy tính khi kết nối được khôi phục. Cửa sổ cập nhật hiển thị thời gian đếm ngược đến lần thử lại và trạng thái xác minh. Bạn cũng có thể thử lại thủ công.",
+    "Đã sửa lỗi giao diện bị treo và trạng thái kết nối cập nhật chậm khi tạm dừng đầu ra của bảng điều khiển Windows.",
+    "Đã sửa lỗi tương thích khi hiển thị cần điều khiển ảo và các dấu chấm của menu trên thiết bị di động chạy HarmonyOS API 20.",
     "Có gì mới trong phiên bản 1.7.13-2",
     "Hình ảnh rõ hơn khi cuộn và phục hồi tốt hơn sau khi mất gói tin. Đã sửa lỗi hiển thị sau khi đổi độ phân giải khi giải mã bằng phần cứng NVIDIA.",
     "Tốc độ khung hình trong trạng thái mạng hiển thị số khung hình đã giải mã nhận được mỗi giây. Di chuột lên giá trị để xem mức mục tiêu. Khi màn hình đứng yên, giá trị có thể về 0.",
