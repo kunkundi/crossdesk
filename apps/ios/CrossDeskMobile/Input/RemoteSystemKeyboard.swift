@@ -631,13 +631,18 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
     private func unhandledPresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
         guard acceptingInput, isFirstResponder, window?.isKeyWindow == true,
               let keyboard = inputContext?.physicalKeyboard else { return presses }
-        return keyboard.unhandledPresses(presses, down: down) { usage in
+        return keyboard.unhandledPresses(presses, down: down) { key in
             // Let UIKit finish marked text. Only hardware presses reach this path,
             // so software keyboard commits and dictation still use insertText.
             guard markedTextRange == nil else { return false }
+            let usage = key.keyCode
+            // Keep repeating past the end of the local text buffer. Leave
+            // modified editing commands to the usual layout and shortcut rules.
+            let plainDelete = usage.isDeleteKey &&
+                key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty
             let shortcut = keyboard.shortcutHeld || usage == .keyboardLeftControl || usage == .keyboardRightControl
                 || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
-            guard preferImeKeys || shortcut || keyboard.mapped(usage) else { return false }
+            guard preferImeKeys || plainDelete || shortcut || keyboard.mapped(usage) else { return false }
             return (!hasText && sentText.isEmpty) || prepareShortcut()
         }
     }

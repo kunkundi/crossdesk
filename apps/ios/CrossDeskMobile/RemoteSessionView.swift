@@ -1374,7 +1374,7 @@ private struct RemoteComputerKeyboard: View {
     let fullKeyboard: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var deleteRepeat: (code: UInt, task: Task<Void, Never>)?
+    @State private var deleteRepeat: RemoteDeleteRepeat?
     @StateObject private var feedback = RemoteKeyboardFeedback()
     let switchKeyboard: () -> Void
     let showShortcuts: () -> Void
@@ -1533,18 +1533,13 @@ private struct RemoteComputerKeyboard: View {
         activeModifiers.removeAll()
         feedback.keyPressed()
         session.sendKeyChord(code, modifiers: modifiers)
-        let task = Task { @MainActor [session] in
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            while !Task.isCancelled {
-                session.sendKeyChord(code, modifiers: modifiers)
-                try? await Task.sleep(nanoseconds: 60_000_000)
-            }
+        deleteRepeat = RemoteDeleteRepeat(code: code) { [session] in
+            session.sendKeyChord(code, modifiers: modifiers)
         }
-        deleteRepeat = (code, task)
     }
 
     private func stopDeleteRepeat() {
-        deleteRepeat?.task.cancel()
+        deleteRepeat?.cancel()
         deleteRepeat = nil
     }
 
