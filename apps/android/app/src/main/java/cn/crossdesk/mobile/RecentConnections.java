@@ -23,6 +23,9 @@ final class RecentConnections {
     static String unlockKey(String server, String id) {
         return "windows-unlock-v1:" + storageKey(server, id);
     }
+    static String microphoneKey(String server, String id) {
+        return "microphone:" + storageKey(server.toLowerCase(Locale.ROOT), id);
+    }
     static String storageKey(String server, String id) {
         byte[] scope = new JSONArray().put(server).put(id).toString().getBytes(StandardCharsets.UTF_8);
         try {
@@ -243,7 +246,7 @@ final class RecentConnections {
     }
     void delete(String server,String id){
         JSONArray result=new JSONArray(),old=list(server);for(int i=0;i<old.length();i++){JSONObject entry=old.optJSONObject(i);if(entry!=null&&!id.equals(entry.optString("id")))result.put(entry);}
-        if(!preferences.edit().putString(key(server),result.toString()).commit())return;
+        if(!preferences.edit().putString(key(server),result.toString()).remove(microphoneKey(server, id)).commit())return;
         JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
         secrets.remove(credential(server,id));
         secrets.remove(unlockKey(server, id));

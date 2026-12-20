@@ -1,12 +1,12 @@
 # CrossDesk Privacy Policy
 
-Last updated: December 15, 2026
+Last updated: December 20, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 15 日
+更新日期：2026 年 12 月 20 日
 
 CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提供远程桌面服务时如何处理相关信息，以及您可以如何管理授权、保存的内容和数据请求。请在使用前阅读并了解本政策。
 
@@ -28,7 +28,7 @@ CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提�
 
 **远程会话内容。** 您发起或接受远程连接后，软件根据使用的功能在参与会话的设备之间传输画面、音频、键盘和鼠标操作、剪贴板文本及文件。会话内容可能包含个人或工作信息，请仅连接您拥有或已获授权使用的设备，并按需管理共享内容。
 
-只有您主动为某个会话开启麦克风透传时，CrossDesk 才会采集本机麦克风并向该远端设备发送声音，关闭透传或断开会话即停止采集。Android、iOS 和鸿蒙移动端仅在前台控制会话中经您授权使用麦克风，切到后台或仅观看即停止共享。
+首次连接每台远端设备时，麦克风透传默认关闭。您手动开启并成功共享后，控制端会在本机记住该设备的选择，下次连接该设备时会自动尝试恢复采集并发送麦克风音频。手动关闭共享后，下次连接将保持关闭。断开连接或切换到仅观看会停止采集，但保留上次选择。Android、iOS 和鸿蒙移动端仅在前台且已获麦克风权限时共享，切到后台即停止采集。
 
 **版本检查。** 桌面客户端启动后会获取版本信息；iOS 与 Android 客户端在连接成功并收到远端版本信息后，会获取最新桌面版本信息，用于提示升级。该请求不携带设备 ID 或远端版本号，但网络服务会处理完成请求所必需的网络信息。
 
@@ -100,7 +100,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 ## English
 
-Updated: December 15, 2026
+Updated: December 20, 2026
 
 CrossDesk respects your privacy. This policy explains how information is processed when we provide remote desktop services and how you can manage consent, locally saved content and data requests. Please read this policy before using the software.
 
@@ -122,7 +122,7 @@ If you deploy your own server or choose a server provided by another operator, t
 
 **Remote-session content.** After you initiate or accept a remote connection, the software transfers content between participating devices according to the features used. This includes screens, audio, keyboard and mouse input, clipboard text and files. Such content may contain personal or work information. Connect only to devices you own or are authorized to access, and manage shared content accordingly.
 
-The controller captures your local microphone and sends audio to the selected remote device only when you turn on microphone forwarding for that session. Capture stops when you turn forwarding off or disconnect. Android, iOS and HarmonyOS mobile controllers request microphone permission when you choose to share. Sharing stops when the app enters the background or you switch to view-only mode.
+Microphone forwarding is off the first time you connect to each device. After you turn it on and successfully share audio, the controller saves your choice locally for that device. It will try to resume capturing and sending microphone audio the next time you connect to that device. Turn sharing off to keep it off on future connections. Disconnecting or switching to view-only mode stops capture without changing your saved choice. On Android, iOS and HarmonyOS, sharing requires microphone permission and stops when the app enters the background.
 
 **Version checks.** The desktop client retrieves release information after startup. After connecting and receiving the remote host's version, the iOS and Android clients retrieve the latest desktop release information to suggest updates. These requests do not contain device IDs or the remote host's version, but the service processes network information necessary to complete the request.
 

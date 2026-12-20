@@ -436,8 +436,10 @@ struct Transport::Impl {
             // it does not authenticate this certificate's device identity.
             const bool valid = X509_STORE_CTX_get_error_depth(store) == 0 &&
                                VerifyLanCertificate(certificate);
+            // Mobile controllers also need a stable identity for microphone
+            // preferences when a numeric address is reassigned.
+            if (valid) c->peer_fingerprint = CertificateFingerprint(certificate);
             if (valid && c->state->logical) {
-              c->peer_fingerprint = CertificateFingerprint(certificate);
               if (c->peer_fingerprint.empty()) {
                 c->state->error = "FingerprintMissing";
                 return false;

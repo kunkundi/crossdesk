@@ -216,6 +216,7 @@ struct RemoteSession {
   enum class MicrophoneUi { off, waiting, sending, busy, remote_error, local_error, connection_error };
   MicrophoneUi microphone_ui_ = MicrophoneUi::off;  // UI thread.
   std::atomic<bool> microphone_supported_{false};
+  std::atomic<bool> microphone_restore_pending_{false};
   std::mutex microphone_reply_mutex_;
   uint32_t microphone_request_id_ = 0;
   std::optional<MicrophoneState> microphone_reply_;

@@ -2,6 +2,7 @@ package cn.crossdesk.mobile;
 
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +56,7 @@ final class NativeSession implements AutoCloseable {
     private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "CrossDesk RTC"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
+    private final SharedPreferences settings;
     private final String cacheDirectory;
     private volatile Listener listener;
     final ClipboardSync clipboardSync;
@@ -237,12 +239,31 @@ final class NativeSession implements AutoCloseable {
     }
     boolean supportsMicrophone, microphoneSharing;
     private boolean windowsMicrophone;
+    private boolean microphoneRestorePending = true;
     private volatile long microphoneRequest;
     private long nextMicrophoneRequest;
     boolean microphonePending() { return microphoneRequest != 0; }
 
+    private String microphoneIdentity() { return direct ? verifiedKey : remote; }
+
+    void restoreMicrophoneIfReady() {
+        if (!microphoneRestorePending || !connected || !supportsMicrophone) return;
+        microphoneRestorePending = false;
+        String identity = microphoneIdentity();
+        if (identity.isEmpty() || !identity.equals(settings.getString(RecentConnections.microphoneKey(scope, remote), null))) return;
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
+            microphonePermission(beginMicrophone(), true);
+    }
+
+    void disableMicrophone() {
+        stopMicrophone();
+        settings.edit().remove(RecentConnections.microphoneKey(scope, remote)).apply();
+    }
+
     long beginMicrophone() {
-        if (closed || !connected || viewOnly || !supportsMicrophone) return 0;
+        if (closed || !connected || viewOnly || !supportsMicrophone || microphonePending()) return 0;
+        microphoneRestorePending = false;
         nextMicrophoneRequest = nextMicrophoneRequest % 0xffffffffL + 1;
         microphoneRequest = nextMicrophoneRequest;
         listener.microphoneChanged();
@@ -268,6 +289,7 @@ final class NativeSession implements AutoCloseable {
         if (delay > 0) RTC.schedule(() -> tickMicrophone(request), delay, TimeUnit.MILLISECONDS);
     }
     void stopMicrophone() {
+        microphoneRestorePending = false;
         if (microphoneRequest == 0) return;
         microphoneRequest = 0;
         microphoneSharing = false;
@@ -362,11 +384,10 @@ final class NativeSession implements AutoCloseable {
                 this::sendAutomaticClipboard, error -> this.listener.controlFeedback(error));
         cacheDirectory = this.context.getCacheDir().getAbsolutePath();
         this.host = host; this.port = port; this.remote = remote; this.password = password;
-        forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean(FORCE_RELAY_PREFERENCE, false);
-        proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean(SESSION_PROXY_PREFERENCE, false);
-        signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
+        settings = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        forceRelay = settings.getBoolean(FORCE_RELAY_PREFERENCE, false);
+        proxyRemoteSession = settings.getBoolean(SESSION_PROXY_PREFERENCE, false);
+        signalingProxy = settings.getString(PROXY_PREFERENCE, "");
         timeout = () -> fail(remote.isEmpty() ? L10n.tr("服务器连接超时，请检查服务器地址和网络")
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
         direct = remote.contains(":");
@@ -544,9 +565,11 @@ final class NativeSession implements AutoCloseable {
                     ui(() -> windowsUnlockEvent(event));
                 } else if (type == 12) {
                     ui(() -> {
-                        if (event.optLong("request") != microphoneRequest) return;
+                        if (!microphonePending() || event.optLong("request") != microphoneRequest) return;
                         microphoneSharing = event.optBoolean("sharing");
                         if (!microphoneSharing) microphoneRequest = 0;
+                        else if (!microphoneIdentity().isEmpty())
+                            settings.edit().putString(RecentConnections.microphoneKey(scope, remote), microphoneIdentity()).apply();
                         listener.microphoneChanged();
                         String error = event.optString("error");
                         if (!error.isEmpty()) listener.controlFeedback(L10n.tr(error));
@@ -590,7 +613,7 @@ final class NativeSession implements AutoCloseable {
                             listener.disconnectLockChanged();
                             supportsMicrophone = info.optBoolean("supports_microphone");
                             windowsMicrophone = "windows".equals(info.optString("platform"));
-                            if (!supportsMicrophone) stopMicrophone();
+                            if (!supportsMicrophone && microphonePending()) stopMicrophone();
                         }
                         if (event.optInt("type", -1) == 23) {
                             completeDisconnectLock(event.optLong("request_id"), event.optBoolean("accepted"));

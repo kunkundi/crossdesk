@@ -3,15 +3,19 @@
 namespace crossdesk {
 
 void GuiRuntime::ResetRemoteServiceStatus(RemoteSession& props) {
+  const bool interactive = props.connection_status_ == MiniRtcConnectionConnected &&
+      props.stream_window_open_ && !props.view_only_ && !props.wall_managed_;
+  const auto toolbar = interactive
+      ? remote_display_settings_.GetToolbarPreferences(props.device_preference_key_)
+      : ToolbarPreferences{};
+  props.microphone_restore_pending_ = toolbar.microphone;
   {
     std::lock_guard lock(props.privacy_status_mutex_);
     props.privacy_status_ = {};
     props.privacy_status_received_ = false;
     props.privacy_desktop_available_ = true;
     props.privacy_request_ = {};
-    props.privacy_restore_pending_ = props.connection_status_ == MiniRtcConnectionConnected &&
-        props.stream_window_open_ && !props.view_only_ && !props.wall_managed_ &&
-        remote_display_settings_.GetToolbarPreferences(props.device_preference_key_).privacy_screen;
+    props.privacy_restore_pending_ = toolbar.privacy_screen;
     props.privacy_status_tick_ = 0;
   }
   std::lock_guard lock(props.remote_version_mutex_);

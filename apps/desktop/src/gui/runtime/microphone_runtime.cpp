@@ -27,11 +27,14 @@ int SendMicrophoneRequest(gui_detail::RemoteSession& session, MicrophoneControl 
 }  // namespace
 
 void GuiRuntime::ToggleMicrophone(const std::shared_ptr<RemoteSession>& session) {
+  if (!session) return;
+  session->microphone_restore_pending_ = false;
   if (microphone_target_ == session) {
     StopMicrophone();
+    SaveToolbarPreference(*session, &ToolbarPreferences::microphone, false);
     return;
   }
-  if (!session || session->view_only_ || session->closing_ || !session->stream_window_open_ ||
+  if (session->view_only_ || session->closing_ || !session->stream_window_open_ ||
       !session->microphone_supported_ || session->connection_status_ != MiniRtcConnectionConnected)
     return;
 
@@ -120,7 +123,7 @@ void GuiRuntime::TickMicrophone() {
   const auto session = microphone_target_;
   if (!session) return;
   using Ui = RemoteSession::MicrophoneUi;
-  if (!session->microphone_supported_ || !session->stream_window_open_ ||
+  if (!session->microphone_supported_ || session->view_only_ || !session->stream_window_open_ ||
       session->closing_ || session->connection_status_ != MiniRtcConnectionConnected) {
     StopMicrophone();
     return;
@@ -164,6 +167,7 @@ void GuiRuntime::TickMicrophone() {
     return;
   }
   const auto wire_id = events->WireId(session->remote_id_);
+  const bool was_sending = session->microphone_ui_ == Ui::sending;
   bool sent = true;
   const bool captured = microphone_capture_.Drain([&](const char* samples, size_t size) {
     if (!sent) return;
@@ -175,6 +179,8 @@ void GuiRuntime::TickMicrophone() {
                                     wire_id.data(), wire_id.size()) == 0;
     if (sent) session->microphone_ui_ = Ui::sending;
   });
+  if (!was_sending && session->microphone_ui_ == Ui::sending)
+    SaveToolbarPreference(*session, &ToolbarPreferences::microphone, true);
   if (!captured) {
     LOG_WARN("Microphone recording stopped: {}", microphone_capture_.error());
     StopMicrophone(Ui::local_error);

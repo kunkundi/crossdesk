@@ -7136,11 +7136,17 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   stream->set_game_cursor_x(game_cursor_x);
   stream->set_audio_enabled(props->audio_capture_button_pressed_);
+#ifndef __OHOS__
+  const bool microphone_available = status == MiniRtcConnectionConnected && props->microphone_supported_;
+  stream->set_microphone_visible(microphone_available);
+  // Consume the restore once, even if another window already owns the microphone.
+  if (visible && microphone_available && props->microphone_restore_pending_ &&
+      props->microphone_restore_pending_.exchange(false) && !props->wall_managed_ &&
+      !props->view_only_ && !microphone_target_ && microphone_capture_.CanRestore())
+    ToggleMicrophone(props);
+#endif
   using MicUi = RemoteSession::MicrophoneUi;
   const auto mic = props->microphone_ui_;
-#ifndef __OHOS__
-  stream->set_microphone_visible(status == MiniRtcConnectionConnected && props->microphone_supported_);
-#endif
   stream->set_microphone_active(mic == MicUi::sending);
   stream->set_microphone_pending(mic == MicUi::waiting);
   stream->set_microphone_error(mic == MicUi::busy || mic == MicUi::remote_error ||
@@ -8894,6 +8900,7 @@ void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& se
       !gallery_group_control_id_.empty())
     ReleaseControl();
   if (view_only) {
+    session->microphone_restore_pending_ = false;
     if (microphone_target_ == session) StopMicrophone();
     session->clipboard_focused_ = false;
     session->legacy_display_input_.DiscardPending();

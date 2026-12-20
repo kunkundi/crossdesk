@@ -120,6 +120,8 @@ struct ConnectionHistory: Equatable {
 
     func account(for id: String) -> String { key + "/" + id }
 
+    func microphoneKey(for id: String) -> String { "crossdesk.mobile.microphone/" + account(for: id) }
+
     func thumbnailName(for id: String) -> String {
         "v2-" + Self.digest(account(for: id)) + ".jpg"
     }

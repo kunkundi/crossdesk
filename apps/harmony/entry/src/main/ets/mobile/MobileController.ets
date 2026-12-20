@@ -199,6 +199,9 @@ export class MobileController {
   releaseInput: () => void = () => {};
   dismissSessionPanel: () => void = () => {};
   private nextMicrophoneRequest: number = 0;
+  private microphoneRestorePending: boolean = false;
+  private microphoneKey: string = '';
+  private microphoneIdentity: string = '';
   private foreground: boolean = true;
   private context: common.UIAbilityContext;
   private timer: number = -1;
@@ -450,6 +453,8 @@ export class MobileController {
         (!bridge.mobileDirectEndpoint(this.state.remote) || !/^[A-Za-z0-9]{6}$/.test(password))) || !password || password.length > 128 || password.includes('@')) { this.toast(tr("请输入有效的访问密码")); return; }
     this.joinSent = false; this.connection++; this.connectingId = this.state.remote; this.pendingPassword = password;
     this.resolutionScope = this.scope();
+    this.microphoneKey = MobileStore.microphoneKey(this.resolutionScope, this.connectingId);
+    this.microphoneRestorePending = this.foreground && !this.state.viewOnly;
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
     this.state.keyboardProfile = ''; this.state.mappedKeys = []; this.state.mappedShortcuts = [];
@@ -540,28 +545,49 @@ export class MobileController {
     this.syncResolutions();
     this.syncPrivacy();
   }
+  private restoreMicrophoneIfReady(): void {
+    if (!this.microphoneRestorePending || !this.state.ready || !this.state.supportsMicrophone) return;
+    this.microphoneRestorePending = false;
+    try {
+      if (!this.microphoneIdentity || this.store.text(this.microphoneKey) !== this.microphoneIdentity) return;
+      const permission = abilityAccessCtrl.createAtManager().getSelfPermissionStatus('ohos.permission.MICROPHONE');
+      if (permission === abilityAccessCtrl.PermissionStatus.GRANTED) this.startMicrophone(false);
+    } catch { /* Only an explicit tap may request permission. */ }
+  }
   private stopMicrophone(): void {
+    this.microphoneRestorePending = false;
     if (this.state.microphoneRequest === 0) return;
     this.state.microphoneRequest = 0;
     this.state.microphoneSharing = false;
     this.send({ op: 'microphone', connection: this.connection, request: 0 });
   }
-  async toggleMicrophone(): Promise<void> {
-    if (this.state.microphoneRequest) { this.stopMicrophone(); return; }
-    if (!this.foreground || !this.state.ready || this.state.viewOnly || !this.state.supportsMicrophone) return;
+  toggleMicrophone(): void {
+    if (this.state.microphoneRequest) {
+      this.stopMicrophone();
+      try { this.store.remove(this.microphoneKey); } catch { this.toast(tr("保存失败，请重试")); }
+      return;
+    }
+    this.startMicrophone(true);
+  }
+  private async startMicrophone(requestPermission: boolean): Promise<void> {
+    if (this.state.microphoneRequest || !this.foreground || !this.state.consent || !this.state.ready ||
+        this.state.viewOnly || !this.state.supportsMicrophone) return;
+    this.microphoneRestorePending = false;
     this.nextMicrophoneRequest = this.nextMicrophoneRequest % 0xffffffff + 1;
     const request = this.nextMicrophoneRequest;
     this.state.microphoneRequest = request;
-    let granted = false;
-    try {
-      const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, ['ohos.permission.MICROPHONE']);
-      granted = result.authResults[0] === 0;
-    } catch {}
-    if (request !== this.state.microphoneRequest) return;
-    if (!granted) {
-      this.stopMicrophone();
-      this.toast(tr("无法使用本机麦克风。请检查默认输入设备和麦克风权限。"));
-      return;
+    if (requestPermission) {
+      let granted = false;
+      try {
+        const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, ['ohos.permission.MICROPHONE']);
+        granted = result.authResults[0] === 0;
+      } catch {}
+      if (request !== this.state.microphoneRequest) return;
+      if (!granted) {
+        this.stopMicrophone();
+        this.toast(tr("无法使用本机麦克风。请检查默认输入设备和麦克风权限。"));
+        return;
+      }
     }
     this.send({ op: 'microphone', connection: this.connection, request: request });
   }
@@ -1002,8 +1028,11 @@ export class MobileController {
     } else if (e.type === 'ended') this.end(e.reason ?? '');
     else if (e.type === 'windowsUnlock') this.windowsUnlockEvent(e);
     else if (e.type === 'data' && e.message) this.data(e.message as ControlData);
-    else if (e.type === 'microphone' && e.request === this.state.microphoneRequest) {
+    else if (e.type === 'microphone' && this.state.microphoneRequest !== 0 && e.request === this.state.microphoneRequest) {
       this.state.microphoneSharing = e.ok === true;
+      if (e.ok && this.microphoneIdentity) {
+        try { this.store.put(this.microphoneKey, this.microphoneIdentity); } catch { this.toast(tr("保存失败，请重试")); }
+      }
       if (!e.ok) this.state.microphoneRequest = 0;
       if (e.text) this.toast(tr(e.text));
     }
@@ -1171,6 +1200,8 @@ export class MobileController {
 
   private connected(fingerprint: string): void {
     this.state.ready = true; this.state.connecting = false; this.state.modal = ''; this.state.page = 'session';
+    this.microphoneIdentity = this.connectingId.includes(':') ? fingerprint : this.connectingId;
+    this.restoreMicrophoneIfReady();
     const device: RecentDevice = { id: this.connectingId, name: this.state.hostName || this.connectingId,
       platform: this.state.platform, remember: this.state.remember, preview: '', alias: '', groups: [] };
     const password = this.pendingPassword; this.pendingPassword = '';
@@ -1223,7 +1254,7 @@ export class MobileController {
       this.state.lockOnDisconnect = info.lock_on_disconnect;
       this.state.otherControllersConnected = info.other_controllers_connected === true;
       this.state.supportsMicrophone = info.supports_microphone === true;
-      if (!this.state.supportsMicrophone) this.stopMicrophone();
+      if (!this.state.supportsMicrophone && this.state.microphoneRequest) this.stopMicrophone();
       const textInput = info.supports_text_input === true;
       if (this.state.supportsTextInput !== textInput) this.release();
       this.state.supportsTextInput = textInput;
@@ -1234,6 +1265,7 @@ export class MobileController {
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
       this.waylandPointer = info.uses_wayland_pointer === true;
       this.state.platform = info.platform; this.loadKeyboardMapping(); this.state.hostName = info.host_name;
+      this.restoreMicrophoneIfReady();
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);

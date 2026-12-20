@@ -29,6 +29,13 @@ class MicrophoneCapture {
   MicrophoneCapture(const MicrophoneCapture&) = delete;
   MicrophoneCapture& operator=(const MicrophoneCapture&) = delete;
 
+  bool CanRestore() {
+#ifdef __APPLE__
+    return CheckPermission(false) == Permission::granted;
+#else
+    return true;
+#endif
+  }
   bool Start();
   bool Drain(const std::function<void(const char*, size_t)>& send);
   void Stop();
