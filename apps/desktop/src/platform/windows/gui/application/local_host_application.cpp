@@ -76,6 +76,8 @@ void GuiRuntime::SendLocalHostHello() {
           {"lan_controller", lan_controller}, {"clipboard_sync", clipboard_sync},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
           {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
+          {"privacy_screen_mode", static_cast<int>(config_center_->GetPrivacyScreenMode())},
+          {"privacy_picture", config_center_->GetPrivacyPicture()},
           {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}})) {
     reported_lan_controller_ = lan_controller;
     reported_clipboard_sync_ = clipboard_sync;
@@ -379,6 +381,12 @@ void GuiApplication::TickLocalHost() {
           if (op == "hello") {
             frontend_auto_display_off_ = message.value("privacy_display_off", false) &&
                                          message.value("privacy_on_connect", false);
+#if defined(_WIN32) || defined(__APPLE__)
+            if (message.contains("privacy_screen_mode"))
+              config_center_->AdoptPrivacyPresentation(
+                  static_cast<PrivacyScreenMode>(message.value("privacy_screen_mode", 0)),
+                  message.value("privacy_picture", config_center_->GetPrivacyPicture()));
+#endif
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),
                 message.value("privacy_requested", true));
           }
@@ -574,6 +582,12 @@ void GuiApplication::TickLocalHost() {
           if (ok) {
             frontend_auto_display_off_ = message.value("privacy_display_off", false) &&
                                          message.value("privacy_on_connect", false);
+#if defined(_WIN32) || defined(__APPLE__)
+            if (message.contains("privacy_screen_mode"))
+              config_center_->AdoptPrivacyPresentation(
+                  static_cast<PrivacyScreenMode>(message.value("privacy_screen_mode", 0)),
+                  message.value("privacy_picture", config_center_->GetPrivacyPicture()));
+#endif
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),
                                            host_cursor_preference_);
             ok = PublishSharedIdentity(true);

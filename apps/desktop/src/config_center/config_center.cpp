@@ -346,6 +346,9 @@ int ConfigCenter::Load(LoadMode mode) {
   if (ini_->GetBoolValue(section_, "privacy_display_off", false)) {
     privacy_mode = IsPrivacyScreenModeSupported(PrivacyScreenMode::display_off)
                        ? PrivacyScreenMode::display_off : PrivacyScreenMode::black;
+  } else if (ini_->GetBoolValue(section_, "privacy_picture_mode", false)) {
+    privacy_mode = IsPrivacyScreenModeSupported(PrivacyScreenMode::picture)
+                       ? PrivacyScreenMode::picture : PrivacyScreenMode::cover;
   } else if (ini_->GetBoolValue(section_, "privacy_black_screen", false)) {
     privacy_mode = PrivacyScreenMode::black;
   }
@@ -353,7 +356,19 @@ int ConfigCenter::Load(LoadMode mode) {
 #elif defined(__linux__) && !defined(__OHOS__)
   persist_config_migration |= ini_->Delete(section_, "privacy_black_screen");
   persist_config_migration |= ini_->Delete(section_, "privacy_display_off");
+  persist_config_migration |= ini_->Delete(section_, "privacy_picture_mode");
 #endif
+  {
+    const char* picture = ini_->GetValue(section_, "privacy_picture", "");
+    auto selection = NormalizePrivacyPictureSelection(picture ? picture : "");
+    std::error_code picture_error;
+    if (selection == "custom" &&
+        !std::filesystem::is_regular_file(
+            PrivacyPictureCustomPath(config_path_.parent_path()), picture_error))
+      selection = DefaultPrivacyPictureSelection();
+    std::lock_guard lock(privacy_picture_mutex_);
+    privacy_picture_ = selection;
+  }
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
 #ifdef _WIN32
   capture_all_audio_outputs_.store(ini_->GetBoolValue(section_, "capture_all_audio_outputs", false));
@@ -539,8 +554,10 @@ int ConfigCenter::Save() {
 #if defined(_WIN32) || defined(__APPLE__)
   const auto privacy_mode = GetPrivacyScreenMode();
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
+  ini_->SetBoolValue(section_, "privacy_picture_mode", privacy_mode == PrivacyScreenMode::picture);
   ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
 #endif
+  ini_->SetValue(section_, "privacy_picture", GetPrivacyPicture().c_str());
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
 #ifdef _WIN32
   ini_->SetBoolValue(section_, "capture_all_audio_outputs", capture_all_audio_outputs_.load());
@@ -1166,6 +1183,30 @@ bool ConfigCenter::IsPrivacyLocalUnlockAllowed() const {
   return privacy_local_unlock_allowed_.load();
 }
 
+std::string ConfigCenter::GetPrivacyPicture() const {
+  std::lock_guard lock(privacy_picture_mutex_);
+  return privacy_picture_;
+}
+
+int ConfigCenter::SetPrivacyPicture(const std::string& selection) {
+  if (!IsValidPrivacyPictureSelection(selection)) return -1;
+  {
+    std::lock_guard lock(privacy_picture_mutex_);
+    if (privacy_picture_ == selection) return 0;
+  }
+  if (StoreValues({{"privacy_picture", selection}}) != 0) return -1;
+  {
+    std::lock_guard lock(privacy_picture_mutex_);
+    privacy_picture_ = selection;
+  }
+  return 0;
+}
+
+std::filesystem::path ConfigCenter::GetPrivacyPicturePath() const {
+  return ResolvePrivacyPicturePath(config_path_.parent_path(),
+                                   GetPrivacyPicture());
+}
+
 #ifdef __APPLE__
 int ConfigCenter::SetAutoVirtualDisplay(bool enabled) {
   if (auto_virtual_display_.load() == enabled) return 0;
@@ -1187,10 +1228,19 @@ int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
   if (GetPrivacyScreenMode() == mode) return 0;
   if (!IsPrivacyScreenModeSupported(mode)) return -1;
   if (StoreValues({{"privacy_black_screen", mode == PrivacyScreenMode::black ? "true" : "false"},
+                   {"privacy_picture_mode", mode == PrivacyScreenMode::picture ? "true" : "false"},
                    {"privacy_display_off", mode == PrivacyScreenMode::display_off ? "true" : "false"}}) != 0)
     return -1;
   privacy_screen_mode_.store(mode);
   return 0;
+}
+
+void ConfigCenter::AdoptPrivacyPresentation(PrivacyScreenMode mode,
+                                            const std::string& picture) {
+  if (!IsPrivacyScreenModeSupported(mode)) return;
+  privacy_screen_mode_.store(mode);
+  std::lock_guard lock(privacy_picture_mutex_);
+  privacy_picture_ = NormalizePrivacyPictureSelection(picture);
 }
 #endif
 

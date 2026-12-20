@@ -69,6 +69,7 @@
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
+#include "runtime/privacy_picture.h"
 #include "runtime/display_window_frame.h"
 #if _WIN32
 #include <windows.h>
@@ -1675,6 +1676,8 @@ struct GuiApplication::SlintUi {
   gallery::PreviewResolutionDebouncer recent_preview_resolution;
   gallery::PreviewResolution recent_preview_size;
   std::unordered_map<std::string, slint::Image> recent_preview_images;
+  std::vector<PrivacyPictureOption> privacy_picture_options;
+  std::unordered_map<std::string, slint::Image> privacy_picture_previews;
   std::optional<std::string> recent_group_filter;
   std::vector<std::string> recent_filter_groups;
   slint::Timer timer;
@@ -1800,6 +1803,14 @@ int GuiApplication::Run(bool login_launch) {
                                      "announcement_reads");
   if (!config_center_)
     config_center_ = std::make_unique<ConfigCenter>(path_manager_->GetCachePath() / "config.ini");
+#if defined(_WIN32) || defined(__APPLE__)
+  {
+    std::string privacy_picture_error;
+    if (!EnsurePrivacyPicturePresets(path_manager_->GetCachePath(),
+                                     privacy_picture_error))
+      LOG_WARN("{}", privacy_picture_error);
+  }
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
   if (config_center_->IsIpDirectOnly() &&
       (HeadlessConsole::Instance().active() || std::getenv("CROSSDESK_HEADLESS_ACTIVE"))) {
@@ -2573,6 +2584,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   const auto& modes = kPrivacyScreenModes;
   const auto selected = std::find(std::begin(modes), std::end(modes), mode);
   main->set_privacy_mode_index(selected == std::end(modes) ? 0 : static_cast<int>(selected - modes));
+  main->set_privacy_picture_open(false);
+  RefreshPrivacyPictureOptions(false);
 #endif
 #if defined(__OHOS__)
   // The sandbox default is not the system desktop. Show the actual receive
@@ -3114,6 +3127,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_cancel_settings([this, main] {
     ResetSettingsUi(main->get_gallery_mode());
   });
+  main->on_choose_privacy_picture_file([this] { ChoosePrivacyPictureFile(); });
 #if defined(__OHOS__)
   main->on_refresh_autostart_status([] { RefreshHarmonyAutostartStatus(); });
 #endif
@@ -8362,6 +8376,16 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
+  const int picture_index = main->get_privacy_picture_index();
+  if (picture_index < 0 ||
+      picture_index >= static_cast<int>(ui_->privacy_picture_options.size()) ||
+      config_center_->SetPrivacyPicture(
+          ui_->privacy_picture_options[picture_index].selection) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
 #endif
   if (config_center_->SetDesktopRealtimeRateControl(main->get_desktop_realtime_rate_control()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
@@ -9446,8 +9470,100 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   keyboard_.SendWindowKey(virtual_key, pressed, shift, text == "\x13");
 }
 
+void GuiApplication::RefreshPrivacyPictureOptions(bool select_custom) {
+  if (!ui_ || !config_center_ || !path_manager_) return;
+  const auto config_dir = path_manager_->GetCachePath();
+  std::string preset_error;
+  if (!EnsurePrivacyPicturePresets(config_dir, preset_error))
+    LOG_WARN("{}", preset_error);
+  auto options = BuildPrivacyPictureOptions(config_dir);
+  const std::string selection = config_center_->GetPrivacyPicture();
+  int selected = 0;
+  if (select_custom) {
+    for (size_t i = 0; i < options.size(); ++i)
+      if (options[i].custom) selected = static_cast<int>(i);
+  } else {
+    for (size_t i = 0; i < options.size(); ++i)
+      if (options[i].selection == selection) selected = static_cast<int>(i);
+  }
+  std::vector<slint::SharedString> names;
+  std::vector<slint::Image> previews;
+  names.reserve(options.size());
+  previews.reserve(options.size());
+  auto& cache = ui_->privacy_picture_previews;
+  if (cache.size() > 16) cache.clear();
+  for (const auto& option : options) {
+    names.push_back(UiText(localization::Literal(
+        option.name_key, localization_language_index_)));
+    auto cached = cache.find(option.selection);
+    if (cached == cache.end()) {
+      std::vector<unsigned char> rgba;
+      int width = 0, height = 0;
+      bool decoded = false;
+      if (!option.custom) {
+        const std::string prefix = "preset:";
+        decoded = DecodePrivacyPresetPreview(
+            option.selection.substr(prefix.size()), 480, 270, &rgba, &width,
+            &height);
+      }
+      if (!decoded)
+        decoded = DecodePrivacyPicturePreview(option.path, 480, 270, &rgba,
+                                              &width, &height);
+      if (decoded && width > 0 && height > 0 &&
+          rgba.size() == static_cast<size_t>(width) * height * 4) {
+        slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(width, height);
+        std::memcpy(pixels.begin(), rgba.data(), rgba.size());
+        cached = cache.emplace(option.selection, slint::Image(std::move(pixels)))
+                     .first;
+      } else {
+        LOG_WARN("Could not decode privacy picture preview: {}", option.selection);
+      }
+    }
+    previews.push_back(cached != cache.end() ? cached->second : slint::Image{});
+  }
+  auto names_model =
+      std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(names));
+  auto previews_model =
+      std::make_shared<slint::VectorModel<slint::Image>>(std::move(previews));
+  for (auto* window : {ui_->main.operator->(), ui_->wall.operator->()}) {
+    window->set_privacy_picture_names(names_model);
+    window->set_privacy_picture_previews(previews_model);
+    window->set_privacy_picture_index(selected);
+    window->set_privacy_picture_error("");
+  }
+  ui_->privacy_picture_options = std::move(options);
+}
+
+void GuiApplication::ChoosePrivacyPictureFile() {
+  if (!ui_ || exit_ || !path_manager_) return;
+  const std::string title(
+      localization::Literal("选择本地图片…", localization_language_index_));
+  OpenFileDialog(title, [this](std::string path) {
+    if (path.empty() || !ui_ || exit_ || !path_manager_) return;
+    const auto result = ImportPrivacyPicture(PathFromUtf8(path),
+                                             path_manager_->GetCachePath());
+    if (result != PrivacyPictureImportResult::ok) {
+      const char* key = result == PrivacyPictureImportResult::unsupported_format
+          ? "仅支持 PNG 或 JPG 图片。"
+          : result == PrivacyPictureImportResult::too_large
+              ? "图片过大，请选择不超过 20 MB 的图片。"
+              : result == PrivacyPictureImportResult::write_failed
+                  ? "无法保存所选图片，请检查磁盘空间后重试。"
+                  : "无法读取所选图片。";
+      const auto message = UiText(
+          localization::Literal(key, localization_language_index_));
+      ui_->main->set_privacy_picture_error(message);
+      ui_->wall->set_privacy_picture_error(message);
+      return;
+    }
+    ui_->privacy_picture_previews.erase("custom");
+    RefreshPrivacyPictureOptions(true);
+  }, true);
+}
+
 void GuiApplication::OpenFileDialog(const std::string& title,
-                                   std::function<void(std::string)> completion) {
+                                   std::function<void(std::string)> completion,
+                                   bool images_only) {
   if (!ui_ || exit_) return;
   if (ui_->file_dialog_open) {
     completion({});
@@ -9462,10 +9578,13 @@ void GuiApplication::OpenFileDialog(const std::string& title,
     if (!exit_) completion(std::move(path));
   };
 #if defined(__APPLE__)
-  OpenNativeFileDialog(title, std::move(finished));
+  OpenNativeFileDialog(title, std::move(finished), images_only);
 #else
-  const char* path =
-      tinyfd_openFileDialog(title.c_str(), "", 0, nullptr, nullptr, 0);
+  static const char* image_patterns[] = {"*.png", "*.jpg", "*.jpeg"};
+  const char* path = tinyfd_openFileDialog(
+      title.c_str(), "", images_only ? 3 : 0,
+      images_only ? image_patterns : nullptr,
+      images_only ? "PNG / JPG" : nullptr, 0);
   finished(path ? path : "");
 #endif
 }

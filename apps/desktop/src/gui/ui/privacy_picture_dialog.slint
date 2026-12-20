@@ -1,0 +1,119 @@
+import { UiTheme } from "ui_theme.slint";
+import { SettingsDialog, SettingsButton } from "settings_controls.slint";
+import { WorkbenchStyle } from "workbench_controls.slint";
+import { ScrollView } from "std-widgets.slint";
+import { UiSurface } from "ui_surface.slint";
+import { ControlStyle } from "common.slint";
+
+export global PrivacyPictureStrings {
+    in-out property <string> title: "Choose a privacy picture";
+    in-out property <string> close: "Close";
+    in-out property <string> hint: "The picture is shown on this screen only while connected. Remote viewers still see the real desktop.";
+    in-out property <string> choose-local: "Choose local picture…";
+    in-out property <string> done: "Done";
+}
+
+export component PrivacyPictureDialog inherits Rectangle {
+    in property <[string]> names;
+    in property <[image]> previews;
+    in-out property <int> selected-index: 0;
+    in property <string> error;
+    callback close;
+    callback choose-file;
+    background: UiTheme.scrim(#15223835);
+    TouchArea { }
+    forward-focus: focus;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.close(); return accept; }
+            return reject;
+        }
+    }
+    dialog := SettingsDialog {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(560px, parent.width - 32px);
+        height: min(620px, parent.height - 32px);
+        min-width: 0px; max-width: parent.width - 32px;
+        min-height: 0px; max-height: parent.height - 32px;
+        title: PrivacyPictureStrings.title;
+        close-label: PrivacyPictureStrings.close;
+        close => { root.close(); }
+        ScrollView {
+            x: 24px; y: 64px;
+            width: parent.width - 48px;
+            height: parent.height - 136px;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: as-needed;
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: parent.visible-width; height: self.preferred-height;
+                spacing: 10px; padding: 0px;
+                for preview[index] in root.previews: Rectangle {
+                    height: 98px;
+                    border-radius: 10px;
+                    clip: true;
+                    background: index == root.selected-index
+                        ? UiTheme.accent-fill(#eef4ff) : UiTheme.surface;
+                    border-width: index == root.selected-index ? 2px : 1px;
+                    border-color: index == root.selected-index
+                        ? WorkbenchStyle.accent : UiSurface.edge;
+                    Rectangle {
+                        x: 6px; y: 6px; width: 152px; height: 82px;
+                        border-radius: 6px; clip: true;
+                        background: ControlStyle.disabled;
+                        Image {
+                            width: parent.width; height: parent.height;
+                            source: preview; image-fit: cover;
+                        }
+                    }
+                    Text {
+                        x: 174px; y: 0px;
+                        width: parent.width - 200px; height: parent.height;
+                        text: root.names[index];
+                        color: WorkbenchStyle.text;
+                        font-size: 13px;
+                        font-weight: index == root.selected-index ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.selected-index = index; }
+                    }
+                    accessible-role: button;
+                    accessible-label: root.names[index];
+                }
+                if root.error != "": Text {
+                    text: root.error;
+                    color: UiTheme.error-text(#c43c43);
+                    font-size: 12px; wrap: word-wrap;
+                }
+                Text {
+                    text: PrivacyPictureStrings.hint;
+                    color: WorkbenchStyle.muted;
+                    font-size: 11px; wrap: word-wrap;
+                    horizontal-alignment: left;
+                }
+            }
+        }
+        HorizontalLayout {
+            x: 24px; y: parent.height - 56px;
+            width: parent.width - 48px; height: 32px;
+            spacing: 8px;
+            SettingsButton {
+                text: PrivacyPictureStrings.choose-local;
+                width: max(128px, self.label-width);
+                clicked => { root.choose-file(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            SettingsButton {
+                primary: true;
+                text: PrivacyPictureStrings.done;
+                width: 96px;
+                clicked => { root.close(); }
+            }
+        }
+    }
+}

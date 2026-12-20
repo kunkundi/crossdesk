@@ -66,7 +66,9 @@ void PrivacyController::SetText(const PrivacyScreenText& text) {
   std::lock_guard lock(mutex_);
   if (text_.unlock_hint == text.unlock_hint && text_.locked_hint == text.locked_hint &&
       text_.allow_local_unlock == text.allow_local_unlock &&
-      text_.black_screen == text.black_screen && text_.display_off == text.display_off) return;
+      text_.black_screen == text.black_screen && text_.picture == text.picture &&
+      text_.picture_path == text.picture_path &&
+      text_.display_off == text.display_off) return;
   if (text_.display_off != text.display_off && !engaged_.load()) last_capability_check_ = 0;
   text_ = text;
   text_pending_ = true;
@@ -245,6 +247,8 @@ void PrivacyController::Run(Factory factory) {
     };
     bool display_off = false;
     bool black_screen = false;
+    bool picture = false;
+    std::string picture_path;
     uint64_t isolated_since = 0;
     uint64_t activation_tick = 0;
     while (!quit_) {
@@ -315,6 +319,8 @@ void PrivacyController::Run(Factory factory) {
           const PrivacyScreenText text = text_;
           display_off = text.display_off;
           black_screen = text.black_screen;
+          picture = text.picture;
+          picture_path = text.picture_path;
           preparing_display_off_ = display_off;
           activation_tick = Now();
           isolated_since = 0;
@@ -334,13 +340,19 @@ void PrivacyController::Run(Factory factory) {
       }
       if (text_pending_ && backend_) {
         auto text = text_;
-        // Switching physical outputs takes effect on the next activation. Keep
-        // the current cover style while applying live unlock and language edits.
-        if (status_.overlay_active && text.display_off != display_off) {
+        // Switching physical outputs or a different cover style takes effect
+        // on the next activation. A replacement picture and live unlock or
+        // language edits are forwarded to the current cover.
+        if (status_.overlay_active &&
+            (text.display_off != display_off || text.picture != picture)) {
           text.display_off = display_off;
           text.black_screen = black_screen;
+          text.picture = picture;
+          text.picture_path = picture_path;
         } else {
           black_screen = text.black_screen;
+          picture = text.picture;
+          picture_path = text.picture_path;
         }
         text_pending_ = false;
         lock.unlock();

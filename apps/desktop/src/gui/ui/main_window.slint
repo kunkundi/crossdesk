@@ -2,6 +2,7 @@ import { UiTheme } from "ui_theme.slint";
 import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { TrustedDevicesDialog, TrustedDeviceEntry, TrustStrings } from "trusted_devices.slint";
+import { PrivacyPictureDialog, PrivacyPictureStrings } from "privacy_picture_dialog.slint";
 import { ControllerEntry, ServerPanel, ServerStrings } from "server_window.slint";
 import { LanStrings } from "lan_strings.slint";
 import { SpecialSponsorStrip, SponsorDirectory } from "sponsor_strip.slint";
@@ -242,6 +243,8 @@ export global UiStrings {
     in-out property <string> privacy-local-unlock: "Allow privacy screen unlock while controlled";
     in-out property <string> auto-virtual-display: "Create a virtual display when no monitor is connected";
     in-out property <string> privacy-mode: "Privacy screen mode";
+    in-out property <string> privacy-picture: "Privacy picture";
+    in-out property <string> privacy-picture-choose: "Choose picture";
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> capture-all-audio-outputs: "Capture all audio outputs";
     in-out property <string> capture-all-audio-outputs-hint;
@@ -1109,6 +1112,12 @@ export component MainWindow inherits Window {
     in property <[string]> privacy-mode-options;
     in property <[bool]> privacy-modes-enabled;
     in-out property <int> privacy-mode-index: 0;
+    in property <int> privacy-picture-mode-index: -1;
+    in property <[string]> privacy-picture-names;
+    in property <[image]> privacy-picture-previews;
+    in-out property <int> privacy-picture-index: 0;
+    in-out property <bool> privacy-picture-open: false;
+    in-out property <string> privacy-picture-error: "";
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
     in-out property <bool> trusted-devices-only: false;
@@ -1162,6 +1171,7 @@ export component MainWindow inherits Window {
     callback recent-delete(string);
     callback save-settings() -> bool;
     callback cancel-settings;
+    callback choose-privacy-picture-file;
     callback refresh-autostart-status;
     in property <[string]> server-options;
     in-out property <int> server-index;
@@ -1429,6 +1439,7 @@ export component MainWindow inherits Window {
             root.dialog-focus-pending = true;
         } else {
             root.autostart-guide-open = false;
+            root.privacy-picture-open = false;
         }
     }
 
@@ -4004,7 +4015,9 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 6 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 6 + (root.privacy-mode-options.length > 0 ? 1 : 0)
+                + (root.privacy-mode-index == root.privacy-picture-mode-index ? 1 : 0)
+                + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
@@ -4045,6 +4058,27 @@ export component MainWindow inherits Window {
                                     model: root.privacy-mode-options;
                                     enabled-options: root.privacy-modes-enabled;
                                     current-index <=> root.privacy-mode-index;
+                                }
+                            }
+                            if root.privacy-mode-index == root.privacy-picture-mode-index: SettingsRow {
+                                label: UiStrings.privacy-picture;
+                                label-reserve: picture-button.width + 98px;
+                                picture-button := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: max(104px, self.label-width); height: 28px;
+                                    text: UiStrings.privacy-picture-choose;
+                                    clicked => { root.privacy-picture-open = true; root.privacy-picture-error = ""; }
+                                }
+                                if root.privacy-picture-previews.length > 0 && root.privacy-picture-index >= 0 && root.privacy-picture-index < root.privacy-picture-previews.length: Rectangle {
+                                    x: picture-button.x - self.width - 8px; y: 5px;
+                                    width: 54px; height: 26px;
+                                    border-radius: 4px; clip: true;
+                                    background: ControlStyle.disabled;
+                                    Image {
+                                        width: parent.width; height: parent.height;
+                                        source: root.privacy-picture-previews[root.privacy-picture-index];
+                                        image-fit: cover;
+                                    }
                                 }
                             }
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
@@ -4259,6 +4293,16 @@ export component MainWindow inherits Window {
         pairing-input <=> root.trust-pairing-input;
         close => { root.trust-action("close", "", ""); root.trusted-devices-open = false; }
         action(action, id, key) => { root.trust-action(action, id, key); }
+    }
+
+    if root.privacy-picture-open: PrivacyPictureDialog {
+        z: 52;
+        names: root.privacy-picture-names;
+        previews: root.privacy-picture-previews;
+        selected-index <=> root.privacy-picture-index;
+        error: root.privacy-picture-error;
+        close => { root.privacy-picture-open = false; }
+        choose-file => { root.choose-privacy-picture-file(); }
     }
 
     if root.self-host-settings-open: Rectangle {

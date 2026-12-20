@@ -209,7 +209,8 @@ class Windows {
             InterlockedCompareExchange(&self->shared_->cover_style, 0, 0));
         const wchar_t* hint = style == PrivacyCoverStyle::unlock_hint
             ? self->shared_->unlock_hint : self->shared_->locked_hint;
-        if (!DrawPrivacyCover(dc, rect, PrivacyWindowDpi(hwnd), module, hint, style)) {
+        if (!DrawPrivacyCover(dc, rect, PrivacyWindowDpi(hwnd), module, hint,
+                              style, self->shared_->picture_path)) {
           self->paint_failed_ = true;
           self->Fail(L"Paint privacy screen");
         }

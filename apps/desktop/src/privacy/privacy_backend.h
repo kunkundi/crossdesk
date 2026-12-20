@@ -17,6 +17,10 @@ struct PrivacyScreenText {
   std::string locked_hint = "Privacy screen is on. Local unlocking is disabled.";
   bool allow_local_unlock = true;
   bool black_screen = false;
+  bool picture = false;  // Paint picture_path instead of the branded/black cover.
+  // UTF-8 path to a validated picture. Selected when starting privacy and
+  // held until recovery, like the cover mode.
+  std::string picture_path;
   bool display_off = false;  // Selected when starting privacy; held until recovery.
 };
 

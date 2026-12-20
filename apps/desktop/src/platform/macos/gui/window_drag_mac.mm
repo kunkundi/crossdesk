@@ -486,6 +486,7 @@ struct FileDialogRequest {
   std::string title;
   std::function<void(std::string)> completion;
   std::string filename;
+  bool images_only = false;
 };
 std::shared_ptr<FileDialogRequest> file_dialog_request;
 NSSavePanel *file_dialog = nil;
@@ -981,13 +982,14 @@ void PrepareNativeFileDialog() {
 }
 
 void OpenNativeFileDialog(const std::string& title,
-                          std::function<void(std::string)> completion) {
+                          std::function<void(std::string)> completion,
+                          bool images_only) {
   if (file_dialog_request) {
     completion({});
     return;
   }
   const auto request = std::make_shared<FileDialogRequest>(
-      FileDialogRequest{title, std::move(completion)});
+      FileDialogRequest{title, std::move(completion), {}, images_only});
   file_dialog_request = request;
   // Leave the current Slint callback before AppKit creates or shows the panel.
   // runModal would let display-link callbacks reenter Slint's timer dispatch.
@@ -996,6 +998,8 @@ void OpenNativeFileDialog(const std::string& title,
     NSOpenPanel *panel = prepared_file_dialog ?: CreateFileDialog();
     prepared_file_dialog = nil;
     file_dialog = panel;
+    panel.allowedContentTypes = request->images_only
+        ? @[UTTypePNG, UTTypeJPEG] : @[];
 
     NSString *prompt =
         [[NSString alloc] initWithBytes:request->title.data()
