@@ -1,4 +1,5 @@
 local wayland_keyboard_patch = path.join(os.scriptdir(), "patches/0.30.13-wayland-keyboard-observer.patch")
+local x11_window_state_patch = path.join(os.scriptdir(), "patches/1.19.1-x11-window-state.patch")
 
 package("slint")
     set_homepage("https://slint.dev")
@@ -70,6 +71,7 @@ package("slint")
     end
     if is_plat("linux") then
         add_configs("wayland_keyboard_observer", {description = "Observe focused Wayland keyboard events in dispatch order", default = true, type = "boolean", readonly = true})
+        add_configs("x11_window_state", {description = "Track X11 minimize and restore notifications", default = true, type = "boolean", readonly = true})
     end
     if is_plat("windows") then
         add_configs("redraw_after_map", {description = "Redraw Win32 windows after first show and tray restore", default = true, type = "boolean", readonly = true})
@@ -137,8 +139,14 @@ package("slint")
                 os.cp(path.join(package:resourcedir("winit"), "winit-0.30.13"), "crossdesk-winit")
             end
         end
-        if package:is_plat("linux") and not os.isfile("crossdesk-winit/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs") then
-            os.vrunv("git", {"apply", "--directory=crossdesk-winit", wayland_keyboard_patch})
+        if package:is_plat("linux") then
+            if not os.isfile("crossdesk-winit/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs") then
+                os.vrunv("git", {"apply", "--directory=crossdesk-winit", wayland_keyboard_patch})
+            end
+            -- This patch spans Slint and the local winit source copied above.
+            if not io.readfile("crossdesk-winit/src/event.rs"):find("X11WindowStateChanged", 1, true) then
+                os.vrunv("git", {"apply", x11_window_state_patch})
+            end
         end
         if package:is_plat("windows") then
             -- Winit 0.30.13 tests the zero-valued MOUSE_MOVE_RELATIVE flag. Absolute

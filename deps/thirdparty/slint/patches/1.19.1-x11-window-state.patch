@@ -1,0 +1,84 @@
+diff --git a/crossdesk-winit/src/event.rs b/crossdesk-winit/src/event.rs
+--- a/crossdesk-winit/src/event.rs
++++ b/crossdesk-winit/src/event.rs
+@@ -424,6 +424,9 @@
+     /// [`padding`]: https://developer.mozilla.org/en-US/docs/Web/CSS/padding
+     /// [`transform`]: https://developer.mozilla.org/en-US/docs/Web/CSS/transform
+     Occluded(bool),
++
++    /// The X11 window manager changed or removed this window's _NET_WM_STATE.
++    X11WindowStateChanged,
+ 
+     /// Emitted when a window should be redrawn.
+     ///
+diff --git a/crossdesk-winit/src/platform_impl/linux/x11/event_processor.rs b/crossdesk-winit/src/platform_impl/linux/x11/event_processor.rs
+--- a/crossdesk-winit/src/platform_impl/linux/x11/event_processor.rs
++++ b/crossdesk-winit/src/platform_impl/linux/x11/event_processor.rs
+@@ -853,7 +853,13 @@
+         let atoms = wt.x_connection().atoms();
+         let atom = xev.atom as xproto::Atom;
+ 
+-        if atom == xproto::Atom::from(xproto::AtomEnum::RESOURCE_MANAGER)
++        if atom == atoms[_NET_WM_STATE] {
++            let event = Event::WindowEvent {
++                window_id: mkwid(xev.window as xproto::Window),
++                event: WindowEvent::X11WindowStateChanged,
++            };
++            callback(&self.target, event);
++        } else if atom == xproto::Atom::from(xproto::AtomEnum::RESOURCE_MANAGER)
+             || atom == atoms[_XSETTINGS_SETTINGS]
+         {
+             self.process_dpi_change(&mut callback);
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -1318,15 +1318,18 @@
+         self.renderer().as_core_renderer().mark_dirty_region(logical_rect.into());
+     }
+ 
+-    pub fn window_state_event(&self) {
+-        let Some(winit_window) = self.winit_window_or_none.borrow().as_window() else { return };
+-
++    fn sync_minimized(&self, winit_window: &winit::window::Window) {
+         if let Some(minimized) = winit_window.is_minimized() {
+             self.minimized.set(minimized);
+             if minimized != self.window().is_minimized() {
+                 self.window().set_minimized(minimized);
+             }
+         }
++    }
++
++    pub fn window_state_event(&self) {
++        let Some(winit_window) = self.winit_window_or_none.borrow().as_window() else { return };
++        self.sync_minimized(&winit_window);
+ 
+         // The method winit::Window::is_maximized returns false when the window
+         // is minimized, even if it was previously maximized. We have to ensure
+@@ -1500,6 +1503,17 @@
+             self.shared_backend_data.flush_pending_mouse_move();
+         }
+ 
++        // XWayland may clear HIDDEN after the last resize or visibility event.
++        // Some compositors only return focus without changing _NET_WM_STATE.
++        if matches!(event, WinitWindowEvent::X11WindowStateChanged | WinitWindowEvent::Focused(true))
++        {
++            let was_minimized = self.window().is_minimized();
++            self.sync_minimized(winit_window);
++            if was_minimized && !self.window().is_minimized() {
++                self.request_redraw_now();
++            }
++        }
++
+         match event {
+             WinitWindowEvent::RedrawRequested => self.draw()?,
+             WinitWindowEvent::Resized(size) => {
+@@ -2032,8 +2046,7 @@
+         self.touch_finger_ids.borrow().has_active_touches()
+     }
+ 
+-    /// Asks the windowing system and updates `Window::is_minimized()` to match,
+-    /// because winit's X11 backend emits no event when the window manager minimizes a window.
++    /// Asks the windowing system and updates `Window::is_minimized()` to match.
+     pub(crate) fn is_minimized_on_screen(&self) -> bool {
+         let minimized =
+             self.winit_window().is_some_and(|window| window.is_minimized() == Some(true));
