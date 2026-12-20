@@ -264,7 +264,7 @@ The task list shows transfer status and progress, with controls to cancel unfini
 
 After connecting, open **Video settings** (the sliders icon) to change quality (low, medium, or high) and target frame rate. Updated hosts automatically adjust video resolution and frame rate as network conditions and encoder load change. Hosts with high frame rate support offer **30 / 60 / 120 / 144 FPS**. Older hosts with live video settings offer 30 / 60 FPS. The visible frame rate depends on how often the content changes, both displays’ refresh rates, encoding and decoding performance, and network conditions.
 
-Regular desktop sessions have no fixed minimum video resolution. The host aims to maintain medium encoding quality independently of the selected video preset. On slow connections, it can lower the frame rate or resolution or increase compression to keep the picture updating. DeskHub previews adapt to their own size and bandwidth limits.
+In regular desktop sessions, the host adapts resolution and frame rate to network conditions. It keeps the shorter edge of each display’s video at or above 540 pixels. Smaller sources keep their original size. Encoder and receiver limits still apply. The host aims for at least medium encoding quality regardless of the selected video preset. At the resolution limit, the host can still reduce the frame rate or increase compression. DeskHub previews follow their own size and bandwidth limits without either minimum.
 
 The desktop controller remembers the quality and target frame rate confirmed by each host. For example, choosing 120 FPS requests that rate again after a reconnect or controller restart. A host that supports only 30 / 60 FPS receives a request for at most 60 FPS.
 

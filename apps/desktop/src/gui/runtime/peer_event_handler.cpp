@@ -492,9 +492,9 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       if (!runtime->UsesHostMirror(remote_id)) {
         const auto wire_id = handler->WireId(remote_id);
         const auto preview = runtime->preview_subscriptions_.Get(remote_id);
-        if (!PreviewSubscriptions::ApplyQualityTarget(
+        if (!PreviewSubscriptions::ApplyVideoMinimums(
                 handler->BoundPeer(runtime->peer_), wire_id, preview))
-          LOG_WARN("Could not set desktop video quality target");
+          LOG_WARN("Could not set desktop video minimums");
       }
       if (connected_at <= 0) connected_at = std::time(nullptr);
       runtime->BeginDisplayResolutionStartup(remote_id, handler);

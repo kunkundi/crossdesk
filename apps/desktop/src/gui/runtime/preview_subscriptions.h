@@ -23,15 +23,17 @@ namespace crossdesk {
 class PreviewSubscriptions {
 public:
   using Clock = std::chrono::steady_clock;
+  // MiniRTC clamps this per display to the source, viewport and codec limits.
+  static constexpr int kDesktopMinShortEdge = 540;
 
   // Interactive sessions also send subscriptions. Wall tiles can request
   // interactive FPS, but still carry a viewport or a shared bandwidth cap.
-  static bool ApplyQualityTarget(MiniRtcPeerPtr *peer, const std::string &wire_id,
+  static bool ApplyVideoMinimums(MiniRtcPeerPtr *peer, const std::string &wire_id,
                                  const std::optional<PreviewSubscription> &request) {
     const bool desktop = !request || (request->fps == 60 && !request->width &&
                                       !request->max_bitrate_bps.value_or(0));
     return MiniRtcUpdateVideoMinimums(
-               peer, wire_id.data(), wire_id.size(), /*min_short_edge=*/0,
+               peer, wire_id.data(), wire_id.size(), desktop ? kDesktopMinShortEdge : 0,
                desktop ? MiniRtcVideoQualityFloorMedium : MiniRtcVideoQualityFloorOff) == 0;
   }
 
