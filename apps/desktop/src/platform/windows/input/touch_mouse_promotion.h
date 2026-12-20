@@ -17,7 +17,7 @@ namespace crossdesk {
 
 // Windows can promote a primary touch or pen to mouse input after the target
 // processes WM_POINTER. The system supplies its own dwExtraInfo in that case.
-// Only one remote pen or finger can own the promoted left button at a time.
+// A primary finger can promote to a left click or a press-and-hold right click.
 // Never hold this lock across injection, hook chaining or other Windows calls.
 class TouchMousePromotion {
  public:
@@ -57,48 +57,53 @@ class TouchMousePromotion {
 
   // The hook thread reconciles a cancelled press or a missing promoted up
   // outside the callback. Pointer-aware targets never need a mouse release.
-  bool TakePendingRelease(ULONGLONG now) {
+  DWORD TakePendingReleaseFlags(ULONGLONG now) {
     std::lock_guard lock(mutex_);
     Expire(previous_, now);
     Expire(stroke_, now);
-    return std::exchange(release_pending_, false);
+    return std::exchange(pending_release_flags_, 0);
   }
 
   bool Accept(WPARAM message, const MSLLHOOKSTRUCT& mouse, ULONGLONG now) {
     // MI_WP_SIGNATURE is shared by touch and pen. Bit 7 distinguishes
     // the device, and the low seven bits identify the cursor.
+    const bool right = message == WM_RBUTTONDOWN || message == WM_RBUTTONUP;
     if (!(mouse.flags & LLMHF_INJECTED) ||
         (mouse.dwExtraInfo & 0xffffff00u) != 0xff515700u ||
-        (message != WM_MOUSEMOVE && message != WM_LBUTTONDOWN &&
+        (!right && message != WM_MOUSEMOVE && message != WM_LBUTTONDOWN &&
          message != WM_LBUTTONUP))
       return false;
 
     const POINTER_INPUT_TYPE type = (mouse.dwExtraInfo & 0x80u) ? PT_TOUCH : PT_PEN;
+    if (right && type != PT_TOUCH) return false;
     std::lock_guard lock(mutex_);
-    if (!stroke_ || release_pending_) return false;
+    if (!stroke_ || pending_release_flags_) return false;
     // MSLLHOOKSTRUCT timestamps use the low 32 bits of system uptime.
     // Keep the owner of a down. Use the device type to break timestamp ties
     // when a finger and a pen tap in the same tick.
     const bool prior = previous_ &&
-        (previous_->cursor || static_cast<LONG>(mouse.time - stroke_->start) < 0 ||
+        (previous_->press || static_cast<LONG>(mouse.time - stroke_->start) < 0 ||
          (mouse.time == stroke_->start && type != stroke_->type));
     auto& slot = prior ? previous_ : stroke_;
     auto& stroke = *slot;
     if (stroke.type != type) return false;
     const auto cursor = mouse.dwExtraInfo & 0x7fu;
-    if (stroke.cursor && *stroke.cursor != cursor) return false;
+    if (stroke.press && stroke.press->cursor != cursor) return false;
     // Allow delayed promotion at lift and one frame of motion still in flight.
     if (now - stroke.time > kPromotionDelayMs ||
         static_cast<LONG>(mouse.time - stroke.start) < 0 ||
         (!Near(mouse.pt, stroke.last) && !Near(mouse.pt, stroke.previous) &&
-         (stroke.cursor || !Near(mouse.pt, stroke.down))))
+         (stroke.press || !Near(mouse.pt, stroke.down))))
       return false;
-    if (message == WM_LBUTTONDOWN) {
-      if (stroke.cursor) return false;
+    if (message == WM_MOUSEMOVE) return true;
+    const DWORD release_flag = right ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP;
+    if (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN) {
+      if (stroke.press) return false;
       if (!prior) previous_.reset();
-      stroke.cursor = cursor;
-    } else if (message == WM_LBUTTONUP) {
-      if (!stroke.cursor || !stroke.lifted) return false;
+      stroke.press = Press{cursor, release_flag};
+    } else {
+      if (!stroke.press || stroke.press->release_flag != release_flag || !stroke.lifted)
+        return false;
       slot.reset();
     }
     return true;
@@ -114,6 +119,11 @@ class TouchMousePromotion {
     return dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1;
   }
 
+  struct Press {
+    ULONG_PTR cursor;
+    DWORD release_flag;
+  };
+
   struct Stroke {
     POINTER_INPUT_TYPE type;
     POINT down;
@@ -122,11 +132,11 @@ class TouchMousePromotion {
     DWORD start;
     ULONGLONG time;
     bool lifted = false;
-    std::optional<ULONG_PTR> cursor{};
+    std::optional<Press> press{};
   };
 
   void Retire(std::optional<Stroke>& stroke) {
-    if (stroke && stroke->cursor) release_pending_ = true;
+    if (stroke && stroke->press) pending_release_flags_ |= stroke->press->release_flag;
     stroke.reset();
   }
 
@@ -143,7 +153,7 @@ class TouchMousePromotion {
 
   std::mutex mutex_;
   bool enabled_ = false;
-  bool release_pending_ = false;
+  DWORD pending_release_flags_ = 0;
   std::optional<Stroke> previous_;
   std::optional<Stroke> stroke_;
 };
