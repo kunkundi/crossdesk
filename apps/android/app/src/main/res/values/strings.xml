@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"Pull down to refresh"</string>
     <string name="text_37772187ab854191" formatted="false">"Loss Rate"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"Medium"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"Prioritizes keeping the picture smooth, and will reduce resolution more aggressively when bandwidth or encoding pressure is high."</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"Low"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"Using a custom server"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"Save password"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"Close"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"Close control bar"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"Disable privacy screen"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"Balances clarity and smoothness, only gradually reducing resolution under constant pressure."</string>
     <string name="text_b92421822c213c2b" formatted="false">"Resolution"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"Delete"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"Delete announcement"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"Fill in the host name or IPv4 address, without protocol and path"</string>
     <string name="text_473400815c0f687d" formatted="false">"Sound"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"Copy remote text"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"Always maintain a higher resolution and reduce the frame rate to ensure picture clarity when bandwidth is insufficient."</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"Media encryption"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"Letters &amp; numbers"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"Secure storage or certificate initialization failed, please try again or clear application data"</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"Connected "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"Connected to server"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"Frame rate"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"Smooth"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"Balanced"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"The license file in the application is missing or damaged, please reinstall the application."</string>
     <string name="text_3f2904435942cc0f" formatted="false">"The development version contains modifications that have not yet been released. The following link is the source code of the basic version."</string>
     <string name="text_4338afaad52ea445" formatted="false">"Enable saving"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"Version"</string>
     <string name="text_16410ee9663fad10" formatted="false">"Copyright and License Statement"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"Computer keyboard"</string>
+    <string name="text_20f57900234debd7" formatted="false">"Quality"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"Video Preference"</string>
     <string name="text_82a5600c470179fa" formatted="false">"Video latency"</string>
     <string name="text_33b458faaf967e15" formatted="false">"Video settings"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Video Quality"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"Show"</string>
     <string name="text_145219e726b87790" formatted="false">"Hide"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Control mode"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"Preference mode"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"Session settings"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Global defaults"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Use device-specific settings"</string>

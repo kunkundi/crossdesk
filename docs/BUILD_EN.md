@@ -224,7 +224,7 @@ enabled at build time) when it is unavailable.
 ## Common build options
 
 ```text
---USE_CUDA=true/false: Enable CUDA hardware codec acceleration, disabled by default. Direct NVENC 13.0 encoding requires NVIDIA driver 570 or newer at runtime. NVDEC is probed separately.
+--USE_CUDA=true/false: Enable CUDA hardware codec acceleration, disabled by default. NVENC encoding requires an NVIDIA driver that supports the Video Codec SDK 12.0 API.
 --USE_WAYLAND=true/false: Enable Wayland/PipeWire capture on Linux, disabled by default
 --USE_DRM=true/false: Enable DRM capture on Linux, disabled by default
 --CROSSDESK_PORTABLE=true/false: Build the portable variant, disabled by default

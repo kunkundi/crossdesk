@@ -1039,33 +1039,13 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     }
   }
 #endif
-  // Read the peer limits outside the subscription lock. New and unsupported
-  // viewers retain their requested cadence until they supply a positive limit.
-  const auto poll_time = std::chrono::steady_clock::now();
-  if (controllers.empty()) {
-    source_frame_limits_.clear();
-    next_source_limit_poll_ = {};
-  } else if (poll_time >= next_source_limit_poll_) {
-    next_source_limit_poll_ = poll_time + std::chrono::milliseconds(200);
-    source_frame_limits_.clear();
-    for (const auto& id : controllers) {
-      const int limit = owner_.WithController(
-          id, [](MiniRtcPeerPtr* peer, const std::string& wire) {
-            return MiniRtcGetVideoSourceFrameRateLimit(peer, wire.data(), wire.size());
-          });
-      if (limit > 0) source_frame_limits_.emplace(id, limit);
-    }
-  }
-  const int capture_rate =
-      owner_.preview_subscriptions_.CaptureFrameRate(controllers, source_frame_limits_);
+  const int capture_rate = owner_.preview_subscriptions_.CaptureFrameRate(controllers);
   // Decide on the device thread from the current controllers. Never hold
   // the connection lock across Stop(): the last frame callback also takes it.
 #ifdef __APPLE__
   if (screen_capturer_) {
-    // A transient bandwidth limit must not reconfigure the display mode.
     headless_display_.Update(owner_.config_center_->IsAutoVirtualDisplay(),
-                             capture_needed || owner_.screen_capturer_is_started_,
-                             owner_.preview_subscriptions_.CaptureFrameRate(controllers));
+                             capture_needed || owner_.screen_capturer_is_started_, capture_rate);
   }
 #endif
   bool allow_capture_start = true;

@@ -1643,7 +1643,6 @@ struct GuiApplication::SlintUi {
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
   std::string confirming_update;
   std::map<std::string, StreamView> streams;
-  std::map<std::string, std::chrono::steady_clock::time_point> next_auto_reconnect;
   bool releasing_input = false;
   bool gallery_video_focused = false;
   bool gallery_previous_mouse_control = false;
@@ -3749,7 +3748,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SetSessionViewOnly(props, props->control_mouse_);
     SetStreamKeyboardFocus(view, true);
   });
-  stream->on_change_video_settings([&view](int quality, int frame_rate_index) {
+  stream->on_change_video_settings([&view](int quality, int frame_rate_index,
+                                          int preference) {
     const auto& props = view.session;
     if (!props->peer_ ||
         props->connection_status_.load() != MiniRtcConnectionConnected)
@@ -3757,7 +3757,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     RemoteAction action{};
     action.type = ControlType::video_settings;
     if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
-    action.vs = {quality, kVideoFrameRates[frame_rate_index], kAutomaticVideoPreference};
+    action.vs = {quality, kVideoFrameRates[frame_rate_index], preference};
     if (!ValidVideoSettings(action.vs) ||
         (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_))
       return;
@@ -6245,7 +6245,7 @@ void GuiApplication::SyncStreamWindows() {
     auto [it, created] = ui_->streams.try_emplace(id, session);
     auto& view = it->second;
     if (created) InitializeStreamWindow(view);
-    if (!created && (session->recovery_from_ || session->direct_consent_expired_))
+    if (!created && (session->recovery_from_ || session->direct_retry_pending_))
       SyncStreamRecovery(view);
     if (!session->closing_) SyncStreamWindow(view);
   }
@@ -6269,12 +6269,12 @@ void GuiApplication::BindStreamSession(StreamView& view) {
   view.session->SetVideoRenderer(view.renderer);
 }
 
-bool GuiApplication::BeginStreamRecovery(StreamView& view) {
+void GuiApplication::BeginStreamRecovery(StreamView& view) {
   const auto& props = view.session;
   const auto& id = props->remote_id_;
   if (props->closing_ || !props->was_connected_ || !props->join_attempt_ ||
       props->connection_status_ != MiniRtcConnectionFailed || pending_reconnects_.count(id))
-    return false;
+    return;
 
   props->recovery_from_ = props->join_attempt_;
   view.restore_display = props->selected_display_;
@@ -6297,17 +6297,6 @@ bool GuiApplication::BeginStreamRecovery(StreamView& view) {
   view.window->set_disconnect_lock_pending(false);
   CloseRemoteSession(props);
   props->SetVideoRenderer(nullptr);
-
-  const auto now = std::chrono::steady_clock::now();
-  auto& limits = ui_->next_auto_reconnect;
-  std::erase_if(limits, [now](const auto& item) { return item.second <= now; });
-  const char* disabled = std::getenv("CROSSDESK_DISABLE_AUTO_RECONNECT");
-  if (!view.Visible() || props->used_temporary_password_ || !props->remember_password_ ||
-      limits.contains(id) || !HasRegistration() || (disabled && std::string_view(disabled) == "1"))
-    return false;
-  limits[id] = now + std::chrono::seconds(60);
-  LOG_INFO("Direct ICE consent expired, recovering Join {}", props->join_attempt_);
-  return true;
 }
 
 void GuiApplication::SyncStreamRecovery(StreamView& view) {
@@ -6317,17 +6306,17 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
   const auto now = steady_clock::now();
   const auto language = localization_language_index_;
   auto& stream = view.window;
-  const bool expired = props->direct_consent_expired_.exchange(false);
+  const bool retry_pending = props->direct_retry_pending_.exchange(false);
   const bool manual = std::exchange(view.retry_requested, false);
   if (exit_ || server_switching_ || !IdConnectionsAllowed() || !props->stream_window_open_ ||
       props->lan_session_ || props->wall_managed_ || props->remote_close_pending_ ||
       props->remote_trust_rejected_ || FindRemoteSession(id) != props) return;
 
-  const bool automatic = expired && !props->recovery_from_ && BeginStreamRecovery(view);
+  if (retry_pending && !props->recovery_from_) BeginStreamRecovery(view);
   if (!props->recovery_from_) return;
   const auto auth = props->connection_auth_.Get();
-  if ((automatic || manual) && !pending_reconnects_.count(id) && !auth.retry_after) {
-    view.prompt_on_retry = manual;
+  if (manual && !pending_reconnects_.count(id) && !auth.retry_after) {
+    view.prompt_on_retry = true;
     if (props->closing_ || !auth.password_required) {
       // Reload the saved credential after history writes and peer cleanup.
       const RemoteSession::StartMode mode{false, props->view_only_.load(),
@@ -7179,6 +7168,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
     stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
         props->video_settings_.frame_rate) - kVideoFrameRates.begin()));
+    stream->set_adaptation_policy_index(props->video_settings_.preference);
   }
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
@@ -11455,7 +11445,7 @@ void GuiApplication::SyncGallery() {
           std::lock_guard settings_lock(props->video_settings_mutex_);
           demand = PreviewSubscription::Interactive(
               props->video_settings_.quality, props->video_settings_.frame_rate,
-              props->audio_allowed_.load());
+              props->video_settings_.preference, props->audio_allowed_.load());
         }
         if (props->wall_managed_)
           wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);

@@ -7,7 +7,6 @@
 #ifndef _PREVIEW_SUBSCRIPTIONS_H_
 #define _PREVIEW_SUBSCRIPTIONS_H_
 
-#include <minirtc.h>
 #include <preview_subscription.h>
 
 #include <algorithm>
@@ -23,20 +22,6 @@ namespace crossdesk {
 class PreviewSubscriptions {
 public:
   using Clock = std::chrono::steady_clock;
-  // MiniRTC clamps this per display to the source, viewport and codec limits.
-  static constexpr int kDesktopMinShortEdge = 540;
-
-  // Interactive sessions also send subscriptions. Wall tiles can request
-  // interactive FPS, but still carry a viewport or a shared bandwidth cap.
-  static bool ApplyVideoMinimums(MiniRtcPeerPtr *peer, const std::string &wire_id,
-                                 const std::optional<PreviewSubscription> &request) {
-    const bool desktop = !request || (request->fps == 60 && !request->width &&
-                                      !request->max_bitrate_bps.value_or(0));
-    return MiniRtcUpdateVideoMinimums(
-               peer, wire_id.data(), wire_id.size(), desktop ? kDesktopMinShortEdge : 0,
-               desktop ? MiniRtcVideoQualityFloorMedium : MiniRtcVideoQualityFloorOff) == 0;
-  }
-
   std::optional<PreviewSubscription> Get(const std::string &id) {
     std::lock_guard lock(mutex_);
     const auto found = states_.find(id);
@@ -60,19 +45,14 @@ public:
     frame_rates_[id] = fps;
   }
   // Share the highest interactive request. Legacy controllers expect 60 FPS.
-  int CaptureFrameRate(const std::vector<std::string>& connected,
-                       const std::unordered_map<std::string, int>& limits = {}) {
+  int CaptureFrameRate(const std::vector<std::string>& connected) {
     std::lock_guard lock(mutex_);
     int highest = 30;
     for (const auto& id : connected) {
       const auto preview = states_.find(id);
       if (preview != states_.end() && preview->second.request.fps < 60) continue;
       const auto rate = frame_rates_.find(id);
-      int requested = rate == frame_rates_.end() ? 60 : rate->second;
-      const auto limit = limits.find(id);
-      if (limit != limits.end() && limit->second > 0)
-        requested = std::min(requested, limit->second);
-      highest = std::max(highest, requested);
+      highest = std::max(highest, rate == frame_rates_.end() ? 60 : rate->second);
     }
     return highest;
   }

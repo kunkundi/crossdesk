@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"下拉重新整理"</string>
     <string name="text_37772187ab854191" formatted="false">"丟包率"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"中"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"優先保持畫面流暢，頻寬或編碼壓力較大時會更積極地降低解析度。"</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"低"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"使用自定義伺服器"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"儲存密碼"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"關閉"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"關閉控制欄"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"關閉隱私屏"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"兼顧清晰度和流暢度，只在持續壓力下逐步降低解析度。"</string>
     <string name="text_b92421822c213c2b" formatted="false">"解析度"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"刪除"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"刪除公告"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"填寫主機名或 IPv4 地址，不含協議和路徑"</string>
     <string name="text_473400815c0f687d" formatted="false">"聲音"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"複製遠端文字"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"始終保持較高解析度，頻寬不足時透過降低幀率來保證畫面清晰度。"</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"媒體加密"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"字母數字"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"安全儲存或證書初始化失敗，請重試或清除應用資料"</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"已連線 "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"已連線伺服器"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"幀率"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"影格率優先"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"平衡"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"應用中的許可檔案缺失或損壞，請重新安裝應用。"</string>
     <string name="text_3f2904435942cc0f" formatted="false">"開發版本包含尚未釋出的修改，以下連結為基礎版本原始碼。"</string>
     <string name="text_4338afaad52ea445" formatted="false">"啟用儲存"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"版本"</string>
     <string name="text_16410ee9663fad10" formatted="false">"版權與許可宣告"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"電腦鍵盤"</string>
+    <string name="text_20f57900234debd7" formatted="false">"畫質優先"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"畫面偏好"</string>
     <string name="text_82a5600c470179fa" formatted="false">"畫面延遲"</string>
     <string name="text_33b458faaf967e15" formatted="false">"畫面設定"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"畫面質量"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"顯示"</string>
     <string name="text_145219e726b87790" formatted="false">"隱藏"</string>
     <string name="text_f803a49c79d910de" formatted="false">"控制模式"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"偏好模式"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"工作階段設定"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全域預設設定"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用裝置專屬設定"</string>

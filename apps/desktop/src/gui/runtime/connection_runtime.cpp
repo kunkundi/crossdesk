@@ -1219,7 +1219,6 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
           return -1;
         }
 
-        MiniRtcSetIceFailureCallback(props->peer_, PeerEventHandler::OnIceFailure);
         MiniRtcSetDiagnosticDirectory(props->peer_, DiagnosticDirectory().c_str());
         MiniRtcAddAudioStreamWithContentType(
             props->peer_, props->audio_label_.c_str(),

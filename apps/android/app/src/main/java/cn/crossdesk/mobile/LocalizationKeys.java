@@ -36,6 +36,7 @@ final class LocalizationKeys {
         IDS.put("下拉刷新", R.string.text_eb4236fe6a926a5a);
         IDS.put("丢包率", R.string.text_37772187ab854191);
         IDS.put("中", R.string.text_a567bdaa11367f26);
+        IDS.put("优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。", R.string.text_e6ff95a9fe6acc7f);
         IDS.put("低", R.string.text_aa9e366f68d3d097);
         IDS.put("使用自定义服务器", R.string.text_f03d03eb35e3330c);
         IDS.put("保存密码", R.string.text_2e9f4819e064ce12);
@@ -54,6 +55,7 @@ final class LocalizationKeys {
         IDS.put("关闭", R.string.text_3fd47edce45b3603);
         IDS.put("关闭控制栏", R.string.text_56a18c93e12fdc4e);
         IDS.put("关闭隐私屏", R.string.text_4eb0565cc4658d7f);
+        IDS.put("兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。", R.string.text_7d466b69be42fc43);
         IDS.put("分辨率", R.string.text_b92421822c213c2b);
         IDS.put("删除", R.string.text_2f9daa828907b93f);
         IDS.put("删除公告", R.string.text_0e46cdb3442edfba);
@@ -88,6 +90,7 @@ final class LocalizationKeys {
         IDS.put("填写主机名或 IPv4 地址，不含协议和路径", R.string.text_39f2f444a042643e);
         IDS.put("声音", R.string.text_473400815c0f687d);
         IDS.put("复制远端文本", R.string.text_ab5ca1fab212f4ca);
+        IDS.put("始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。", R.string.text_c92269b2039e7aa3);
         IDS.put("媒体加密", R.string.text_7ff73de85ec16d15);
         IDS.put("字母数字", R.string.text_22dc6217af77bc37);
         IDS.put("安全存储或证书初始化失败，请重试或清除应用数据", R.string.text_9ca1cdaf831182e3);
@@ -115,6 +118,8 @@ final class LocalizationKeys {
         IDS.put("已连接 ", R.string.text_1f672b9b18d18e87);
         IDS.put("已连接服务器", R.string.text_9c05d9d7fa1b0abd);
         IDS.put("帧率", R.string.text_f9404bf335bc14cf);
+        IDS.put("帧率优先", R.string.text_9ae0c69e26db1d6a);
+        IDS.put("平衡", R.string.text_df544e46aa4d5c17);
         IDS.put("应用中的许可文件缺失或损坏，请重新安装应用。", R.string.text_3362e8fa7f65cc2f);
         IDS.put("开发版本包含尚未发布的修改，以下链接为基础版本源码。", R.string.text_3f2904435942cc0f);
         IDS.put("开启保存", R.string.text_4338afaad52ea445);
@@ -212,6 +217,8 @@ final class LocalizationKeys {
         IDS.put("版本", R.string.text_5f76b2bf82dd2c5d);
         IDS.put("版权与许可声明", R.string.text_16410ee9663fad10);
         IDS.put("电脑键盘", R.string.text_11de77e1e41e680f);
+        IDS.put("画质优先", R.string.text_20f57900234debd7);
+        IDS.put("画面偏好", R.string.text_43b04aba53a54cf5);
         IDS.put("画面延时", R.string.text_82a5600c470179fa);
         IDS.put("画面设置", R.string.text_33b458faaf967e15);
         IDS.put("画面质量", R.string.text_afb5acdf8f07fadb);
@@ -471,6 +478,7 @@ final class LocalizationKeys {
         IDS.put("显示", R.string.text_4e1449e7d5e50593);
         IDS.put("隐藏", R.string.text_145219e726b87790);
         IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
         IDS.put("会话设置", R.string.text_67fd1a79584af52f);
         IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
         IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);

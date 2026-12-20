@@ -909,6 +909,9 @@ export struct MobileRemoteView {
             MobileSegment({ labels: this.state.highFrameRate ? ['30 fps', '60 fps', '120 fps', '144 fps'] : ['30 fps', '60 fps'],
               selection: this.state.showVideoSelection ? videoFrameRates.indexOf(this.state.videoRate) : -1,
               available: this.state.videoSupported, changed: (i: number) => this.controller?.updateVideo(1, videoFrameRates[i]) })
+            Text(tr("画面偏好")).fontSize(12).width('100%')
+            MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.showVideoSelection ? this.state.videoSelectedPreference : -1,
+              available: this.state.videoSupported, changed: (i: number) => this.controller?.updateVideo(2, i) })
           } else {
             Row({ space: 4 }) {
               Text('').width(48)

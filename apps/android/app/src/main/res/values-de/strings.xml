@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"Zum Aktualisieren nach unten ziehen"</string>
     <string name="text_37772187ab854191" formatted="false">"Verlustrate"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"Mittel"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"Priorisiert die Aufrechterhaltung eines flüssigen Bildes und reduziert die Auflösung stärker, wenn die Bandbreite oder der Codierungsdruck hoch ist."</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"Niedrig"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"Verwendung eines benutzerdefinierten Servers"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"Passwort speichern"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"Schließen"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"Bedienbügel schließen"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"Privatsphäre-Bildschirm deaktivieren"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"Gleicht Klarheit und Glätte aus und verringert die Auflösung bei konstantem Druck nur allmählich."</string>
     <string name="text_b92421822c213c2b" formatted="false">"Auflösung"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"Löschen"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"Ansage löschen"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"Geben Sie den Hostnamen oder die IPv4-Adresse ein, ohne Protokoll und Pfad"</string>
     <string name="text_473400815c0f687d" formatted="false">"Ton"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"Remote-Text kopieren"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"Behalten Sie immer eine höhere Auflösung bei und reduzieren Sie die Bildrate, um die Bildschärfe zu gewährleisten, wenn die Bandbreite nicht ausreicht."</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"Medienverschlüsselung"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"Buchstaben &amp; Zahlen"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"Der sichere Speicher oder die Initialisierung des Zertifikats ist fehlgeschlagen. Bitte versuchen Sie es erneut oder löschen Sie die Anwendungsdaten"</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"Verbunden "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"Mit Server verbunden"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"Bildrate"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"Flüssig"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"Balance"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"Die Lizenzdatei in der Anwendung fehlt oder ist beschädigt. Bitte installieren Sie die Anwendung neu."</string>
     <string name="text_3f2904435942cc0f" formatted="false">"Die Entwicklungsversion enthält Änderungen, die noch nicht veröffentlicht wurden. Der folgende Link ist der Quellcode der Basisversion."</string>
     <string name="text_4338afaad52ea445" formatted="false">"Speichern aktivieren"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"Version"</string>
     <string name="text_16410ee9663fad10" formatted="false">"Urheberrechts- und Lizenzerklärung"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"Computertastatur"</string>
+    <string name="text_20f57900234debd7" formatted="false">"Qualität"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"Videopräferenz"</string>
     <string name="text_82a5600c470179fa" formatted="false">"Videolatenz"</string>
     <string name="text_33b458faaf967e15" formatted="false">"Videoeinstellungen"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Videoqualität"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"Anzeigen"</string>
     <string name="text_145219e726b87790" formatted="false">"Ausblenden"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Steuermodus"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"Präferenzmodus"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"Sitzungseinstellungen"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Globale Standardwerte"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Gerätespezifische Einstellungen verwenden"</string>

@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"Puxe para baixo para atualizar"</string>
     <string name="text_37772187ab854191" formatted="false">"Taxa de perda"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"Média"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"Prioriza manter a imagem suave e reduzirá a resolução de forma mais agressiva quando a largura de banda ou a pressão de codificação forem altas."</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"Baixa"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"Usando um servidor personalizado"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"Salvar senha"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"Fechar"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"Fechar barra de controle"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"Desativar tela de privacidade"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"Equilibra clareza e suavidade, reduzindo apenas gradualmente a resolução sob pressão constante."</string>
     <string name="text_b92421822c213c2b" formatted="false">"Resolução"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"Excluir"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"Excluir anúncio"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"Preencha o nome do host ou endereço IPv4, sem protocolo e caminho"</string>
     <string name="text_473400815c0f687d" formatted="false">"Som"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"Copiar texto remoto"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"Sempre mantenha uma resolução mais alta e reduza a taxa de quadros para garantir a clareza da imagem quando a largura de banda for insuficiente."</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"Criptografia de mídia"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"Letras e números"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"Falha no armazenamento seguro ou na inicialização do certificado. Tente novamente ou limpe os dados do aplicativo"</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"Conectado "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"Conectado ao servidor"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"Taxa de quadros"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"Fluidez"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"Equilibrado"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"O arquivo de licença do aplicativo está ausente ou danificado. Reinstale o aplicativo."</string>
     <string name="text_3f2904435942cc0f" formatted="false">"A versão de desenvolvimento contém modificações que ainda não foram lançadas. O link a seguir é o código fonte da versão básica."</string>
     <string name="text_4338afaad52ea445" formatted="false">"Ativar salvamento"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"Versão"</string>
     <string name="text_16410ee9663fad10" formatted="false">"Declaração de direitos autorais e licença"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"Teclado de computador"</string>
+    <string name="text_20f57900234debd7" formatted="false">"Qualidade"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"Preferência de vídeo"</string>
     <string name="text_82a5600c470179fa" formatted="false">"Latência do vídeo"</string>
     <string name="text_33b458faaf967e15" formatted="false">"Configurações de vídeo"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Qualidade de vídeo"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"Mostrar"</string>
     <string name="text_145219e726b87790" formatted="false">"Ocultar"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Modo de controle"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"Modo de preferência"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"Configurações da sessão"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Padrões globais"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Usar configurações específicas do dispositivo"</string>

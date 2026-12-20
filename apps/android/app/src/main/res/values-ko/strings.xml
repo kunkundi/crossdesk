@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"아래로 당겨 새로고침"</string>
     <string name="text_37772187ab854191" formatted="false">"손실률"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"중간"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"영상을 부드럽게 유지하는 데 우선 순위를 두며 대역폭이나 인코딩 압력이 높을 때 해상도를 더욱 적극적으로 줄입니다."</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"낮음"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"커스텀 서버 이용하기"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"비밀번호 저장"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"닫기"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"컨트롤 바 닫기"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"개인 정보 보호 화면 비활성화"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"선명도와 부드러움의 균형을 유지하며 일정한 압력을 가하면 해상도가 점차 감소합니다."</string>
     <string name="text_b92421822c213c2b" formatted="false">"해상도"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"삭제"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"공지사항 삭제"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"프로토콜 및 경로 없이 호스트 이름 또는 IPv4 주소를 입력하세요."</string>
     <string name="text_473400815c0f687d" formatted="false">"소리"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"원격 텍스트 복사"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"대역폭이 부족할 때 영상 선명도를 보장하려면 항상 더 높은 해상도를 유지하고 프레임 속도를 낮추십시오."</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"미디어 암호화"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"문자·숫자"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"보안 저장 또는 인증서 초기화에 실패했습니다. 다시 시도하거나 애플리케이션 데이터를 삭제하세요."</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"연결됨 "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"서버에 연결됨"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"프레임 속도"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"부드러움"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"균형"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"애플리케이션의 라이센스 파일이 없거나 손상되었습니다. 애플리케이션을 다시 설치하십시오."</string>
     <string name="text_3f2904435942cc0f" formatted="false">"개발 버전에는 아직 출시되지 않은 수정 사항이 포함되어 있습니다. 다음 링크는 기본 버전의 소스 코드입니다."</string>
     <string name="text_4338afaad52ea445" formatted="false">"저장 사용"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"버전"</string>
     <string name="text_16410ee9663fad10" formatted="false">"저작권 및 라이선스 정책"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"컴퓨터 키보드"</string>
+    <string name="text_20f57900234debd7" formatted="false">"화질"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"영상 선호도"</string>
     <string name="text_82a5600c470179fa" formatted="false">"영상 지연"</string>
     <string name="text_33b458faaf967e15" formatted="false">"영상 설정"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"비디오 품질"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"표시"</string>
     <string name="text_145219e726b87790" formatted="false">"숨기기"</string>
     <string name="text_f803a49c79d910de" formatted="false">"제어 모드"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"선호 모드"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"세션 설정"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"공통 기본 설정"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"이 기기 전용 설정 사용"</string>

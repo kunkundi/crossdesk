@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Toca para hacer clic con el botón central, desliza hacia arriba o abajo para desplazarte o mantén pulsado y arrastra.";
 "丢包率" = "Tasa de pérdidas";
 "中" = "Media";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Da prioridad a mantener la imagen fluida y reducirá la resolución de manera más agresiva cuando el ancho de banda o la presión de codificación sean altos.";
 "低" = "Baja";
 "使用自定义服务器" = "Usando un servidor personalizado";
 "保存密码" = "Guardar contraseña";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Reconexión del servicio de señalización";
 "信令连接失败" = "Error en la conexión de señalización";
 "信令连接已关闭" = "Conexión de señalización cerrada";
+"偏好模式" = "Modo de preferencia";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Deslice el cursor como un trackpad y opere la posición actual del cursor cuando se haga clic.";
 "全部已读" = "Marcar todo como leído";
 "公告加载失败，请重试。" = "Error al cargar el anuncio, inténtelo de nuevo.";
@@ -47,6 +49,7 @@
 "关闭" = "Cerrar";
 "关闭控制栏" = "Cerrar barra de control";
 "关闭隐私屏" = "Desactivar la pantalla de privacidad";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Equilibra la claridad y la suavidad, reduciendo solo gradualmente la resolución bajo presión constante.";
 "分辨率" = "Resolución";
 "切换到电脑键盘" = "Cambiar al teclado de la computadora";
 "切换到系统键盘" = "Cambiar al teclado del sistema";
@@ -79,6 +82,7 @@
 "填写端口" = "Complete el puerto";
 "声音" = "Sonido";
 "失败" = "Fallido";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Mantenga siempre una resolución más alta y reduzca la velocidad de fotogramas para garantizar la claridad de la imagen cuando el ancho de banda sea insuficiente.";
 "媒体加密" = "Cifrado de medios";
 "字母数字" = "Letras y números";
 "完成" = "Hecho";
@@ -103,6 +107,8 @@
 "已连接" = "Conectado";
 "已连接服务器" = "Conectado al servidor";
 "帧率" = "Velocidad de fotogramas";
+"帧率优先" = "Fluidez";
+"平衡" = "Equilibrado";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "El archivo de licencia de la aplicación falta o está dañado; reinstale la aplicación.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "La versión de desarrollo contiene modificaciones que aún no han sido publicadas. El siguiente enlace es el código fuente de la versión básica.";
 "开启保存" = "Activar guardado";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Declaración de derechos de autor y licencia";
 "电脑键盘" = "Teclado de computadora";
 "画中画未能开启，请保持应用在前台后重试。" = "No se pudo abrir la imagen en imagen. Mantenga la aplicación en primer plano e inténtelo nuevamente.";
+"画质优先" = "Calidad";
+"画面偏好" = "Preferencia de vídeo";
 "%1$@（推荐）" = "%1$@ (recomendado)";
 "光标贴边时画面行为" = "Comportamiento de la vista al llegar el puntero al borde";
 "自动平移" = "Desplazar automáticamente";

@@ -46,9 +46,9 @@ assert(mouse.left); assert(packets.every(p => p.flag === 0)); assert.equal(mouse
 mouse.button(false, true); mouse.drag(32,0,320,180); mouse.release();
 assert.equal(packets.at(-2).flag, 2); assert.equal(packets.at(-1).flag, 4);
 assert.equal(asciiKey('a'), 65); assert.equal(asciiKey('A'), 321); assert.equal(asciiKey('!'), 305); assert.equal(asciiKey('中'), 0);
-const settings = new VideoSettings(1280); assert.equal(settings.selection.quality, 0);
-assert.equal(settings.begin({quality:1,frameRate:30}), -1); settings.support(true);
-const one = {quality:2,frameRate:60}, two = {quality:1,frameRate:30};
+const settings = new VideoSettings(1, 1280); assert.equal(settings.selection.quality, 0);
+assert.equal(settings.begin({quality:1,frameRate:30,preference:1}), -1); settings.support(true);
+const one = {quality:2,frameRate:60,preference:0}, two = {quality:1,frameRate:30,preference:1};
 const id1 = settings.begin(one), id2 = settings.begin(two);
 settings.receive(one, id1, true); assert(settings.pending); assert.equal(settings.applied.quality, 2);
 settings.receive(two, id2, false); assert(!settings.pending); assert.equal(settings.selection.quality, 2);

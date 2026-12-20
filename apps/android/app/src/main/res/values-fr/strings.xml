@@ -30,6 +30,7 @@
     <string name="text_eb4236fe6a926a5a" formatted="false">"Déroulez pour actualiser"</string>
     <string name="text_37772187ab854191" formatted="false">"Taux de perte"</string>
     <string name="text_a567bdaa11367f26" formatted="false">"Moyenne"</string>
+    <string name="text_e6ff95a9fe6acc7f" formatted="false">"Donne la priorité au maintien de la fluidité de l\'image et réduira la résolution de manière plus agressive lorsque la bande passante ou la pression d\'encodage est élevée."</string>
     <string name="text_aa9e366f68d3d097" formatted="false">"Faible"</string>
     <string name="text_f03d03eb35e3330c" formatted="false">"Utilisation d\'un serveur personnalisé"</string>
     <string name="text_2e9f4819e064ce12" formatted="false">"Enregistrer le mot de passe"</string>
@@ -48,6 +49,7 @@
     <string name="text_3fd47edce45b3603" formatted="false">"Fermer"</string>
     <string name="text_56a18c93e12fdc4e" formatted="false">"Fermer la barre de contrôle"</string>
     <string name="text_4eb0565cc4658d7f" formatted="false">"Désactiver l\'écran de confidentialité"</string>
+    <string name="text_7d466b69be42fc43" formatted="false">"Équilibre la clarté et la douceur, en réduisant seulement progressivement la résolution sous une pression constante."</string>
     <string name="text_b92421822c213c2b" formatted="false">"Résolution"</string>
     <string name="text_2f9daa828907b93f" formatted="false">"Supprimer"</string>
     <string name="text_0e46cdb3442edfba" formatted="false">"Supprimer l\'annonce"</string>
@@ -82,6 +84,7 @@
     <string name="text_39f2f444a042643e" formatted="false">"Remplissez le nom d\'hôte ou l\'adresse IPv4, sans protocole ni chemin"</string>
     <string name="text_473400815c0f687d" formatted="false">"Son"</string>
     <string name="text_ab5ca1fab212f4ca" formatted="false">"Copier le texte distant"</string>
+    <string name="text_c92269b2039e7aa3" formatted="false">"Maintenez toujours une résolution plus élevée et réduisez la fréquence d\'images pour garantir la clarté de l\'image lorsque la bande passante est insuffisante."</string>
     <string name="text_7ff73de85ec16d15" formatted="false">"Cryptage multimédia"</string>
     <string name="text_22dc6217af77bc37" formatted="false">"Lettres et chiffres"</string>
     <string name="text_9ca1cdaf831182e3" formatted="false">"Échec du stockage sécurisé ou de l\'initialisation du certificat. Veuillez réessayer ou effacer les données de l\'application."</string>
@@ -109,6 +112,8 @@
     <string name="text_1f672b9b18d18e87" formatted="false">"Connecté "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"Connecté au serveur"</string>
     <string name="text_f9404bf335bc14cf" formatted="false">"Fréquence d\'images"</string>
+    <string name="text_9ae0c69e26db1d6a" formatted="false">"Fluidité"</string>
+    <string name="text_df544e46aa4d5c17" formatted="false">"Équilibré"</string>
     <string name="text_3362e8fa7f65cc2f" formatted="false">"Le fichier de licence dans l\'application est manquant ou endommagé, veuillez réinstaller l\'application."</string>
     <string name="text_3f2904435942cc0f" formatted="false">"La version de développement contient des modifications qui n\'ont pas encore été publiées. Le lien suivant est le code source de la version de base."</string>
     <string name="text_4338afaad52ea445" formatted="false">"Activer l’enregistrement"</string>
@@ -206,6 +211,8 @@
     <string name="text_5f76b2bf82dd2c5d" formatted="false">"Version"</string>
     <string name="text_16410ee9663fad10" formatted="false">"Déclaration de droits d\'auteur et de licence"</string>
     <string name="text_11de77e1e41e680f" formatted="false">"Clavier d\'ordinateur"</string>
+    <string name="text_20f57900234debd7" formatted="false">"Qualité"</string>
+    <string name="text_43b04aba53a54cf5" formatted="false">"Préférence vidéo"</string>
     <string name="text_82a5600c470179fa" formatted="false">"Latence vidéo"</string>
     <string name="text_33b458faaf967e15" formatted="false">"Paramètres vidéo"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Qualité vidéo"</string>
@@ -465,6 +472,7 @@
     <string name="text_4e1449e7d5e50593" formatted="false">"Afficher"</string>
     <string name="text_145219e726b87790" formatted="false">"Masquer"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Mode de contrôle"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"Mode préférence"</string>
     <string name="text_67fd1a79584af52f" formatted="false">"Paramètres de session"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Réglages par défaut globaux"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Utiliser les réglages propres à cet appareil"</string>

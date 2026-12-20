@@ -233,7 +233,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
                        bound_peer, wire_id.data(), wire_id.size(),
                        static_cast<MiniRtcVideoQuality>(subscription->quality),
                        subscription->fps == 15 ? 15 : subscription->frame_rate,
-                       MiniRtcVideoDegradationPreferenceBalanced) == 0;
+                       static_cast<MiniRtcVideoDegradationPreference>(
+                           subscription->EncoderPreference())) == 0;
       if (accepted && (!previous || previous->max_bitrate_bps.value_or(0) !=
                                        subscription->max_bitrate_bps.value_or(0)))
         accepted = MiniRtcUpdateVideoBitrateLimit(
@@ -246,8 +247,6 @@ void PeerEventHandler::OnReceiveDataBuffer(
         accepted = MiniRtcUpdateVideoResolution(bound_peer, wire_id.data(),
                                          wire_id.size(), subscription->width,
                                          subscription->height) == 0;
-      if (accepted && subscription->fps > 0)
-        accepted = PreviewSubscriptions::ApplyVideoMinimums(bound_peer, wire_id, subscription);
       if (accepted)
         accepted =
             MiniRtcSetVideoSendPaused(bound_peer, wire_id.data(), wire_id.size(),
@@ -385,8 +384,6 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
 
   if (remote_action.type == ControlType::video_settings_status) {
-    // Never restore a legacy policy from a host acknowledgement.
-    remote_action.vs.preference = kAutomaticVideoPreference;
     if (auto props = runtime->FindRemoteSession(remote_id)) {
       if (source_id != props->control_data_label_) return;
       std::lock_guard lock(props->video_settings_mutex_);
@@ -430,8 +427,6 @@ void PeerEventHandler::OnReceiveDataBuffer(
          source_id != kWebControlStream) ||
         !runtime->IsAuthorizedController(remote_id))
       return;
-    // Older Web clients match all request fields against the acknowledgement.
-    // Echo their preference unchanged while always using automatic adaptation.
     const auto& settings = remote_action.vs;
     const auto preview = runtime->preview_subscriptions_.Get(remote_id);
     remote_action.vs.accepted =
@@ -440,13 +435,14 @@ void PeerEventHandler::OnReceiveDataBuffer(
             bound_peer, wire_id.data(), wire_id.size(),
             static_cast<MiniRtcVideoQuality>(settings.quality),
             preview && preview->fps == 15 ? 15 : settings.frame_rate,
-            MiniRtcVideoDegradationPreferenceBalanced) == 0;
+            static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;
     if (remote_action.vs.accepted)
       runtime->preview_subscriptions_.SetVideoFrameRate(remote_id, settings.frame_rate);
     LOG_INFO(
-        "Video settings: source={} request={} quality={} fps={} accepted={}",
+        "Video settings: source={} request={} quality={} fps={} preference={} "
+        "accepted={}",
         source_id, settings.request_id, settings.quality, settings.frame_rate,
-        remote_action.vs.accepted);
+        settings.preference, remote_action.vs.accepted);
     remote_action.type = ControlType::video_settings_status;
     const auto message = remote_action.to_json();
     PeerSendReliableDataFrameToPeer(bound_peer, message.data(), message.size(),

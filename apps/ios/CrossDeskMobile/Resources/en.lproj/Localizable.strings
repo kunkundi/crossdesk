@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Tap to middle-click, swipe up or down to scroll, or hold and drag with the middle button.";
 "丢包率" = "Loss Rate";
 "中" = "Medium";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Prioritizes keeping the picture smooth, and will reduce resolution more aggressively when bandwidth or encoding pressure is high.";
 "低" = "Low";
 "使用自定义服务器" = "Using a custom server";
 "保存密码" = "Save password";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Signaling service reconnecting";
 "信令连接失败" = "Signaling connection failed";
 "信令连接已关闭" = "Signaling connection closed";
+"偏好模式" = "Preference mode";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Slide the cursor like a trackpad and operate the current cursor position when clicked.";
 "全部已读" = "Mark all as read";
 "公告加载失败，请重试。" = "Announcement loading failed, please try again.";
@@ -47,6 +49,7 @@
 "关闭" = "Close";
 "关闭控制栏" = "Close control bar";
 "关闭隐私屏" = "Disable privacy screen";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Balances clarity and smoothness, only gradually reducing resolution under constant pressure.";
 "分辨率" = "Resolution";
 "切换到电脑键盘" = "Switch to computer keyboard";
 "切换到系统键盘" = "Switch to system keyboard";
@@ -79,6 +82,7 @@
 "填写端口" = "Fill in the port";
 "声音" = "Sound";
 "失败" = "Failed";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Always maintain a higher resolution and reduce the frame rate to ensure picture clarity when bandwidth is insufficient.";
 "媒体加密" = "Media encryption";
 "字母数字" = "Letters & numbers";
 "完成" = "Done";
@@ -103,6 +107,8 @@
 "已连接" = "Connected";
 "已连接服务器" = "Connected to server";
 "帧率" = "Frame rate";
+"帧率优先" = "Smooth";
+"平衡" = "Balanced";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "The license file in the application is missing or damaged, please reinstall the application.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "The development version contains modifications that have not yet been released. The following link is the source code of the basic version.";
 "开启保存" = "Enable saving";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Copyright and License Statement";
 "电脑键盘" = "Computer keyboard";
 "画中画未能开启，请保持应用在前台后重试。" = "Picture-in-picture failed to open, please keep the application in the foreground and try again.";
+"画质优先" = "Quality";
+"画面偏好" = "Video Preference";
 "%1$@（推荐）" = "%1$@ (recommended)";
 "光标贴边时画面行为" = "View behavior when the pointer reaches an edge";
 "自动平移" = "Pan automatically";

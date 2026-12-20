@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Tippen für einen Mittelklick, nach oben oder unten wischen zum Scrollen oder gedrückt halten und mit der mittleren Maustaste ziehen.";
 "丢包率" = "Verlustrate";
 "中" = "Mittel";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Priorisiert die Aufrechterhaltung eines flüssigen Bildes und reduziert die Auflösung stärker, wenn die Bandbreite oder der Codierungsdruck hoch ist.";
 "低" = "Niedrig";
 "使用自定义服务器" = "Verwendung eines benutzerdefinierten Servers";
 "保存密码" = "Passwort speichern";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Signalisierungsdienst stellt erneut Verbindung her";
 "信令连接失败" = "Signalverbindung fehlgeschlagen";
 "信令连接已关闭" = "Signalverbindung geschlossen";
+"偏好模式" = "Präferenzmodus";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Bewegen Sie den Cursor wie ein Trackpad und bedienen Sie die aktuelle Cursorposition, wenn Sie darauf klicken.";
 "全部已读" = "Alle als gelesen markieren";
 "公告加载失败，请重试。" = "Das Laden der Ankündigung ist fehlgeschlagen. Bitte versuchen Sie es erneut.";
@@ -47,6 +49,7 @@
 "关闭" = "Schließen";
 "关闭控制栏" = "Bedienbügel schließen";
 "关闭隐私屏" = "Privatsphäre-Bildschirm deaktivieren";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Gleicht Klarheit und Glätte aus und verringert die Auflösung bei konstantem Druck nur allmählich.";
 "分辨率" = "Auflösung";
 "切换到电脑键盘" = "Zur Computertastatur wechseln";
 "切换到系统键盘" = "Zur Systemtastatur wechseln";
@@ -79,6 +82,7 @@
 "填写端口" = "Füllen Sie den Port aus";
 "声音" = "Ton";
 "失败" = "Fehlgeschlagen";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Behalten Sie immer eine höhere Auflösung bei und reduzieren Sie die Bildrate, um die Bildschärfe zu gewährleisten, wenn die Bandbreite nicht ausreicht.";
 "媒体加密" = "Medienverschlüsselung";
 "字母数字" = "Buchstaben & Zahlen";
 "完成" = "Fertig";
@@ -103,6 +107,8 @@
 "已连接" = "Verbunden";
 "已连接服务器" = "Mit Server verbunden";
 "帧率" = "Bildrate";
+"帧率优先" = "Flüssig";
+"平衡" = "Balance";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "Die Lizenzdatei in der Anwendung fehlt oder ist beschädigt. Bitte installieren Sie die Anwendung neu.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "Die Entwicklungsversion enthält Änderungen, die noch nicht veröffentlicht wurden. Der folgende Link ist der Quellcode der Basisversion.";
 "开启保存" = "Speichern aktivieren";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Urheberrechts- und Lizenzerklärung";
 "电脑键盘" = "Computertastatur";
 "画中画未能开启，请保持应用在前台后重试。" = "Bild-in-Bild konnte nicht geöffnet werden. Bitte lassen Sie die Anwendung im Vordergrund und versuchen Sie es erneut.";
+"画质优先" = "Qualität";
+"画面偏好" = "Videopräferenz";
 "%1$@（推荐）" = "%1$@ (empfohlen)";
 "光标贴边时画面行为" = "Bildschirmverhalten, wenn der Mauszeiger den Rand erreicht";
 "自动平移" = "Automatisch verschieben";

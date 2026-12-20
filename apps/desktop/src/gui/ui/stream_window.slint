@@ -48,9 +48,13 @@ export global StreamStrings {
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
     in-out property <string> frame-rate: "Capture frame rate";
+    in-out property <string> adaptation-policy: "Video preference";
     in-out property <string> quality-low: "Low";
     in-out property <string> quality-medium: "Medium";
     in-out property <string> quality-high: "High";
+    in-out property <string> priority-frame-rate: "Frame rate";
+    in-out property <string> priority-quality: "Quality";
+    in-out property <string> priority-balanced: "Balanced";
 
     in-out property <string> open-display-window: "Open in separate window";
     in-out property <string> cannot-open-display-window: "This display cannot be opened in a separate window.";
@@ -1228,7 +1232,8 @@ export component StreamWindow inherits Window {
     private property <[string]> standard-frame-rates: ["30 fps", "60 fps"];
     private property <[string]> all-frame-rates: ["30 fps", "60 fps", "120 fps", "144 fps"];
     in-out property <int> frame-rate-index: 1;
-    callback change-video-settings(int, int);
+    in-out property <int> adaptation-policy-index: 1;
+    callback change-video-settings(int, int, int);
     in-out property <float> mouse-sensitivity-percent: 100;
     in-out property <float> wheel-sensitivity-percent: 100;
     in property <string> sensitivity-error;
@@ -1415,9 +1420,8 @@ export component StreamWindow inherits Window {
     in-out property <bool> video-menu-open: false;
     changed video-menu-open => { if !self.video-menu-open { root.commit-input-sensitivity(); } }
     private property <length> video-menu-width: min(320px, video.width - 8px);
-    // Quality, frame rate, keyboard and two sensitivity rows, plus optional resolution.
     private property <length> settings-content-height:
-        2 * 10px - StreamSettingsStyle.row-spacing
+        2 * 10px + StreamSettingsStyle.labeled-row-height
         + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
         + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
@@ -2877,12 +2881,18 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.video-quality;
                             options: [StreamStrings.quality-low, StreamStrings.quality-medium, StreamStrings.quality-high];
                             selected: root.video-quality-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(index, root.frame-rate-index); }
+                            choose(index) => { root.change-video-settings(index, root.frame-rate-index, root.adaptation-policy-index); }
                         }
                         VideoSettingRow {
                             label: StreamStrings.frame-rate; options: root.high-frame-rate-supported ? root.all-frame-rates : root.standard-frame-rates;
                             selected: root.frame-rate-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(root.video-quality-index, index); }
+                            choose(index) => { root.change-video-settings(root.video-quality-index, index, root.adaptation-policy-index); }
+                        }
+                        VideoSettingRow {
+                            label: StreamStrings.adaptation-policy;
+                            options: [StreamStrings.priority-frame-rate, StreamStrings.priority-quality, StreamStrings.priority-balanced];
+                            selected: root.adaptation-policy-index; enabled: root.video-settings-enabled;
+                            choose(index) => { root.change-video-settings(root.video-quality-index, root.frame-rate-index, index); }
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;

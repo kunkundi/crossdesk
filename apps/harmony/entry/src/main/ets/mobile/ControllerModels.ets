@@ -302,7 +302,7 @@ export class MouseInput {
   private send(flag: number): void { this.sender(this.x, this.y, flag, 0); }
 }
 export const videoFrameRates: number[] = [30, 60, 120, 144];
-export interface VideoValues { quality: number; frameRate: number; }
+export interface VideoValues { quality: number; frameRate: number; preference: number; }
 export class VideoSettings {
   highFrameRate: boolean = false;
   supported: boolean = false;
@@ -314,21 +314,22 @@ export class VideoSettings {
   appliedRequestId: number = -1;
   static readonly SAVE_QUALITY: number = 1;
   static readonly SAVE_RATE: number = 2;
+  static readonly SAVE_PREFERENCE: number = 4;
   readonly recommended: number;
   private initial: VideoValues;
   lastRequested: VideoValues;
   lastSaveFields: number = 0;
   private outstanding: Map<number, number> = new Map<number, number>();
-  constructor(longEdge: number = 1920, savedQuality: number = -1, savedRate: number = 30) {
+  constructor(preference: number = 1, longEdge: number = 1920, savedQuality: number = -1, savedRate: number = 30) {
     this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
-    this.applied = { quality: this.recommended, frameRate: 30 };
+    this.applied = { quality: this.recommended, frameRate: 30, preference: clamp(preference, 0, 2) };
     const quality = Number.isInteger(savedQuality) && savedQuality >= 0 && savedQuality <= 2 ? savedQuality : this.recommended;
-    this.initial = { quality: quality, frameRate: videoFrameRates.includes(savedRate) ? savedRate : 30 };
+    this.initial = { quality: quality, frameRate: videoFrameRates.includes(savedRate) ? savedRate : 30, preference: this.applied.preference };
     this.selection = this.initial;
     this.lastRequested = this.initial;
   }
   valid(v: VideoValues): boolean { return Number.isInteger(v.quality) && v.quality >= 0 && v.quality <= 2 &&
-    videoFrameRates.includes(v.frameRate); }
+    videoFrameRates.includes(v.frameRate) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
   support(value: boolean, high: boolean = false): void {
     const lostHighRate = this.highFrameRate && !high;
     this.highFrameRate = value && high; this.supported = value;
@@ -340,7 +341,7 @@ export class VideoSettings {
   private confirmedOrDefault(): VideoValues {
     const value = this.appliedRequestId < 0 ? this.initial : this.applied;
     if (this.supported && !this.highFrameRate && value.frameRate > 60)
-      return { quality: value.quality, frameRate: 60 };
+      return { quality: value.quality, frameRate: 60, preference: value.preference };
     return value;
   }
   begin(value: VideoValues, saveFields: number = 0): number {

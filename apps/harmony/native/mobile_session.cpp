@@ -314,7 +314,7 @@ class MobileSession {
     std::snprintf(p.log_path,sizeof(p.log_path),"%s",logs_.c_str());
     p.signal_server_port = port_; p.enable_srtp = true; p.turn_mode = MiniRtcTurnAutoUdpTcp;
     p.video_content_type = MiniRtcVideoContentTypeScreenContent; p.video_quality = MiniRtcVideoQualityMedium; p.video_frame_rate = 30;
-    p.video_degradation_preference = MiniRtcVideoDegradationPreferenceBalanced;
+    p.video_degradation_preference = MiniRtcVideoDegradationPreferenceMaintainResolution;
     p.hardware_acceleration = true;
     p.native_video_output = controller;
     p.user_id = controller ? controller_login_.c_str() : login_.c_str();
@@ -613,9 +613,9 @@ class MobileSession {
         muted_=v.at("muted").get<bool>();
         UpdateAudioPlayback();
       } else if (op=="videoSettings") {
-        const int q=v.at("quality"),fps=v.at("frameRate");
-        if(q<0||q>2||!crossdesk::IsVideoFrameRate(fps))return;
-        auto bytes=mobile_controller::VideoSettingsMessage(q,fps,crossdesk::kAutomaticVideoPreference,v.at("request").get<uint32_t>());
+        const int q=v.at("quality"),fps=v.at("frameRate"),pref=v.at("preference");
+        if(q<0||q>2||!crossdesk::IsVideoFrameRate(fps)||pref<0||pref>2)return;
+        auto bytes=mobile_controller::VideoSettingsMessage(q,fps,pref,v.at("request").get<uint32_t>());
         if(MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),kControlStream)!=0)
           Event({{"type","settingsFailed"},{"request",v.at("request")}},true);
       } else if (op=="disconnectLock") {

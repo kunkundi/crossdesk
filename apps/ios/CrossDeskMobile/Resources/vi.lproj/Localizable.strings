@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Chạm để bấm nút giữa, vuốt lên hoặc xuống để cuộn, hoặc chạm giữ rồi kéo bằng nút giữa.";
 "丢包率" = "Tỷ lệ mất gói";
 "中" = "Vừa";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Ưu tiên hình ảnh mượt mà và giảm độ phân giải mạnh hơn khi băng thông hạn chế hoặc bộ mã hóa chịu tải cao.";
 "低" = "Thấp";
 "使用自定义服务器" = "Đang dùng máy chủ tùy chỉnh";
 "保存密码" = "Lưu mật khẩu";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Dịch vụ tín hiệu đang kết nối lại";
 "信令连接失败" = "Kết nối tín hiệu thất bại";
 "信令连接已关闭" = "Kết nối tín hiệu đã đóng";
+"偏好模式" = "Chế độ ưu tiên";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Di chuyển con trỏ như khi dùng bàn di chuột. Khi chạm, thao tác sẽ diễn ra tại vị trí hiện tại của con trỏ.";
 "全部已读" = "Đánh dấu tất cả là đã đọc";
 "公告加载失败，请重试。" = "Không tải được thông báo. Hãy thử lại.";
@@ -47,6 +49,7 @@
 "关闭" = "Đóng";
 "关闭控制栏" = "Đóng thanh điều khiển";
 "关闭隐私屏" = "Tắt màn hình riêng tư";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Cân bằng độ nét và độ mượt, chỉ giảm dần độ phân giải khi băng thông hạn chế hoặc tải mã hóa cao kéo dài.";
 "分辨率" = "Độ phân giải";
 "切换到电脑键盘" = "Chuyển sang bàn phím máy tính";
 "切换到系统键盘" = "Chuyển sang bàn phím hệ thống";
@@ -79,6 +82,7 @@
 "填写端口" = "Nhập cổng";
 "声音" = "Âm thanh";
 "失败" = "Thất bại";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Luôn ưu tiên giữ độ phân giải cao. Khi thiếu băng thông, giảm tốc độ khung hình để giữ hình ảnh rõ nét.";
 "媒体加密" = "Mã hóa đa phương tiện";
 "字母数字" = "Chữ và số";
 "完成" = "Xong";
@@ -103,6 +107,8 @@
 "已连接" = "Đã kết nối";
 "已连接服务器" = "Đã kết nối với máy chủ";
 "帧率" = "Tốc độ khung hình";
+"帧率优先" = "Mượt";
+"平衡" = "Cân bằng";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "Tệp giấy phép trong ứng dụng bị thiếu hoặc bị hỏng. Hãy cài đặt lại ứng dụng.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "Phiên bản phát triển có các thay đổi chưa được phát hành. Liên kết bên dưới dẫn đến mã nguồn của phiên bản cơ sở.";
 "开启保存" = "Bật lưu";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Tuyên bố về bản quyền và giấy phép";
 "电脑键盘" = "Bàn phím máy tính";
 "画中画未能开启，请保持应用在前台后重试。" = "Không thể bật Hình trong hình, hãy giữ ứng dụng ở nền trước rồi thử lại.";
+"画质优先" = "Ưu tiên chất lượng";
+"画面偏好" = "Tùy chọn hình ảnh";
 "%1$@（推荐）" = "%1$@ (khuyên dùng)";
 "光标贴边时画面行为" = "Hành vi của khung nhìn khi con trỏ chạm mép";
 "自动平移" = "Tự động di chuyển";

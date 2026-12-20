@@ -275,8 +275,10 @@ class ConfigCenter {
   std::atomic<bool> desktop_realtime_rate_control_{true};
   VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H265;
   TURN_MODE turn_mode_ = TURN_MODE::AUTO_UDP_TCP;
-  int direct_start_bitrate_bps_ = MiniRtcDefaultStartBitrateBps;
-  int relay_start_bitrate_bps_ = MiniRtcDefaultStartBitrateBps;
+  static constexpr int kDefaultDirectStartBitrateBps = 2'500'000;
+  static constexpr int kDefaultRelayStartBitrateBps = 1'500'000;
+  int direct_start_bitrate_bps_ = kDefaultDirectStartBitrateBps;
+  int relay_start_bitrate_bps_ = kDefaultRelayStartBitrateBps;
   static constexpr bool kDefaultDisableReceiverPaddingProbing = true;
   bool disable_receiver_padding_probing_ = kDefaultDisableReceiverPaddingProbing;
   mutable std::mutex proxy_mutex_;

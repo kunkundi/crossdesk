@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Touchez pour faire un clic du milieu, balayez vers le haut ou le bas pour faire défiler ou maintenez le doigt appuyé puis faites glisser.";
 "丢包率" = "Taux de perte";
 "中" = "Moyenne";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Donne la priorité au maintien de la fluidité de l'image et réduira la résolution de manière plus agressive lorsque la bande passante ou la pression d'encodage est élevée.";
 "低" = "Faible";
 "使用自定义服务器" = "Utilisation d'un serveur personnalisé";
 "保存密码" = "Enregistrer le mot de passe";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Reconnexion du service de signalisation";
 "信令连接失败" = "Échec de la connexion de signalisation";
 "信令连接已关闭" = "Connexion de signalisation fermée";
+"偏好模式" = "Mode préférence";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Faites glisser le curseur comme un trackpad et actionnez la position actuelle du curseur lorsque vous cliquez dessus.";
 "全部已读" = "Marquer tout comme lu";
 "公告加载失败，请重试。" = "Le chargement de l'annonce a échoué, veuillez réessayer.";
@@ -47,6 +49,7 @@
 "关闭" = "Fermer";
 "关闭控制栏" = "Fermer la barre de contrôle";
 "关闭隐私屏" = "Désactiver l'écran de confidentialité";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Équilibre la clarté et la douceur, en réduisant seulement progressivement la résolution sous une pression constante.";
 "分辨率" = "Résolution";
 "切换到电脑键盘" = "Passer au clavier de l'ordinateur";
 "切换到系统键盘" = "Passer au clavier système";
@@ -79,6 +82,7 @@
 "填写端口" = "Remplissez le port";
 "声音" = "Son";
 "失败" = "Échec";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Maintenez toujours une résolution plus élevée et réduisez la fréquence d'images pour garantir la clarté de l'image lorsque la bande passante est insuffisante.";
 "媒体加密" = "Cryptage multimédia";
 "字母数字" = "Lettres et chiffres";
 "完成" = "Terminé";
@@ -103,6 +107,8 @@
 "已连接" = "Connecté";
 "已连接服务器" = "Connecté au serveur";
 "帧率" = "Fréquence d'images";
+"帧率优先" = "Fluidité";
+"平衡" = "Équilibré";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "Le fichier de licence dans l'application est manquant ou endommagé, veuillez réinstaller l'application.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "La version de développement contient des modifications qui n'ont pas encore été publiées. Le lien suivant est le code source de la version de base.";
 "开启保存" = "Activer l’enregistrement";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Déclaration de droits d'auteur et de licence";
 "电脑键盘" = "Clavier d'ordinateur";
 "画中画未能开启，请保持应用在前台后重试。" = "L'image dans l'image n'a pas pu s'ouvrir. Veuillez conserver l'application au premier plan et réessayer.";
+"画质优先" = "Qualité";
+"画面偏好" = "Préférence vidéo";
 "%1$@（推荐）" = "%1$@ (recommandé)";
 "光标贴边时画面行为" = "Comportement de la vue lorsque le pointeur atteint un bord";
 "自动平移" = "Déplacer automatiquement";

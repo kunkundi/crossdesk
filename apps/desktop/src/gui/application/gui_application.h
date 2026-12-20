@@ -168,7 +168,7 @@ private:
   void SyncPlatformDialogs();
   void SyncStreamWindows();
   void BindStreamSession(StreamView& view);
-  bool BeginStreamRecovery(StreamView& view);
+  void BeginStreamRecovery(StreamView& view);
   void SyncStreamRecovery(StreamView& view);
   void InitializeStreamWindow(StreamView& view);
   void SetStreamFullscreen(StreamView& view, bool fullscreen);

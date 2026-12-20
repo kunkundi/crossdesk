@@ -1,9 +1,10 @@
 import Foundation
 
-// The bridge supplies the fixed adaptation policy on the wire.
+// Values match crossdesk::VideoSettings on the reliable control stream.
 struct RemoteVideoSettings: Equatable {
     var quality = 1
     var frameRate = 30
+    var preference = 1
 
     static let frameRates = [30, 60, 120, 144]
 
@@ -15,7 +16,8 @@ struct RemoteVideoSettings: Equatable {
     }
 
     var isValid: Bool {
-        (0...2).contains(quality) && Self.frameRates.contains(frameRate)
+        (0...2).contains(quality) && Self.frameRates.contains(frameRate) &&
+            (0...2).contains(preference)
     }
 }
 
@@ -23,6 +25,7 @@ struct VideoDefaultFields: OptionSet {
     let rawValue: Int
     static let quality = Self(rawValue: 1)
     static let frameRate = Self(rawValue: 2)
+    static let preference = Self(rawValue: 4)
 }
 
 struct RemoteVideoSettingsState {
@@ -40,10 +43,10 @@ struct RemoteVideoSettingsState {
     private(set) var hasConfirmation = false
     private var outstanding: [UInt32: VideoDefaultFields] = [:]
 
-    init(recommended: Int = 1, savedQuality: Int = -1, savedRate: Int = 30) {
-        applied = RemoteVideoSettings(quality: recommended, frameRate: 30)
+    init(preference: Int = 1, recommended: Int = 1, savedQuality: Int = -1, savedRate: Int = 30) {
+        applied = RemoteVideoSettings(quality: recommended, frameRate: 30, preference: preference)
         initial = RemoteVideoSettings(quality: RemoteVideoSettings.quality(saved: savedQuality, recommended: recommended),
-                                      frameRate: RemoteVideoSettings.frameRates.contains(savedRate) ? savedRate : 30)
+                                      frameRate: RemoteVideoSettings.frameRates.contains(savedRate) ? savedRate : 30, preference: preference)
         selection = initial
         lastRequested = initial
     }

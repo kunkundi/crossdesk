@@ -59,9 +59,10 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   int selected_display = -1;
   stream->on_switch_display([&](int index) { selected_display = index; });
   int video_changes = 0;
-  stream->on_change_video_settings([&](int quality, int rate) {
+  stream->on_change_video_settings([&](int quality, int rate, int policy) {
     stream->set_video_quality_index(quality);
     stream->set_frame_rate_index(rate);
+    stream->set_adaptation_policy_index(policy);
     ++video_changes;
   });
   stream->on_select_file([&] { file_visible = true; });

@@ -127,7 +127,7 @@ struct RemoteSession {
 
   // UI-owned. Only this Join's replacement may inherit its stream window.
   uint64_t recovery_from_ = 0;
-  std::atomic<bool> direct_consent_expired_{false};
+  std::atomic<bool> direct_retry_pending_{false};
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
   uint64_t history_password_revision_ = 0;
@@ -310,7 +310,7 @@ struct RemoteSession {
   std::mutex video_settings_mutex_;
   ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
-  static constexpr VideoSettings kDefaultVideoSettings{2, 60, kAutomaticVideoPreference};
+  static constexpr VideoSettings kDefaultVideoSettings{2, 60, 1};
   VideoSettings video_settings_ = kDefaultVideoSettings;
   // The initial capability negotiation is automatic. Only later requests
   // come from the user's video settings menu.

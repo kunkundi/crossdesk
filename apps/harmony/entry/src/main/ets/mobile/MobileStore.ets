@@ -13,7 +13,7 @@ export interface SessionPreferences {
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
   fixedPicture: boolean;
   gameMode: boolean; gameMouseVisible?: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
-  defaultQuality: number; defaultRate: number;
+  videoPreference?: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {
   sessionPreferences?: SessionPreferences;

@@ -13,9 +13,6 @@
 
 namespace crossdesk {
 
-// Older peers require a preference on both live settings and preview requests.
-// 2 selects Balanced, the automatic policy used for all new streams.
-inline constexpr int kAutomaticVideoPreference = 2;
 inline constexpr std::array<int, 4> kVideoFrameRates{30, 60, 120, 144};
 
 inline bool IsVideoFrameRate(int64_t fps) {

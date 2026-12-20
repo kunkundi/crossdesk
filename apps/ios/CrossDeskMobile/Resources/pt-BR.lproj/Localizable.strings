@@ -27,6 +27,7 @@
 "轻点可单击中键，上下滑动可滚动，长按后可拖动" = "Toque para clicar com o botão do meio, deslize para cima ou para baixo para rolar ou mantenha pressionado e arraste.";
 "丢包率" = "Taxa de perda";
 "中" = "Média";
+"优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。" = "Prioriza manter a imagem suave e reduzirá a resolução de forma mais agressiva quando a largura de banda ou a pressão de codificação forem altas.";
 "低" = "Baixa";
 "使用自定义服务器" = "Usando um servidor personalizado";
 "保存密码" = "Salvar senha";
@@ -36,6 +37,7 @@
 "信令服务重连中" = "Reconexão do serviço de sinalização";
 "信令连接失败" = "Falha na conexão de sinalização";
 "信令连接已关闭" = "Conexão de sinalização fechada";
+"偏好模式" = "Modo de preferência";
 "像触控板一样滑动光标，点击时操作当前光标位置。" = "Deslize o cursor como um trackpad e opere a posição atual do cursor quando clicado.";
 "全部已读" = "Marcar tudo como lido";
 "公告加载失败，请重试。" = "Falha ao carregar o anúncio. Tente novamente.";
@@ -47,6 +49,7 @@
 "关闭" = "Fechar";
 "关闭控制栏" = "Fechar barra de controle";
 "关闭隐私屏" = "Desativar tela de privacidade";
+"兼顾清晰度和流畅度，只在持续压力下逐步降低分辨率。" = "Equilibra clareza e suavidade, reduzindo apenas gradualmente a resolução sob pressão constante.";
 "分辨率" = "Resolução";
 "切换到电脑键盘" = "Mudar para o teclado do computador";
 "切换到系统键盘" = "Mudar para o teclado do sistema";
@@ -79,6 +82,7 @@
 "填写端口" = "Preencha a porta";
 "声音" = "Som";
 "失败" = "Falhou";
+"始终保持较高分辨率，带宽不足时通过降低帧率来保证画面清晰度。" = "Sempre mantenha uma resolução mais alta e reduza a taxa de quadros para garantir a clareza da imagem quando a largura de banda for insuficiente.";
 "媒体加密" = "Criptografia de mídia";
 "字母数字" = "Letras e números";
 "完成" = "Feito";
@@ -103,6 +107,8 @@
 "已连接" = "Conectado";
 "已连接服务器" = "Conectado ao servidor";
 "帧率" = "Taxa de quadros";
+"帧率优先" = "Fluidez";
+"平衡" = "Equilibrado";
 "应用中的许可文件缺失或损坏，请重新安装应用。" = "O arquivo de licença do aplicativo está ausente ou danificado. Reinstale o aplicativo.";
 "开发版本包含尚未发布的修改，以下链接为基础版本源码。" = "A versão de desenvolvimento contém modificações que ainda não foram lançadas. O link a seguir é o código fonte da versão básica.";
 "开启保存" = "Ativar salvamento";
@@ -196,6 +202,8 @@
 "版权与许可声明" = "Declaração de direitos autorais e licença";
 "电脑键盘" = "Teclado de computador";
 "画中画未能开启，请保持应用在前台后重试。" = "Falha ao abrir o Picture-in-picture. Mantenha o aplicativo em primeiro plano e tente novamente.";
+"画质优先" = "Qualidade";
+"画面偏好" = "Preferência de vídeo";
 "%1$@（推荐）" = "%1$@ (recomendado)";
 "光标贴边时画面行为" = "Comportamento da tela quando o ponteiro chega à borda";
 "自动平移" = "Mover automaticamente";
