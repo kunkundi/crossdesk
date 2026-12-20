@@ -49,7 +49,7 @@ void GuiRuntime::RetireEndpointPeer(const std::string& id, bool aborted) {
   // the next generation. Late callbacks still reference this closed gate.
   events->Deactivate();
   if (events->endpoint_started_) {
-    events->ProcessConnectionStatus(MiniRtcConnectionClosed, id, 0);
+    events->ProcessConnectionStatus(MiniRtcConnectionClosed, id, 0, MiniRtcIceFailureUnknown);
     EndpointClosed(id, events->endpoint_epoch_, aborted);
   }
   {
