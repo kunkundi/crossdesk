@@ -68,7 +68,7 @@ std::optional<DWORD> ProcessIntegrity(HANDLE process) {
 
 // Keep a bounded set of process handles on the input thread. The handle
 // identifies the original process even if its PID is subsequently reused.
-std::optional<DWORD> TargetIntegrity(DWORD pid) {
+std::optional<DWORD> TargetIntegrity(DWORD pid, bool motion) {
   struct Entry {
     DWORD pid = 0;
     std::unique_ptr<void, decltype(&CloseHandle)> process{nullptr, CloseHandle};
@@ -82,7 +82,9 @@ std::optional<DWORD> TargetIntegrity(DWORD pid) {
   for (auto& cached : cache) {
     if (cached.pid != pid) continue;
     slot = &cached;
-    if (now >= cached.expires) break;
+    // A move can race a newly activated process. Throttle failed probes for
+    // motion only: the next click, wheel or key needs its own decision.
+    if (now >= cached.expires || (!motion && !cached.level)) break;
     if (!cached.process) return {};
     DWORD status = 0;
     if (GetExitCodeProcess(cached.process.get(), &status) && status == STILL_ACTIVE)
@@ -178,6 +180,30 @@ class UserDesktopInputWorker {
 
 }  // namespace
 
+void ScopedUserDesktopInputThread::SampleRoute(
+    const char* reason, bool local, bool service_available, WindowsInputKind kind,
+    bool motion) {
+  if (!current_) return;
+  // A stream of moves should not suppress diagnostics for the next click.
+  static thread_local ULONGLONG last_move = 0, last_pointer = 0, last_key = 0;
+  const bool keyboard = kind == WindowsInputKind::keyboard;
+  auto& last = keyboard ? last_key : (motion ? last_move : last_pointer);
+  const auto now = GetTickCount64();
+  if (last && now - last < 2000) return;
+  last = now;
+  const char* name = keyboard ? "keyboard" : (motion ? "motion" : "pointer");
+  current_->reason_ = reason;
+  current_->kind_ = name;
+  current_->local_ = local;
+  current_->service_available_ = service_available;
+}
+
+void ScopedUserDesktopInputThread::LogResult(const char* outcome) const {
+  if (!reason_) return;
+  LOG_INFO("Windows input: kind={}, reason={}, selected={}, service_available={}, outcome={}",
+           kind_, reason_, local_ ? "local" : "service", service_available_, outcome);
+}
+
 std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display) {
   if (display.width <= 0 || display.height <= 0 || display.name.empty()) return {};
   ScopedWindowsPhysicalCoordinates coordinates;
@@ -216,17 +242,30 @@ bool ShouldTryUserDesktopInput(bool consent, bool service_available,
 
   // A menu can capture clicks outside its bounds. Re-sample ownership on
   // every event, even if the foreground window and pointer haven't changed.
-  const HWND foreground = GetForegroundWindow();
+  HWND foreground = GetForegroundWindow();
+  GUITHREADINFO gui{sizeof(GUITHREADINFO)};
+  bool have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
+  // GetGUIThreadInfo(0) follows the foreground queue. An activating window
+  // can change it between samples. Refresh once, before any input is sent.
+  const HWND current = GetForegroundWindow();
+  if (current != foreground) {
+    foreground = current;
+    gui = {sizeof(GUITHREADINFO)};
+    have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
+  }
+  if (!have_gui) gui = {};
   const HWND hit = mouse_target ? WindowFromPhysicalPoint(*mouse_target) : nullptr;
   // VMware's outer frame and guest surface can run at different levels.
   if (service_available && (IsVMwareWindow(foreground) || IsVMwareWindow(hit)))
     return false;
 
-  static const auto self = ProcessIntegrity(GetCurrentProcess());
-  GUITHREADINFO gui{sizeof(GUITHREADINFO)};
-  const bool have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
-  if (!have_gui) gui = {};
-  bool unknown = !self || !foreground || !have_gui || (mouse_target && !hit);
+  // A transient failure on the first event must not disable comparisons
+  // for the lifetime of the host.
+  static thread_local std::optional<DWORD> self;
+  if (!self) self = ProcessIntegrity(GetCurrentProcess());
+  const bool motion = kind == WindowsInputKind::mouse && !mouse_target;
+  const char* unknown = nullptr;
+  if (!foreground || !have_gui || (mouse_target && !hit)) unknown = "window_unknown";
   const HWND recipient =
       kind == WindowsInputKind::mouse ? gui.hwndCapture : gui.hwndFocus;
   DWORD previous = 0;
@@ -234,27 +273,30 @@ bool ShouldTryUserDesktopInput(bool consent, bool service_available,
     if (!window) continue;
     DWORD pid = 0;
     if (!GetWindowThreadProcessId(window, &pid) || !pid) {
-      unknown = true;
+      unknown = "window_unknown";
       continue;
     }
     if (pid == previous || pid == GetCurrentProcessId()) continue;
     previous = pid;
-    const auto target = TargetIntegrity(pid);
-    if (!target || !self) {
-      unknown = true;
+    const auto target = TargetIntegrity(pid, motion);
+    if (!target) {
+      unknown = "target_integrity_unknown";
       continue;
     }
     if (*target <= *self) continue;
     // A hotkey can activate an elevated window before its key-up. Local
     // SendInput may report success and silently lose the release. Let the
-    // service path handle startup even when the last status was unavailable.
+    // service path handle startup, including when the service was not running.
     return false;
   }
+  if (!self) unknown = "host_integrity_unknown";
   if (!unknown) return true;
   // During focus transitions or for inaccessible processes retain the
   // previous desktop policy. Missing information alone isn't a new grant.
   static const bool elevated = IsAdministratorProcess();
-  return PreferUserDesktopInput(true, false, service_available, elevated);
+  const bool local = PreferUserDesktopInput(true, false, service_available, elevated);
+  ScopedUserDesktopInputThread::SampleRoute(unknown, local, service_available, kind, motion);
+  return local;
 }
 
 UINT SendInputOnUserDesktop(const INPUT& input) {

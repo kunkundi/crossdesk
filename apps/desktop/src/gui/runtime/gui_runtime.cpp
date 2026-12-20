@@ -41,7 +41,11 @@ GuiRuntime::GuiRuntime()
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
 #endif
-            return ApplyRemoteInput(id, action);
+            const auto outcome = ApplyRemoteInput(id, action);
+#ifdef _WIN32
+            input_thread.LogResult(InputOutcomeName(outcome));
+#endif
+            return outcome;
           },
           [this](const std::string& id) {
 #ifdef _WIN32

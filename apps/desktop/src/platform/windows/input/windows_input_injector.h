@@ -18,21 +18,30 @@ class DisplayInfo;
 // Resolve the negotiated display against the current physical desktop bounds.
 std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display);
 
+enum class WindowsInputKind { keyboard, mouse };
+
 // Opt in only on the remote input worker. UI/hook callers keep using the
 // fallback worker. Desktop attachment is still checked for each injection.
 class ScopedUserDesktopInputThread {
  public:
-  ScopedUserDesktopInputThread() { ++depth_; }
-  ~ScopedUserDesktopInputThread() { --depth_; }
+  ScopedUserDesktopInputThread() : previous_(current_) { current_ = this; }
+  ~ScopedUserDesktopInputThread() { current_ = previous_; }
   ScopedUserDesktopInputThread(const ScopedUserDesktopInputThread&) = delete;
   ScopedUserDesktopInputThread& operator=(const ScopedUserDesktopInputThread&) =
       delete;
-  static bool IsCurrent() { return depth_ != 0; }
- private:
-  inline static thread_local unsigned depth_ = 0;
-};
+  static bool IsCurrent() { return current_ != nullptr; }
+  static void SampleRoute(const char* reason, bool local, bool service_available,
+                          WindowsInputKind kind, bool motion);
+  void LogResult(const char* outcome) const;
 
-enum class WindowsInputKind { keyboard, mouse };
+ private:
+  inline static thread_local ScopedUserDesktopInputThread* current_ = nullptr;
+  ScopedUserDesktopInputThread* previous_;
+  const char* reason_ = nullptr;
+  const char* kind_ = nullptr;
+  bool local_ = false;
+  bool service_available_ = false;
+};
 
 bool HasHigherIntegrityForegroundWindow();
 bool ShouldLogWindowsInputFailure();

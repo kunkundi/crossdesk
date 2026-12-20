@@ -255,6 +255,16 @@ function setup_targets()
         add_files("apps/desktop/tests/windows_mouse_controller_safety_test.cpp")
 
     if is_os("windows") then
+        target("windows_input_routing_test")
+            set_kind("binary")
+            set_default(false)
+            add_includedirs("apps/desktop/src/platform/windows",
+                "apps/desktop/src/platform/windows/input",
+                "apps/desktop/src/platform/windows/service",
+                "apps/desktop/src/common", "apps/desktop/src/log")
+            add_files("apps/desktop/tests/windows_input_routing_test.cpp")
+            add_syslinks("Advapi32", "User32", "Wtsapi32")
+
         target("windows_keyboard_capturer_test")
             set_kind("binary")
             set_default(false)
