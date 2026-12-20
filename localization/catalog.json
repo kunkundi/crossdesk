@@ -20490,6 +20490,21 @@
       "he": "החיבור נותק. מתחבר מחדש…",
       "vi": "Mất kết nối. Đang kết nối lại…"
     },
+    "正在等待远端设备响应…": {
+      "zh-Hans": "正在等待远端设备响应…",
+      "en": "Waiting for the remote device to respond…",
+      "ru": "Ожидание ответа удалённого устройства…",
+      "zh-Hant": "正在等候遠端裝置回應…",
+      "ja": "リモートデバイスからの応答を待っています…",
+      "ko": "원격 기기의 응답을 기다리는 중…",
+      "de": "Warten auf eine Antwort des entfernten Geräts…",
+      "fr": "En attente d’une réponse de l’appareil distant…",
+      "es": "Esperando la respuesta del dispositivo remoto…",
+      "pt-BR": "Aguardando a resposta do dispositivo remoto…",
+      "tr": "Uzak cihazın yanıtı bekleniyor…",
+      "he": "ממתינים לתגובה מהמכשיר המרוחק…",
+      "vi": "Đang chờ thiết bị từ xa phản hồi…"
+    },
     "等待远端画面超时，请重新连接。": {
       "zh-Hans": "等待远端画面超时，请重新连接。",
       "en": "Timed out waiting for the remote screen. Please reconnect.",
@@ -22048,6 +22063,7 @@
       "物理位置",
       "自定义",
       "网络连接中断，正在重新连接…",
+      "正在等待远端设备响应…",
       "等待远端画面超时，请重新连接。"
     ],
     "android": [

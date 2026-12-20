@@ -832,6 +832,9 @@ void PeerEventHandler::OnNetStatusReport(
     return;
   }
 
+  if (props->peer_events_.get() == handler)
+    props->stream_liveness_.Observe(*net_traffic_stats);
+
   // only display client side net status if connected to itself
   if (!(runtime->peer_reserved_ && !strstr(client_id, "C-"))) {
     props->net_traffic_stats_.Store(*net_traffic_stats);

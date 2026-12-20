@@ -136,6 +136,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
   const auto viewer = runtime->FindRemoteSession(remote_id);
   if (viewer && viewer->peer_events_.get() != handler) return;
+  if (viewer && size) viewer->stream_liveness_.Received();
 #ifdef _WIN32
   if (!viewer && IsFilePayload(source_id, data, size))
     runtime->CountEndpointPayload(remote_id, handler->endpoint_epoch_, false, false, size);
