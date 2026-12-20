@@ -26,6 +26,27 @@
 namespace crossdesk {
 
 namespace {
+// A mode transition can invalidate duplication once or twice. Repeated losses
+// on an unchanged desktop can also occur several seconds apart, with healthy
+// presents in between, so the no-frame watchdog alone cannot detect them.
+struct AccessLossWindow {
+  static constexpr auto kWindow = std::chrono::seconds(20);
+  static constexpr unsigned kFallbackThreshold = 4;
+
+  std::chrono::steady_clock::time_point start{};
+  unsigned acquire = 0;
+  unsigned release = 0;
+
+  bool Record(std::chrono::steady_clock::time_point now, bool on_release) {
+    if (acquire + release == 0 || now - start > kWindow) {
+      start = now;
+      acquire = release = 0;
+    }
+    ++(on_release ? release : acquire);
+    return acquire + release >= kFallbackThreshold;
+  }
+};
+
 std::wstring GetOutputDeviceId(const std::wstring& device_name) {
   DISPLAY_DEVICEW device{sizeof(device)};
   if (!EnumDisplayDevicesW(device_name.c_str(), 0, &device,
@@ -419,7 +440,7 @@ HRESULT ScreenCapturerDxgi::ReleaseAcquiredFrame() {
   if (!frame_acquired_) return S_OK;
   frame_acquired_ = false;
   const HRESULT result = duplication_->ReleaseFrame();
-  if (FAILED(result))
+  if (FAILED(result) && result != DXGI_ERROR_ACCESS_LOST)
     LOG_WARN("DXGI: ReleaseFrame failed, hr=0x{:08X}",
              static_cast<uint32_t>(result));
   return result;
@@ -574,7 +595,43 @@ void ScreenCapturerDxgi::CaptureLoop() {
   int cached_monitor = -1;
   uint64_t cached_generation = 0;
   auto next_topology_check = std::chrono::steady_clock::now();
-  unsigned acquire_failures = 0;
+  bool retrying = false;
+  CaptureFramePacer::Clock::time_point next_loss_log{};
+  AccessLossWindow losses;
+  struct LostOutput {
+    uint64_t generation;
+    bool hdr;
+    bool on_release;
+  };
+  std::optional<LostOutput> lost_output;
+  const auto invalidate_duplication = [&](HRESULT hr, bool on_release) {
+    const bool current = cached_generation == duplication_generation_;
+    const bool hdr = hdr_white_scale_ > 0;
+    ReleaseDuplication();
+    const auto now = CaptureFramePacer::Clock::now();
+    if (hr == DXGI_ERROR_ACCESS_LOST) {
+      // Pause or a monitor switch can invalidate an in-flight acquire first.
+      if (current) lost_output = LostOutput{duplication_generation_, hdr, on_release};
+      if (now >= next_loss_log) {
+        LOG_INFO("DXGI: {} returned DXGI_ERROR_ACCESS_LOST on monitor {}, hr=0x{:08X}",
+                 on_release ? "ReleaseFrame" : "AcquireNextFrame",
+                 monitor_index_.load(), static_cast<uint32_t>(hr));
+        next_loss_log = now + std::chrono::seconds(10);
+      }
+    }
+    // Retry immediately once, then use the normal 500 ms topology cadence.
+    if (!retrying) next_topology_check = now;
+    retrying = true;
+  };
+  const auto release_frame = [&] {
+    const HRESULT result = ReleaseAcquiredFrame();
+    if (FAILED(result)) {
+      invalidate_duplication(result, true);
+      return false;
+    }
+    retrying = false;
+    return true;
+  };
   auto cursor_revision = SharedDxgiCursorState().CursorVisibilityRevision();
   while (running_) {
     if (paused_) {
@@ -617,6 +674,10 @@ void ScreenCapturerDxgi::CaptureLoop() {
     if (show_cursor_.load(std::memory_order_relaxed)) cursor_probe_deadline.reset();
     if (cached_generation != duplication_generation_) {
       // A switched or lost output may never deliver another present.
+      if (!lost_output || lost_output->generation != duplication_generation_) {
+        lost_output.reset();
+        losses = {};
+      }
       cached_generation = duplication_generation_;
       cached_gpu.Reset();
       cached_cpu.reset();
@@ -643,6 +704,8 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const auto isolation = GetWindowsPrivacyOutputState();
       if (isolation == PrivacyOutputState::transitioning ||
           (isolation == PrivacyOutputState::isolated && follow_single_output_)) {
+        lost_output.reset();
+        losses = {};
         if (duplication_) ReleaseDuplication();
         continue;
       }
@@ -656,7 +719,8 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const float white_scale =
           selected >= 0 && selected < static_cast<int>(outputs_.size())
               ? ReadHdrWhiteScale(outputs_[selected].Get()) : 0;
-      const bool hdr_changed = (hdr_white_scale_ > 0) != (white_scale > 0);
+      const bool was_hdr = lost_output ? lost_output->hdr : hdr_white_scale_ > 0;
+      const bool hdr_changed = was_hdr != (white_scale > 0);
       if (changed || refresh || hdr_changed || recover_frames ||
           (!duplication_ && RequestedFallback() == ScreenCaptureMethod::Auto)) {
         cached_frame_valid = false;
@@ -667,10 +731,24 @@ void ScreenCapturerDxgi::CaptureLoop() {
           LOG_WARN("DXGI: rebuilding output {} with CPU readback, device status=0x{:08X}",
                    selected, static_cast<uint32_t>(device_status));
         }
-        ReleaseDuplication();
-        CreateDuplicationForMonitor(selected);
+        const auto previous_rotation = rotation_;
+        if (!lost_output) ReleaseDuplication();
+        const bool ready = CreateDuplicationForMonitor(selected);
+        // An invalid duplication leaves the encoder's references intact.
+        // A topology notification would force a keyframe on each recovery.
+        const bool same_output = lost_output && ready && !changed && !refresh &&
+            !hdr_changed && !recover_frames && previous_rotation == rotation_ &&
+            was_hdr == (hdr_white_scale_ > 0) && isolation == PrivacyOutputState::inactive;
+        if (!same_output) {
+          losses = {};
+        } else if (losses.Record(now, lost_output->on_release)) {
+          LOG_WARN("DXGI: repeated access loss on monitor {} (acquire={}, release={}), "
+                   "requesting WGC", selected, losses.acquire, losses.release);
+          requested_fallback_ = ScreenCaptureMethod::Wgc;
+        }
+        lost_output.reset();
         capture_lock.unlock();
-        if (callback_)
+        if (!same_output && callback_)
           callback_(nullptr, ScreenCapturer::kDisplayTopologyChanged,
                     0, 0, "", nullptr);
         continue;
@@ -811,11 +889,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       desktop_resource.Reset();
       // All GPU reads of the acquired surface have been submitted. Release it
       // before mapping, converting, or calling back with either staging slot.
-      if (FAILED(ReleaseAcquiredFrame())) {
-        ReleaseDuplication();
-        next_topology_check = std::chrono::steady_clock::now();
-        return false;
-      }
+      if (!release_frame()) return false;
       if (!submitted) {
         pending_readbacks_ = 0;
         cached_frame_valid = false;
@@ -876,10 +950,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     // Pause followed by Resume can invalidate the sample while DXGI waits.
     if (!running_ || paused_ || cached_generation != duplication_generation_) {
       desktop_resource.Reset();
-      if (FAILED(ReleaseAcquiredFrame())) {
-        ReleaseDuplication();
-        next_topology_check = CaptureFramePacer::Clock::now();
-      }
+      release_frame();
       last_outcome = DxgiAcquireOutcome::kNone;
       continue;
     }
@@ -901,22 +972,12 @@ void ScreenCapturerDxgi::CaptureLoop() {
     if (FAILED(hr)) {
       cached_frame_valid = false;
       last_outcome = DxgiAcquireOutcome::kError;
-      if (hr == DXGI_ERROR_ACCESS_LOST) {
-        LOG_DEBUG("DXGI: desktop duplication lost, rebuilding capture (DXGI_ERROR_ACCESS_LOST)");
-      } else {
+      if (hr != DXGI_ERROR_ACCESS_LOST) {
         LOG_ERROR("DXGI: AcquireNextFrame failed, hr=0x{:08X}", static_cast<uint32_t>(hr));
       }
-      ReleaseDuplication();
-      // A single ACCESS_LOST (mode switch, fullscreen toggle, UAC return) is
-      // rebuilt on the next iteration. Only repeated failures fall back to
-      // the 500 ms topology cadence so a broken output does not spin while
-      // recreating D3D devices.
-      if (++acquire_failures == 1) {
-        next_topology_check = std::chrono::steady_clock::now();
-      }
+      invalidate_duplication(hr, false);
       continue;
     }
-    acquire_failures = 0;
 
     if (frame_info.LastMouseUpdateTime.QuadPart != 0)
       separate_pointer_visible_ = frame_info.PointerPosition.Visible != FALSE;
@@ -925,11 +986,9 @@ void ScreenCapturerDxgi::CaptureLoop() {
     // desktop image; in particular, do not seed a newly rebuilt capture with
     // its surface. Keep the last confirmed desktop until a present arrives.
     if (frame_info.LastPresentTime.QuadPart == 0) {
-      if (FAILED(ReleaseAcquiredFrame())) {
+      if (!release_frame()) {
         cached_frame_valid = false;
         last_outcome = DxgiAcquireOutcome::kError;
-        ReleaseDuplication();
-        next_topology_check = std::chrono::steady_clock::now();
       } else {
         last_outcome = deliver_cached(frame_info.PointerShapeBufferSize != 0)
                            ? DxgiAcquireOutcome::kCursorFrame
@@ -941,7 +1000,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       pending_readbacks_ = 0;
       cached_frame_valid = false;
       last_outcome = DxgiAcquireOutcome::kError;
-      if (FAILED(ReleaseAcquiredFrame())) ReleaseDuplication();
+      release_frame();
       continue;
     }
 
@@ -961,10 +1020,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
         if (last_sample < *cursor_probe_deadline) {
           pending_readbacks_ = 0;
           cached_frame_valid = false;
-          if (FAILED(ReleaseAcquiredFrame())) {
-            ReleaseDuplication();
-            next_topology_check = CaptureFramePacer::Clock::now();
-          }
+          release_frame();
           last_outcome = DxgiAcquireOutcome::kPresented;
           continue;
         }
