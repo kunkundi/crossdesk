@@ -620,6 +620,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativePen = false
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
+    @Published private(set) var supportsPreciseWheel = false
     @Published private(set) var supportsTextInput = false
     @Published private(set) var prefersImeKeys = false
     @Published private(set) var controlStatus = ""
@@ -1201,6 +1202,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         supportsNativeTouch = false
         supportsNativePen = false
         supportsRelativeMouse = false
+        supportsPreciseWheel = false
         supportsTextInput = false
         prefersImeKeys = false
         keyboardInputStatus = ""
@@ -2087,8 +2089,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         return true
     }
 
-    func sendScroll(x: Float, y: Float, deltaX: Int, deltaY: Int) {
-        bridge.sendScrollX(x, y: y, deltaX: deltaX, deltaY: preferences.invertWheel ? -deltaY : deltaY)
+    func sendScroll(x: Float, y: Float, delta: RemoteScrollDelta) {
+        let invert = delta.vertical && preferences.invertWheel
+        bridge.sendScrollX(x, y: y, vertical: delta.vertical,
+                           amount: invert ? -delta.amount : delta.amount, precise: delta.precise)
     }
 
     func sendKeyStroke(_ keyCode: UInt) {
@@ -2346,7 +2350,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, prefersImeKeys: NSNumber?,
-                   supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
+                   supportsRelativeMouse: Bool, supportsPreciseWheel: Bool, supportsNativeTouch: Bool,
                    supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
                    otherControllersConnected: Bool) {
         self.lockOnDisconnect = lockOnDisconnect?.boolValue
@@ -2356,6 +2360,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         self.supportsNativePen = supportsNativePen
         self.supportsNativeTouch = supportsNativeTouch
         self.supportsRelativeMouse = supportsRelativeMouse
+        self.supportsPreciseWheel = supportsPreciseWheel
         self.supportsTextInput = supportsTextInput
         let previouslySupported = videoSettings.supported
         videoSettings.setSupported(supportsVideoSettings, highFrameRate: supportsHighFrameRate)

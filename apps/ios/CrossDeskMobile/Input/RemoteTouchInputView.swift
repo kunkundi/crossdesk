@@ -150,6 +150,13 @@ struct RemoteViewportState: Equatable {
     var freelyPanned = false
 }
 
+struct RemoteScrollDelta {
+    let vertical: Bool
+    // Whole notches for a wheel, 1/120 of a notch for precise scrolling.
+    let amount: Int
+    let precise: Bool
+}
+
 struct RemoteTouchInputView: UIViewRepresentable {
     let mouseInput: RemoteMouseInput
     let keyboardGeometry: RemoteKeyboardGeometry?
@@ -157,6 +164,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let fittedKeyboardPanLimit: CGFloat
     let keyboardViewportChanged: ((KeyboardViewport) -> Void)?
     let hardwareInputEnabled: Bool
+    let supportsPreciseWheel: Bool
     let captureKeyboard: Bool
     let swapCtrlAndCommand: Bool
     let mappedTypingKeys: Set<Int>
@@ -182,7 +190,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let leftDown: (Float, Float) -> Void
     let leftUp: (Float, Float) -> Void
     let rightClick: (Float, Float) -> Void
-    let scroll: (Float, Float, Int, Int) -> Void
+    let scroll: (Float, Float, RemoteScrollDelta) -> Void
 
     func makeUIView(context: Context) -> RemoteTouchSurface {
         RemoteTouchSurface()
@@ -204,6 +212,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.keyboard.mappedShortcuts = mappedShortcuts
         keyboardInputContext.physicalKeyboard = hardwareInputEnabled ? view.keyboard : nil
         view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
+        view.supportsPreciseWheel = supportsPreciseWheel
         view.videoSize = videoSize
         view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
@@ -432,6 +441,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
 
     let keyboard = RemotePhysicalKeyboard()
     private var hardwareEnabled = false
+    var supportsPreciseWheel = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
     private var pointerBounds = CGRect.zero
@@ -671,7 +681,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     var onLeftDown: ((Float, Float) -> Void)?
     var onLeftUp: ((Float, Float) -> Void)?
     var onRightClick: ((Float, Float) -> Void)?
-    var onScroll: ((Float, Float, Int, Int) -> Void)?
+    var onScroll: ((Float, Float, RemoteScrollDelta) -> Void)?
     var onViewportChanged: ((RemoteViewportState) -> Void)?
 
     private var fallbackCursorPoint: (Float, Float) = (0.5, 0.5)
@@ -1099,7 +1109,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         let vertical = abs(translation.y) >= abs(translation.x)
         let steps = Int((vertical ? translation.y : -translation.x) / 16)
         guard steps != 0 else { return }
-        onScroll?(point.0, point.1, vertical ? 0 : steps, vertical ? steps : 0)
+        onScroll?(point.0, point.1, RemoteScrollDelta(vertical: vertical, amount: steps, precise: false))
         recognizer.setTranslation(vertical ? CGPoint(x: 0, y: translation.y - CGFloat(steps) * 16) :
             CGPoint(x: translation.x + CGFloat(steps) * 16, y: 0), in: self)
     }
@@ -1126,15 +1136,23 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         }
         let translation = recognizer.translation(in: self)
         let discrete = recognizer.allowedScrollTypesMask == .discrete
+        let precise = supportsPreciseWheel && recognizer.allowedScrollTypesMask == .continuous
+        // Match macOS trackpad scaling. One notch is 60 points or 120 wire units.
+        let pointsPerUnit: CGFloat = precise ? 60.0 / 120.0 : 12
         func ticks(_ distance: CGFloat) -> Int {
-            let whole = Int(distance / 12)
+            let whole = Int(distance / pointsPerUnit)
             if discrete && whole == 0 && distance != 0 { return distance > 0 ? 1 : -1 }
             return whole
         }
         let dx = ticks(-translation.x), dy = ticks(translation.y)
-        if dx != 0 { onScroll?(point.0, point.1, dx, 0) }
-        if dy != 0 { onScroll?(point.0, point.1, 0, dy) }
-        let remainder = CGPoint(x: translation.x + CGFloat(dx) * 12, y: translation.y - CGFloat(dy) * 12)
+        if dx != 0 {
+            onScroll?(point.0, point.1, RemoteScrollDelta(vertical: false, amount: dx, precise: precise))
+        }
+        if dy != 0 {
+            onScroll?(point.0, point.1, RemoteScrollDelta(vertical: true, amount: dy, precise: precise))
+        }
+        let remainder = CGPoint(x: translation.x + CGFloat(dx) * pointsPerUnit,
+                                y: translation.y - CGFloat(dy) * pointsPerUnit)
         recognizer.setTranslation(discrete ? .zero : remainder, in: self)
     }
 

@@ -254,6 +254,7 @@ struct RemoteSessionView: View {
                             && fileSelection == nil && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
+                        supportsPreciseWheel: session.supportsPreciseWheel,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         swapCtrlAndCommand: session.keyboardProfile.isEmpty && session.swapCtrlAndCommand,
                         mappedTypingKeys: session.mappedTypingKeys,
@@ -294,10 +295,10 @@ struct RemoteSessionView: View {
                             mouseInput.position(x: x, y: y)
                             mouseInput.clickRight()
                         },
-                        scroll: { x, y, dx, dy in
+                        scroll: { x, y, delta in
                             mouseInput.position(x: x, y: y)
                             cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
-                            session.sendScroll(x: x, y: y, deltaX: dx, deltaY: dy)
+                            session.sendScroll(x: x, y: y, delta: delta)
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -456,7 +457,8 @@ struct RemoteSessionView: View {
                 case 4: session.bridge.sendPointer(x: x, y: y, action: .rightUp)
                 case 5: session.bridge.sendPointer(x: x, y: y, action: .middleDown)
                 case 6: session.bridge.sendPointer(x: x, y: y, action: .middleUp)
-                case 7: session.sendScroll(x: x, y: y, deltaX: 0, deltaY: wheel)
+                case 7:
+                    session.sendScroll(x: x, y: y, delta: RemoteScrollDelta(vertical: true, amount: wheel, precise: false))
                 default: break
                 }
             }
