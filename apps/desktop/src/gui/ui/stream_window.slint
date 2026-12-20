@@ -1046,6 +1046,10 @@ export component StreamWindow inherits Window {
     in property <image> frame;
     in property <bool> has-frame: false;
     in property <string> status-text: "";
+    in property <string> recovery-text;
+    in property <string> recovery-button;
+    in property <bool> recovery-retry;
+    callback retry-connection();
     in property <string> receiving-text: "";
     // A disconnect can arrive while a minimized window still holds its last frame.
     private property <bool> show-frame: root.has-frame && root.status-text == "";
@@ -3217,6 +3221,41 @@ export component StreamWindow inherits Window {
                 root.pointer-shift = event.modifiers.shift;
                 root.scroll-input(event.delta-x, event.delta-y, 0px, 0px);
                 accept
+            }
+        }
+
+        if root.recovery-text != "": Rectangle {
+            z: 202;
+            y: root.titlebar-height;
+            width: parent.width;
+            height: parent.height - self.y;
+            background: #13171e;
+            TouchArea { }
+            Text {
+                x: 24px; width: parent.width - 48px;
+                y: parent.height / 2 - self.height - 12px;
+                height: self.preferred-height;
+                text: root.recovery-text;
+                wrap: word-wrap;
+                color: white;
+                font-size: ImGuiFontStyle.prominent;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                y: parent.height / 2 + 12px;
+                height: 36px;
+                spacing: 12px;
+                alignment: center;
+                SecondaryButton {
+                    width: 136px;
+                    text: root.recovery-retry ? StreamStrings.window-close : StreamStrings.cancel;
+                    clicked => { root.disconnect(); }
+                }
+                if root.recovery-retry: PrimaryButton {
+                    width: 156px;
+                    text: root.recovery-button;
+                    clicked => { root.retry-connection(); }
+                }
             }
         }
 

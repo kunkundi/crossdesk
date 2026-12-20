@@ -20354,6 +20354,36 @@
       "tr": "CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin.",
       "he": "יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב.",
       "vi": "Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."
+    },
+    "网络连接中断，正在重新连接…": {
+      "zh-Hans": "网络连接中断，正在重新连接…",
+      "en": "Connection lost. Reconnecting…",
+      "zh-Hant": "網路連線中斷，正在重新連線…",
+      "ja": "接続が切れました。再接続しています…",
+      "ko": "연결이 끊어졌습니다. 다시 연결하는 중…",
+      "de": "Verbindung unterbrochen. Verbindung wird wiederhergestellt…",
+      "fr": "Connexion interrompue. Reconnexion en cours…",
+      "es": "Conexión perdida. Reconectando…",
+      "pt-BR": "Conexão perdida. Reconectando…",
+      "ru": "Соединение прервано. Повторное подключение…",
+      "tr": "Bağlantı kesildi. Yeniden bağlanılıyor…",
+      "he": "החיבור נותק. מתחבר מחדש…",
+      "vi": "Mất kết nối. Đang kết nối lại…"
+    },
+    "等待远端画面超时，请重新连接。": {
+      "zh-Hans": "等待远端画面超时，请重新连接。",
+      "en": "Timed out waiting for the remote screen. Please reconnect.",
+      "zh-Hant": "等待遠端畫面逾時，請重新連線。",
+      "ja": "リモート画面の受信がタイムアウトしました。再接続してください。",
+      "ko": "원격 화면 수신 시간이 초과되었습니다. 다시 연결하세요.",
+      "de": "Zeitüberschreitung beim Warten auf den Remotebildschirm. Bitte erneut verbinden.",
+      "fr": "Délai d’attente de l’écran distant dépassé. Veuillez vous reconnecter.",
+      "es": "Se agotó el tiempo de espera de la pantalla remota. Vuelve a conectarte.",
+      "pt-BR": "Tempo limite de espera pela tela remota esgotado. Reconecte-se.",
+      "ru": "Истекло время ожидания удалённого экрана. Подключитесь снова.",
+      "tr": "Uzak ekran beklenirken zaman aşımına uğrandı. Lütfen yeniden bağlanın.",
+      "he": "תם הזמן הקצוב להמתנה למסך המרוחק. יש להתחבר מחדש.",
+      "vi": "Đã hết thời gian chờ màn hình từ xa. Vui lòng kết nối lại."
     }
   },
   "desktop": {
@@ -21888,7 +21918,9 @@
       "映射方案",
       "快捷键习惯",
       "物理位置",
-      "自定义"
+      "自定义",
+      "网络连接中断，正在重新连接…",
+      "等待远端画面超时，请重新连接。"
     ],
     "android": [
       "主题模式",

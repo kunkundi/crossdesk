@@ -423,6 +423,16 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   }
 }
 
+void PeerEventHandler::OnIceFailure(MiniRtcIceFailure failure, const char* id,
+                                    size_t size, void* context) {
+  auto* handler = static_cast<PeerEventHandler*>(context);
+  if (!handler) return;
+  auto callback = handler->EnterCallback();
+  if (callback)
+    handler->ProcessConnectionStatus(MiniRtcConnectionFailed,
+                                     handler->ConnectionKey(id, size), 0, failure);
+}
+
 void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
                                           const char* user_id, size_t size,
                                           void* context) {
@@ -459,7 +469,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
 void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
                                                 const std::string& remote_id,
-                                                int64_t connected_at) {
+                                                int64_t connected_at, MiniRtcIceFailure failure) {
   auto* handler = this;
   auto* runtime = &owner_;
   const bool disconnected = status == MiniRtcConnectionDisconnected ||
@@ -701,6 +711,9 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
 
         if (status == MiniRtcConnectionClosed) {
           props->remote_close_pending_.store(true, std::memory_order_release);
+        } else if (failure == MiniRtcIceFailureDirectConsentExpired && props->was_connected_) {
+          // Publish only after input, audio and the previous image are retired.
+          props->direct_consent_expired_ = true;
         }
 
         break;
