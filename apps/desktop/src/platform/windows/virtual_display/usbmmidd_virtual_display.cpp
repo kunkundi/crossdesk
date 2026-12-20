@@ -494,7 +494,9 @@ bool ReadWindowsDisplayConfig(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>
     if (GetDisplayConfigBufferSizes(flags, &p, &m) != ERROR_SUCCESS) return false;
     paths.resize((std::max)(p, 1u));
     modes.resize((std::max)(m, 1u));
-    const LONG result = QueryDisplayConfig(flags, &p, paths.data(), &m, modes.data(), nullptr);
+    DISPLAYCONFIG_TOPOLOGY_ID topology{};
+    const LONG result = QueryDisplayConfig(flags, &p, paths.data(), &m, modes.data(),
+                                            flags & QDC_DATABASE_CURRENT ? &topology : nullptr);
     if (result == ERROR_INSUFFICIENT_BUFFER) continue;
     if (result != ERROR_SUCCESS) return false;
     paths.resize(p);

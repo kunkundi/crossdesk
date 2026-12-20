@@ -10,6 +10,7 @@
 #include <charconv>
 #include <cstring>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../virtual_display/usbmmidd_virtual_display.h"
@@ -23,7 +24,7 @@ namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
 constexpr wchar_t kRestoreAllowed[] = L"Local\\CrossDesk.PrivacyRestoreAllowed";
 constexpr wchar_t kRenewRestoreHold[] = L"Local\\CrossDesk.PrivacyRenewRestoreHold";
-constexpr UINT32 kApplyPaths = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
+constexpr UINT32 kSuppliedPaths = SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
 
 bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
   return a.id == b.id && a.adapterId.LowPart == b.adapterId.LowPart &&
@@ -72,6 +73,10 @@ struct Layout {
     return it == paths.end() ? nullptr : &*it;
   }
 
+  bool Isolated(const DISPLAYCONFIG_PATH_TARGET_INFO& target) const {
+    return paths.size() == 1 && ConnectedPathTo(target);
+  }
+
   const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath(const Layout* previous = nullptr) const {
     const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
       return path.targetInfo.targetAvailable && (!previous || !previous->ConnectedPathTo(path.targetInfo)) &&
@@ -114,10 +119,14 @@ struct Layout {
     return true;
   }
 
+  LONG Set(UINT32 options) {
+    return SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
+                            static_cast<UINT32>(modes.size()), modes.data(),
+                            kSuppliedPaths | options);
+  }
+
   bool Apply() {
-    if (SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
-                         static_cast<UINT32>(modes.size()), modes.data(),
-                         kApplyPaths | SDC_ALLOW_CHANGES) != ERROR_SUCCESS) return false;
+    if (Set(SDC_APPLY | SDC_ALLOW_CHANGES) != ERROR_SUCCESS) return false;
     Layout actual;
     return actual.Read() && Matches(actual);
   }
@@ -135,7 +144,7 @@ LONG ApplySinglePath(DISPLAYCONFIG_PATH_INFO path, DISPLAYCONFIG_MODE_INFO* sour
     path.sourceInfo.modeInfoIdx = source ? 0 : DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
     path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
   }
-  return SetDisplayConfig(1, &path, source ? 1 : 0, source, kApplyPaths | options);
+  return SetDisplayConfig(1, &path, source ? 1 : 0, source, kSuppliedPaths | SDC_APPLY | options);
 }
 
 // CCD can validate and apply a source mode even before a connected output
@@ -157,26 +166,75 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
   return false;
 }
 
-DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplayMode expected,
-                          HANDLE (&watched)[2], HANDLE state, HANDLE ready) {
-  Layout active;
-  bool announced = false;
-  do {
-    if (!active.Read() || active.paths.size() != 1 || !active.paths.front().targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, target)) return ERROR_INVALID_STATE;
-    if (!announced) {
-      const auto* applied = active.SourceMode(active.paths.front());
-      if (!applied || applied->sourceMode.width != static_cast<UINT32>(expected.width) ||
-          applied->sourceMode.height != static_cast<UINT32>(expected.height)) {
-        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
-                  expected.width, expected.height);
-        return ERROR_BAD_CONFIGURATION;
-      }
-      LOG_INFO("Privacy display: isolated target {} at {}x{}", target.id, expected.width, expected.height);
-      if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
-      announced = true;
+// DXGI restores the database layout on leaving exclusive fullscreen, even
+// at the same resolution. This entry belongs to the monitors connected
+// *after* plugging the IDD and can differ from the user's live desktop.
+struct FullscreenLayout {
+  Layout previous;
+  DISPLAYCONFIG_PATH_TARGET_INFO target{};
+
+  bool Isolate(Layout& active) {
+    target = active.paths.front().targetInfo;
+    Layout database;
+    if (!database.Read(QDC_DATABASE_CURRENT)) return false;
+    if (database.Isolated(target)) return true;
+
+    // Never overwrite a layout we cannot reapply to these connectors.
+    LONG result = database.Set(SDC_VALIDATE);
+    if (result != ERROR_SUCCESS) {
+      LOG_ERROR("Privacy display: cannot validate saved layout, error={}", result);
+      return false;
     }
-  } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
+    result = active.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE);
+    if (result != ERROR_SUCCESS) {
+      LOG_ERROR("Privacy display: cannot save isolated layout, error={}", result);
+      return false;
+    }
+    previous = std::move(database);
+    Layout saved, actual;
+    return saved.Read(QDC_DATABASE_CURRENT) && saved.Isolated(target) &&
+           actual.Read() && active.Matches(actual);
+  }
+
+  void Restore() {
+    if (previous.paths.empty()) return;
+    Layout current;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+      if (attempt) Sleep(100);
+      if (!current.Read(QDC_DATABASE_CURRENT)) continue;
+      if (previous.Matches(current)) return;
+      // A hotplug or an explicit settings change can select a different
+      // database entry. Only undo our own single-output override.
+      if (!current.Isolated(target)) break;
+      if (previous.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE) == ERROR_SUCCESS &&
+          current.Read(QDC_DATABASE_CURRENT) && previous.Matches(current)) return;
+    }
+    LOG_WARN("Privacy display: could not verify restoration of the saved display layout");
+  }
+};
+
+DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplayMode expected,
+                          HANDLE (&watched)[2], HANDLE state, HANDLE ready, FullscreenLayout& fullscreen) {
+  Layout active;
+  if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
+  const auto* applied = active.SourceMode(active.paths.front());
+  if (!applied || applied->sourceMode.width != static_cast<UINT32>(expected.width) ||
+      applied->sourceMode.height != static_cast<UINT32>(expected.height)) {
+    LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
+              expected.width, expected.height);
+    return ERROR_BAD_CONFIGURATION;
+  }
+
+  if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+  if (!fullscreen.Isolate(active)) {
+    LOG_ERROR("Privacy display: could not isolate the fullscreen restore layout");
+    return ERROR_INVALID_STATE;
+  }
+  LOG_INFO("Privacy display: isolated target {} at {}x{}", target.id, expected.width, expected.height);
+  if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
+  while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT) {
+    if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
+  }
   return ERROR_SUCCESS;
 }
 
@@ -256,7 +314,7 @@ HANDLE ParseHandle(const char* arg) {
 // Keep the borrowed connector plugged. Its original active/inactive state is
 // restored by the guard's topology snapshot, including on cancellation.
 DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
-                     VirtualDisplayProvisioner& display, bool& layout_changed) {
+                     VirtualDisplayProvisioner& display, bool& layout_changed, FullscreenLayout& fullscreen) {
   Layout active;
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.UsbmmiddPath();  // CCD lists active paths first.
@@ -267,7 +325,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   if (choose_resolution && !have_physical) requested = ResolveVirtualDisplayMode();
   if (target && have_physical && IsolateAtExactMode(active, target->targetInfo, requested, watched)) {
     layout_changed = true;
-    const DWORD result = HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready);
+    const DWORD result = HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready, fullscreen);
     if (result != ERROR_BAD_CONFIGURATION) return result;
   }
   if (!target || have_physical) {
@@ -325,8 +383,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
       return result;
     }
     layout_changed = true;
-    if (!active.Read() || active.paths.size() != 1 || !active.paths.front().targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, selected.targetInfo))
+    if (!active.Read() || !active.Isolated(selected.targetInfo))
       return ERROR_INVALID_STATE;
     selected = active.paths.front();
   }
@@ -362,7 +419,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     return ERROR_BAD_CONFIGURATION;
   layout_changed = true;
   return HoldIsolatedDisplay(selected.targetInfo,
-      {static_cast<int>(source.width), static_cast<int>(source.height)}, watched, state, ready);
+      {static_cast<int>(source.width), static_cast<int>(source.height)}, watched, state, ready, fullscreen);
 }
 }  // namespace
 
@@ -418,7 +475,8 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       !IsRectEmpty(&taskbar);
   VirtualDisplayProvisioner display;
   bool layout_changed = false;
-  const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed);
+  FullscreenLayout fullscreen;
+  const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed, fullscreen);
   if (!layout_changed && !display.NeedsRelease()) return result;
   ResetEvent(state.value);
   SetEvent(watched[1]);
@@ -433,6 +491,8 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
     if (wait == WAIT_TIMEOUT)
       LOG_WARN("Privacy display: restore hold timed out; restoring outputs");
   }
+  // Restore the database after any lock hold, while the IDD is still connected.
+  fullscreen.Restore();
   // Release an owned IDD while the driver can still enumerate it as attached.
   // Its removal may change the default monitor. Reapply the saved topology last.
   display.Release();
