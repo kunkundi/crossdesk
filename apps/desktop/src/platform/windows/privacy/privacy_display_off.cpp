@@ -126,7 +126,10 @@ struct Layout {
   }
 
   bool Apply() {
-    if (Set(SDC_APPLY | SDC_ALLOW_CHANGES) != ERROR_SUCCESS) return false;
+    // On a different input desktop Windows can deny the write even after
+    // unplugging the IDD has already restored the original paths.
+    const LONG result = Set(SDC_APPLY | SDC_ALLOW_CHANGES);
+    if (result != ERROR_SUCCESS && result != ERROR_ACCESS_DENIED) return false;
     Layout actual;
     return actual.Read() && Matches(actual);
   }
@@ -302,7 +305,8 @@ struct MaximizedWindow {
 
 struct Handle {
   HANDLE value = nullptr;
-  ~Handle() { if (value) CloseHandle(value); }
+  void Close() { if (value) CloseHandle(std::exchange(value, nullptr)); }
+  ~Handle() { Close(); }
 };
 HANDLE ParseHandle(const char* arg) {
   uintptr_t value = 0;
@@ -323,9 +327,14 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   const bool have_physical = requested.width > 0;
   const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
   if (choose_resolution && !have_physical) requested = ResolveVirtualDisplayMode();
-  if (target && have_physical && IsolateAtExactMode(active, target->targetInfo, requested, watched)) {
+  const auto isolate_exact = [&]() -> DWORD {
+    if (!IsolateAtExactMode(active, target->targetInfo, requested, watched))
+      return ERROR_BAD_CONFIGURATION;
     layout_changed = true;
-    const DWORD result = HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready, fullscreen);
+    return HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready, fullscreen);
+  };
+  if (target && have_physical) {
+    const DWORD result = isolate_exact();
     if (result != ERROR_BAD_CONFIGURATION) return result;
   }
   if (!target || have_physical) {
@@ -362,6 +371,12 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
         return ERROR_CANCELLED;
     } while (GetTickCount64() < deadline);
     if (!target) return ERROR_NOT_FOUND;
+    // A freshly plugged IDD can accept the physical mode directly. Avoid
+    // switching to its default mode first and resetting the desktop twice.
+    if (have_physical && (!borrowed || !SameTarget(borrowed->targetInfo, target->targetInfo))) {
+      const DWORD result = isolate_exact();
+      if (result != ERROR_BAD_CONFIGURATION) return result;
+    }
   }
 
   DISPLAYCONFIG_PATH_INFO selected = *target;
@@ -450,10 +465,11 @@ bool RenewWindowsPrivacyDisplayRestoreHold() {
 }
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
-  if (argc != 5) return ERROR_INVALID_PARAMETER;
+  if (argc != 6) return ERROR_INVALID_PARAMETER;
   HANDLE watched[] = {ParseHandle(argv[2]), ParseHandle(argv[3])};
   HANDLE ready = ParseHandle(argv[4]);
-  if (!ready || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
+  HANDLE restored_event = ParseHandle(argv[5]);
+  if (!ready || !restored_event || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
     return ERROR_INVALID_HANDLE;
   Handle owner{CreateMutexW(nullptr, TRUE, L"Local\\CrossDesk.PrivacyDisplayOff")};
   if (!owner.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
@@ -515,10 +531,21 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (restored) {
     LOG_INFO("Privacy display: verified {} restored paths, checking {} maximized windows",
              original.paths.size(), maximized.size());
+    // Capture and the next activation need the verified outputs, not Explorer's
+    // work area. Retain ownership if the provisioner still has an unplug to retry.
+    if (!display.NeedsRelease()) {
+      renew.Close();
+      restore.Close();
+      state.Close();
+      owner.Close();
+      SetEvent(restored_event);
+    }
     // rcWork can briefly match while Explorer is still using the IDD's
     // taskbar height. Wait for both, bounded in case the layout changed.
     for (int attempt = 0; !maximized.empty() && attempt < 30; ++attempt) {
       Sleep(100);
+      // A new guard owns the desktop now. Its window snapshot takes precedence.
+      if (!owner.value && GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) break;
       RECT current{};
       if (track_taskbar && (!GetWindowRect(FindWindowW(L"Shell_TrayWnd", nullptr), &current) ||
                             !EqualRect(&current, &taskbar))) {
@@ -540,23 +567,26 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
     CloseHandle(process_);
     CloseHandle(stop_);
     CloseHandle(ready_);
+    CloseHandle(restored_);
   }
 }
 
 bool WindowsPrivacyDisplayOff::Start(std::string& error) {
-  Handle parent, stop, ready;
+  Handle parent, stop, ready, restored;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
   stop.value = CreateEventW(&security, TRUE, FALSE, nullptr);
   ready.value = CreateEventW(&security, TRUE, FALSE, nullptr);
-  if (!stop.value || !ready.value || !DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(),
-      GetCurrentProcess(), &parent.value, SYNCHRONIZE, TRUE, 0)) {
+  restored.value = CreateEventW(&security, TRUE, FALSE, nullptr);
+  if (!stop.value || !ready.value || !restored.value ||
+      !DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(),
+                       &parent.value, SYNCHRONIZE, TRUE, 0)) {
     error = "Cannot create display recovery channel";
     return false;
   }
   std::vector<wchar_t> path(32768);
   DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
   if (!length || length >= path.size()) { error = "Cannot locate the display guard"; return false; }
-  HANDLE inherited[] = {parent.value, stop.value, ready.value};
+  HANDLE inherited[] = {parent.value, stop.value, ready.value, restored.value};
   SIZE_T bytes = 0;
   InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
   std::vector<BYTE> storage(bytes);
@@ -580,7 +610,8 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error) {
   process_ = child.hProcess;
   stop_ = stop.value;
   ready_ = ready.value;
-  stop.value = ready.value = nullptr;
+  restored_ = restored.value;
+  stop.value = ready.value = restored.value = nullptr;
   return true;
 }
 
@@ -596,9 +627,12 @@ PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
 void WindowsPrivacyDisplayOff::Stop() {
   if (!process_) return;
   SetEvent(stop_);
-  if (WaitForSingleObject(process_, 100) != WAIT_OBJECT_0) return;
+  HANDLE finished[] = {process_, restored_};
+  const DWORD wait = WaitForMultipleObjects(2, finished, FALSE, 100);
+  if (wait != WAIT_OBJECT_0 && wait != WAIT_OBJECT_0 + 1) return;
   CloseHandle(process_); process_ = nullptr;
   CloseHandle(stop_); stop_ = nullptr;
   CloseHandle(ready_); ready_ = nullptr;
+  CloseHandle(restored_); restored_ = nullptr;
 }
 }  // namespace crossdesk

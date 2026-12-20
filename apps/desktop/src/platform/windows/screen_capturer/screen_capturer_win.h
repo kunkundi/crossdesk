@@ -28,6 +28,7 @@
 #include "capture_backend_policy.h"
 #include "privacy_controller.h"
 // Relative: platform include directories stay private to the capture target.
+#include "../privacy/privacy_display_off.h"
 #include "../virtual_display/virtual_display_provisioner.h"
 #include "../service/shared_capture_configuration.h"
 #include "headless_recovery.h"
@@ -136,6 +137,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::atomic<bool> display_probe_requested_{false};
   ULONGLONG next_idle_display_probe_ = 0;
   ULONGLONG last_display_probe_tick_ = 0;
+  PrivacyOutputState last_privacy_output_ = PrivacyOutputState::inactive;
   ULONGLONG last_capture_retry_tick_ = 0;
   // Management thread only. Never alternate backends on cursor blinks.
   bool cursor_fallback_active_ = false;
@@ -204,10 +206,12 @@ class ScreenCapturerWin : public ScreenCapturer {
                          bool from_secure_desktop = false);
   void RequestStop();
   int FinishStop();
-  bool RestartCaptureBackendAfterSecureDesktop();
+  bool RestartCaptureBackendAfterSecureDesktop(bool isolated);
   void CheckCaptureProgress(ULONGLONG now);
   void CheckDisplayPresence(ULONGLONG now);
   void RestorePhysicalDisplay();
+  void SavePrivacyStreamMappingLocked();
+  bool BindIsolatedDisplay(int monitor_index);
   int RestorePrivacyStreamMapping();
   void RestorePhysicalDisplayMode();
   // Virtual display provisioning runs off the caller's thread.

@@ -43,7 +43,6 @@
 #include "wgc_plugin_capturer.h"
 #include "../winrt_apartment.h"
 #include "../privacy/privacy_cursor_guard.h"
-#include "../privacy/privacy_display_off.h"
 
 namespace crossdesk {
 
@@ -1073,13 +1072,20 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   headless_recovery_.Reset();
   const bool user_desktop = IsCurrentSessionUserDesktopActive();
   ResetPostSecureDesktopState(!user_desktop);
+  // A reconnect can find the guard already active. Preserve the original
+  // slots before even the lock-screen GDI enumeration rebuilds the aliases.
+  const auto output = GetWindowsPrivacyOutputState();
+  last_privacy_output_ = output;
+  const bool display_ready = output != PrivacyOutputState::isolated ||
+                             BindIsolatedDisplay(requested_monitor);
   // Startup and recovery both stop trying backends when the session ends.
   running_.store(true, std::memory_order_relaxed);
   if (user_desktop) {
     // Input can still reset the display on reconnect. Keep the stopped
     // backend intact until PrepareBackend swaps it under impl_mutex_.
-    if (!StartPreferredBackend(requested_monitor)) {
+    if (!display_ready || !StartPreferredBackend(requested_monitor)) {
       running_.store(false, std::memory_order_relaxed);
+      if (pre_privacy_monitor_ >= 0) RestorePrivacyStreamMapping();
       LOG_ERROR("Windows capturer: DXGI/WGC/GDI could not start");
       ReleaseNativeCursor();
       return -1;
@@ -1087,7 +1093,8 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   } else {
     // The helper only needs the selected monitor's bounds. Refresh them if
     // Windows permits enumeration, keeping the negotiated slots otherwise.
-    PrepareBackend(std::make_unique<ScreenCapturerGdi>(), requested_monitor, false);
+    if (display_ready && output != PrivacyOutputState::transitioning)
+      PrepareBackend(std::make_unique<ScreenCapturerGdi>(), requested_monitor, false);
     LOG_INFO("Windows capturer: deferring normal capture until the user "
              "desktop is available");
   }
@@ -1500,13 +1507,16 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
     monitor_index_.store(backend_to_canonical_[active]);
 }
 
-bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
-  if (privacy_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated)
+bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop(bool isolated) {
+  if (privacy_ && isolated)
     privacy_->CaptureDisplayLost();
   else
     NotifyPrivacyCapture(false);
   if (!running_.load(std::memory_order_relaxed)) return false;
   const int monitor = monitor_index_.load(std::memory_order_relaxed);
+  // Isolation can start or change during secure capture. Pin the live IDD
+  // on this restart so the next topology probe won't tear it down again.
+  if (isolated && !BindIsolatedDisplay(monitor)) return false;
   LOG_INFO("Windows capturer: restarting DXGI/WGC/GDI after secure desktop");
   if (impl_) impl_->Stop();
   if (StartPreferredBackend(monitor)) {
@@ -1516,6 +1526,25 @@ bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
   LOG_WARN("Windows capturer: all backend restart attempts failed");
   ReleaseNativeCursor();
   return false;
+}
+
+void ScreenCapturerWin::SavePrivacyStreamMappingLocked() {
+  if (pre_privacy_monitor_ >= 0) return;
+  pre_privacy_displays_ = canonical_displays_;
+  pre_privacy_replacement_ = replacement_display_name_;
+  pre_privacy_replacement_slot_ = replacement_display_slot_;
+  pre_privacy_monitor_ = monitor_index_.load();
+}
+
+bool ScreenCapturerWin::BindIsolatedDisplay(int monitor_index) {
+  auto name = GetDisplayLabel(FindUsbmmiddDisplayDeviceName());
+  if (name.empty()) return false;
+  std::lock_guard lock(alias_mutex_);
+  SavePrivacyStreamMappingLocked();
+  replacement_display_name_ = std::move(name);
+  replacement_display_slot_ = monitor_index;
+  virtual_display_ready_.store(false);
+  return true;
 }
 
 int ScreenCapturerWin::RestorePrivacyStreamMapping() {
@@ -1534,14 +1563,18 @@ int ScreenCapturerWin::RestorePrivacyStreamMapping() {
 }
 
 void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
+  // DXGI stops following outputs during isolation, so the guard may be
+  // the only notification that the replacement is ready or has gone away.
+  const auto isolation = GetWindowsPrivacyOutputState();
   // Topology events accelerate the next probe, but driver rebuild callbacks
   // must not flood QueryDisplayConfig. Polling also covers WGC/GDI and unplug
   // events that NVIDIA does not expose as a changed DXGI output.
   const auto elapsed = now - last_display_probe_tick_;
-  if (last_display_probe_tick_ != 0 &&
+  if (isolation == last_privacy_output_ && last_display_probe_tick_ != 0 &&
       (elapsed < 250 || (elapsed < 1000 &&
        !display_probe_requested_.load(std::memory_order_relaxed)))) return;
   last_display_probe_tick_ = now;
+  last_privacy_output_ = isolation;
   const bool topology_changed =
       display_probe_requested_.exchange(false, std::memory_order_relaxed);
   const bool desktop_available = IsCurrentSessionUserDesktopActive();
@@ -1553,7 +1586,6 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       last_capture_progress_tick_.load(std::memory_order_relaxed);
   const bool stalled = last_progress != 0 && now >= last_progress &&
                        now - last_progress >= kCaptureStallTimeoutMs;
-  const auto isolation = GetWindowsPrivacyOutputState();
   if (isolation != PrivacyOutputState::inactive) {
     headless_recovery_.ShouldProvision(now, false, false, false);
     display_return_recovery_.Reset();
@@ -1562,12 +1594,7 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
         ? GetDisplayLabel(FindUsbmmiddDisplayDeviceName()) : std::string{};
     const bool capturing_target = !name.empty() && CapturesUsbmmiddOutput(impl_.get());
     std::lock_guard lock(alias_mutex_);
-    if (pre_privacy_monitor_ < 0) {
-      pre_privacy_displays_ = canonical_displays_;
-      pre_privacy_replacement_ = replacement_display_name_;
-      pre_privacy_replacement_slot_ = replacement_display_slot_;
-      pre_privacy_monitor_ = monitor_index_.load();
-    }
+    SavePrivacyStreamMappingLocked();
     privacy_virtual_capture_.store(capturing_target && replacement_display_name_ == name);
     virtual_display_ready_.store(!name.empty() && !privacy_virtual_capture_.load());
     return;
@@ -2369,7 +2396,7 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
                        kPostSecureDesktopRestartRetryMs) {
           last_post_secure_restart_tick = now;
           post_secure_restart_pending =
-              !RestartCaptureBackendAfterSecureDesktop();
+              !RestartCaptureBackendAfterSecureDesktop(isolated);
           if (!post_secure_restart_pending) {
             normal_backend_suspended = false;
             // Input callbacks may have suspended privacy between local probes.

@@ -25,6 +25,7 @@ class WindowsPrivacyDisplayOff {
   HANDLE process_ = nullptr;
   HANDLE stop_ = nullptr;
   HANDLE ready_ = nullptr;
+  HANDLE restored_ = nullptr;
 };
 
 enum class PrivacyOutputState { inactive, transitioning, isolated };
