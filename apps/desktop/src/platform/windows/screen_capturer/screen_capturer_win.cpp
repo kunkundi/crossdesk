@@ -1519,6 +1519,8 @@ bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
 }
 
 int ScreenCapturerWin::RestorePrivacyStreamMapping() {
+  privacy_virtual_capture_.store(false);
+  virtual_display_ready_.store(false);
   std::lock_guard lock(alias_mutex_);
   canonical_displays_ = std::move(pre_privacy_displays_);
   replacement_display_name_ = std::move(pre_privacy_replacement_);
@@ -1578,7 +1580,6 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
   const bool headless = presence == DisplayPresence::headless;
   if (pre_privacy_monitor_ >= 0) {
     if (impl_) impl_->Stop();
-    virtual_display_ready_.store(false);
     const bool started = StartPreferredBackend(RestorePrivacyStreamMapping());
     NotifyPrivacyCapture(started && desktop_available);
   }
@@ -2326,11 +2327,21 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       }
     }
 
-    if (!desktop_available) {
-      ReleaseNativeCursor();
-      if (unattended_host_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::inactive) {
-        CheckDisplayPresence(now);
-        MaybeAdoptVirtualDisplay();
+    bool isolated = false;
+    if (!desktop_available || status.capture_active || post_secure_restart_pending) {
+      const auto output = GetWindowsPrivacyOutputState();
+      isolated = output == PrivacyOutputState::isolated;
+      // Normal topology probes are suspended during secure capture and restart.
+      // If the guard has exited, restore the slot now so input and capture
+      // no longer depend on the removed virtual display.
+      if (output == PrivacyOutputState::inactive && pre_privacy_monitor_ >= 0)
+        RestorePrivacyStreamMapping();
+      if (!desktop_available) {
+        ReleaseNativeCursor();
+        if (unattended_host_ && output == PrivacyOutputState::inactive) {
+          CheckDisplayPresence(now);
+          MaybeAdoptVirtualDisplay();
+        }
       }
     }
     if (!status.capture_active || status.active_session_id == 0xFFFFFFFF) {
@@ -2397,9 +2408,8 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       continue;
     }
 
-    // On the lock screen the normal backend is stopped. Keep the negotiated
-    // stream slot, but capture the single IDD at its own origin and size.
-    const bool isolated = GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated;
+    // Keep the negotiated stream slot on the secure desktop, but capture
+    // the single isolated output at its own origin and size.
     if (isolated != (isolated_mode.width != 0)) {
       StopSecureDesktopSharedCapture(secure_shared_session_id_);
       frame_schedule.Reset(now);

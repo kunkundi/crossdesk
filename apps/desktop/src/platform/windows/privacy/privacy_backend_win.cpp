@@ -45,6 +45,9 @@ bool DesktopName(HDESK desktop, wchar_t (&name)[256]) {
                                               sizeof(name), &needed);
 }
 
+enum class PrivacyDesktopUse { cover, start_isolation, keep_isolation };
+bool CheckPrivacyDesktop(PrivacyDesktopUse use, bool* locked = nullptr);
+
 struct MonitorEnumeration {
   std::vector<RECT> rects;
   bool ok = true;
@@ -219,13 +222,17 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     }
     if (display_off_.active()) {
       if (!health_error_.empty()) return {health_error_, false};
+      const auto health = display_off_.Poll();
+      if (!health.failure.empty()) return health;
       const auto now = GetTickCount64();
       if (!last_check_ || now - last_check_ >= 100) {
         last_check_ = now;
-        if (!IsWindowsPrivacyDesktopAvailable(true))
+        const auto use = health.ready ? PrivacyDesktopUse::keep_isolation
+                                      : PrivacyDesktopUse::start_isolation;
+        if (!CheckPrivacyDesktop(use))
           return {"The local Windows desktop is no longer available", false};
       }
-      return display_off_.Poll();
+      return health;
     }
     if (band_guard_.stopped()) return {health_error_, false};
     // Input messages wake the thread immediately; expensive health queries
@@ -477,9 +484,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   std::string health_error_;
 };
 
-}  // namespace
-
-bool IsWindowsPrivacyDesktopAvailable(bool display_off, bool* locked) {
+bool CheckPrivacyDesktop(PrivacyDesktopUse use, bool* locked) {
   // LockApp can display the lock screen while OpenInputDesktop still reports
   // Default. Desktop-name checks alone are NOT a session-unlocked check.
   DWORD session = 0;
@@ -492,25 +497,35 @@ bool IsWindowsPrivacyDesktopAvailable(bool display_off, bool* locked) {
                                    WTSSessionInfoEx, &buffer, &bytes))
     return false;
   const auto info = reinterpret_cast<WTSINFOEXW*>(buffer);
-  const bool active = bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
+  const bool active = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
                       info->Data.WTSInfoExLevel1.SessionState == WTSActive;
   const auto flags = active ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
   WTSFreeMemory(buffer);
-  // Only physical output isolation is independent of the input desktop.
-  // Keep covers and hooks on Default. A UAC desktop is not a locked session.
   if (locked) *locked = flags == WTS_SESSIONSTATE_LOCK;
-  if (flags == WTS_SESSIONSTATE_LOCK) return display_off;
+  if (flags == WTS_SESSIONSTATE_LOCK) return use != PrivacyDesktopUse::cover;
   if (flags != WTS_SESSIONSTATE_UNLOCK) return false;
+
+  // UAC can switch an unlocked console to Winlogon or deny access to it.
+  // Only keep an already verified output isolated. The guard continues to
+  // check the single virtual target, and hooks stay on Default.
+  const bool isolated = use == PrivacyDesktopUse::keep_isolation;
   HDESK input = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
-  if (!input) return false;
+  if (!input) return isolated && GetLastError() == ERROR_ACCESS_DENIED;
   wchar_t input_name[256]{}, thread_name[256]{};
-  const bool ok =
-      DesktopName(input, input_name) &&
-      DesktopName(GetThreadDesktop(GetCurrentThreadId()), thread_name) &&
-      _wcsicmp(input_name, L"Default") == 0 &&
-      _wcsicmp(input_name, thread_name) == 0;
+  const bool named = DesktopName(input, input_name);
   CloseDesktop(input);
-  return ok;
+  if (!named) return false;
+  if (isolated && _wcsicmp(input_name, L"Winlogon") == 0) return true;
+  return _wcsicmp(input_name, L"Default") == 0 &&
+         DesktopName(GetThreadDesktop(GetCurrentThreadId()), thread_name) &&
+         _wcsicmp(input_name, thread_name) == 0;
+}
+
+}  // namespace
+
+bool IsWindowsPrivacyDesktopAvailable(bool display_off, bool* locked) {
+  return CheckPrivacyDesktop(display_off ? PrivacyDesktopUse::start_isolation
+                                         : PrivacyDesktopUse::cover, locked);
 }
 
 std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend() {

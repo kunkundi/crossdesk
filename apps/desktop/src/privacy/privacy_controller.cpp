@@ -157,9 +157,8 @@ void PrivacyController::SuspendForDesktop() {
   if (quit_) return;
   if (automatic_enable_) resume_after_unlock_ = true;
 #ifdef _WIN32
-  // A virtual display can stay isolated across a console lock. The Windows
-  // backend checks session ownership and rejects other secure desktops in
-  // QueryForMode and Poll, including while input callbacks are in flight.
+  // The Windows backend checks console ownership and the display guard.
+  // A lock or UAC prompt can leave the virtual output isolated.
   if (enable_pending_ ? text_.display_off : preparing_display_off_) return;
 #endif
   FailLocked(automatic_enable_
