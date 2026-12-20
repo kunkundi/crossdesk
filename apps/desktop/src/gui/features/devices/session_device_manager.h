@@ -48,6 +48,9 @@ class GuiRuntime;
 class DeviceControllerFactory;
 class ScreenCapturerFactory;
 class ScreenCapturer;
+#ifdef __APPLE__
+struct MacWindowKeyMonitor;
+#endif
 
 // Owns media capture/playback and remote input devices for the active GUI
 // session. GuiRuntime supplies application intent; this class handles device
@@ -239,7 +242,6 @@ private:
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
   MacKeyboardInputSource mac_keyboard_source_;
-  struct MacWindowKeyMonitor;
   std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;
   void MonitorMacWindowKeys();
 #endif

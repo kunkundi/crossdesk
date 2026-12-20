@@ -229,7 +229,7 @@ void KeyboardController::ForceReleasePressedKeys() {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
     pressed_keys.swap(pressed_keys_);
 #ifdef __APPLE__
-    window_option_keys_.clear();
+    window_typing_keys_.clear();
     modifier_holds_ = {};
 #endif
   }
@@ -360,7 +360,7 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
   if (prefer_key && is_down && !HasWindowPress(VK_RMENU)) send_text = false;
 #elif defined(__APPLE__)
   if (!IsKeyboardModifier(key_code)) {
-    const auto key = MacWindowOptionKey(is_down, send_text);
+    const auto key = MacWindowTypingKey(is_down, send_text);
     if (key.key_code > 0) {
       key_code = key.key_code;
       scan_code = key.scan_code;
@@ -373,9 +373,13 @@ void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
     return;
   }
   if (key_code < 0) return;
-  window_shift_.Forward(key_code, is_down, shift, HeldShift(),
-                        [this, key_code, scan_code](int key, bool down) {
-                          SendKeyCommand(key, down, key == key_code ? scan_code : 0);
+  ForwardWindowKey(key_code, scan_code, is_down, shift);
+}
+
+void KeyboardController::ForwardWindowKey(int key_code, uint32_t scan_code, bool down, bool shift) {
+  window_shift_.Forward(key_code, down, shift, HeldShift(),
+                        [this, key_code, scan_code](int key, bool pressed) {
+                          SendKeyCommand(key, pressed, key == key_code ? scan_code : 0);
                         });
 }
 

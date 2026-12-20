@@ -29,6 +29,9 @@
 namespace crossdesk {
 
 class GuiRuntime;
+#ifdef __APPLE__
+struct MacWindowKeyMonitor;
+#endif
 
 // Synchronizes local and remote keyboard state, including heartbeat recovery
 // for keys whose key-up event was lost during a connection interruption.
@@ -41,6 +44,7 @@ public:
 #ifdef __APPLE__
   void SetMacRelayTarget(const std::string& target_id);
   bool MacRelayActive() const { return mac_relay_active_; }
+  void MonitorMacDeadKeys(std::function<bool(bool held)> can_forward);
 #endif
   // Native capture and window key events are drained on the UI thread.
   void SendCapturedEvent(const CapturedKeyboardQueue::Event& event);
@@ -103,12 +107,14 @@ private:
   WaylandKeyboardState wayland_keyboard_{[this](KeyboardKey key, bool down) { SendWaylandKey(key, down); }};
 #endif
   WindowShiftState::Held HeldShift();
+  void ForwardWindowKey(int key_code, uint32_t scan_code, bool down, bool shift);
   bool HandleGameModeEnter(bool down, bool extended);
   bool IsPasteShortcut(int key_code);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
-  KeyboardKey MacWindowOptionKey(bool down, bool send_text);
-  std::unordered_map<uint16_t, KeyboardKey> window_option_keys_;
+  std::shared_ptr<MacWindowKeyMonitor> dead_key_monitor_;
+  KeyboardKey MacWindowTypingKey(bool down, bool send_text);
+  std::unordered_map<uint16_t, KeyboardKey> window_typing_keys_;
   void RelayKey(RemoteState& state, KeyboardKey key, bool down);
   void ReleaseRelayedKeys(RemoteState& state);
   MacModifierHolds modifier_holds_;

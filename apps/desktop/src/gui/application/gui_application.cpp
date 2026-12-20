@@ -2212,7 +2212,23 @@ void GuiApplication::InitializeUi() {
   }
   ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
-#if _WIN32
+#if defined(__APPLE__)
+  keyboard_.MonitorMacDeadKeys([this](bool held) {
+    if (!ui_ || exit_ || ui_->releasing_input || controlled_remote_id_.empty() ||
+        (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) ||
+        privacy_.Snapshot().input_blocked) return false;
+    if (!ui_->gallery_control_id.empty()) {
+      if (!SyncGalleryInputFocus()) return false;
+    } else {
+      auto* view = FindStreamView(controlled_remote_id_);
+      const int slot = ui_->input_display;
+      if (!view || (slot >= 0 && !view->display_windows.contains(slot)) ||
+          !AcceptStreamInput(*view, slot) || !UpdateStreamKeyboardCapture(*view)) return false;
+    }
+    MappedTypingKeys keys;
+    return held || !TranslatesLayoutKeys(CurrentKeyboardLayoutMode(keys));
+  });
+#elif defined(_WIN32)
   ui_->session_end.Start();
   ui_->window_shortcut.SetLockKeyHandler(
       [this](HWND target, int key, bool down, bool repeat) {
