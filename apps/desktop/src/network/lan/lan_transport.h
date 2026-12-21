@@ -45,7 +45,7 @@ class Transport {
   void ReleaseMachineListeners();
 #endif
   ChannelPtr Connect(const DialEndpoint& target,
-                     const std::string& expected_key);
+                     const std::string& expected_key, bool power = false);
   bool Send(const ChannelPtr& channel, std::string message,
             bool discard_on_close = false);
   void Authenticated(const ChannelPtr& channel, std::function<bool()> media_active);
@@ -54,7 +54,7 @@ class Transport {
   void Shutdown();
   struct Channel {
     uint64_t id = 0, listener = 0;
-    bool incoming = false;
+    bool incoming = false, power = false;
     bool Closing() const;
     // Published by Open, immutable thereafter.
     std::string local_address, remote_address, peer_fingerprint,

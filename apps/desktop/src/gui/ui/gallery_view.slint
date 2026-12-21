@@ -393,11 +393,13 @@ export component GalleryView inherits Rectangle {
                 items: [
                     {label: root.selected-audio-muted ? GalleryStrings.texts[160] : GalleryStrings.texts[161], enabled: root.selected-audio-available},
                     {label: GalleryStrings.texts[162], enabled: root.selected-count > 0},
+                    {label: GalleryStrings.texts[313], enabled: root.selected-count > 0},
                 ];
                 opened => { root.device-tooltip-id = ""; root.action("release", ""); }
                 selected(index) => {
                     if index == 0 { root.action(root.selected-audio-muted ? "unmute" : "mute", ""); }
-                    else { root.confirm-action("file", GalleryStrings.texts[162]); }
+                    else if index == 1 { root.confirm-action("file", GalleryStrings.texts[162]); }
+                    else { root.action("power-selection", ""); }
                 }
             }
         }
@@ -576,6 +578,7 @@ export component GalleryView inherits Rectangle {
                     edit-groups => { root.edit-groups(tile.id, tile.name, tile.endpoint); }
                     remove-device => { root.action("release", ""); root.remove-device(tile.id); }
                     connect-device => { root.action("connect", tile.id); }
+                    power => { root.action("power", tile.id); }
                     disconnect-device => { root.action("disconnect", tile.id); }
                 }
             }

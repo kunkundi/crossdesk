@@ -42,6 +42,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "runtime/privacy_session_policy.h"
 #include "runtime/trusted_devices.h"
 #include "runtime/wake_manager.h"
+#include "runtime/power_manager.h"
 #ifdef __APPLE__
 #include "platform/macos/gui/runtime/mac_permission_migration.h"
 #endif
@@ -265,6 +266,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   TrustUpdateResult RemoveTrustedDevice(const std::string& public_key);
   int SendTrustMessage(const std::string& remote_id, const nlohmann::json& message);
   wol::WakeManager wake_;
+  power::Manager power_;
+  std::atomic<bool> power_endpoint_{false};
   std::unique_ptr<TrustedDevices> trusted_devices_;
   struct ControllerTrust {
     PeerEventHandler* events = nullptr;

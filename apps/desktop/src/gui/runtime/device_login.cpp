@@ -1,13 +1,14 @@
 #include "runtime/device_login.h"
 
 #include <algorithm>
+#include <power_protocol.h>
 #include <cstring>
 
 #include "runtime/trusted_devices.h"
 
 namespace crossdesk {
 int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json& message,
-    const TrustedDevices* identity, char* response, size_t capacity) {
+    const TrustedDevices* identity, char* response, size_t capacity, bool power_endpoint) {
   auto output = [&](const nlohmann::json& reply) {
     const auto text = reply.dump();
     if (text.empty() || text.size() > capacity) return -1;
@@ -17,6 +18,7 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
   if (stage == MiniRtcSignalExchangeStagePrepareLogin) {
     phase_ = Phase::Idle;
     used_password_ = false;
+    power_instance_.clear();
     password_.clear();
     request_ = message;
     if (!identity) return -1;  // Never fall back when local key storage fails.
@@ -27,6 +29,8 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
     request_["user_id"] = login.substr(0, at);
     if (at != std::string::npos) password_ = login.substr(at + 1);
     request_["device_key"] = {{"version", 1}, {"public_key", identity->PublicKey()}};
+    request_.erase("power_v");
+    if (power_endpoint && login.rfind("C-", 0) != 0) request_["power_v"] = 1;
     request_.erase("reconnect_token");
     request_.erase("reconnect_version");
     phase_ = Phase::AwaitingChallenge;
@@ -62,6 +66,9 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
       const auto assigned = message.at("user_id").get<std::string>();
       const auto expected = request_.at("user_id").get<std::string>();
       if (assigned.empty() || (!expected.empty() && assigned != expected)) return -1;
+      if (request_.contains("power_v") && power::Version(message, "power_v") &&
+          power::Hex(power::Field(message, "power_instance")))
+        power_instance_ = message.at("power_instance");
       recovery_ = Recovery::Idle;
     }
     if (message.at("status") == "fail" &&

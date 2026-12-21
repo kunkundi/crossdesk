@@ -2338,7 +2338,7 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
-                                    {label: GalleryStrings.texts[294], enabled: true},
+                                    {label: GalleryStrings.texts[313], enabled: true},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
@@ -4050,12 +4050,12 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             if WakeUi.available: SettingsRow {
-                                label: GalleryStrings.texts[294];
+                                label: GalleryStrings.texts[313];
                                 SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
                                     text: TrustStrings.manage;
-                                    clicked => { WakeUi.action("inspect", ""); }
+                                    clicked => { WakeUi.action("settings", ""); }
                                 }
                             }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }

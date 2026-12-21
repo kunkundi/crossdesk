@@ -27,6 +27,7 @@ export struct NetworkStatsRow {
 }
 
 export global StreamStrings {
+    in-out property <string> power: "Power management";
     in-out property <string> send-shortcut: "Send Shortcut";
     in-out property <string> window-minimize: "Minimize";
     in-out property <string> window-maximize: "Maximize";
@@ -1350,6 +1351,7 @@ export component StreamWindow inherits Window {
     in property <bool> secure-attention-available;
     private property <bool> shortcuts-enabled: root.shortcuts-visible && root.mouse-control-enabled
         && !root.view-only && !root.modal-visible;
+    callback power-management();
     callback send-shortcut(string);
     callback toggle-mouse-control;
     callback toggle-privacy;
@@ -2799,9 +2801,17 @@ export component StreamWindow inherits Window {
                         color: root.disconnect-lock-failed ? UiTheme.danger-text : UiTheme.secondary-text(#667085);
                         font-size: 12px; wrap: word-wrap;
                     }
+                    power-menu := WorkbenchButton {
+                        x: disconnect-header.x; width: disconnect-header.width;
+                        y: disconnect-message.y + disconnect-message.height + (self.visible ? 10px : 0px);
+                        visible: root.session-connected && !root.view-only && !root.disconnect-lock-pending;
+                        height: self.visible ? 32px : 0px;
+                        text: StreamStrings.power;
+                        clicked => { root.close-control-menus(); root.power-management(); }
+                    }
                     disconnect-actions := HorizontalLayout {
                         x: disconnect-header.x; width: disconnect-header.width;
-                        y: disconnect-message.y + disconnect-message.height + 14px;
+                        y: power-menu.y + power-menu.height + 14px;
                         height: 34px; spacing: 12px;
                         cancel-disconnect := WorkbenchButton {
                             width: max(128px, self.content-width);

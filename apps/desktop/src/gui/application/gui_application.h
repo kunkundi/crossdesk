@@ -152,6 +152,16 @@ private:
   bool SendWakeSignal(const nlohmann::json& message);
   void BindWakeCallbacks();
   void TickWake();
+  std::string PowerServer() const;
+  bool LocalPowerSettings();
+  power::Context PowerContext();
+  power::Endpoint PowerTarget(const std::string& id);
+  bool PowerControlAllowed(const std::string& id);
+  void OpenPowerSelection();
+  void PowerBatch(const std::string& action);
+  void OpenPower(const std::string& id);
+  void PowerAction(const std::string& action);
+  void TickPower();
   void ManageInvite(bool lan, const std::string& action, int minutes = 0,
                     int uses = TemporaryPassword::unlimited);
   void SyncTemporaryPassword();

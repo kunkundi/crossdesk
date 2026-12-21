@@ -1,5 +1,7 @@
 #include "lan_session_manager.h"
 
+#include <power_protocol.h>
+
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
 
@@ -428,6 +430,29 @@ SessionManager::SessionPtr SessionManager::Connect(
   sessions_[s->channel->id] = s;
   return s;
 }
+SessionManager::SessionPtr SessionManager::ConnectPower(
+    const std::string& address, unsigned port, const std::string& pin, Json request) {
+  if (stopping_ || !hooks_.power || sessions_.size() >= 24 ||
+      !ValidFingerprint(pin) || (!request.is_null() &&
+        (!power::Initial(request, true) || request.at("channel") != pin)))
+    throw std::runtime_error("Invalid power connection");
+  const auto target = ParseDialEndpoint(address, port);
+  auto s = std::make_shared<Session>();
+  s->target = Target{target.host, {}, target.port};
+  s->channel = transport_.Connect(target, pin, true);
+  s->power_request = std::move(request);  // null for a pinned, read-only probe
+  s->epoch = epoch_;
+  s->deadline = Clock::now() + std::chrono::milliseconds(s->power_request.is_null() ? 1500 : 8000);
+  sessions_[s->channel->id] = s;
+  return s;
+}
+
+bool SessionManager::SendPower(const SessionPtr& s, const Json& message) {
+  return s && !s->closing && s->channel->power && s->phase == Session::PowerReady &&
+         (!s->incoming || s->epoch == epoch_) && !s->channel->Closing() &&
+         transport_.Send(s->channel, message.dump());
+}
+
 bool SessionManager::Send(const SessionPtr& s, Json j, bool sequenced) {
   j["version"] = 2;
   if (sequenced) {
@@ -455,6 +480,15 @@ int SessionManager::RetryAfter(const std::string& address,
 }
 void SessionManager::Fail(const SessionPtr& s, const std::string& error,
                           int retry_after) {
+  if (s->channel->power) {
+    if (s->incoming && !s->auth_request.empty()) {
+      const auto code = error == "InvalidCredentials" ? "invalid_credentials" :
+          error == "AuthenticationRateLimited" ? "rate_limited" : "unavailable";
+      transport_.Send(s->channel, power::Error(s->auth_request, code, retry_after).dump());
+    }
+    Close(s, error);
+    return;
+  }
   Json reply = {{"type", "error"}, {"error", error}};
   // Use the same failure codes and retry_after semantics as cloud Join.
   if (error == "InvalidCredentials")
@@ -514,10 +548,29 @@ void SessionManager::Prepare(const SessionPtr& s) {
        })});
 }
 void SessionManager::Message(const SessionPtr& s, const std::string& text) {
-  auto j = Json::parse(text);
-  Check(j.is_object() && j.at("version").is_number_integer() &&
+  const bool command = s->channel->power;
+  auto j = command ? power::Parse(text) : Json::parse(text);
+  if (command) {
+    Check(hooks_.power && j.is_object());
+    if (s->phase == Session::PowerReady) {
+      Check(j.at("request_id") == s->auth_request && (!s->incoming || epoch_ == s->epoch));
+      Check(!s->incoming || power::Field(j, "op") == "commit" ||
+            power::Field(j, "op") == "authorize");
+      hooks_.power(s, std::move(j));
+      return;
+    }
+    Check(s->incoming && s->phase == Session::AwaitAuth &&
+          power::Initial(j, true) && j.at("channel") == identity_.fingerprint());
+    // Only the permanent-password branch below can authenticate a power channel.
+    s->power_request = j;
+    s->power_request.erase("password");
+    s->power_request["op"] = j.at("op") == "resolve" ? "resolving" : "prepare";
+    s->power_request["route_id"] = RandomHex(32);
+  } else {
+    Check(j.is_object() && j.at("version").is_number_integer() &&
         j.at("version") == 2 && j.at("type").is_string() &&
         !j.contains("user_id") && !j.contains("remote_user_id"));
+  }
   const auto type = j.at("type").get<std::string>();
   // Retransmission on the same TLS session shares its original admission.
   if (s->incoming && s->phase > Session::AwaitAuth && type == "auth" &&
@@ -569,10 +622,10 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
     return;
   }
   if (s->phase == Session::AwaitAuth) {
-    Check(type == "auth" && !j.contains("session_id") && !j.contains("seq") &&
+    if (!command) Check(type == "auth" && !j.contains("session_id") && !j.contains("seq") &&
           Id(j.at("request_id")) && j.at("password").is_string() &&
           !j.contains("share") && !j.contains("proof"));
-    Capable(j, s->channel->remote_address.find(':') != std::string::npos);
+    if (!command) Capable(j, s->channel->remote_address.find(':') != std::string::npos);
     s->auth_request = j.at("request_id");
     auto& submitted = j["password"].get_ref<std::string&>();
     const bool temporary = j.value("credential_type", std::string("password")) == "temporary";
@@ -687,6 +740,12 @@ void SessionManager::Close(const SessionPtr& s, const std::string& error) {
   s->error = error;
   Wipe(s->password);
   transport_.Close(s->channel);
+  if (s->channel->power) {
+    if (s->power_request.contains("password")) Wipe(s->power_request["password"].get_ref<std::string&>());
+    s->power_request = nullptr;
+    if (hooks_.power_closed) hooks_.power_closed(s);
+    return;
+  }
   hooks_.closed(s);
   Dispose(s);
   if (!error.empty() && !s->incoming && !stopping_) hooks_.error(error);
@@ -771,6 +830,9 @@ void SessionManager::Tick() {
       Fail(s, "AuthenticationRateLimited", result.retry_after);
     } else if (!result.authenticated) {
       Fail(s, "InvalidCredentials");
+    } else if (s->channel->power) {
+      s->phase = Session::PowerReady;
+      hooks_.power(s, std::exchange(s->power_request, nullptr));
     } else {
       try {
         Prepare(s);
@@ -878,6 +940,20 @@ void SessionManager::Tick() {
       hooks_.diagnostic(s->channel->dial_diagnostic + " result=" + outcome);
     }
     if (event.kind == Transport::Event::Open) {
+      if (s->channel->power) {
+        if (!hooks_.power) { Close(s, "Unsupported"); continue; }
+        s->deadline = Clock::now() + std::chrono::seconds(15);
+        s->phase = s->incoming ? Session::AwaitAuth : Session::PowerReady;
+        if (!s->incoming) {
+          if (s->power_request.is_null()) { Close(s); continue; }
+          s->auth_request = s->power_request.at("request_id");
+          const bool sent = transport_.Send(s->channel, s->power_request.dump(), true);
+          Wipe(s->power_request["password"].get_ref<std::string&>());
+          s->power_request = nullptr;
+          if (!sent) Close(s, "SignalSendFailed");
+        }
+        continue;
+      }
       s->deadline = Clock::now() + std::chrono::seconds(10);
       s->phase = s->incoming ? Session::AwaitAuth : Session::AwaitAuthResult;
       if (!s->incoming) {
@@ -915,7 +991,7 @@ void SessionManager::Tick() {
       continue;
     }
     if (s->phase != Session::Connected && now >= s->deadline &&
-        !(s->phase == Session::Connecting && IsDnsName(s->target.address))) {
+        !(!s->channel->power && s->phase == Session::Connecting && IsDnsName(s->target.address))) {
       Fail(s, s->phase == Session::Negotiating ? "IceConnectionTimeout"
                                                : "Timeout");
       continue;

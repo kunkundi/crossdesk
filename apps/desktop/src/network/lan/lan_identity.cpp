@@ -604,6 +604,7 @@ void Identity::Load() {
   std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
       PEM_read_bio_PrivateKey(key_bio.get(), nullptr, nullptr, nullptr),
       EVP_PKEY_free);
+  fingerprint_ = CertificateFingerprint(cert.get());
   Require(key && X509_check_private_key(cert.get(), key.get()) == 1,
           "LAN private key does not match certificate");
   OPENSSL_cleanse(secret.data(), secret.size());

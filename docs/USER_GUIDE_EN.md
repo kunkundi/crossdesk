@@ -463,7 +463,7 @@ In **View only**, you can follow the pointer on the selected display when the re
 
 | To do this | Choose this mode |
 | --- | --- |
-| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. Optionally select **Connect when online**. |
+| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Power management → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. Optionally select **Connect when online**. |
 | Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Mobile controllers support automatic unlock for Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
 | Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
@@ -599,6 +599,26 @@ Update both desktop clients. The Linux host must have an existing local GNOME se
 
 View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Automatic unlock does not cover initial sign-in after boot, virtual desktops or other desktop environments.
 
+<a id="power-management"></a>
+
+## Remote power management
+
+On the desktop, open **Recent connections → … → Power management** on a saved device. You can also use the disconnect menu in a control session or the device card in DeskHub. View-only sessions disable restart and shutdown. [Wake on LAN](#wake-on-lan) keeps its local and relay options.
+
+1. On the target computer, open **Settings → General → Power management → Manage**, turn on **Allow remote shutdown and restart** and save. This setting starts off, including when upgrading from device-specific grants. It cannot be enabled during incoming remote control.
+2. On the controller, open the target’s **Power management** menu and choose **Restart** or **Shut down**. Check the target and action, save your work and make sure you can turn the computer back on.
+3. CrossDesk uses the saved connection password by default. To enter the current permanent password for this connection just once, turn off **Use saved connection password**. Temporary passwords are unavailable. An incorrect password prompts for a new entry and confirmation before another attempt.
+
+Anyone with the current permanent connection password can use these actions when enabled. If the target restricts control to [trusted devices](#trusted-devices), the controller must also be trusted. Turn off the power setting to revoke access or change the relevant password to invalidate the old one.
+
+CrossDesk checks signatures automatically and remembers the target’s identity. No manual pairing is needed. For an older IP record without an identity, connect directly once with the permanent password. If the identity changes, verify the target before removing its outdated history entry and connecting again.
+
+ID mode requires both devices online on the same signaling service that supports power routing. Direct mode uses a short encrypted connection on the existing LAN port without a cloud ID. Neither requires an active desktop stream. Supported targets include ordinary Windows desktops and Linux desktops with noninteractive system power permissions. Windows managed hosts, prelogin sessions and macOS targets are unavailable. Mobile devices retain their existing wake functions.
+
+**Accepted by OS** confirms submission. A network interruption can also make a device go offline and return. Check the device before retrying an unknown result. Optional reconnect after restart makes one attempt after the target disappears and returns with the expected identity. Stopping observation cannot undo a submission.
+
+For multiple devices use **DeskHub → More → Power management**. Review skipped devices and entries marked `WoL ?`, which lack a saved local wake adapter. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions. Batch actions do not reconnect automatically.
+
 <a id="wake-on-lan"></a>
 
 ## Wake on LAN for Windows
@@ -606,10 +626,10 @@ View-only connections and background DeskHub previews do not trigger an unlock. 
 First test wake from sleep while both computers are on the same local network. Windows supports waking from S3 sleep or explicit S4 hibernation. Some firmware also supports wake after shutdown. Windows does not guarantee wake from Fast Startup shutdown or S5. The adapter must remain powered. See [Microsoft’s power state guide](https://learn.microsoft.com/windows/win32/power/system-power-states).
 
 1. Prefer wired Ethernet. Enable Wake on LAN in the BIOS/UEFI and Wake on Magic Packet in the adapter driver. Follow the manufacturer's guidance on wake permissions, ErP and Fast Startup. Wi-Fi wake depends on the hardware and driver.
-2. On Windows, open **Settings → General → Wake on LAN → Manage**. Choose the physical adapter. The checks for driver settings, Fast Startup and autostart are read-only. They cannot confirm firmware support. Enable [autostart](#windows-service) in an installed build for access before sign-in.
+2. On Windows, open **Settings → General → Power management → Manage → Wake on LAN**. Choose the physical adapter. The checks for driver settings, Fast Startup and autostart are read-only. They cannot confirm firmware support. Enable [autostart](#windows-service) in an installed build for access before sign-in.
 3. Optionally enable sharing and save. Connected, authorized controllers can receive the selected MAC and IPv4. Each controller saves the first offer locally. Turning off sharing leaves previously saved details on those computers. You can also enter the details manually.
 
-**Local wake** works from a desktop controller on the same broadcast subnet. Open **Recent connections → outgoing device card → … → Wake on LAN**. Verify the MAC and IPv4, leave the relay ID blank and click **Wake on LAN**. Direct IP records support local wake only. Review saved addresses after a network change.
+**Local wake** works from a desktop controller on the same broadcast subnet. Open **Recent connections → outgoing device card → … → Power management → Wake on LAN**. Verify the MAC and IPv4, leave the relay ID blank and click **Wake on LAN**. Direct IP records support local wake only. Review saved addresses after a network change.
 
 **On Android, iOS and HarmonyOS phones and tablets**, open **Recent connections → … → Wake on LAN** on the target card. Reconnect once after enabling adapter sharing on Windows to fill in missing details. Existing addresses are preserved. Deleting a record removes its wake settings.
 

@@ -20,8 +20,10 @@ class TrustedDevices;
 class DeviceLogin {
  public:
   int Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json& message,
-               const TrustedDevices* identity, char* response, size_t capacity);
+               const TrustedDevices* identity, char* response, size_t capacity,
+               bool power_endpoint = false);
   bool Pending() const { return phase_ != Phase::Idle; }
+  const std::string& PowerInstance() const { return power_instance_; }
   bool UsedPassword() const { return used_password_; }
 
   bool IdentityRejected() const { return recovery_ == Recovery::Rejected; }
@@ -39,7 +41,7 @@ class DeviceLogin {
   std::atomic<Recovery> recovery_{Recovery::Idle};
   enum class Phase { Idle, AwaitingChallenge, AwaitingResult };
   nlohmann::json request_;
-  std::string password_;
+  std::string password_, power_instance_;
   Phase phase_ = Phase::Idle;
   bool used_password_ = false;
 };

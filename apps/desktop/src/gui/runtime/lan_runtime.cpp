@@ -88,6 +88,12 @@ void GuiRuntime::InitializeLan() {
   hooks.error = [this](const std::string& error) {
     if (!lan_stopping_ && !stopping_) lan_error_ = error;
   };
+  if (power_endpoint_) {
+    hooks.power = [this](const auto& session, auto message) {
+      power_.Receive(std::move(message), session);
+    };
+    hooks.power_closed = [this](const auto& session) { power_.Closed(session); };
+  }
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
     if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
     auto events = std::make_shared<PeerEventHandler>(*this, session->incoming && !unattended_host_ ? thumbnail_ : nullptr);
@@ -156,11 +162,15 @@ void GuiRuntime::InitializeLan() {
       it->second->peer_ = session->peer;
   };
   hooks.connected = [this](const std::shared_ptr<lan::Session>& session) {
-    if (!session->incoming && lan::IsDnsName(session->target.address)) {
+    if (!session->incoming) {
       if (auto props = FindRemoteSession(session->key);
           props && props->history_store_) {
-        props->history_generation_ = props->history_store_->ClaimRecordGeneration(
-            props->lan_record_id_, props->history_generation_);
+        if (lan::IsDnsName(session->target.address))
+          props->history_generation_ = props->history_store_->ClaimRecordGeneration(
+              props->lan_record_id_, props->history_generation_);
+        if (!props->used_temporary_password_)
+          power_.policy.RememberPin({props->lan_record_id_, "lan", session->target.address,
+                                     session->channel->peer_fingerprint, session->target.port});
       }
     }
     auto events =

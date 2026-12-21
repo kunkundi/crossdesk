@@ -1526,6 +1526,18 @@ struct GuiApplication::StreamView {
 struct GuiApplication::SlintUi {
   wol::Diagnostics wake_diagnostics;
   std::string wake_server;
+  power::BatchKeys batch_keys;
+  power::Endpoint power_target;
+  std::string power_key;
+  struct PowerItem {
+    power::Endpoint target;
+    std::string key, request;
+    bool proxy;
+    int status = 355;
+  };
+  std::vector<PowerItem> power_batch;
+  std::vector<int> batch_status;
+  power::Clock::time_point batch_expires{};
   std::chrono::steady_clock::time_point wake_refresh{};
   slint::Timer pointer_timer;
   std::optional<RemoteAction> pending_move;
@@ -1861,6 +1873,9 @@ int GuiApplication::Run(bool login_launch) {
   }
 #endif
   InitializeTrustedDevices(path_manager_->GetConfigPath() / "trusted-devices");
+  if (trusted_devices_ && !managed_host_frontend_ && !unattended_host_)
+    power_.policy.Load(path_manager_->GetConfigPath() / "power", trusted_devices_->PublicKey());
+  power_endpoint_ = power_.policy.Ready();
   wake_.Load(path_manager_->GetConfigPath() / "wake");
 #ifdef __APPLE__
   StartMacPermissionMigration(false);
@@ -2976,6 +2991,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                                            : Thumbnail::ConnectionOrigin::Foreground;
         const auto password = use_saved_password && recent.remember_password
             ? thumbnail_->LoadConnectionPassword(recent.remote_id, origin, lan_expected_key_) : "";
+        if (lan_expected_key_.empty())
+          lan_expected_key_ = PowerTarget(recent.remote_id).pin;
         if (!password.empty()) {
           lan_saved_password_ = true;
           main->set_lan_access_password(UiText(password));
@@ -3086,6 +3103,14 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         recent_connections_.begin(), recent_connections_.end(),
         [&](const auto& entry) { return entry.second.remote_id == remote_id; });
     if (connection != recent_connections_.end()) {
+      if (connection->second.controller_id.empty() && power_.policy.Ready()) {
+        power_.Cancel(remote_id);
+        if (!power_.policy.Forget(remote_id, Thumbnail::IsLanRecordId(remote_id) ? "lan" :
+                                  PowerServer())) {
+          main->set_connection_input_error(UiText(localization::Literal("原设置已保留。", localization_language_index_)));
+          return;
+        }
+      }
       if (connection->second.controller_id.empty() &&
           !wake_.Remove(config_center_->ActiveServer().Key(), remote_id)) {
         main->set_connection_input_error(UiText(localization::Literal("原设置已保留。", localization_language_index_)));
@@ -3752,6 +3777,12 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
       SwitchStreamDisplay(view, view.tab_displays[tab]);
   });
+  stream->on_power_management([this, &view] {
+    const auto& session = view.session;
+    if (!session || session->closing_ || session->view_only_ || !session->control_mouse_ ||
+        session->connection_status_ != MiniRtcConnectionConnected) return;
+    OpenPower(session->DeviceRecordId());
+  });
   stream->on_send_shortcut([this, &view](slint::SharedString shortcut) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || !props->control_mouse_ ||
@@ -4409,6 +4440,7 @@ void GuiApplication::Tick() {
     ui_->recent_preview_images.clear();
   }
   HandleConnectionStatusChange();
+  TickPower();
   TickWake();
   HandlePendingPresenceProbe();
   HandlePresenceProbeTimeout();
@@ -6420,7 +6452,12 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
   if (!props->recovery_from_) return;
   const auto auth = props->connection_auth_.Get();
   bool automatic = false;
-  if (starting && retry == Retry::ConsentExpired && !manual && view.Visible() &&
+  if (manual) power_.Cancel(props->DeviceRecordId(), true);
+  const auto* power_task = power_.Find(props->DeviceRecordId());
+  const bool power_pending = power_task && !power_task->resumed && power_task->exchange.Committed() &&
+      (power_task->Active() || power_task->exchange.state == "submitted" ||
+       power_task->exchange.state == "unknown");
+  if (!power_pending && starting && retry == Retry::ConsentExpired && !manual && view.Visible() &&
       props->remember_password_ && !props->used_temporary_password_ &&
       !auth.password_required && !auth.retry_after && !auth.unresponsive &&
       auth.error == MiniRtcJoinFailureKindUnknown && HasRegistration()) {
@@ -6967,6 +7004,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
   const bool native_tabs = metal && metal->IsAttached();
   const auto& strings = stream->global<ui::StreamStrings>();
+  strings.set_power(UiText(localization::Literal("电源管理", localization_language_index_)));
   const auto open_label = strings.get_open_display_window();
   const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_tooltip();
   if (native_tabs &&
@@ -7641,16 +7679,436 @@ int WakeFeedback(wol::WakeManager::State state) {
 }
 }  // namespace
 
+namespace {
+int PowerFeedback(const power::Exchange& x) {
+  if (x.state == "preparing") return 323;
+  if (x.state == "committing") return 324;
+  if (x.state == "accepted") return 325;
+  if (x.state == "submitted") return 326;
+  if (x.state == "dispatched") return 327;
+  if (x.state == "unknown") return 328;
+  if (x.code == "denied") return 329;
+  if (x.code == "power_disabled") return 344;
+  if (x.code == "trust_required") return 308;
+  if (x.code == "duplicate") return 349;
+  if (x.code == "save_failed") return 346;
+  if (x.code == "busy" || x.code == "rate_limited") return 330;
+  if (x.code == "invalid_credentials") return 347;
+  if (x.code == "identity_changed") return 317;
+  if (x.code == "offline") return 167;
+  if (x.state == "failed") return 331;
+  if (x.code == "cancelled" || x.code == "expired") return 339;
+  return 332;
+}
+}  // namespace
+
+std::string GuiApplication::PowerServer() const {
+  auto server = config_center_->ActiveServer();
+  // Keep remembered device keys separate for each service and for LAN.
+  return server.Public() ? "CrossDesk" : server.Key();
+}
+
+bool GuiApplication::LocalPowerSettings() {
+  if (managed_host_frontend_ || unattended_host_ || server_switching_ ||
+      (lan_ && lan_->HasIncomingSession())) return false;
+  std::shared_lock lock(connection_status_mutex_);
+  return std::none_of(connection_status_.begin(), connection_status_.end(), [](const auto& entry) {
+    return entry.second == MiniRtcConnectionConnecting || entry.second == MiniRtcConnectionConnected;
+  });
+}
+
+power::Context GuiApplication::PowerContext() {
+  bool allowed = !stopping_ && !server_switching_ && !managed_host_frontend_ &&
+                 !unattended_host_ && power_.policy.Ready() &&
+                 !password_change_pending_ && !credential_recovery_in_progress_;
+#if defined(__linux__) && !defined(__OHOS__)
+  allowed = allowed && !HeadlessConsole::Instance().active() &&
+            !std::getenv("CROSSDESK_HEADLESS_ACTIVE");
+#endif
+#ifdef _WIN32
+  allowed = allowed && (!shared_identity_ || shared_identity_->OwnsRegistration());
+#endif
+  return {trusted_devices_.get(),
+          LanAvailable() ? lan_.get() : nullptr,
+          PowerServer(),
+          client_id_,
+          [this](const auto& j) { return SendWakeSignal(j); },
+          [this](const std::string& key) {
+#if CROSSDESK_HAS_UPDATER
+            if (updater_ && updater_->busy()) return true;
+#endif
+            std::vector<std::string> controllers;
+            {
+              std::shared_lock lock(connection_status_mutex_);
+              for (auto& [id, status] : connection_status_) {
+                if (status == MiniRtcConnectionConnecting) return true;
+                if (status == MiniRtcConnectionConnected)
+                  controllers.push_back(id);
+              }
+            }
+            for (const auto& id : controllers) {
+              auto peer = VerifiedController(id);
+              if (!peer || peer->public_key != key) return true;
+            }
+            const auto active = [](FileTransferState& state) {
+              using Status = FileTransferState::FileTransferStatus;
+              std::lock_guard lock(state.file_transfer_list_mutex_);
+              for (auto& item : state.file_transfer_list_)
+                if (item.status == Status::Queued ||
+                    item.status == Status::Sending ||
+                    item.status == Status::Receiving ||
+                    item.status == Status::Cancelling)
+                  return true;
+              return false;
+            };
+            if (active(transfers_.global_state()) ||
+                active(transfers_.received_state()))
+              return true;
+            std::shared_lock lock(remote_sessions_mutex_);
+            for (auto& [_, session] : remote_sessions_)
+              if (session && active(session->file_transfer_)) return true;
+            return false;
+          },
+          allowed,
+          allowed && power::Supported(),
+          [this](const power::Endpoint& target) {
+            auto current = PowerTarget(target.id);
+            return current.Index() == target.Index() && current.pin == target.pin &&
+                   PowerControlAllowed(target.id);
+          },
+          config_center_->IsTrustedDevicesOnly()};
+}
+
+power::Endpoint GuiApplication::PowerTarget(const std::string& id) {
+  for (const auto& [_, recent] : recent_connections_) {
+    if (recent.remote_id != id || !recent.controller_id.empty()) continue;
+    if (!Thumbnail::IsLanRecordId(id))
+      return {id, PowerServer(), {}, {}, 0};
+    power::Endpoint e{id, "lan", recent.lan.address, recent.lan.fingerprint,
+                      recent.lan.port};
+    if (e.pin.empty()) e.pin = power_.policy.Pin(e);
+    return e;
+  }
+  return {};
+}
+
+bool GuiApplication::PowerControlAllowed(const std::string& id) {
+  std::shared_lock lock(remote_sessions_mutex_);
+  for (const auto& [_, session] : remote_sessions_)
+    if (session && session->DeviceRecordId() == id && session->view_only_)
+      return false;
+  return true;
+}
+
+void GuiApplication::OpenPowerSelection() {
+  auto& view = ui_->main->global<ui::WakeUi>();
+  if (view.get_opened() || ui_->gallery.selected.empty() || wake_.Busy())
+    return;
+  if (ui_->gallery.selected.size() == 1) {
+    OpenPower(*ui_->gallery.selected.begin());
+    return;
+  }
+  ReleaseControl();
+  ShowMainWindow();
+  ui_->power_batch.clear();
+  std::vector<slint::SharedString> names;
+  const auto server = config_center_->ActiveServer().Key();
+  std::set<std::string> proxies;
+  for (const auto& [_, record] : recent_connections_)
+    if (record.controller_id.empty()) {
+      auto info = wake_.Get(server, record.remote_id);
+      if (!info.proxy.empty()) proxies.insert(info.proxy);
+      if (!info.controller.empty()) proxies.insert(record.remote_id);
+    }
+  for (auto& id : ui_->gallery_ids) {
+    if (!ui_->gallery.selected.count(id)) continue;
+    auto e = PowerTarget(id);
+    auto key = power_.policy.Binding(e);
+    names.emplace_back(UiText(
+        id + "  ·  " +
+        (e.Lan() ? lan::FormatEndpoint(e.address, e.port) : e.scope) +
+        (wake_.Get(server, id).endpoint.mac.empty() ? "  ·  WoL ?" : "")));
+    ui_->power_batch.push_back({e, key, {}, proxies.contains(id)});
+  }
+  if (names.empty()) return;
+  view.set_feedback(names.size() > 32 ? 352 : 0);
+  view.set_batch_names(
+      std::make_shared<slint::VectorModel<slint::SharedString>>(
+          std::move(names)));
+  view.set_page("batch");
+  view.set_device("");
+  view.set_running(false);
+  view.set_opened(true);
+}
+
+void GuiApplication::PowerBatch(const std::string& action) {
+  auto& view = ui_->main->global<ui::WakeUi>();
+  auto& batch = ui_->power_batch;
+  if (batch.empty() || batch.size() > 32) return;
+  if (action == "batch-stop") {
+    for (auto& item : batch) {
+      if (item.request.empty()) {
+        if (item.status == 355) item.status = 339;
+        continue;
+      }
+      auto task = power_.Find(item.target.id);
+      if (task &&
+          power::Field(task->exchange.intent, "request_id") == item.request &&
+          !task->exchange.Committed())
+        power_.Cancel(item.target.id);
+    }
+    ui_->batch_expires = {};
+  }
+  const auto now = power::Clock::now();
+  const bool review = action == "batch-reboot" || action == "batch-shutdown";
+  if (review) {
+    if (view.get_page() != "batch") return;
+    view.set_restart(action == "batch-reboot");
+    view.set_page("review");
+  } else if (action == "batch-start") {
+    if (view.get_page() != "review") return;
+    ui_->batch_keys = std::make_shared<std::set<std::string>>();
+    ui_->batch_expires = now + std::chrono::seconds(60);
+    view.set_page("results");
+  } else if (view.get_page() != "results")
+    return;
+  const auto context = PowerContext();
+  auto inspect = [&](const auto& item, std::string& password) {
+    const auto& e = item.target;
+    const auto current = PowerTarget(e.id);
+    if (e.Index() != current.Index() ||
+        e.pin != current.pin || item.key != power_.policy.Binding(e))
+      return 317;
+    if (item.proxy) return 350;
+    if (e.Lan() && e.pin.empty()) return 319;
+    if (!power_.Available(context, e) || !PowerControlAllowed(e.id)) return 332;
+    if (auto task = power_.Find(e.id); task && task->Active()) return 330;
+    if (!e.Lan() && !device_presence_cache_.IsOnline(e.id)) return 167;
+    if (thumbnail_)
+      password = thumbnail_->LoadConnectionPassword(
+          e.id, Thumbnail::ConnectionOrigin::Background,
+          e.Lan() && lan::IsDnsName(e.address) ? e.pin : "");
+    return password.empty() ? 348 : 355;
+  };
+  std::set<std::string> keys;
+  unsigned pending = 0;
+  bool running = false;
+  for (auto& item : batch) {
+    if (review) {
+      std::string password;
+      item.status = inspect(item, password);
+      if (item.status == 355 && !item.key.empty() && !keys.insert(item.key).second)
+        item.status = 349;
+    } else if (!item.request.empty()) {
+      auto task = power_.Find(item.target.id);
+      if (!task ||
+          power::Field(task->exchange.intent, "request_id") != item.request)
+        continue;
+      item.status = task->returned  ? 333
+                    : task->offline ? 335
+                                    : PowerFeedback(task->exchange);
+      if (task->exchange.Pending()) ++pending;
+      running = running || task->exchange.Pending();
+    }
+  }
+  if (review)
+    view.set_batch_count(
+        std::count_if(batch.begin(), batch.end(),
+                      [](const auto& item) { return item.status == 355; }));
+  else
+    for (auto& item : batch) {
+      if (item.status != 355 || !item.request.empty()) continue;
+      if (power::Clock::now() >= ui_->batch_expires) {
+        item.status = 339;
+        continue;
+      }
+      running = true;
+      if (pending >= 4) continue;
+      std::string password;
+      item.status = inspect(item, password);
+      if (item.status != 355) continue;
+      if (power::Clock::now() >= ui_->batch_expires ||
+          !power_.Start(context, item.target,
+                        view.get_restart() ? "reboot" : "shutdown",
+                        std::move(password), false, ui_->batch_keys)) {
+        item.status = 339;
+        continue;
+      }
+      item.request = power::Field(power_.Find(item.target.id)->exchange.intent,
+                                  "request_id");
+      item.status = 323;
+      ++pending;
+    }
+  std::vector<int> statuses;
+  for (auto& item : batch) statuses.push_back(item.status);
+  if (review || statuses != ui_->batch_status) {
+    ui_->batch_status = statuses;
+    view.set_batch_status(
+        std::make_shared<slint::VectorModel<int>>(std::move(statuses)));
+  }
+  view.set_running(running);
+}
+
+void GuiApplication::OpenPower(const std::string& id) {
+  auto& dialog = ui_->main->global<ui::WakeUi>();
+  if (PowerTarget(id).id.empty() || !PowerControlAllowed(id) || dialog.get_opened()) return;
+  ReleaseControl();
+  ShowMainWindow();
+  dialog.invoke_action("open", UiText(id));
+}
+
+void GuiApplication::PowerAction(const std::string& action) {
+  auto& view = ui_->main->global<ui::WakeUi>();
+  auto context = PowerContext();
+  auto& policy = power_.policy;
+  if (action == "settings") {
+    view.set_master(policy.Enabled());
+    view.set_can_host(context.host);
+    view.set_trusted_only(context.trusted_only);
+    view.set_device("");
+    view.set_page("settings");
+    view.set_opened(true);
+    return;
+  }
+  if (action == "apply" && view.get_page() == "settings") {
+    const bool local = LocalPowerSettings();
+    if (!context.host || !policy.SetEnabled(view.get_master(), local)) {
+      view.set_feedback(local ? 346 : 338);
+      return;
+    }
+    view.set_opened(false);
+    return;
+  }
+  auto id = std::string(view.get_device());
+  auto e = PowerTarget(id);
+  if (id.empty() || e.id.empty()) {
+    view.set_opened(false);
+    return;
+  }
+  if (action == "stop") {
+    power_.Cancel(id);
+    return;
+  }
+  if (action == "home") {
+    ui_->power_target = e;
+    ui_->power_key = policy.Binding(e);
+    view.set_endpoint(UiText(e.Lan() ? lan::FormatEndpoint(e.address, e.port)
+                                     : e.id + "  ·  " + e.scope));
+    view.set_needs_pin(e.Lan() && e.pin.empty());
+    if (e.Lan() && !e.pin.empty() && !policy.Pin(e).empty() && policy.Pin(e) != e.pin)
+      view.set_feedback(317);
+    view.set_can_send(power_.Available(context, e) && PowerControlAllowed(id));
+    view.set_page("home");
+    if (auto* task = power_.Find(id);
+        task && task->endpoint.Index() == e.Index()) {
+      if (task->Active()) view.set_page("progress");
+      view.set_feedback(PowerFeedback(task->exchange));
+    }
+    return;
+  }
+  if (ui_->power_target.Index() != e.Index() ||
+      ui_->power_target.pin != e.pin) {
+    view.set_opened(false);
+    return;
+  }
+  if (!context.controller || !PowerControlAllowed(id) ||
+      !power_.Available(context, e) || policy.Binding(e) != ui_->power_key) {
+    view.set_feedback(332);
+    return;
+  }
+  if (power::Action(action)) {
+    view.set_page("confirm");
+    view.set_restart(action == "reboot");
+    view.set_auto_connect(false);
+    const auto* previous = power_.Find(id);
+    const bool saved = std::any_of(recent_connections_.begin(), recent_connections_.end(),
+        [&](const auto& item) {
+          const auto& record = item.second;
+          return record.remote_id == id && record.controller_id.empty() && record.remember_password;
+        });
+    view.set_has_saved(saved);
+    view.set_use_saved(saved && (!previous || previous->exchange.code != "invalid_credentials"));
+    view.set_credential("");
+    return;
+  }
+  if (action != "submit" || view.get_page() != "confirm") return;
+  auto password = view.get_use_saved() ? std::string{} : std::string(view.get_credential());
+  view.set_credential("");
+  if (view.get_use_saved() && thumbnail_) {
+    password = thumbnail_->LoadConnectionPassword(
+        id, Thumbnail::ConnectionOrigin::Foreground,
+        e.Lan() && lan::IsDnsName(e.address) ? e.pin : "");
+  }
+  if (password.empty()) {
+    view.set_use_saved(false);
+    view.set_feedback(348);
+    return;
+  }
+  if (!power_.Start(context, e, view.get_restart() ? "reboot" : "shutdown",
+                    std::move(password), view.get_auto_connect())) {
+    view.set_feedback(339);
+    return;
+  }
+  view.set_page("progress");
+  view.set_feedback(323);
+}
+
+void GuiApplication::TickPower() {
+  auto& view = ui_->main->global<ui::WakeUi>();
+  for (auto& e : power_.Tick(PowerContext())) {
+    auto current = PowerTarget(e.id);
+    if (current.Index() == e.Index() && e.pin == current.pin &&
+        PowerControlAllowed(e.id)) {
+      if (std::string(view.get_device()) == e.id) view.set_opened(false);
+      ConnectFromUi(e.id, ui_->main->get_connect_view_only());
+    }
+  }
+  if (view.get_opened() && view.get_page() == "results") PowerBatch("tick");
+  if (view.get_opened() && view.get_page() == "home") {
+    const auto& target = ui_->power_target;
+    view.set_can_send(power_.Available(PowerContext(), target) && PowerControlAllowed(target.id));
+  }
+  if (!view.get_opened() || view.get_page() != "progress") return;
+  auto task = power_.Find(std::string(view.get_device()));
+  if (!task) {
+    view.set_opened(false);
+    return;
+  }
+  view.set_restart(power::Field(task->exchange.intent, "action") == "reboot");
+  view.set_feedback(PowerFeedback(task->exchange));
+  if (task->exchange.code == "invalid_credentials") {
+    view.set_use_saved(false);
+    view.set_credential("");
+    view.set_page("confirm");
+    return;
+  }
+  view.set_can_cancel(task->exchange.Pending() && !task->exchange.Committed());
+  view.set_watching(task->watching);
+  view.set_observation(task->returned   ? 333
+                       : task->offline  ? 335
+                       : task->timed_out ? 353
+                       : task->watching ? 334
+                                        : 0);
+}
+
 void GuiApplication::BindWakeCallbacks() {
   auto& dialog = ui_->main->global<ui::WakeUi>();
-#ifdef _WIN32
   dialog.set_available(true);
+#ifdef _WIN32
+  dialog.set_adapters_available(true);
 #endif
   dialog.on_action([this](slint::SharedString command, slint::SharedString value) {
     auto& view = ui_->main->global<ui::WakeUi>();
     const std::string action(command);
     const auto server = config_center_->ActiveServer().Key();
+    if (action.starts_with("batch-")) { PowerBatch(action); return; }
     if (action == "cancel") {
+      if (view.get_page() == "results" && view.get_running()) PowerBatch("batch-stop");
+      view.set_credential("");
+      if (view.get_page() == "progress") {
+        auto id = std::string(view.get_device());
+        if (auto* task = power_.Find(id); task && !task->exchange.Committed()) power_.Cancel(id);
+      }
       wake_.Cancel();
       view.set_opened(false);
       view.set_busy(false);
@@ -7658,7 +8116,12 @@ void GuiApplication::BindWakeCallbacks() {
     }
     if (wake_.Busy()) return;
     view.set_feedback(0);
+    if (action != "open" && action != "save" && action != "wake" && action != "inspect") {
+      PowerAction(action);
+      return;
+    }
     if (action == "inspect") {
+      view.set_page("wake");
 #ifdef _WIN32
       auto& report = ui_->wake_diagnostics;
       report = wol::Inspect();
@@ -7720,6 +8183,8 @@ void GuiApplication::BindWakeCallbacks() {
       view.set_proxy(UiText(p.proxy));
       view.set_controller(UiText(p.controller));
       view.set_relay(!p.controller.empty());
+      view.set_auto_connect(true);
+      PowerAction("home");
       view.set_busy(false);
       view.set_opened(true);
       return;
@@ -9239,6 +9704,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 
 void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
   if (server_switching_) return;
+  power_.Cancel(Thumbnail::IsLanRecordId(input) ? input : CompactPeerId(input), true);
   ui_->gallery_auth_id.clear();
   if (input.rfind("lan-", 0) == 0) {
     if (!LanAvailable()) return;
@@ -10520,6 +10986,7 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
   SlintUi::BatchOperation operation;
   operation.id = id;
   operation.action = "connect";
+  power_.Cancel(id, true);
   operation.password = password;
   operation.remember_password = remember_password;
   ui_->batch_operations.push_back(std::move(operation));
@@ -10775,6 +11242,8 @@ bool GuiApplication::DeleteGroup(const std::string& name) {
 void GuiApplication::GalleryAction(const std::string& action,
                                    const std::string& value,
                                    bool gallery_window) {
+  if (action == "power") { OpenPower(value); return; }
+  if (action == "power-selection") { OpenPowerSelection(); return; }
   if (action == "input-focus") {
     if (gallery_window && !ui_->gallery_control_id.empty()) {
       ui_->gallery_video_focused = value == "gained";
@@ -10995,6 +11464,7 @@ void GuiApplication::GalleryAction(const std::string& action,
         if (ec) queued_file.status = RemoteSession::FileTransferStatus::Failed;
       }
       for (const auto& id : ids) {
+        if (action == "connect") power_.Cancel(id, true);
         if (action == "connect" && !value.empty()) {
           if (auto props = FindRemoteSession(id);
               props && props->connection_auth_.Get().password_required) {

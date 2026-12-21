@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { ToggleSwitch } from "common.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { UiTheme } from "ui_theme.slint";
@@ -7,6 +8,25 @@ import { RoundedLineEdit } from "rounded_line_edit.slint";
 
 export global WakeUi {
     in-out property <bool> available;
+    in-out property <[string]> batch-names;
+    in-out property <[int]> batch-status;
+    in-out property <int> batch-count;
+    in-out property <bool> running;
+    in-out property <bool> adapters-available;
+    in-out property <string> page;
+    in-out property <bool> can-host;
+    in-out property <bool> can-send;
+    in-out property <bool> can-cancel;
+    in-out property <bool> watching;
+    in-out property <bool> master;
+    in-out property <bool> trusted-only;
+    in-out property <bool> needs-pin;
+    in-out property <bool> has-saved;
+    in-out property <bool> use-saved;
+    in-out property <bool> restart;
+    in-out property <string> credential;
+    in-out property <string> endpoint;
+    in-out property <int> observation;
     in-out property <bool> opened;
     in-out property <bool> lan;
     in-out property <bool> busy;
@@ -24,6 +44,10 @@ export global WakeUi {
     in-out property <int> selected;
     in-out property <int> feedback;
     callback action(string, string);
+}
+
+component PowerButton inherits SettingsButton {
+    width: min(400px, max(112px, self.label-width));
 }
 
 component WakeLabel inherits Text {
@@ -55,13 +79,117 @@ export component WakeDialog inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: min(460px, parent.width - 24px);
         height: min(content.preferred-height + 82px, parent.height - 18px);
-        title: GalleryStrings.texts[294];
+        title: GalleryStrings.texts[WakeUi.page == "wake" ? 294 : 313];
         close-label: GalleryStrings.texts[50];
         close => { WakeUi.action("cancel", ""); }
         content := VerticalLayout {
             x: 24px; y: 58px; width: parent.width - 48px; height: self.preferred-height;
             spacing: 12px;
-            if root.local: VerticalLayout {
+            if WakeUi.page == "batch" || WakeUi.page == "review" || WakeUi.page == "results": VerticalLayout {
+                spacing: 10px;
+                if WakeUi.page == "batch": VerticalLayout {
+                    spacing: 8px;
+                    WakeLabel { text: GalleryStrings.texts[156] + WakeUi.batch-names.length + GalleryStrings.texts[52]; }
+                    PowerButton { text: GalleryStrings.texts[314]; enabled: WakeUi.batch-names.length <= 32; clicked => { WakeUi.action("batch-reboot", ""); } }
+                    PowerButton { text: GalleryStrings.texts[315]; destructive: true; enabled: WakeUi.batch-names.length <= 32; clicked => { WakeUi.action("batch-shutdown", ""); } }
+                }
+                if WakeUi.page != "batch": VerticalLayout {
+                    spacing: 8px;
+                    WakeLabel {
+                        text: GalleryStrings.texts[WakeUi.restart ? 314 : 315] + "   " + WakeUi.batch-count + " / " + WakeUi.batch-names.length;
+                        font-weight: 600;
+                    }
+                    if WakeUi.page == "review": WakeLabel {
+                        text: GalleryStrings.texts[WakeUi.restart ? 321 : 320];
+                        color: UiTheme.error-text(#b42318);
+                    }
+                    ScrollView {
+                        height: min(226px, WakeUi.batch-names.length * 58px + 6px);
+                        VerticalLayout {
+                            spacing: 6px;
+                            for name[index] in WakeUi.batch-names: VerticalLayout {
+                                spacing: 2px;
+                                WakeLabel { text: name; font-weight: 600; overflow: elide; wrap: no-wrap; }
+                                WakeLabel {
+                                    text: (WakeUi.page == "review" && WakeUi.batch-status[index] != 355 ? GalleryStrings.texts[354] + " · " : "")
+                                          + GalleryStrings.texts[WakeUi.batch-status[index]];
+                                    color: WorkbenchStyle.muted;
+                                }
+                            }
+                        }
+                    }
+                    if WakeUi.page == "review": PowerButton {
+                        text: GalleryStrings.texts[340] + "  ·  " + GalleryStrings.texts[WakeUi.restart ? 314 : 315] + "  " + WakeUi.batch-count;
+                        enabled: WakeUi.batch-count > 0; destructive: true;
+                        clicked => { WakeUi.action("batch-start", ""); }
+                    }
+                    if WakeUi.page == "results" && WakeUi.running: PowerButton {
+                        text: GalleryStrings.texts[351]; clicked => { WakeUi.action("batch-stop", ""); }
+                    }
+                }
+            }
+            if WakeUi.page == "settings": VerticalLayout {
+                spacing: 10px;
+                if WakeUi.can-host: VerticalLayout {
+                    spacing: 8px;
+                    WakeToggle { text: GalleryStrings.texts[337]; checked <=> WakeUi.master; }
+                    WakeLabel { text: GalleryStrings.texts[WakeUi.trusted-only ? 318 : 316]; color: WorkbenchStyle.muted; }
+                    PowerButton {
+                        text: GalleryStrings.texts[34]; primary: true;
+                        clicked => { WakeUi.action("apply", ""); }
+                    }
+                }
+                if !WakeUi.can-host: WakeLabel { text: GalleryStrings.texts[332]; }
+                if WakeUi.adapters-available: PowerButton {
+                    text: GalleryStrings.texts[294]; clicked => { WakeUi.action("inspect", ""); }
+                }
+            }
+            if !root.local && WakeUi.page != "wake": VerticalLayout {
+                spacing: 7px;
+                WakeLabel { text: WakeUi.name; font-weight: 600; wrap: no-wrap; overflow: elide; }
+                WakeLabel { text: WakeUi.endpoint; color: WorkbenchStyle.muted; }
+                if WakeUi.page == "home": VerticalLayout {
+                    spacing: 9px;
+                    if !WakeUi.can-send && WakeUi.feedback != 317: WakeLabel { text: GalleryStrings.texts[WakeUi.needs-pin ? 319 : 332]; color: WorkbenchStyle.muted; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        PowerButton { text: GalleryStrings.texts[294]; width: (parent.width - 16px) / 3;
+                            clicked => { WakeUi.page = "wake"; WakeUi.feedback = 0; } }
+                        PowerButton {
+                            width: (parent.width - 16px) / 3;
+                            text: GalleryStrings.texts[314]; enabled: WakeUi.can-send;
+                            clicked => { WakeUi.action("reboot", ""); }
+                        }
+                        PowerButton {
+                            width: (parent.width - 16px) / 3;
+                            text: GalleryStrings.texts[315]; destructive: true; enabled: WakeUi.can-send;
+                            clicked => { WakeUi.action("shutdown", ""); }
+                        }
+                    }
+                }
+                if WakeUi.page == "confirm" || WakeUi.page == "progress": WakeLabel {
+                    text: GalleryStrings.texts[WakeUi.restart ? 314 : 315]; font-weight: 600;
+                }
+                if WakeUi.page == "confirm": VerticalLayout {
+                    spacing: 10px;
+                    WakeLabel { text: GalleryStrings.texts[WakeUi.restart ? 321 : 320]; color: UiTheme.error-text(#b42318); }
+                    if WakeUi.has-saved: WakeToggle { text: GalleryStrings.texts[322]; checked <=> WakeUi.use-saved; }
+                    if !WakeUi.use-saved: RoundedLineEdit {
+                        text <=> WakeUi.credential; input-type: InputType.password; placeholder-text: GalleryStrings.texts[260];
+                    }
+                    if WakeUi.restart: WakeToggle { text: GalleryStrings.texts[298]; checked <=> WakeUi.auto-connect; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        PowerButton { text: GalleryStrings.texts[33]; clicked => { WakeUi.action("cancel", ""); } }
+                        PowerButton {
+                            text: GalleryStrings.texts[340]; destructive: true;
+                            enabled: WakeUi.use-saved || WakeUi.credential != "";
+                            clicked => { WakeUi.action("submit", ""); }
+                        }
+                    }
+                }
+            }
+            if root.local && WakeUi.page == "wake": VerticalLayout {
                 spacing: 10px;
                 WakeLabel { text: GalleryStrings.texts[301]; color: WorkbenchStyle.muted; }
                 SettingsSelect {
@@ -76,7 +204,7 @@ export component WakeDialog inherits Rectangle {
                     enabled: WakeUi.adapters.length > 0 || WakeUi.share;
                 }
             }
-            if !root.local: VerticalLayout {
+            if !root.local && WakeUi.page == "wake": VerticalLayout {
                 spacing: 10px;
                 WakeLabel { text: WakeUi.name; font-weight: 600; wrap: no-wrap; overflow: elide; }
                 HorizontalLayout {
@@ -114,9 +242,20 @@ export component WakeDialog inherits Rectangle {
             }
             if WakeUi.feedback > 0: WakeLabel {
                 text: GalleryStrings.texts[WakeUi.feedback];
-                color: WakeUi.feedback >= 304 ? UiTheme.error-text(#b42318) : WorkbenchStyle.accent;
+                color: ((WakeUi.feedback >= 304 && WakeUi.feedback <= 308) || (WakeUi.feedback >= 328 && WakeUi.feedback <= 332) || WakeUi.feedback == 317 || WakeUi.feedback == 344 || WakeUi.feedback == 346 || WakeUi.feedback == 347 || WakeUi.feedback == 348) ? UiTheme.error-text(#b42318) : WorkbenchStyle.accent;
             }
-            HorizontalLayout {
+            if WakeUi.page == "progress" && WakeUi.observation > 0: WakeLabel {
+                text: GalleryStrings.texts[WakeUi.observation];
+            }
+            if WakeUi.page == "progress": HorizontalLayout {
+                spacing: 8px; alignment: end;
+                if WakeUi.can-cancel || WakeUi.watching: SettingsButton {
+                    text: GalleryStrings.texts[WakeUi.watching ? 336 : 33];
+                    clicked => { WakeUi.action("stop", ""); }
+                }
+                SettingsButton { text: GalleryStrings.texts[50]; clicked => { WakeUi.action("cancel", ""); } }
+            }
+            if WakeUi.page == "wake": HorizontalLayout {
                 alignment: end; spacing: 8px;
                 if root.local: SettingsButton {
                     text: GalleryStrings.texts[312]; clicked => { WakeUi.action("inspect", ""); }
