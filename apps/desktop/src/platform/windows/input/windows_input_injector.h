@@ -34,6 +34,9 @@ class ScopedUserDesktopInputThread {
 
 enum class WindowsInputKind { keyboard, mouse };
 
+bool HasHigherIntegrityForegroundWindow();
+bool ShouldLogWindowsInputFailure();
+
 // Buttons and wheels can target a background window. Moves still need to
 // follow mouse capture when no physical target is supplied.
 bool ShouldTryUserDesktopInput(bool consent, bool service_available,

@@ -98,15 +98,6 @@ std::optional<DWORD> TargetIntegrity(DWORD pid) {
   return entry.level;
 }
 
-void WarnMissingInputService(DWORD pid, DWORD target, DWORD host) {
-  static thread_local ULONGLONG last_warning = 0;
-  const auto now = GetTickCount64();
-  if (last_warning && now - last_warning < 2000) return;
-  last_warning = now;
-  LOG_WARN("Windows input service unavailable for higher-integrity target: "
-           "pid={}, target={}, host={}, trying local input", pid, target, host);
-}
-
 struct InputResult {
   UINT sent;
   DWORD error;
@@ -199,6 +190,23 @@ std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display) {
   return lookup.bounds;
 }
 
+bool HasHigherIntegrityForegroundWindow() {
+  DWORD pid = 0;
+  if (!GetWindowThreadProcessId(GetForegroundWindow(), &pid) || !pid) return false;
+  static const auto self = ProcessIntegrity(GetCurrentProcess());
+  const auto target = TargetIntegrity(pid);
+  return self && target && *target > *self;
+}
+
+bool ShouldLogWindowsInputFailure() {
+  // An unavailable service can reject every move and every keyboard heartbeat.
+  static thread_local ULONGLONG next_log = 0;
+  const auto now = GetTickCount64();
+  if (now < next_log) return false;
+  next_log = now + 2000;
+  return true;
+}
+
 bool ShouldTryUserDesktopInput(bool consent, bool service_available,
                                WindowsInputKind kind,
                                const POINT* mouse_target) {
@@ -237,10 +245,10 @@ bool ShouldTryUserDesktopInput(bool consent, bool service_available,
       continue;
     }
     if (*target <= *self) continue;
-    // SendInput can report success without reaching the menu. Select the
-    // service before sending, never replay an ambiguous click or key.
-    if (!service_available) WarnMissingInputService(pid, *target, *self);
-    return !service_available;
+    // A hotkey can activate an elevated window before its key-up. Local
+    // SendInput may report success and silently lose the release. Let the
+    // service path handle startup even when the last status was unavailable.
+    return false;
   }
   if (!unknown) return true;
   // During focus transitions or for inaccessible processes retain the

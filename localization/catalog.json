@@ -14520,6 +14520,21 @@
       "he": "שירות Windows במכשיר המרוחק לא זמין, ולכן אין שליטה במסך נעול. התקינו או תקנו את שירות CrossDesk במכשיר המרוחק.",
       "vi": "Dịch vụ Windows trên thiết bị từ xa không khả dụng. Không thể điều khiển thiết bị từ xa khi màn hình bị khóa. Hãy cài đặt hoặc sửa chữa dịch vụ CrossDesk trên thiết bị từ xa."
     },
+    "当前窗口以管理员权限运行，无法远程操作。请在被控端启动或修复 CrossDesk 服务。": {
+      "zh-Hans": "当前窗口以管理员权限运行，无法远程操作。请在被控端启动或修复 CrossDesk 服务。",
+      "en": "This window requires administrator privileges. To control it, start or repair the CrossDesk service on the remote PC.",
+      "ru": "Для управления этим окном нужны права администратора. Запустите или восстановите службу CrossDesk на удалённом компьютере.",
+      "zh-Hant": "目前視窗以系統管理員權限執行，無法遠端操作。請在受控端啟動或修復 CrossDesk 服務。",
+      "ja": "管理者権限で開いたウィンドウは操作できません。接続先の PC で CrossDesk サービスを起動または修復してください。",
+      "ko": "관리자 권한으로 실행 중인 창은 제어할 수 없습니다. 원격 PC에서 CrossDesk 서비스를 시작하거나 복구하세요.",
+      "de": "Für dieses Fenster sind Administratorrechte erforderlich. Starten oder reparieren Sie den CrossDesk-Dienst auf dem entfernten PC.",
+      "fr": "Le contrôle de cette fenêtre nécessite des droits administrateur. Démarrez ou réparez le service CrossDesk sur le PC distant.",
+      "es": "Para controlar esta ventana se necesitan permisos de administrador. Inicia o repara el servicio CrossDesk en el equipo remoto.",
+      "pt-BR": "O controle desta janela exige privilégios de administrador. Inicie ou repare o serviço CrossDesk no computador remoto.",
+      "tr": "Bu pencereyi denetlemek için yönetici ayrıcalıkları gerekir. Uzak bilgisayarda CrossDesk hizmetini başlatın veya onarın.",
+      "he": "השליטה בחלון זה דורשת הרשאות מנהל. הפעילו או תקנו את שירות CrossDesk במחשב המרוחק.",
+      "vi": "Cần quyền quản trị để điều khiển cửa sổ này. Hãy khởi động hoặc sửa chữa dịch vụ CrossDesk trên máy tính từ xa."
+    },
     "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。": {
       "zh-Hans": "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。",
       "en": "Boot startup requires the installed Release build. Portable and Debug builds do not support the unattended service.",
@@ -21287,6 +21302,7 @@
     "windows_service_repair_success": "服务已修复并启动",
     "windows_service_repair_failed": "修复失败，请检查管理员权限和便携版文件后重试",
     "remote_service_unavailable_message": "远端 Windows 服务不可用，锁屏时无法操作。请在远端安装或修复 CrossDesk 服务。",
+    "remote_elevated_input_blocked": "当前窗口以管理员权限运行，无法远程操作。请在被控端启动或修复 CrossDesk 服务。",
     "auto_virtual_display": "未连接显示器时自动创建虚拟屏",
     "immersive_fullscreen": "沉浸式全屏",
     "immersive_fullscreen_hint": "下次将远程会话切换到全屏时，Mac 的菜单栏和程序坞会保持隐藏，即使指针移到屏幕边缘。",
@@ -22267,6 +22283,7 @@
       "服务已修复并启动",
       "修复失败，请检查管理员权限和便携版文件后重试",
       "远端 Windows 服务不可用，锁屏时无法操作。请在远端安装或修复 CrossDesk 服务。",
+      "当前窗口以管理员权限运行，无法远程操作。请在被控端启动或修复 CrossDesk 服务。",
       "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。",
       "Connect once to obtain a device ID before enabling unattended startup",
       "The Windows service or session helper is missing. Repair the installation",

@@ -20,6 +20,7 @@ void GuiRuntime::ResetRemoteServiceStatus(RemoteSession& props) {
   }
   std::lock_guard lock(props.remote_version_mutex_);
   props.remote_service_available_.reset();
+  props.remote_elevated_input_blocked_ = false;
 }
 
 void GuiRuntime::ApplyRemoteServiceStatus(RemoteSession& props,
@@ -32,6 +33,7 @@ void GuiRuntime::ApplyRemoteServiceStatus(RemoteSession& props,
   }
   std::lock_guard lock(props.remote_version_mutex_);
   props.remote_service_available_ = status.available;
+  props.remote_elevated_input_blocked_ = !status.available && status.elevated_input_blocked;
 }
 
 #if !defined(_WIN32)

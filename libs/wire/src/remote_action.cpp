@@ -432,6 +432,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       object["service_status"] =
           {{"available", action.ss.available},
            {"interactive_stage", action.ss.interactive_stage}};
+      if (action.ss.elevated_input_blocked)
+        object["service_status"]["elevated_input_blocked"] = true;
       break;
     case ControlType::service_command:
       object["service_command"] = {{"flag", action.c.flag}};
@@ -809,6 +811,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
       case ControlType::service_status: {
         const auto& service_status_object = object.at("service_status");
         output.ss.available = service_status_object.value("available", false);
+        output.ss.elevated_input_blocked =
+            service_status_object.value("elevated_input_blocked", false);
         const std::string stage = service_status_object.value(
             "interactive_stage", std::string());
         std::strncpy(output.ss.interactive_stage, stage.c_str(),

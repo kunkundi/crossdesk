@@ -276,6 +276,7 @@ struct HostInfo {
 struct ServiceStatus {
   bool available;
   char interactive_stage[32];
+  bool elevated_input_blocked;
 };
 
 struct ServiceCommand {

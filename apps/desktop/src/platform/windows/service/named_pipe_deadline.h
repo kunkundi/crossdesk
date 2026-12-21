@@ -74,7 +74,8 @@ inline bool QueryNamedPipeWithDeadline(const std::wstring& name,
                                        const std::string& command,
                                        DWORD timeout_ms,
                                        std::vector<uint8_t>* response,
-                                       std::string* error, DWORD* error_code) {
+                                       std::string* error, DWORD* error_code,
+                                       bool (*on_missing)(ULONGLONG) = nullptr) {
   using namespace pipe_deadline_detail;
   response->clear();
   error->clear();
@@ -91,6 +92,13 @@ inline bool QueryNamedPipeWithDeadline(const std::wstring& name,
       if (pipe.value != INVALID_HANDLE_VALUE) break;
     }
     *error_code = GetLastError();
+    // Only a missing endpoint before the first write permits startup.
+    // A busy pipe already has a server. Keep the original I/O deadline.
+    if (*error_code == ERROR_FILE_NOT_FOUND && on_missing) {
+      if (!on_missing(deadline)) break;
+      on_missing = nullptr;
+      continue;
+    }
     if (*error_code != ERROR_FILE_NOT_FOUND && *error_code != ERROR_PIPE_BUSY &&
         *error_code != ERROR_SEM_TIMEOUT)
       break;

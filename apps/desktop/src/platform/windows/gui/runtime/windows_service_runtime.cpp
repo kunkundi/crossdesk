@@ -16,6 +16,7 @@
 #include "interactive_desktop.h"
 #include "desktop_transition_policy.h"
 #include "interactive_state.h"
+#include "platform/windows/input/windows_input_injector.h"
 #include "service_host.h"
 #include "unattended_config.h"
 #include "rdp_session_handoff.h"
@@ -44,11 +45,13 @@ bool IsTransientWindowsServiceStatusError(const std::string &error) {
          error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
-RemoteAction
-BuildWindowsServiceStatusAction(const WindowsServiceInteractiveStatus &status) {
+RemoteAction BuildWindowsServiceStatusAction(
+    const WindowsServiceInteractiveStatus& status,
+    bool elevated_input_blocked = false) {
   RemoteAction action{};
   action.type = ControlType::service_status;
   action.ss.available = status.available;
+  action.ss.elevated_input_blocked = elevated_input_blocked;
   std::strncpy(action.ss.interactive_stage, status.interactive_stage.c_str(),
                sizeof(action.ss.interactive_stage) - 1);
   action.ss.interactive_stage[sizeof(action.ss.interactive_stage) - 1] = '\0';
@@ -301,8 +304,10 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
   }
 
   PublishWindowsInputStage();
+  const bool elevated_input_blocked = !status.available && user_desktop_recovered &&
+                                      HasHigherIntegrityForegroundWindow();
   RemoteAction remote_action =
-      BuildWindowsServiceStatusAction(broadcast_status);
+      BuildWindowsServiceStatusAction(broadcast_status, elevated_input_blocked);
   std::string msg = remote_action.to_json();
   for (const auto& id : ConnectedControllers()) {
     if (UsesHostMirror(id)) continue;

@@ -308,6 +308,7 @@ struct RemoteSession {
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   std::optional<bool> remote_service_available_;
+  bool remote_elevated_input_blocked_ = false;
   // Retain history metadata after disconnect resets the live capabilities.
   HostPlatform recent_platform_ = HostPlatform::Unknown;
   bool remote_update_dismissed_ = false;
