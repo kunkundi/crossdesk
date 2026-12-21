@@ -136,6 +136,9 @@ private:
   void HandlePasswordChangeResult();
   void HandleCredentialRecovery();
   void SyncMainWindow();
+  bool SendWakeSignal(const nlohmann::json& message);
+  void BindWakeCallbacks();
+  void TickWake();
   void ManageInvite(bool lan, const std::string& action, int minutes = 0,
                     int uses = TemporaryPassword::unlimited);
   void SyncTemporaryPassword();

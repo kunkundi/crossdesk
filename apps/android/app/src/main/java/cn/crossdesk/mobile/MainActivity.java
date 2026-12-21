@@ -675,13 +675,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "修改名称", "修改分组", "修改连接密码"));
+        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "远程开机", "修改名称", "修改分组", "修改连接密码"));
         if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
         actions.add("删除记录");
         String[] labels = actions.stream().map(L10n::tr).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(labels, (dialog, index) -> {
             switch (actions.get(index)) {
                 case "仅观看": promptConnection(id, true); break;
+                case "远程开机": showWake(server, id); break;
                 case "修改名称": editRecentDevice(server, item, false); break;
                 case "修改分组": editRecentDevice(server, item, true); break;
                 case "修改连接密码": editRecentPassword(server, item, false); break;
@@ -689,6 +690,86 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 case "删除记录": history.delete(server, id); home(""); break;
             }
         }).show();
+    }
+    private AlertDialog wakeDialog;
+    private JSONObject wakeOffer;
+
+    private void showWake(String server, String id) {
+        if (!hasNetworkConsent()) { consent(() -> showWake(server, id)); return; }
+        if (!foreground || !server.equals(serverKey())) return;
+        JSONObject item = history.find(server, id);
+        if (item == null) return;
+        if (!id.contains(":")) ensureSignaling();
+        LinearLayout fields = column();
+        fields.setPadding(dp(22), dp(12), dp(22), dp(4));
+        fields.addView(text(RecentConnections.displayName(item) + " · " + id, 14, true));
+        EditText mac = field("MAC", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText ip = field("IPv4", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText proxy = field("ID", InputType.TYPE_CLASS_NUMBER);
+        mac.setText(item.optString("wakeMac"));
+        ip.setText(item.optString("wakeIp"));
+        proxy.setText(item.optString("wakeProxy"));
+        ui.gap(fields, 12);
+        fields.addView(mac, ui.size(-1, 48));
+        ui.gap(fields, 8);
+        fields.addView(ip, ui.size(-1, 48));
+        if (!id.contains(":")) {
+            ui.gap(fields, 12);
+            fields.addView(text(L10n.tr("唤醒代理 ID（留空则本地发送）"), 13, false));
+            fields.addView(proxy, ui.size(-1, 48));
+        }
+        CheckBox connect = new CheckBox(this);
+        connect.setText(L10n.tr("上线后自动连接"));
+        fields.addView(connect);
+        TextView status = text("", 14, false);
+        fields.addView(status);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L10n.tr("远程开机"))
+                .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
+                .setNeutralButton(L10n.tr("保存"), null)
+                .setPositiveButton(L10n.tr("远程开机"), null).create();
+        wakeDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (wakeDialog == dialog) wakeDialog = null; });
+        dialog.show();
+        class Request {
+            long wakeToken;
+            void busy(boolean value) {
+                for (View input : new View[]{mac, ip, proxy, connect, dialog.getButton(AlertDialog.BUTTON_POSITIVE),
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)}) input.setEnabled(!value);
+            }
+            void run(String action) {
+                if (wakeDialog != dialog || !dialog.isShowing()) return;
+                if (!foreground || !hasNetworkConsent() || !server.equals(serverKey())) { dialog.dismiss(); return; }
+                if (!action.equals("poll")) wakeToken = android.os.SystemClock.elapsedRealtimeNanos();
+                busy(true);
+                JSONObject command = new JSONObject();
+                try {
+                    command.put("action", action).put("id", id).put("token", wakeToken)
+                            .put("mac", mac.getText().toString().trim()).put("ip", ip.getText().toString().trim())
+                            .put("proxy", proxy.getText().toString().trim())
+                            .put("online", recentPresence.isOnline(id, android.os.SystemClock.elapsedRealtime()));
+                } catch (org.json.JSONException ignored) { busy(false); return; }
+                NativeSession.wake(signaling, mainHandler, command, result -> {
+                    if (wakeDialog != dialog || !dialog.isShowing() || !foreground || !server.equals(serverKey())) return;
+                    if (result.optLong("token", -1) != wakeToken) { dialog.dismiss(); return; }
+                    if (result.optBoolean("saved")) {
+                        history.wakeProfile(server, id, result, false);
+                        if (action.equals("save")) { dialog.dismiss(); renderRecentConnections(); return; }
+                        if (result.optBoolean("busy")) recentPresence.refreshAfterWake(id, android.os.SystemClock.elapsedRealtime());
+                    }
+                    status.setText(L10n.tr(result.optString("status")));
+                    if (result.optBoolean("busy")) mainHandler.postDelayed(() -> run("poll"), 1000);
+                    else if (result.optBoolean("ready") && connect.isChecked()) {
+                        dialog.dismiss();
+                        promptConnection(id);
+                    } else busy(false);
+                });
+            }
+        }
+        Request request = new Request();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> request.run("start"));
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> request.run("save"));
     }
     private void editRecentPassword(String server, JSONObject item, boolean lock) {
         String id = item.optString("id");
@@ -858,6 +939,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sessionDefaults = defaultsForDevice(id);
         resetVideoSettings();
         previewCapture=previews.begin(serverKey(),id);previewCopying=false;previewAttempts=0;
+        wakeOffer=null;
         connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;muted=false;selectedDisplay=0;hostPlatform="";keyboardProfile="";mappedKeys.clear();mappedShortcuts.clear();remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
         if (!id.contains(":")) {
             ensureSignaling();
@@ -1697,7 +1779,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Transport readiness can be reported again after ICE changes its selected path.
         // The first success consumes pendingPassword; a duplicate must not save it again.
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
-        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
+        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";
+        history.wakeProfile(serverKey(), connectedRemote, wakeOffer, true);
+        sessionScreen();
         windowsUnlockChanged();
         if (session.isViewOnly()) controls.showViewOnlyNotice();
         restoreMicrophoneIfReady();
@@ -1805,6 +1889,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
             hostPlatform=info.optString("platform","");loadKeyboardMapping();JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            wakeOffer = info.optJSONObject("wake_on_lan");
+            if (ready) history.wakeProfile(serverKey(), connectedRemote, wakeOffer, true);
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             syncKeyboardCapture();
             if(video!=null)video.refreshCursorVisibility();
@@ -2210,7 +2296,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;updateClipboardFocus();dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}
-    @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdateInstaller.stop();appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
+    @Override protected void onStop(){if(wakeDialog!=null)wakeDialog.dismiss();if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdateInstaller.stop();appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();
         if(connectionDialog!=null)connectionDialog.dismiss();
         // Closing native PiP is an explicit end, not a request for invisible

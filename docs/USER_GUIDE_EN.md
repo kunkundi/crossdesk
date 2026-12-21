@@ -4,7 +4,7 @@
 
 Start with [download and installation](../README.md#download). This guide covers connections and everyday controls. Some new features may not be included in released packages; check the notes for your version.
 
-[Installation and permissions](#installation) · [Quick start](#quick-start) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [DeskHub](#deskhub) · [Session controls](#session) · [Settings and updates](#settings) · [Mobile touch controls](#mobile-input) · [iOS](#ios) · [Android](#android) · [HarmonyOS](#harmonyos) · [Windows unattended access](#windows-service) · [Self-hosting](#self-hosting)
+[Installation and permissions](#installation) · [Quick start](#quick-start) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [DeskHub](#deskhub) · [Session controls](#session) · [Settings and updates](#settings) · [Mobile touch controls](#mobile-input) · [iOS](#ios) · [Android](#android) · [HarmonyOS](#harmonyos) · [Wake on LAN](#wake-on-lan) · [Windows unattended access](#windows-service) · [Self-hosting](#self-hosting)
 
 <a id="installation"></a>
 
@@ -463,6 +463,7 @@ In **View only**, you can follow the pointer on the selected display when the re
 
 | To do this | Choose this mode |
 | --- | --- |
+| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. Optionally select **Connect when online**. |
 | Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Mobile controllers support automatic unlock for Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
 | Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
@@ -597,6 +598,32 @@ Administrators who provisioned a separate device with `sudo crossdesk-x11-login 
 Update both desktop clients. The Linux host must have an existing local GNOME session managed by GDM. Select **Remember password** on the controller. A foreground control connection to the locked desktop prompts for the Linux account password. Select **Sign in automatically next time** to save it in the controller’s system credential store after GDM authenticates the account and the desktop unlocks. The saved password applies to that device and account.
 
 View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Automatic unlock does not cover initial sign-in after boot, virtual desktops or other desktop environments.
+
+<a id="wake-on-lan"></a>
+
+## Wake on LAN for Windows
+
+First test wake from sleep while both computers are on the same local network. Windows supports waking from S3 sleep or explicit S4 hibernation. Some firmware also supports wake after shutdown. Windows does not guarantee wake from Fast Startup shutdown or S5. The adapter must remain powered. See [Microsoft’s power state guide](https://learn.microsoft.com/windows/win32/power/system-power-states).
+
+1. Prefer wired Ethernet. Enable Wake on LAN in the BIOS/UEFI and Wake on Magic Packet in the adapter driver. Follow the manufacturer's guidance on wake permissions, ErP and Fast Startup. Wi-Fi wake depends on the hardware and driver.
+2. On Windows, open **Settings → General → Wake on LAN → Manage**. Choose the physical adapter. The checks for driver settings, Fast Startup and autostart are read-only. They cannot confirm firmware support. Enable [autostart](#windows-service) in an installed build for access before sign-in.
+3. Optionally enable sharing and save. Connected, authorized controllers can receive the selected MAC and IPv4. Each controller saves the first offer locally. Turning off sharing leaves previously saved details on those computers. You can also enter the details manually.
+
+**Local wake** works from a desktop controller on the same broadcast subnet. Open **Recent connections → outgoing device card → … → Wake on LAN**. Verify the MAC and IPv4, leave the relay ID blank and click **Wake on LAN**. Direct IP records support local wake only. Review saved addresses after a network change.
+
+**On Android, iOS and HarmonyOS phones and tablets**, open **Recent connections → … → Wake on LAN** on the target card. Reconnect once after enabling adapter sharing on Windows to fill in missing details. Existing addresses are preserved. Deleting a record removes its wake settings.
+
+- For local wake, join the target’s Wi-Fi network, check the MAC and IPv4 and leave the relay ID blank. On iPhone or iPad, allow Local Network access. Local broadcast also requires an app signed with the [Apple multicast entitlement](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A desktop relay works without this entitlement.
+- For remote wake, use the nine-digit ID record. Copy **Settings → This device’s pairing info** and authorize the phone on the relay as described below. Enter only the relay ID on the phone. Both address fields can stay blank. Update the signaling server and the relay desktop client together.
+- Choose **Connect when online** if desired, then tap **Wake on LAN**. Keep the app in the foreground. Dismissing the dialog or moving to the background ends the wait. Mobile apps initiate requests. Online desktops act as relays.
+
+**Remote wake** requires a signaling server that supports wake requests. Use the same service for all three devices. Both the controller and the relay need an ID connection record for the target. The relay must be on the target’s subnet with the desktop app signed in and running, optionally in the tray.
+
+1. On the relay, [add the controller as a trusted device](#trusted-devices) and verify its ID and fingerprint. Open **Wake on LAN** on the target’s card, verify the target MAC and IPv4, enable **Relay wake requests for this device**, enter the authorized controller ID and save. Each target allows one controller.
+2. On the controller, open **Wake on LAN** for that target. On desktop, keep the relay switch off. Enter the relay computer’s ID in **Relay ID**. Click **Wake on LAN**. The relay uses its locally approved adapter details. The relay registers the target ID, controller ID and approved pairing public key with the signaling server. The server checks signatures and routes requests and receipts without requiring the MAC, LAN address or a public UDP port.
+3. To revoke the grant, turn off relaying on that target’s card and save, or delete the outgoing record on the relay. Removing controller trust also blocks its requests.
+
+A sent packet only confirms transmission. The controller waits up to 120 seconds for a fresh ID presence update or for the saved direct TCP endpoint to accept connections. **Connect when online** starts the usual connection and authentication flow. Cancelling stops the wait. If the relay is unavailable, check the server version, clocks, trust and relay status.
 
 <a id="windows-service"></a>
 

@@ -17,7 +17,14 @@ enum RemoteHostPlatform: String, Codable {
     }
 }
 
+struct WakeProfile: Codable, Equatable {
+    var mac: String
+    var ip: String
+    var proxy: String?
+}
+
 struct RecentConnection: Codable, Identifiable, Equatable {
+    var wake: WakeProfile?
     let remoteID: String
     var hostName: String
     var alias: String
@@ -54,7 +61,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case hostName = "displayName"
-        case credentialRef, fingerprint, savedPasswordRejected
+        case credentialRef, fingerprint, savedPasswordRejected, wake
         case remoteID, alias, groups, lastConnectedAt, remembersPassword, thumbnailFileName, platform, usesLegacyPassword
     }
 
@@ -68,6 +75,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
         remembersPassword = try values.decode(Bool.self, forKey: .remembersPassword)
         savedPasswordRejected = try values.decodeIfPresent(Bool.self, forKey: .savedPasswordRejected) ?? false
         thumbnailFileName = try values.decodeIfPresent(String.self, forKey: .thumbnailFileName)
+        wake = try? values.decode(WakeProfile.self, forKey: .wake)
         credentialRef = try? values.decode(String.self, forKey: .credentialRef)
         fingerprint = try? values.decode(String.self, forKey: .fingerprint)
         usesLegacyPassword = try values.decodeIfPresent(Bool.self, forKey: .usesLegacyPassword)

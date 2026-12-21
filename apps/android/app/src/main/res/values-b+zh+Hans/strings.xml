@@ -554,4 +554,13 @@
     <string name="text_c25686ae83767293" formatted="false">"更新包校验失败。请从官网下载安装。"</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"请允许 CrossDesk 安装未知应用，然后返回重试。"</string>
     <string name="text_d1e5056462f19dab" formatted="false">"更新未完成，可重试或手动安装。"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"远程开机"</string>
+    <string name="text_7d878a6fc612d77a" formatted="false">"唤醒代理 ID（留空则本地发送）"</string>
+    <string name="text_d863116fea3ab42e" formatted="false">"上线后自动连接"</string>
+    <string name="text_17838e237721df39" formatted="false">"正在发送唤醒请求…"</string>
+    <string name="text_9bc3c1143dd852ec" formatted="false">"已发送唤醒包，等待设备上线…"</string>
+    <string name="text_77a4d15fc89ecd6b" formatted="false">"无法发送，请检查网卡和所在子网。"</string>
+    <string name="text_be900ccc5305eefc" formatted="false">"代理不可用，请检查授权和服务端版本。"</string>
+    <string name="text_3b998d095d2dcfc7" formatted="false">"等待超时，请检查电源和网络唤醒设置。"</string>
+    <string name="text_583d7fd572a7b5b3" formatted="false">"请检查 MAC、IPv4 和设备 ID。"</string>
 </resources>

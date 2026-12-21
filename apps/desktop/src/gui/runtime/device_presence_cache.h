@@ -52,6 +52,11 @@ public:
     return GetOnline(device_id, now).value_or(false);
   }
 
+  void Forget(const std::string& device_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    cache_.erase(device_id);
+  }
+
   void Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     cache_.clear();

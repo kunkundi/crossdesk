@@ -624,6 +624,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
     if (is_client_mode) {
       if (props && source_id == props->control_data_label_) {
+        if (json_str.find("\"wake_on_lan\"") != std::string::npos) {
+          const auto message = nlohmann::json::parse(json_str, nullptr, false);
+          const auto info = message.find("host_info");
+          if (info != message.end() && info->contains("wake_on_lan"))
+            runtime->wake_.Learn(runtime->config_center_->ActiveServer().Key(),
+                                 props->DeviceRecordId(), info->at("wake_on_lan"));
+        }
         std::lock_guard lock(props->display_resolution_mutex_);
         auto& state = props->display_resolution_;
         if (const auto confirmed = state.UpdateDisplays(std::move(remote_action.display_resolutions))) {

@@ -40,6 +40,12 @@ Open **Settings → This device’s pairing info** to view the fingerprint and c
 
 The controller responds to the shared Ed25519 challenge protocol. Its signing seed is stored in a separate, non-synchronizing, device-only Keychain item, never in caches, logs or the exported pairing information. Restarting, clearing caches and changing signaling servers or login IDs preserve the same key. An unavailable, corrupt or unexpectedly missing identity fails initialization instead of silently generating a replacement. A new installation on another device needs its own pairing.
 
+## Wake on LAN
+
+Open **Recent connections → … → Wake on LAN**. The [Windows wake guide](../../docs/USER_GUIDE_EN.md#wake-on-lan) covers adapter sharing, relay authorization and reconnecting. A paired desktop relay works with the usual iOS signing configuration.
+
+For local UDP broadcast on a physical device, enable the [multicast entitlement](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) for the App ID and use a provisioning profile that includes it. Set **Code Signing Entitlements** to `CrossDeskMobile/WakeOnLAN.entitlements` on the app target, or append `CODE_SIGN_ENTITLEMENTS=CrossDeskMobile/WakeOnLAN.entitlements` to the signed device build command. If using an existing entitlement file, merge the multicast key into it. The default build leaves this restricted entitlement off. Allow Local Network access when prompted.
+
 ## Unlock Windows when connecting
 
 Select **Remember password** for the connection. When the remote Windows desktop is locked, enter the Windows account password and select **Sign in automatically next time**. After Windows accepts it, the app saves the password in a separate device-only Keychain item. Future foreground connections can unlock the same device and account automatically. [PIN, passwordless accounts and removal](../../docs/USER_GUIDE_EN.md#unlock-windows-when-connecting)
@@ -168,7 +174,7 @@ scheme. To build from the command line:
 xcodebuild -project apps/ios/CrossDeskMobile.xcodeproj \
   -scheme CrossDeskMobile -configuration Debug \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
 ```
 
 Keep signing enabled for simulator runs. Xcode uses a local ad-hoc signature

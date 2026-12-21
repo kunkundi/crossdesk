@@ -10,6 +10,7 @@
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
+#include <mobile_wake.h>
 #include <mobile_windows_unlock.h>
 #include <mobile_direct_connection.h>
 #include <mobile_file_transfer_session.h>
@@ -181,7 +182,8 @@ class MobileSession {
         return;
       }
       if (!s->online_) return;
-      if (type == "announcements" || type == "announcements_changed" || type == "presence" || type == "presence_update")
+      if (type == "wake_device_result") s->wake_.Receive(value.dump());
+      else if (type == "announcements" || type == "announcements_changed" || type == "presence" || type == "presence_update")
         s->Event({{"type", "signalMessage"}, {"message", value}, {"generation", s->signal_generation_}});
     });
   }
@@ -291,7 +293,12 @@ class MobileSession {
             s->cursor_.platform = action.i.platform;
             s->PublishCursor();
           }
-          const auto value = json::parse(action.to_json()); FreeRemoteAction(action);
+          auto value = json::parse(action.to_json());
+          if (action.type == host_infomation) {
+            auto offer = mobile_controller::MobileWake::Offer(bytes);
+            if (!offer.empty()) value["host_info"]["wake_on_lan"] = json::parse(offer);
+          }
+          FreeRemoteAction(action);
           s->Event({{"type", "data"}, {"message", value}}, true);
         }
       }
@@ -484,7 +491,15 @@ class MobileSession {
       if (controller_ && remote_.find(':') == std::string::npos) verify(controller_);
     } else if (op=="disconnect") Disconnect("");
     else if (op=="release") Release();
-    else if (op=="signal" && online_ && identity_) {
+    else if (op=="wake") {
+      const auto session = v.at("session").get<uint64_t>();
+      const bool active = session == session_ && identity_;
+      auto result = wake_.Run(v.at("message").dump(), active ? login_.substr(0, login_.find('@')) : "",
+          active ? trust_.get() : nullptr, [this, active](const std::string& bytes) {
+            return active && online_ && MiniRtcSendSignalMessage(identity_, bytes.data(), bytes.size()) == 0;
+          });
+      Event({{"type","wake"},{"message",json::parse(result)},{"session",session}});
+    } else if (op=="signal" && online_ && identity_) {
       auto request=v.at("message"); const auto type=request.value("type","");
       if (type!="announcements_list"&&type!="recent_connections_presence") return;
       request["user_id"]=login_.substr(0,login_.find('@'));
@@ -725,6 +740,7 @@ class MobileSession {
   std::unique_ptr<mobile_controller::MobileFileBrowser> browser_;
   mobile_controller::DirectConnection direct_;
   mobile_controller::WindowsUnlock windows_unlock_;
+  mobile_controller::MobileWake wake_;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust_;
   std::string server_,proxy_,logs_,login_,controller_login_,remote_,directory_,preview_directory_,preview_path_,version_;
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;

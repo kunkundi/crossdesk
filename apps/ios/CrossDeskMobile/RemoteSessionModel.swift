@@ -669,6 +669,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var signalingResumePending = false
     private let audioPlayer: RemoteAudioPlayer
     private var activeRemoteID = ""
+    private var wakeOffer: WakeProfile?
     private var resolutionPreferenceKey = ""
     private(set) var remoteAppVersion = ""
     private var remoteHostInfoReceived = false
@@ -1010,6 +1011,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         cancelPresenceProbe()
         activeHistory = history
         activeRemoteID = identifier
+        wakeOffer = nil
         microphoneRestorePending = appIsActive && !viewOnly
         resolutionPreferenceKey = RemoteDisplayResolutionStore.key(host: configuration.host,
             port: configuration.signalPort, remoteID: identifier)
@@ -1418,6 +1420,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         recentConnections.map(\.remoteID).filter { !$0.contains(":") }
     }
 
+    func refreshAfterWake(_ id: String) {
+        guard !id.contains(":") else { return }
+        recentConnectionPresence[id] = nil
+        presenceUpdatedAt[id] = nil
+        refreshRecentConnectionPresence()
+    }
+
     private func refreshRecentConnectionPresence() {
         guard hasNetworkConsent, signalConnected, presenceIsForeground else { return }
         lastPresenceRefreshAt = presenceClock.now
@@ -1524,6 +1533,26 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if let pendingPresenceRemoteID {
             requestPresenceProbe(pendingPresenceRemoteID)
         }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveWakeOffer data: Data) {
+        guard activeHistory == history, !activeRemoteID.isEmpty,
+              var offer = try? JSONDecoder().decode(WakeProfile.self, from: data) else { return }
+        wakeOffer = offer
+        guard connectionRecorded, let index = recentConnections.firstIndex(where: { $0.id == activeRemoteID }),
+              recentConnections[index].wake?.mac.isEmpty != false else { return }
+        offer.proxy = recentConnections[index].wake?.proxy
+        recentConnections[index].wake = offer
+        history.save(recentConnections)
+    }
+
+    func saveWake(_ profile: WakeProfile, for id: String, in scope: ConnectionHistory) -> Bool {
+        guard scope == history, let index = recentConnections.firstIndex(where: { $0.id == id }) else { return false }
+        var updated = recentConnections
+        updated[index].wake = profile
+        guard history.save(updated) else { return false }
+        recentConnections = updated
+        return true
     }
 
     func editRecentConnection(_ id: String, alias: String? = nil, groups: [String]? = nil) {
@@ -1651,6 +1680,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             alias: previous?.alias ?? "",
             groups: previous?.groups ?? []
         )
+        connection.wake = previous?.wake
+        if var offer = wakeOffer, connection.wake?.mac.isEmpty != false {
+            offer.proxy = connection.wake?.proxy
+            connection.wake = offer
+        }
         connection.usesLegacyPassword = previous?.usesLegacyPassword
         connection.credentialRef = ref
         connection.fingerprint = domain && remembered ? verifiedHostKey : nil

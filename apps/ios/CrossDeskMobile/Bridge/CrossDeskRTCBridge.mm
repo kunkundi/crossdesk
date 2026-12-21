@@ -30,6 +30,7 @@
 #include "../../../../libs/controller/include/mobile_keyboard_mapping.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
+#include "../../../../libs/controller/include/mobile_wake.h"
 #include "../../../../libs/controller/include/mobile_windows_unlock.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
@@ -105,6 +106,7 @@ struct RTCState {
   }
   DirectConnection direct;
   crossdesk::mobile_controller::WindowsUnlock windows_unlock;
+  crossdesk::mobile_controller::MobileWake wake;
   std::unique_ptr<DeviceTrustIdentity> trust;
   MiniRtcPeerPtr *identity_peer = nullptr;
   MiniRtcPeerPtr *controller_peer = nullptr;
@@ -829,6 +831,27 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
             MiniRtcVideoDegradationPreferenceMaintainResolution;
         break;
     }
+  });
+}
+
+- (void)wake:(NSData *)command completion:(void (^)(NSData *))completion {
+  const auto generation = _identityGeneration.load();
+  const auto networking = _networkingGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (generation != self->_identityGeneration.load() ||
+        networking != self->_networkingGeneration.load()) {
+      DispatchMain(^{ completion([NSData data]); });
+      return;
+    }
+    auto& state = *self->_state;
+    auto bytes = static_cast<const char *>(command.bytes);
+    auto result = state.wake.Run(std::string_view(bytes, command.length),
+        state.identity_base, state.trust.get(), [&state](const std::string& wire) {
+          return state.identity_ready && state.identity_peer &&
+              MiniRtcSendSignalMessage(state.identity_peer, wire.data(), wire.size()) == 0;
+        });
+    NSData *payload = [NSData dataWithBytes:result.data() length:result.size()];
+    DispatchMain(^{ completion(payload); });
   });
 }
 
@@ -1768,6 +1791,15 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     return;
   }
 
+  if ([type isEqualToString:@"wake_device_result"]) {
+    dispatch_async(_rtcQueue, ^{
+      if (generation != self->_identityGeneration.load() ||
+          signal_generation != self->_signalGeneration.load()) return;
+      auto bytes = static_cast<const char *>(payload.bytes);
+      self->_state->wake.Receive(std::string_view(bytes, payload.length));
+    });
+    return;
+  }
   if ([type isEqualToString:@"announcements"] ||
       [type isEqualToString:@"announcements_changed"]) {
     DispatchMain(^{
@@ -2306,6 +2338,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
     if (action.type != ControlType::host_infomation) return;
+    const auto wake = crossdesk::mobile_controller::MobileWake::Offer(std::string_view(data, size));
+    NSData *wakeOffer = wake.empty() ? nil : [NSData dataWithBytes:wake.data() length:wake.size()];
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
@@ -2357,6 +2391,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     DispatchMain(^{
       if (![self isControllerGenerationActive:generation]) return;
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+      if (wakeOffer && [delegate respondsToSelector:@selector(rtcBridge:didReceiveWakeOffer:)])
+        [delegate rtcBridge:self didReceiveWakeOffer:wakeOffer];
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
                                   displaySizes:supportsVideoSettings:supportsHighFrameRate:

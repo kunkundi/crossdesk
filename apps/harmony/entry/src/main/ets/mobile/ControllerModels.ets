@@ -448,6 +448,10 @@ export class RecentPresence {
       if (this.watched.includes(d.id) && typeof d.online === 'boolean') { this.values.set(d.id, d.online); this.times.set(d.id, now); }
     });
   }
+  refreshAfterWake(id: string, now: number): void {
+    if (!this.watched.includes(id)) return;
+    this.values.delete(id); this.times.delete(id); this.refresh(now);
+  }
   tick(now: number): void { if (this.connected && now - this.lastRefresh >= 30000) this.refresh(now); }
   private refresh(now: number): void { if (this.connected) { this.lastRefresh = now; this.sender(this.watched.slice()); } }
 }

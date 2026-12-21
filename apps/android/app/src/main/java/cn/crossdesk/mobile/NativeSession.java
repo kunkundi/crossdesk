@@ -701,6 +701,22 @@ final class NativeSession implements AutoCloseable {
         byte[] bytes=request.toString().getBytes(StandardCharsets.UTF_8);
         execute(()->{if(!signalReady||identity.isEmpty()||!nAnnouncementRequest(handle,bytes))ui(()->listener.announcementFailed(requestId));});
     }
+    static void wake(NativeSession signal, Handler main, JSONObject command,
+                     java.util.function.Consumer<JSONObject> completion) {
+        String input = command.toString();
+        boolean relay = !command.optString("proxy").isEmpty();
+        RTC.execute(() -> {
+            boolean active = signal != null && !signal.closed;
+            String result = nWake(active && relay ? signal.handle : 0,
+                    active ? signal.identity.split("@", 2)[0] : "", input);
+            try {
+                JSONObject response = new JSONObject(result);
+                main.post(() -> completion.accept(response));
+            } catch (org.json.JSONException error) {
+                main.post(() -> completion.accept(new JSONObject()));
+            }
+        });
+    }
     void presenceRequest(JSONArray ids){
         // Own the caller's list before crossing to the serialized RTC executor.
         String devices=ids.toString();
@@ -898,6 +914,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);
+    private static native String nWake(long handle, String self, String command);
     private static native boolean nPresenceRequest(long handle,byte[] data);
     private static native boolean nClipboard(long handle, byte[] data);
     private static native boolean nSecureAttention(long handle);

@@ -267,6 +267,35 @@ struct Mobile {
     }
   }
   @Builder
+  WakeEditor() {
+    Column({ space: 12 }) {
+      this.SheetHeader(tr("远程开机"), this.recentTitle() + ' · ' + this.recentId)
+      TextInput({ text: this.state.wakeMac, placeholder: 'MAC' })
+        .backgroundColor(this.theme.input).fontColor(this.theme.ink).enabled(!this.state.wakeBusy)
+        .onChange((value: string) => this.state.wakeMac = value)
+      TextInput({ text: this.state.wakeIp, placeholder: 'IPv4' })
+        .backgroundColor(this.theme.input).fontColor(this.theme.ink).enabled(!this.state.wakeBusy)
+        .onChange((value: string) => this.state.wakeIp = value)
+      if (!this.recentId.includes(':')) {
+        Text(tr("唤醒代理 ID（留空则本地发送）")).fontColor(this.theme.secondary).fontSize(14).width('100%')
+        TextInput({ text: this.state.wakeProxy, placeholder: 'ID' }).type(InputType.Number)
+          .backgroundColor(this.theme.input).fontColor(this.theme.ink).enabled(!this.state.wakeBusy)
+          .onChange((value: string) => this.state.wakeProxy = value)
+      }
+      Row() {
+        Text(tr("上线后自动连接")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.state.wakeConnect }).enabled(!this.state.wakeBusy)
+          .onChange((value: boolean) => this.state.wakeConnect = value)
+      }.width('100%')
+      if (this.state.wakeStatus) { Text(this.state.wakeStatus).fontSize(14).fontColor(this.theme.secondary) }
+      if (!this.state.wakeBusy) {
+        MobilePrimaryButton({ label: tr("远程开机"), action: () => this.controller?.wake('start') })
+        this.Action(tr("保存"), () => this.controller?.wake('save'))
+      }
+      this.Action(tr("取消"), () => this.dismissModal())
+    }.padding(20).width('100%')
+  }
+  @Builder
   RecentFilterMenu() {
     Menu() {
       MenuItem({ content: tr("全部设备") }).selectIcon(true).selected(this.state.recentFilter === undefined)
@@ -1017,6 +1046,8 @@ struct Mobile {
       this.Rule()
       this.Action(tr("仅观看"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId, true); })
       this.Rule()
+      this.Action(tr("远程开机"), () => this.controller?.openWake(this.recentDevice()))
+      this.Rule()
       this.Action(tr("修改名称"), () => this.editRecent(false))
       this.Rule()
       this.Action(tr("修改分组"), () => this.editRecent(true))
@@ -1030,6 +1061,8 @@ struct Mobile {
       this.Action(tr("删除记录"), () => this.state.modal = 'delete', true)
       this.Rule()
       this.Action(tr("取消"), () => this.dismissModal())
+    } else if (this.state.modal === 'wake') {
+      this.WakeEditor()
     } else if (this.state.modal === 'editConnection' || this.state.modal === 'editUnlock') {
       this.RecentPasswordEditor(this.state.modal === 'editUnlock')
     } else if (this.state.modal === 'disconnect') {

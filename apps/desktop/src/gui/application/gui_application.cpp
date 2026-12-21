@@ -1524,6 +1524,9 @@ struct GuiApplication::StreamView {
 };
 
 struct GuiApplication::SlintUi {
+  wol::Diagnostics wake_diagnostics;
+  std::string wake_server;
+  std::chrono::steady_clock::time_point wake_refresh{};
   slint::Timer pointer_timer;
   std::optional<RemoteAction> pending_move;
   std::weak_ptr<RemoteSession> move_session;
@@ -1858,6 +1861,7 @@ int GuiApplication::Run(bool login_launch) {
   }
 #endif
   InitializeTrustedDevices(path_manager_->GetConfigPath() / "trusted-devices");
+  wake_.Load(path_manager_->GetConfigPath() / "wake");
 #ifdef __APPLE__
   StartMacPermissionMigration(false);
 #endif
@@ -2384,6 +2388,7 @@ void GuiApplication::InitializeUi() {
     for (const auto& id : ids) CloseServerController(id);
   });
   BindMainCallbacks();
+  BindWakeCallbacks();
   BindMainCallbacks(true);
   InitializeSystemTray();
   UpdateLocalization();
@@ -3049,12 +3054,17 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
     return {};
   });
-  main->on_recent_delete([this](slint::SharedString id) {
+  main->on_recent_delete([this, main](slint::SharedString id) {
     const std::string remote_id(id);
     const auto connection = std::find_if(
         recent_connections_.begin(), recent_connections_.end(),
         [&](const auto& entry) { return entry.second.remote_id == remote_id; });
     if (connection != recent_connections_.end()) {
+      if (connection->second.controller_id.empty() &&
+          !wake_.Remove(config_center_->ActiveServer().Key(), remote_id)) {
+        main->set_connection_input_error(UiText(localization::Literal("原设置已保留。", localization_language_index_)));
+        return;
+      }
       if (thumbnail_->DeleteThumbnail(connection->first) != 0) return;
       if (auto session = FindRemoteSession(remote_id);
           session && !session->lan_session_ && !session->was_connected_) {
@@ -4372,6 +4382,7 @@ void GuiApplication::Tick() {
     ui_->recent_preview_images.clear();
   }
   HandleConnectionStatusChange();
+  TickWake();
   HandlePendingPresenceProbe();
   HandlePresenceProbeTimeout();
   HandlePrivacy();
@@ -7576,6 +7587,171 @@ void GuiApplication::ScheduleNextVideoFrame() {
   ui_->video_timer.start(slint::TimerMode::SingleShot,
                          std::chrono::milliseconds(delay_ms),
                          [this] { ScheduleNextVideoFrame(); });
+}
+
+bool GuiApplication::SendWakeSignal(const nlohmann::json& message) {
+  if (server_switching_ || !IdConnectionsAllowed() || !signal_connected_ || !HasRegistration())
+    return false;
+  const auto wire = message.dump();
+  return SendRegistrationMessage(wire.data(), wire.size()) == 0;
+}
+
+namespace {
+int WakeFeedback(wol::WakeManager::State state) {
+  using State = wol::WakeManager::State;
+  switch (state) {
+    case State::Sending: return 302;
+    case State::Waiting: return 303;
+    case State::Ready: return 166;
+    case State::Failed: return 304;
+    case State::Unavailable: return 305;
+    case State::Timeout: return 306;
+    case State::Invalid: return 307;
+    case State::Untrusted: return 308;
+    default: return 0;
+  }
+}
+}  // namespace
+
+void GuiApplication::BindWakeCallbacks() {
+  auto& dialog = ui_->main->global<ui::WakeUi>();
+#ifdef _WIN32
+  dialog.set_available(true);
+#endif
+  dialog.on_action([this](slint::SharedString command, slint::SharedString value) {
+    auto& view = ui_->main->global<ui::WakeUi>();
+    const std::string action(command);
+    const auto server = config_center_->ActiveServer().Key();
+    if (action == "cancel") {
+      wake_.Cancel();
+      view.set_opened(false);
+      view.set_busy(false);
+      return;
+    }
+    if (wake_.Busy()) return;
+    view.set_feedback(0);
+    if (action == "inspect") {
+#ifdef _WIN32
+      auto& report = ui_->wake_diagnostics;
+      report = wol::Inspect();
+      const auto text = [this](const char* key) {
+        return localization::Literal(key, localization_language_index_);
+      };
+      const auto state = [&](std::optional<bool> option) {
+        return text(!option ? "未知" : *option ? "开启" : "未启用");
+      };
+      std::vector<slint::SharedString> names, details;
+      int selected = 0;
+      for (const auto& adapter : report.adapters) {
+        if (adapter.endpoint.mac == wake_.LocalMac()) selected = static_cast<int>(names.size());
+        names.push_back(UiText(adapter.name + "   ·   " + adapter.endpoint.mac));
+        const auto ip = adapter.endpoint.ipv4.empty() ? text("未连接") : adapter.endpoint.ipv4;
+        details.push_back(UiText(std::string("IPv4    ") + ip + "\nWake on Magic Packet    " +
+            state(adapter.magic_packet) + "\n" + text("快速启动") + "    " + state(report.fast_startup) +
+            "\n" + text("开机自启") + "    " + state(IsUnattendedEnabled())));
+      }
+      view.set_adapters(std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(names)));
+      view.set_details(std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(details)));
+      view.set_selected(selected);
+      view.set_share(!wake_.LocalMac().empty());
+      view.set_device("");
+      view.set_opened(true);
+#endif
+      return;
+    }
+    const std::string id(action == "open" ? value : view.get_device());
+    if (id.empty()) {
+      const auto index = static_cast<size_t>(view.get_selected());
+      const auto& adapters = ui_->wake_diagnostics.adapters;
+      if (view.get_share() && index >= adapters.size()) { view.set_feedback(7); return; }
+      if (!wake_.Select(view.get_share() ? adapters[index].endpoint : wol::Endpoint{})) {
+        view.set_feedback(2);
+        return;
+      }
+#ifdef _WIN32
+      if (managed_host_frontend_ && local_host_) SendLocalHostHello();
+      RefreshHostCapabilities();
+#endif
+      view.set_opened(false);
+      return;
+    }
+    const auto row = std::find_if(recent_connections_.begin(), recent_connections_.end(),
+        [&](const auto& item) { return item.second.remote_id == id && item.second.controller_id.empty(); });
+    if (row == recent_connections_.end() || server_switching_) { view.set_opened(false); return; }
+    const auto& recent = row->second;
+    const bool lan = Thumbnail::IsLanRecordId(id);
+    if (action == "open") {
+      wake_.Cancel();
+      const auto p = wake_.Get(server, id);
+      ui_->wake_server = server;
+      view.set_device(value);
+      view.set_name(UiText(settings_.RecentConnectionDisplayName(recent)));
+      view.set_lan(lan);
+      view.set_mac(UiText(p.endpoint.mac));
+      view.set_ipv4(UiText(p.endpoint.ipv4.empty() && lan ? recent.lan.address : p.endpoint.ipv4));
+      view.set_proxy(UiText(p.proxy));
+      view.set_controller(UiText(p.controller));
+      view.set_relay(!p.controller.empty());
+      view.set_busy(false);
+      view.set_opened(true);
+      return;
+    }
+    if (!lan && server != ui_->wake_server) { view.set_opened(false); return; }
+    wol::Profile profile;
+    profile.endpoint = {std::string(view.get_mac()), std::string(view.get_ipv4())};
+    if (!lan) {
+      if (view.get_relay()) {
+        profile.controller = CompactPeerId(std::string(view.get_controller()));
+        if (profile.controller.empty()) { view.set_feedback(308); return; }
+      } else {
+        profile.proxy = CompactPeerId(std::string(view.get_proxy()));
+      }
+    }
+    const auto configured = wake_.Configure(server, id, client_id_, profile, trusted_devices_.get());
+    if (configured != wol::WakeManager::State::Idle) {
+      view.set_feedback(configured == wol::WakeManager::State::Failed ? 2 : WakeFeedback(configured));
+      return;
+    }
+    if (action != "wake" || view.get_relay()) { view.set_opened(false); return; }
+    if (!lan) {
+      device_presence_cache_.Forget(id);
+      need_to_send_recent_connections_ = true;
+    }
+    wake_.Start(server, id, client_id_, lan ? recent.lan.address : "", recent.lan.port,
+                trusted_devices_.get(), [this](const auto& j) { return SendWakeSignal(j); });
+    view.set_busy(wake_.Busy());
+    view.set_feedback(WakeFeedback(wake_.Status()));
+  });
+}
+
+void GuiApplication::TickWake() {
+#ifdef _WIN32
+  if (wake_.RefreshAdapter()) {
+    if (managed_host_frontend_ && local_host_) SendLocalHostHello();
+    RefreshHostCapabilities();
+  }
+#endif
+  const auto server = config_center_->ActiveServer().Key();
+  wake_.Tick(server, client_id_, !server_switching_ && IdConnectionsAllowed() &&
+      signal_connected_ && HasRegistration(), trusted_devices_.get(),
+      [this](const auto& j) { return SendWakeSignal(j); },
+      [this](const auto& id) { return device_presence_cache_.IsOnline(id); });
+  auto& view = ui_->main->global<ui::WakeUi>();
+  if (!view.get_busy()) return;
+  if (wake_.Busy() && !view.get_lan() && std::chrono::steady_clock::now() >= ui_->wake_refresh) {
+    need_to_send_recent_connections_ = true;
+    ui_->wake_refresh = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  }
+  const int feedback = WakeFeedback(wake_.Status());
+  if (view.get_feedback() != feedback) view.set_feedback(feedback);
+  if (wake_.Busy()) return;
+  view.set_busy(false);
+  if (wake_.Status() == wol::WakeManager::State::Ready && view.get_auto_connect()) {
+    const auto id = wake_.Target();
+    wake_.Cancel();
+    view.set_opened(false);
+    ConnectFromUi(id, ui_->main->get_connect_view_only());
+  }
 }
 
 void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {

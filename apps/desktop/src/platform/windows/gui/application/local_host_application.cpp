@@ -72,11 +72,13 @@ void GuiRuntime::SendLocalHostHello() {
     lan_controller = !lan_controllers_.empty();
   }
   const bool clipboard_sync = clipboard_.SyncEnabled();
-  if (local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion},
+  Json hello{{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion},
           {"lan_controller", lan_controller}, {"clipboard_sync", clipboard_sync},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
           {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
-          {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}})) {
+          {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}};
+  wake_.Offer(hello);
+  if (local_host_->Send(hello)) {
     reported_lan_controller_ = lan_controller;
     reported_clipboard_sync_ = clipboard_sync;
   }
@@ -137,6 +139,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
           "Cannot forward user-session data on {}; reconnecting local frontend",
           stream);
       local_gui_ready_ = false;
+      wake_.UseFrontendOffer({});
       // Reset the mirrored sessions so an incomplete reliable stream fails
       // explicitly. Never fall through to file/clipboard handling as SYSTEM.
       local_host_->Reconnect();
@@ -358,6 +361,7 @@ void GuiApplication::TickLocalHost() {
       }
       if (unattended_host_) {
         if (op == "attached" || op == "hello" || op == "detached") {
+          wake_.UseFrontendOffer(op == "hello" ? message : Json{});
           frontend_clipboard_sync_ = op == "hello" && message.value("clipboard_sync", false);
           local_gui_ready_ = op != "detached";
           // Wait for the frontend to report whether it already owns a LAN session.
@@ -509,7 +513,8 @@ void GuiApplication::TickLocalHost() {
           // Authentication, credential changes and connection ownership stay
           // exclusively in the persistent host's own signaling exchange.
           if (IdConnectionsAllowed() && HasRegistration() &&
-              (type == "recent_connections_presence" || type == "announcements_list" || type == "device_invite"))
+              (type == "recent_connections_presence" || type == "announcements_list" || type == "device_invite" ||
+               type == "wake_routes" || type == "wake_device" || type == "wake_device_result"))
             SendRegistrationMessage(text.data(), text.size());
         } else if (op == "password") {
           if (!IdConnectionsAllowed()) continue;

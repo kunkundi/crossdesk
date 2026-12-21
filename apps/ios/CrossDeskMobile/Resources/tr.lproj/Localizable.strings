@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "%1$@ okunmamış bildirim";
 "%1$@键盘页" = "%1$@ klavye sayfası";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, alınan %2$@, gönderilen %3$@, paket kaybı %4$@";
-"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "CrossDesk, yakındaki cihazları bulmak ve doğrudan P2P uzaktan denetim bağlantıları kurmak için yerel ağı kullanır.";
+"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "CrossDesk, bilgisayarları bulmak, onlara bağlanmak ve onları uyandırmak için yerel ağı kullanır.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del için uzak cihazda CrossDesk Windows hizmeti etkin olmalıdır";
 "GNU GPL 第 3 版" = "GNU GPL sürüm 3";
 "OpenFEC 告知" = "OpenFEC bildirimi";
@@ -522,3 +522,13 @@
 "映射方案" = "Tuş düzeni";
 "快捷键习惯" = "Alışılmış kısayollar";
 "物理位置" = "Fiziksel konum";
+"远程开机" = "Uzaktan aç";
+"唤醒代理 ID（留空则本地发送）" = "Aracı kimliği (yerel için boş bırakın)";
+"上线后自动连接" = "Çevrimiçi olunca bağlan";
+"正在发送唤醒请求…" = "İstek gönderiliyor…";
+"已发送唤醒包，等待设备上线…" = "Paket gönderildi. Cihaz bekleniyor…";
+"无法发送，请检查网卡和所在子网。" = "Gönderilemedi. Bağdaştırıcı ve alt ağı kontrol edin.";
+"代理不可用，请检查授权和服务端版本。" = "Aracı kullanılamıyor. Yetkileri ve sunucu sürümünü kontrol edin.";
+"等待超时，请检查电源和网络唤醒设置。" = "Zaman aşımı. Gücü ve WoL ayarlarını kontrol edin.";
+"请检查 MAC、IPv4 和设备 ID。" = "MAC, IPv4 ve cihaz kimliklerini kontrol edin.";
+"在 iOS 上发送唤醒包需要允许访问本地网络，且应用签名须具备组播权限。" = "iOS’ta yerel uyandırma için yerel ağ erişimi ve çok noktaya yayın yetkisiyle imzalanmış bir uygulama gerekir.";

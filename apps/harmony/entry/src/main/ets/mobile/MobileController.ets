@@ -7,7 +7,7 @@ import { common, abilityAccessCtrl, bundleManager } from '@kit.AbilityKit';
 import { display, promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { pasteboard, systemDateTime } from '@kit.BasicServicesKit';
-import { MobileStore, RecentDevice, SessionPreferences } from './MobileStore';
+import { MobileStore, RecentDevice, SessionPreferences, WakeProfile } from './MobileStore';
 import { MobilePlatform, MobileLifecycle } from './MobilePlatform';
 import { BrowserEvent, BrowserRequest, RemoteFiles, MobileTransfers, TransferItem, TransferState } from './MobileTransfers';
 import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementResponse } from './AnnouncementInbox';
@@ -44,7 +44,9 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface WakeCommand extends WakeProfile { action: string; id: string; token: number; online: boolean; }
+interface WakeResult extends WakeProfile { token: number; saved: boolean; ready: boolean; busy: boolean; status: string; }
+interface HostInfo { wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; capture_method?: string; }
@@ -81,6 +83,12 @@ export class MobileState {
   consent: boolean = false;
   privacyAvailable: boolean = false;
   modal: string = '';
+  wakeMac: string = '';
+  wakeIp: string = '';
+  wakeProxy: string = '';
+  wakeConnect: boolean = false;
+  wakeBusy: boolean = false;
+  wakeStatus: string = '';
   notice: string = '';
   server: string = 'api.crossdesk.cn';
   proxyRemoteSession: boolean = false;
@@ -228,6 +236,11 @@ export class MobileController {
     const name = !platform || platform === 'unknown' ? '—' : RemoteShortcuts.platformName(platform);
     return name === '—' && !this.remoteVersion ? '—' : name + ' / ' + (this.remoteVersion || '—');
   }
+  private wakeOffer?: WakeProfile;
+  private wakeToken: number = 0;
+  private wakeId: string = '';
+  private wakeScope: string = '';
+  private wakePending: boolean = false;
   private receivedHostInfo: boolean = false;
   private videoSurface: string = '0';
   private surfaceEpoch: number = 0;
@@ -300,6 +313,7 @@ export class MobileController {
     else this.state.modal = 'consent';
   }
   background(): void {
+    if (this.state.modal === 'wake') this.state.modal = '';
     this.stopMicrophone();
     this.cancelWindowsUnlock();
     this.foreground = false; this.uiEpoch++; this.release(); this.platform.background();
@@ -329,6 +343,8 @@ export class MobileController {
     } finally { if (session === this.session) this.starting = false; }
   }
   private stopSignal(): void {
+    // LAN wake and direct readiness checks remain usable without signaling.
+    if (this.state.modal === 'wake') this.wakePending = false;
     this.session++; this.starting = this.started = false; this.signalGeneration = -1;
     this.send({ op: 'stop' }); this.state.signal = -1; this.state.identity = ''; this.state.signalText = tr("未连接");
     this.presence.connect(false, this.now()); this.inbox.connect(false); this.platform.cancelRequests();
@@ -396,6 +412,43 @@ export class MobileController {
     this.state.recentGroups = Array.from(groups).sort();
     if (this.state.recentFilter && !groups.has(this.state.recentFilter)) this.state.recentFilter = undefined;
   }
+  openWake(device?: RecentDevice): void {
+    if (!device) return;
+    if (!this.state.consent) { this.state.modal = 'consent'; return; }
+    this.wakeToken++;
+    this.wakeId = device.id; this.wakeScope = this.scope();
+    this.state.wakeMac = device.wake?.mac ?? ''; this.state.wakeIp = device.wake?.ip ?? '';
+    this.state.wakeProxy = device.wake?.proxy ?? '';
+    this.state.wakeStatus = ''; this.state.wakeConnect = false;
+    this.wakePending = this.state.wakeBusy = false;
+    this.state.modal = 'wake';
+    if (!device.id.includes(':') && !this.started) this.ensureSignal();
+  }
+  wake(action: string): void {
+    if (this.wakePending || this.state.modal !== 'wake' || !this.foreground ||
+        !this.state.consent || this.wakeScope !== this.scope()) return;
+    const request: WakeCommand = { action: action, id: this.wakeId, token: this.wakeToken,
+      mac: this.state.wakeMac.trim(), ip: this.state.wakeIp.trim(), proxy: this.state.wakeProxy.trim(),
+      online: this.presence.online(this.wakeId, this.now()) };
+    this.wakePending = this.state.wakeBusy = true;
+    this.send({ op: 'wake', session: this.session, message: request });
+  }
+  private wakeResult(result: WakeResult): void {
+    if (this.state.modal !== 'wake' || !this.foreground || result.token !== this.wakeToken ||
+        this.wakeScope !== this.scope() || !this.state.consent) return;
+    this.wakePending = false; this.state.wakeBusy = result.busy;
+    if (result.saved) {
+      this.store.wakeProfile(this.wakeScope, this.wakeId, result, false);
+      this.history();
+      if (!result.status) { this.state.modal = ''; return; }
+      if (result.busy) this.presence.refreshAfterWake(this.wakeId, this.now());
+    }
+    this.state.wakeStatus = tr(result.status);
+    if (result.ready && this.state.wakeConnect) {
+      this.state.modal = '';
+      this.requestConnection(this.wakeId);
+    }
+  }
   editRecent(id: string, alias?: string, groups?: string[]): void {
     this.store.editRecent(this.scope(), id, alias, groups);
     this.history();
@@ -462,7 +515,7 @@ export class MobileController {
     this.state.transfers = new MobileTransfers();
     this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
-    this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
+    this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false; this.wakeOffer = undefined;
     this.serviceAvailable = this.checkedRemote = false;
     this.previewEligible = this.state.previews; this.historySaved = false; this.previewSaved = this.previewPending = false; this.previewAttempts = 0;
     this.network = new NetworkStatistics();
@@ -971,6 +1024,7 @@ export class MobileController {
       this.lastTick = now;
       if (this.state.ready) this.syncPrivacy();
       this.state.networkTime = now; this.presence.tick(now);
+      if (this.state.modal === 'wake' && this.state.wakeBusy) this.wake('poll');
       if (this.foreground && this.state.page !== 'session') this.history();
     }
   }
@@ -991,6 +1045,7 @@ export class MobileController {
     if (e.type !== 'version' && (e.session !== this.session || (e.connection !== undefined && e.connection !== this.connection))) {
       if (e.type === 'preview' && e.path) this.store.discardRaw(e.path); return;
     }
+    if (e.type === 'wake' && e.message) { this.wakeResult(e.message as WakeResult); return; }
     if (e.type === 'identity' && e.identity) {
       this.state.identity = e.identity.split('@')[0]; const scope = this.scope();
       if (e.identity.includes('@')) this.store.saveSecret(`identity:${scope}`, e.identity).catch(() => this.toast(tr("设备身份保存失败，请检查安全存储")));
@@ -1209,6 +1264,7 @@ export class MobileController {
     this.store.saveRecent(scope, device, password, fingerprint).then(() => {
       if (connection === this.connection && scope === this.scope()) {
         this.historySaved = true;
+        if (this.wakeOffer) this.store.wakeProfile(scope, device.id, this.wakeOffer, true);
         if (this.state.hostName) this.store.metadata(scope, device.id, this.state.hostName, this.state.platform);
         this.history();
       }
@@ -1251,6 +1307,8 @@ export class MobileController {
     }
     if (message.host_info) {
       const info = message.host_info;
+      this.wakeOffer = info.wake_on_lan;
+      if (this.historySaved && this.wakeOffer) this.store.wakeProfile(this.scope(), this.connectingId, this.wakeOffer, true);
       this.state.lockOnDisconnect = info.lock_on_disconnect;
       this.state.otherControllersConnected = info.other_controllers_connected === true;
       this.state.supportsMicrophone = info.supports_microphone === true;

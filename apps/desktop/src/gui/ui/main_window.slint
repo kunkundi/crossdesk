@@ -1,3 +1,4 @@
+import { WakeDialog, WakeUi } from "wake_dialog.slint";
 import { UiTheme } from "ui_theme.slint";
 import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
@@ -1277,7 +1278,7 @@ export component MainWindow inherits Window {
         && !root.permission-dialog-open && !root.wayland-notice-open
         && !root.portable-service-dialog-open
         && !root.portable-service-suppressed-notice-open
-        && root.offline-warning == "" && root.untrusted-target == "" && root.lan-access-warning == "";
+        && !WakeUi.opened && root.offline-warning == "" && root.untrusted-target == "" && root.lan-access-warning == "";
     out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
     // Background downloads use the status bar. Opening or dismissing the
@@ -1536,6 +1537,10 @@ export component MainWindow inherits Window {
                         if root.about-page != AboutPage.overview { root.about-back(); }
                         else { root.about-open = false; }
                     }
+                    return accept;
+                }
+                if WakeUi.opened {
+                    if event.text == Key.Escape { WakeUi.action("cancel", ""); }
                     return accept;
                 }
                 if root.invite-dialog-open {
@@ -2333,13 +2338,14 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
+                                    {label: GalleryStrings.texts[294], enabled: true},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
                                 item-icons: [FontAwesomeIcons.pen,
                                     connection.incoming ? FontAwesomeIcons.trash-can : FontAwesomeIcons.tags,
-                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.trash-can];
-                                destructive-index: connection.incoming ? 1 : 4;
+                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.signal, FontAwesomeIcons.trash-can];
+                                destructive-index: connection.incoming ? 1 : 5;
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
                                 selected(action) => {
                                     root.copy-feedback = CopyFeedback.idle;
@@ -2356,6 +2362,8 @@ export component MainWindow inherits Window {
                                         root.edit-windows-lock = action == 3 && connection.platform == "windows";
                                         root.password-device-name = connection.display-name;
                                         root.password-device-id = connection.remote-id;
+                                    } else if action == 4 && !connection.incoming {
+                                        WakeUi.action("open", connection.remote-id);
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
                                     }
@@ -4004,7 +4012,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 6 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 6 + (WakeUi.available ? 1 : 0) + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
@@ -4049,6 +4057,15 @@ export component MainWindow inherits Window {
                             }
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
+                            if WakeUi.available: SettingsRow {
+                                label: GalleryStrings.texts[294];
+                                SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: max(104px, self.label-width); height: 28px;
+                                    text: TrustStrings.manage;
+                                    clicked => { WakeUi.action("inspect", ""); }
+                                }
+                            }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
                             SettingsRow {
                                 label: TrustStrings.title; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
@@ -5032,6 +5049,7 @@ export component MainWindow inherits Window {
         z: 200;
     }
     // Each explicit validation failure opens one modal, without a focus loop.
+    if WakeUi.opened: WakeDialog { }
     if root.lan-access-warning != "": Rectangle {
         width: parent.width; height: parent.height;
         background: UiTheme.scrim(#00000042);

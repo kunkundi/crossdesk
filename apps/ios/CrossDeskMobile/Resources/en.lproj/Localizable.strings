@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "%1$@ unread items";
 "%1$@键盘页" = "%1$@ keyboard page";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, receiving %2$@, sending %3$@, packet loss rate %4$@";
-"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "CrossDesk uses the local network to discover and establish native P2P remote control connections.";
+"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "CrossDesk uses the local network to discover, connect to and wake computers on your LAN.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del requires remote activation of Windows system services";
 "GNU GPL 第 3 版" = "GNU GPL version 3";
 "OpenFEC 告知" = "OpenFEC notice";
@@ -522,3 +522,13 @@
 "映射方案" = "Key layout";
 "快捷键习惯" = "Familiar shortcuts";
 "物理位置" = "Physical positions";
+"远程开机" = "Wake on LAN";
+"唤醒代理 ID（留空则本地发送）" = "Relay ID (blank for local broadcast)";
+"上线后自动连接" = "Connect when online";
+"正在发送唤醒请求…" = "Sending wake request…";
+"已发送唤醒包，等待设备上线…" = "Packet sent. Waiting for the device…";
+"无法发送，请检查网卡和所在子网。" = "Send failed. Check the adapter and subnet.";
+"代理不可用，请检查授权和服务端版本。" = "Relay unavailable. Check permissions and server version.";
+"等待超时，请检查电源和网络唤醒设置。" = "Timed out. Check power and Wake on LAN settings.";
+"请检查 MAC、IPv4 和设备 ID。" = "Check MAC, IPv4 and device IDs.";
+"在 iOS 上发送唤醒包需要允许访问本地网络，且应用签名须具备组播权限。" = "Local wake on iOS requires Local Network access and an app signed with the multicast entitlement.";

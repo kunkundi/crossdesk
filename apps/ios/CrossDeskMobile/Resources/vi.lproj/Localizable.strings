@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "%1$@ mục chưa đọc";
 "%1$@键盘页" = "Trang bàn phím %1$@";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, đang nhận %2$@, đang gửi %3$@, tỷ lệ mất gói %4$@";
-"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "CrossDesk dùng mạng LAN để phát hiện thiết bị và thiết lập kết nối điều khiển từ xa P2P gốc.";
+"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "CrossDesk sử dụng mạng cục bộ để tìm, kết nối và đánh thức máy tính.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del yêu cầu bật dịch vụ hệ thống Windows trên thiết bị từ xa";
 "GNU GPL 第 3 版" = "GNU GPL phiên bản 3";
 "OpenFEC 告知" = "Thông báo về OpenFEC";
@@ -522,3 +522,13 @@
 "映射方案" = "Bố cục phím";
 "快捷键习惯" = "Phím tắt quen thuộc";
 "物理位置" = "Vị trí phím";
+"远程开机" = "Bật máy từ xa";
+"唤醒代理 ID（留空则本地发送）" = "ID trung gian (để trống để gửi nội bộ)";
+"上线后自动连接" = "Kết nối khi trực tuyến";
+"正在发送唤醒请求…" = "Đang gửi yêu cầu…";
+"已发送唤醒包，等待设备上线…" = "Đã gửi gói tin. Đang chờ thiết bị…";
+"无法发送，请检查网卡和所在子网。" = "Không gửi được. Kiểm tra bộ điều hợp và mạng con.";
+"代理不可用，请检查授权和服务端版本。" = "Máy trung gian không khả dụng. Kiểm tra quyền và phiên bản máy chủ.";
+"等待超时，请检查电源和网络唤醒设置。" = "Hết thời gian. Kiểm tra nguồn và cài đặt WoL.";
+"请检查 MAC、IPv4 和设备 ID。" = "Kiểm tra MAC, IPv4 và ID thiết bị.";
+"在 iOS 上发送唤醒包需要允许访问本地网络，且应用签名须具备组播权限。" = "Để đánh thức qua mạng LAN trên iOS, hãy cho phép truy cập mạng cục bộ và dùng ứng dụng được ký với quyền phát đa hướng.";

@@ -30,6 +30,7 @@
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
+#include "../../../libs/controller/include/mobile_wake.h"
 #include "mobile_windows_unlock.h"
 #include "file_transfer_session.h"
 #include <mobile_file_browser.h>
@@ -73,6 +74,7 @@ struct Session {
   CallbackContext identity_context{this, false}, controller_context{this, true};
   bool proxy_remote_session = false;
   std::string host, proxy, log_path, cache_directory, identity_login, controller_login, remote;
+  mobile_controller::MobileWake wake;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
   std::atomic<bool> stopping{false};
@@ -279,7 +281,8 @@ void SignalMessage(const char* data, size_t size, void* user) {
       ctx->owner->Event(11, message);
     return;
   }
-  if (type == "announcements" || type == "announcements_changed") ctx->owner->Event(8, data, size);
+  if (type == "wake_device_result") ctx->owner->wake.Receive(std::string_view(data, size));
+  else if (type == "announcements" || type == "announcements_changed") ctx->owner->Event(8, data, size);
   else if (type == "presence" || type == "presence_update") {
     message["generation"] = generation;
     ctx->owner->Event(9, message);
@@ -346,8 +349,15 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
         if (sender) ctx->owner->microphone.Reply(std::string_view(sender, sender_size), action.microphone);
         return;
       }
-      const auto message = action.to_json();
-      ctx->owner->Event(4, message.data(), message.size());
+      if (action.type == ControlType::host_infomation) {
+        auto message = json::parse(action.to_json());
+        const auto offer = mobile_controller::MobileWake::Offer(std::string_view(data, size));
+        if (!offer.empty()) message["host_info"]["wake_on_lan"] = json::parse(offer);
+        s->Event(4, message);
+      } else {
+        const auto message = action.to_json();
+        s->Event(4, message.data(), message.size());
+      }
       FreeRemoteAction(action);
     }
   }
@@ -872,6 +882,20 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nAnnouncementRequest)(
   if (!message.is_object() || !message.contains("type") ||
       !message["type"].is_string() || message["type"] != "announcements_list") return false;
   return MiniRtcSendSignalMessage(s->identity, bytes.data(), bytes.size()) == 0;
+}
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nWake)(
+    JNIEnv* env, jclass, jlong handle, jstring self, jstring command) {
+  auto* s = From(handle);
+  // The single RTC executor owns LAN requests across signaling reconnects.
+  // Only a live identity session can sign or receive a relay request.
+  static mobile_controller::MobileWake local;
+  if (s && s->stopping) s = nullptr;
+  auto& wake = s ? s->wake : local;
+  const auto result = wake.Run(String(env, command), String(env, self),
+      s ? s->trust.get() : nullptr, [s](const std::string& bytes) {
+        return s && s->identity && MiniRtcSendSignalMessage(s->identity, bytes.data(), bytes.size()) == 0;
+      });
+  return env->NewStringUTF(result.c_str());
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPresenceRequest)(
     JNIEnv* env, jclass, jlong handle, jbyteArray data) {

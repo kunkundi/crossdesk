@@ -27,6 +27,7 @@ class DeviceTrustIdentity {
   static bool IsChallenge(std::string_view data) noexcept;
   std::string PairingInfo(const std::string& device_id, const std::string& name) const;
   const std::string& Fingerprint() const;
+  std::string Sign(std::string_view transcript) const;
   // nullopt: ordinary control message; empty: unsupported/malformed challenge.
   // Supplying the output nonce also advertises Windows unlock in the signed-in session.
   std::optional<std::string> ChallengeResponse(std::string_view data,

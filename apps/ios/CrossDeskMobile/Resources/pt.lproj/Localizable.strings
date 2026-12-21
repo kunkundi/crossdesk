@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "Itens não lidos %1$@";
 "%1$@键盘页" = "Página do teclado %1$@";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, recebendo %2$@, enviando %3$@, taxa de perda de pacotes %4$@";
-"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "CrossDesk usa a rede local para descobrir e estabelecer conexões de controle remoto P2P nativas.";
+"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "O CrossDesk usa a rede local para encontrar computadores, conectar-se a eles e despertá-los.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del requer ativação remota dos serviços do sistema Windows";
 "GNU GPL 第 3 版" = "GNU GPL versão 3";
 "OpenFEC 告知" = "Aviso OpenFEC";
@@ -522,3 +522,13 @@
 "映射方案" = "Layout das teclas";
 "快捷键习惯" = "Atalhos habituais";
 "物理位置" = "Posição física";
+"远程开机" = "Ligar remotamente";
+"唤醒代理 ID（留空则本地发送）" = "ID do agente (vazio para envio local)";
+"上线后自动连接" = "Conectar ao ficar online";
+"正在发送唤醒请求…" = "Enviando solicitação…";
+"已发送唤醒包，等待设备上线…" = "Pacote enviado. Aguardando dispositivo…";
+"无法发送，请检查网卡和所在子网。" = "Falha no envio. Verifique o adaptador e a sub-rede.";
+"代理不可用，请检查授权和服务端版本。" = "Agente indisponível. Verifique permissões e versão do servidor.";
+"等待超时，请检查电源和网络唤醒设置。" = "Tempo esgotado. Verifique a energia e WoL.";
+"请检查 MAC、IPv4 和设备 ID。" = "Verifique MAC, IPv4 e IDs.";
+"在 iOS 上发送唤醒包需要允许访问本地网络，且应用签名须具备组播权限。" = "Para despertar na rede local no iOS, permita o acesso à Rede Local e use um app assinado com permissão de multicast.";

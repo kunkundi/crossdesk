@@ -234,6 +234,17 @@ final class RecentConnections {
             }
         }
     }
+    void wakeProfile(String server, String id, JSONObject value, boolean learned) {
+        JSONArray all = list(server);
+        JSONObject item = find(all, id);
+        if (item == null || value == null) return;
+        try {
+            if (learned && !item.optString("wakeMac").isEmpty()) return;
+            item.put("wakeMac", value.optString("mac")).put("wakeIp", value.optString("ip"));
+            if (!learned) item.put("wakeProxy", value.optString("proxy"));
+        } catch (JSONException ignored) { return; }
+        preferences.edit().putString(key(server), all.toString()).apply();
+    }
     void metadata(String server,String id,String name,String platform){
         JSONArray all=list(server);
         JSONObject item = find(all, id);

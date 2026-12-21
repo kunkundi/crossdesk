@@ -15,7 +15,9 @@ export interface SessionPreferences {
   gameMode: boolean; gameMouseVisible?: boolean; nativeTouch: boolean; autoRotate?: boolean; lockedLandscape?: boolean; invertWheel?: boolean;
   videoPreference?: number; defaultQuality: number; defaultRate: number;
 }
+export interface WakeProfile { mac: string; ip: string; proxy?: string; }
 export interface RecentDevice {
+  wake?: WakeProfile;
   sessionPreferences?: SessionPreferences;
   id: string; name: string; alias: string; groups: string[];
   platform: string; remember: boolean; preview: string; credentialRef?: string; fingerprint?: string;
@@ -187,6 +189,7 @@ export class MobileStore {
     device.alias = previous?.alias ?? '';
     device.groups = previous?.groups ?? [];
     device.sessionPreferences = previous?.sessionPreferences;
+    device.wake = previous?.wake;
     if (device.name === device.id && previous) device.name = previous.name;
     const next = [device, ...old.filter((d: RecentDevice) => d.id !== device.id)].slice(0, 20);
     try {
@@ -210,6 +213,14 @@ export class MobileStore {
     device.sessionPreferences = settings;
     this.put(`recent:${scope}`, JSON.stringify(entries));
     return true;
+  }
+  wakeProfile(scope: string, id: string, profile: WakeProfile, learned: boolean): void {
+    const entries = this.recent(scope);
+    const device = entries.find((d: RecentDevice) => d.id === id);
+    if (!device || (learned && device.wake?.mac)) return;
+    device.wake = { mac: profile.mac, ip: profile.ip,
+      proxy: learned ? device.wake?.proxy : profile.proxy };
+    this.put('recent:' + scope, JSON.stringify(entries));
   }
   metadata(scope: string, id: string, name: string, platform: string): void {
     const entries = this.recent(scope);

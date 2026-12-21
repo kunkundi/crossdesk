@@ -64,6 +64,12 @@ final class RecentConnectionPresence {
         if(!connected)return;
         lastRefresh=now;JSONArray ids=new JSONArray();for(String id:watched)ids.put(id);sender.accept(ids);
     }
+    void refreshAfterWake(String id, long now) {
+        if (!watched.contains(id)) return;
+        online.remove(id);
+        updatedAt.remove(id);
+        refresh(now);
+    }
     void maintain(long now){
         if(!connected)return;
         boolean expired=updatedAt.entrySet().removeIf(entry->{

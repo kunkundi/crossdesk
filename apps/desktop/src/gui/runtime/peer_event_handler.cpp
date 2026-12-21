@@ -220,6 +220,19 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
        (type == "device_invite" && handler->viewer_target_.empty())))
     runtime->local_host_->Send({{"op", "signal"}, {"message", s}});
 #endif
+  if (type == "wake_device_dispatch" || type == "wake_device_result") {
+    if (!handler->viewer_target_.empty() || size > 1024) return;
+#ifdef _WIN32
+    // The signed-in user's GUI owns wake permissions, even when the
+    // persistent Windows host owns the registration socket.
+    if (runtime->unattended_host_) {
+      if (runtime->local_host_) runtime->local_host_->Send({{"op", "signal"}, {"message", s}});
+      return;
+    }
+#endif
+    runtime->wake_.Receive(runtime->config_center_->ActiveServer().Key(), std::move(j));
+    return;
+  }
   if (type == "device_invite") {
     if (handler->viewer_target_.empty()) {
       try {
@@ -971,6 +984,10 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   // enumeration completes after a settings change or a controller admission.
   std::lock_guard publish(host_information_mutex_);
   information["host_info"]["supports_clipboard_write_ack"] = SupportsClipboardWriteAck();
+#ifdef _WIN32
+  // A persistent host shares the GUI's selected adapter only while attached.
+  wake_.Offer(information["host_info"]);
+#endif
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // A mirrored frontend passes its metadata through the transport owner.
   if (!UsesHostMirror(id)) {

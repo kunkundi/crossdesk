@@ -73,6 +73,7 @@ typedef struct {
 
 @protocol CrossDeskRTCBridgeDelegate <NSObject>
 @optional
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge didReceiveWakeOffer:(NSData *)offer;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didChangeSignalState:(CrossDeskSignalState)state;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
@@ -219,6 +220,8 @@ typedef struct {
                          subscribe:(BOOL)subscribe
     NS_SWIFT_NAME(requestPresence(remoteIDs:subscribe:));
 - (void)invalidatePresence;
+- (void)wake:(NSData *)command completion:(void (^)(NSData *))completion
+    NS_SWIFT_NAME(wake(_:completion:));
 - (void)sendAnnouncementRequest:(NSData *)request requestID:(NSString *)requestID
     NS_SWIFT_NAME(sendAnnouncementRequest(_:requestID:));
 
