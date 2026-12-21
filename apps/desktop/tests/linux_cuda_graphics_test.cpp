@@ -15,7 +15,7 @@ namespace {
 // X server. NVIDIA offload providers deliberately have a zero capability mask.
 std::vector<std::string> provider_names;
 std::vector<RRProvider> provider_ids;
-bool display_available = true, cuda_available = true, randr_available = true;
+bool display_available = true, randr_available = true;
 bool resources_available = true, info_available = true;
 int randr_minor = 4, display_opens = 0, display_closes = 0;
 
@@ -31,20 +31,17 @@ void Reset(std::vector<std::string> names) {
   provider_names = std::move(names);
   provider_ids.resize(provider_names.size());
   for (size_t i = 0; i < provider_ids.size(); ++i) provider_ids[i] = i;
-  display_available = cuda_available = randr_available = true;
+  display_available = randr_available = true;
   resources_available = info_available = true;
   randr_minor = 4;
   display_opens = display_closes = 0;
 }
 
-bool CheckSelection(bool offload, const char* scenario) {
-  crossdesk::ConfigureLinuxCudaGraphics();
+bool CheckSelection(const char* scenario) {
+  crossdesk::LogLinuxGraphicsStartup("x11", false);
   const char* prime = std::getenv("__NV_PRIME_RENDER_OFFLOAD");
   const char* vendor = std::getenv("__GLX_VENDOR_LIBRARY_NAME");
-  const bool matches = offload
-      ? prime && std::string(prime) == "1" && vendor && std::string(vendor) == "nvidia"
-      : !prime && !vendor;
-  if (!matches || display_opens != display_closes) {
+  if (prime || vendor || display_opens != display_closes) {
     std::cerr << "Incorrect graphics selection or leaked X display: " << scenario << '\n';
     return false;
   }
@@ -53,8 +50,7 @@ bool CheckSelection(bool offload, const char* scenario) {
 
 }  // namespace
 
-// Link-time substitutes for the external XRandR/CUDA queries, not for the
-// selection logic under test. No real display or CUDA context is initialized.
+// Substitute XRandR queries at link time. Startup must not depend on CUDA.
 extern "C" {
 Display* XOpenDisplay(const char*) {
   if (!display_available) return nullptr;
@@ -93,51 +89,49 @@ void XRRFreeProviderInfo(XRRProviderInfo* value) { delete value; }
 }
 
 namespace crossdesk {
-bool IsCudaDeviceAvailable() { return cuda_available; }
 std::shared_ptr<spdlog::logger> get_logger() { return spdlog::default_logger(); }
 }  // namespace crossdesk
 
 int main() {
   bool ok = true;
   Reset({"NVIDIA-0", "AMD Radeon Graphics @ pci:0000:05:00.0"});
-  ok &= CheckSelection(false, "NVIDIA primary with an AMD display sink");
+  ok &= CheckSelection("NVIDIA primary with an AMD display sink");
   Reset({"NVIDIA-0"});
-  ok &= CheckSelection(false, "NVIDIA-only desktop");
+  ok &= CheckSelection("NVIDIA-only desktop");
   Reset({"modesetting", "NVIDIA-G0"});
-  ok &= CheckSelection(true, "integrated primary with NVIDIA offload");
+  ok &= CheckSelection("integrated primary with NVIDIA offload");
   Reset({"modesetting", "NVIDIA-G12"});
-  ok &= CheckSelection(true, "numbered offload GPU screen");
+  ok &= CheckSelection("numbered offload GPU screen");
   Reset({"modesetting", "NVIDIA-G", "NVIDIA-G0-extra", ""});
-  ok &= CheckSelection(false, "no recognized NVIDIA GPU screen");
+  ok &= CheckSelection("no recognized NVIDIA GPU screen");
   Reset({});
-  ok &= CheckSelection(false, "no providers");
+  ok &= CheckSelection("no providers");
   Reset({"NVIDIA-G0"});
-  cuda_available = false;
-  ok &= CheckSelection(false, "CUDA unavailable");
+  ok &= CheckSelection("NVIDIA GPU screen without CUDA");
   Reset({"NVIDIA-G0"});
   unsetenv("DISPLAY");
-  ok &= CheckSelection(false, "no X display");
+  ok &= CheckSelection("no X display");
   Reset({"NVIDIA-G0"});
   display_available = false;
-  ok &= CheckSelection(false, "X display inaccessible");
+  ok &= CheckSelection("X display inaccessible");
   Reset({"NVIDIA-G0"});
   randr_available = false;
-  ok &= CheckSelection(false, "RandR unavailable");
+  ok &= CheckSelection("RandR unavailable");
   Reset({"NVIDIA-G0"});
   randr_minor = 3;
-  ok &= CheckSelection(false, "RandR predates provider queries");
+  ok &= CheckSelection("RandR predates provider queries");
   Reset({"NVIDIA-G0"});
   resources_available = false;
-  ok &= CheckSelection(false, "RandR resources unavailable");
+  ok &= CheckSelection("RandR resources unavailable");
   Reset({"NVIDIA-G0"});
   info_available = false;
-  ok &= CheckSelection(false, "provider info unavailable");
+  ok &= CheckSelection("provider info unavailable");
 
   // Any explicit graphics selection must win, including PRIME=0.
   for (const auto* name : selection_variables) {
     Reset({"modesetting", "NVIDIA-G0"});
     setenv(name, "0", 1);
-    crossdesk::ConfigureLinuxCudaGraphics();
+    crossdesk::LogLinuxGraphicsStartup("x11", false);
     for (const auto* other : selection_variables) {
       const char* value = std::getenv(other);
       const bool preserved = std::string(name) == other

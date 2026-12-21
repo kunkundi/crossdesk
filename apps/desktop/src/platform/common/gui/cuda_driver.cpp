@@ -38,9 +38,7 @@ CudaDriver::CudaDriver() {
     function = reinterpret_cast<std::decay_t<decltype(function)>>(Symbol(name));
     return function != nullptr;
   };
-  loaded_ = load(init, "cuInit") &&
-      load(device_get_count, "cuDeviceGetCount") &&
-      load(device_get, "cuDeviceGet") &&
+  loaded_ = load(device_get, "cuDeviceGet") &&
       load(context_create, "cuCtxCreate_v2") &&
       load(context_destroy, "cuCtxDestroy_v2") &&
       load(context_push, "cuCtxPushCurrent_v2") &&

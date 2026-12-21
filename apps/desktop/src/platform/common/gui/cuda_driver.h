@@ -23,8 +23,6 @@ class CudaDriver {
   static const CudaDriver* Get();
   bool Check(CUresult result, const char* operation) const;
 
-  decltype(&cuInit) init = nullptr;
-  decltype(&cuDeviceGetCount) device_get_count = nullptr;
   decltype(&cuDeviceGet) device_get = nullptr;
   CUresult(CUDAAPI* context_create)(CUcontext*, unsigned int, CUdevice) = nullptr;
   decltype(&cuCtxDestroy) context_destroy = nullptr;

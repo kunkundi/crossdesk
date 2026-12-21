@@ -2028,7 +2028,6 @@ bool GuiApplication::InitializeSettings() {
 
 bool GuiApplication::InitializeSDL() {
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
-  ConfigureLinuxCudaGraphics();
   // Standard Wayland top-level windows cannot choose an absolute screen
   // position. Use the session's XWayland compatibility server for the GUI so
   // auxiliary windows such as the controlled-side status window can be
@@ -2124,6 +2123,7 @@ void GuiApplication::InitializeUi() {
   // Detect the desktop session before temporarily hiding Wayland variables
   // for the XWayland GUI backend below.
   const bool is_wayland_session = IsWaylandSession();
+  LogLinuxGraphicsStartup(SDL_GetCurrentVideoDriver(), use_xwayland_gui_);
   // Winit prefers Wayland whenever WAYLAND_DISPLAY/WAYLAND_SOCKET is present.
   // Hide them only while Slint selects its process-wide window backend, then
   // restore the environment before the rest of the application starts.
@@ -2154,6 +2154,32 @@ void GuiApplication::InitializeUi() {
         LOG_INFO("Slint main window first draw after show: renderer={}, OpenGL={}",
                  renderer ? renderer : "unknown", version ? version : "unknown");
       });
+#elif defined(__linux__) && !defined(__OHOS__)
+  // Query Slint's current context once. A separate GL probe can select a
+  // different GPU on hybrid desktops.
+  const auto main_error = ui_->main->window().set_rendering_notifier(
+      [logged = false](slint::RenderingState state, slint::GraphicsAPI api) mutable {
+        if (logged || state != slint::RenderingState::AfterRendering) return;
+        logged = true;
+        if (api != slint::GraphicsAPI::OpenGL && api != slint::GraphicsAPI::OpenGLES) {
+          LOG_INFO("Linux graphics: Slint main window first draw, graphics API={}",
+                   static_cast<int>(api));
+          return;
+        }
+        const auto gl_string = [](GLenum key) {
+          const auto* value = reinterpret_cast<const char*>(glGetString(key));
+          return value ? value : "unknown";
+        };
+        LOG_INFO("Linux graphics: Slint main window first draw, vendor={}, "
+                 "renderer={}, OpenGL={}",
+                 gl_string(GL_VENDOR), gl_string(GL_RENDERER), gl_string(GL_VERSION));
+      });
+  if (main_error == slint::SetRenderingNotifierError::Unsupported) {
+    LOG_INFO("Linux graphics: Slint backend does not support first draw "
+             "notifications (e.g. software rendering)");
+  } else if (main_error) {
+    LOG_WARN("Linux graphics: Slint main window rendering notifier already set");
+  }
 #else
   const auto main_error = ui_->main->window().set_rendering_notifier(
       [](slint::RenderingState, slint::GraphicsAPI) {});

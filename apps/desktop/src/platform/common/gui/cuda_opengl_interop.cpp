@@ -50,13 +50,6 @@ struct CudaOpenGlVideoBuffer {
   NativeVideoFrameRef source_frame;
 };
 
-bool IsCudaDeviceAvailable() {
-  const auto* cuda = CudaDriver::Get();
-  int count = 0;
-  return cuda && cuda->init(0) == CUDA_SUCCESS &&
-         cuda->device_get_count(&count) == CUDA_SUCCESS && count > 0;
-}
-
 CudaOpenGlVideoBuffer* CreateCudaOpenGlVideoBuffer(
     const MiniRtcNativeVideoFrame* frame, uint32_t gl_buffer) {
   const auto* driver = CudaDriver::Get();
@@ -218,7 +211,6 @@ void DestroyCudaOpenGlVideoBuffer(CudaOpenGlVideoBuffer* buffer) {
 
 #else
 
-bool IsCudaDeviceAvailable() { return false; }
 CudaOpenGlVideoBuffer* CreateCudaOpenGlVideoBuffer(
     const MiniRtcNativeVideoFrame*, uint32_t) {
   return nullptr;

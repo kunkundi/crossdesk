@@ -9,10 +9,9 @@
 
 namespace crossdesk {
 
-// Call before SDL or Slint initializes EGL/GLX. Only select PRIME automatically
-// for a modesetting display paired with a single render-only NVIDIA GPU screen.
-// Keep explicit driver selections and the system default on other desktops.
-void ConfigureLinuxCudaGraphics();
+// Snapshot the effective startup settings before Slint creates its first window.
+// Never initialize CUDA or override the desktop's GPU selection here.
+void LogLinuxGraphicsStartup(const char* sdl_driver, bool xwayland);
 
 }  // namespace crossdesk
 

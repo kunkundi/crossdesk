@@ -11,8 +11,6 @@
 
 namespace crossdesk {
 
-bool IsCudaDeviceAvailable();
-
 struct CudaOpenGlVideoBuffer;
 
 // These operations require the matching GL context to be current. The caller
