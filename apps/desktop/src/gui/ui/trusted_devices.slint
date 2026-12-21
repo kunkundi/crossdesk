@@ -49,6 +49,7 @@ component FingerprintBlock inherits Rectangle {
 component DeviceRow inherits FlatSurface {
     in property <TrustedDeviceEntry> device;
     in property <string> action-text;
+    in property <bool> update-pending;
     in property <bool> confirming: false;
     private property <bool> fingerprint-open: false;
     callback action;
@@ -84,7 +85,7 @@ component DeviceRow inherits FlatSurface {
                 width: min(128px, max(64px, self.label-width)); height: 28px;
                 text-size: 11px;
                 quiet: true; text: root.action-text;
-                destructive: true;
+                destructive: true; enabled: !root.update-pending;
                 clicked => { root.action(); }
             }
         }
@@ -100,7 +101,7 @@ component DeviceRow inherits FlatSurface {
             }
             SettingsButton {
                 width: min(parent.width * 0.6, max(112px, self.label-width)); height: 30px;
-                primary: true; text: root.action-text;
+                primary: true; text: root.action-text; enabled: !root.update-pending;
                 clicked => { root.action(); }
             }
         }
@@ -113,6 +114,7 @@ export component TrustedDevicesDialog inherits Rectangle {
     in property <string> local-fingerprint;
     in property <string> error;
     in property <string> notice;
+    in property <bool> update-pending;
     in property <string> copy-error;
     in property <string> copy-notice;
     in-out property <string> pairing-input;
@@ -164,13 +166,15 @@ export component TrustedDevicesDialog inherits Rectangle {
                             spacing: 8px;
                             RoundedLineEdit {
                                 horizontal-stretch: 1; height: 32px; text <=> root.pairing-input;
+                                enabled: !root.update-pending;
                                 placeholder-text: TrustStrings.placeholder; surrounding-background: UiTheme.accent-fill(#f1f6ff);
                                 edited => { root.action("edit", "", ""); }
                                 accepted => { root.action("import", "", ""); }
                             }
                             SettingsButton {
                                 width: max(64px, self.label-width); height: 32px; primary: true;
-                                text: TrustStrings.add; enabled: root.pairing-input != "" && root.local-fingerprint != "";
+                                text: TrustStrings.add;
+                                enabled: !root.update-pending && root.pairing-input != "" && root.local-fingerprint != "";
                                 clicked => { root.action("import", "", ""); }
                             }
                         }
@@ -211,6 +215,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                     }
                     for device in root.devices: DeviceRow {
                         device: device; action-text: TrustStrings.remove;
+                        update-pending: root.update-pending;
                         action => { root.action("remove", device.remote-id, device.public-key); }
                     }
                 }
@@ -219,6 +224,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                     Text { text: TrustStrings.candidates; font-size: 13px; font-weight: 600; color: WorkbenchStyle.text; wrap: word-wrap; }
                     for device in root.candidates: DeviceRow {
                         device: device; confirming: true; action-text: TrustStrings.trust;
+                        update-pending: root.update-pending;
                         action => { root.action("add", device.remote-id, device.public-key); }
                     }
                 }

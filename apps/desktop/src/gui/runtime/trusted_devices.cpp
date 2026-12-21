@@ -7,6 +7,10 @@
 #include <algorithm>
 #include <array>
 #include <stdexcept>
+#ifdef _WIN32
+#include <windows.h>
+#include <system_error>
+#endif
 
 #include "private_file.h"
 #include "runtime/device_identity_store.h"
@@ -273,7 +277,24 @@ void TrustedDevices::Save(const std::map<std::string, Device>& devices) const {
     saved["devices"].push_back({{"public_key", key}, {"name", device.name}, {"device_id", device.device_id}});
   const auto text = saved.dump(2);
   Require(text.size() <= 64 * 1024);
+#ifdef _WIN32
+  // A short-lived reader can prevent atomic replacement. Retry only file
+  // conflicts, keeping both the original file and its access checks intact.
+  for (unsigned attempt = 0; ; ++attempt) {
+    try {
+      private_file::Write(path_, text);
+      return;
+    } catch (const std::system_error& failure) {
+      const auto code = failure.code();
+      if (attempt == 3 || code.category() != std::system_category() ||
+          (code.value() != ERROR_SHARING_VIOLATION && code.value() != ERROR_LOCK_VIOLATION))
+        throw;
+      Sleep(10u << attempt);
+    }
+  }
+#else
   private_file::Write(path_, text);
+#endif
 }
 void TrustedDevices::Add(const Device& device) {
   Require(IsHex(device.public_key, 32) && Label(device.name) && Label(device.device_id));

@@ -299,32 +299,31 @@ std::optional<TrustedDevices::Device> GuiRuntime::VerifiedController(const std::
   return it == controller_trust_.end() || it->second.invalid
       ? std::nullopt : it->second.verified;
 }
-bool GuiRuntime::TrustController(const std::string& id, const std::string& expected_key) {
-  if (!trusted_devices_ || !IsAuthorizedController(id)) return false;
-  const auto device = VerifiedController(id);
-  if (!device || device->public_key != expected_key) return false;
-  return AddTrustedDevice(*device);
-}
-bool GuiRuntime::AddTrustedDevice(const TrustedDevices::Device& device) {
-#ifdef _WIN32
-  if (managed_host_frontend_) return SendLocalHostCommand({{"op", "trust_add"},
-      {"key", device.public_key}, {"name", device.name}, {"device", device.device_id}});
-#endif
-  if (!trusted_devices_) return false;
-  try { trusted_devices_->Add(device); }
-  catch (const std::exception& error) { LOG_ERROR("Cannot trust device: {}", error.what()); return false; }
+GuiRuntime::TrustUpdateResult GuiRuntime::AddTrustedDevice(const TrustedDevices::Device& device) {
+  if (managed_host_frontend_ || !trusted_devices_) return TrustUpdateResult::StorageError;
+  // Only the owner can decide whether a pairing already exists. Preserve its
+  // labels and retry publication if the previous shared snapshot write failed.
+  const bool existing = trusted_devices_->Contains(device.public_key);
+  try {
+    if (!existing) trusted_devices_->Add(device);
+  } catch (const std::exception& error) {
+    LOG_ERROR("Cannot trust device: {}", error.what());
+    return TrustUpdateResult::StorageError;
+  }
   // Local persistence completes before publishing. A shared-store failure
   // must not leave the in-memory trust list behind its own on-disk state.
-  return PublishSharedIdentity();
+  if (!PublishSharedIdentity()) return TrustUpdateResult::SyncError;
+  return existing ? TrustUpdateResult::Existing : TrustUpdateResult::Saved;
 }
-bool GuiRuntime::RemoveTrustedDevice(const std::string& public_key) {
-#ifdef _WIN32
-  if (managed_host_frontend_) return SendLocalHostCommand({{"op", "trust_remove"}, {"key", public_key}});
-#endif
-  if (!trusted_devices_) return false;
-  try { trusted_devices_->Remove(public_key); }
-  catch (const std::exception& error) { LOG_ERROR("Cannot remove trusted device: {}", error.what()); return false; }
+GuiRuntime::TrustUpdateResult GuiRuntime::RemoveTrustedDevice(const std::string& public_key) {
+  if (managed_host_frontend_ || !trusted_devices_) return TrustUpdateResult::StorageError;
+  try {
+    trusted_devices_->Remove(public_key);
+  } catch (const std::exception& error) {
+    LOG_ERROR("Cannot remove trusted device: {}", error.what());
+    return TrustUpdateResult::StorageError;
+  }
   TickControllerTrust();
-  return PublishSharedIdentity();
+  return PublishSharedIdentity() ? TrustUpdateResult::Saved : TrustUpdateResult::SyncError;
 }
 }  // namespace crossdesk

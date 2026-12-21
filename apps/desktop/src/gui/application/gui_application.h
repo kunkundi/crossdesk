@@ -76,6 +76,7 @@ private:
   bool MinimizeMainWindowToTray();
   void BindMainCallbacks(bool gallery_window = false);
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
+  void FinishTrustUpdate(bool gallery, bool importing, TrustUpdateResult result);
 #ifndef __OHOS__
   bool HandleFileDrag(StreamView& view, int button, int kind, VideoPoint position);
   void FinishFileDrag(StreamView& view);
@@ -102,6 +103,18 @@ private:
 #ifdef _WIN32
   bool stop_service_on_tray_exit_ = false;
   void TickLocalHost();
+  struct HostTrustUpdate {
+    nlohmann::json command;
+    std::string controller;
+    bool gallery, importing;
+    uint64_t deadline;
+    uint64_t generation = 0;
+    uint64_t retry_at = 0;
+  };
+  std::optional<HostTrustUpdate> host_trust_update_;
+  uint64_t next_trust_request_ = 0;
+  void TickHostTrustUpdate();
+  void FinishHostTrustUpdate(TrustUpdateResult result);
   // Host thread only. Preserve the original expiry across retries.
   struct DeferredRelay {
     nlohmann::json packet;

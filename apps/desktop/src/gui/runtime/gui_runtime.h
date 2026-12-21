@@ -258,9 +258,11 @@ class GuiRuntime : protected gui_detail::GuiState {
   void TickSessionUnlock();
 #endif
   std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
-  bool TrustController(const std::string& remote_id, const std::string& expected_key);
-  bool AddTrustedDevice(const TrustedDevices::Device& device);
-  bool RemoveTrustedDevice(const std::string& public_key);
+  enum class TrustUpdateResult {
+    Saved, Existing, StorageError, SyncError, Unconfirmed, OtherSession, Disconnected
+  };
+  TrustUpdateResult AddTrustedDevice(const TrustedDevices::Device& device);
+  TrustUpdateResult RemoveTrustedDevice(const std::string& public_key);
   int SendTrustMessage(const std::string& remote_id, const nlohmann::json& message);
   wol::WakeManager wake_;
   std::unique_ptr<TrustedDevices> trusted_devices_;

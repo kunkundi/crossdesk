@@ -4118,6 +4118,7 @@ void GuiApplication::Tick() {
 #ifdef _WIN32
   PollWindowsPathDialog();
   TickLocalHost();
+  TickHostTrustUpdate();
 #endif
   TickLan();
   TickControllerTrust();
@@ -7782,12 +7783,14 @@ void GuiApplication::TickWake() {
 
 void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
   const auto main = ui_->Window(gallery_window);
-  main->on_trust_action([this, main](
+  main->on_trust_action([this, main, gallery_window](
       slint::SharedString action, slint::SharedString id, slint::SharedString key) {
     const auto message = [this](const char* text) {
       return UiText(localization::Literal(text, localization_language_index_));
     };
     const bool copying = action == "copy";
+    if (main->get_trust_update_pending() && !copying && action != "open" && action != "close")
+      return;
     const auto set_error = [&](const char* text) {
       if (copying) main->set_trust_copy_error(message(text));
       else main->set_trusted_devices_error(message(text));
@@ -7801,6 +7804,14 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
       main->set_trusted_devices_notice("");
     }
     if (action == "open" || action == "close") {
+#ifdef _WIN32
+      // Cancel an unsent command and discard late feedback for this dialog.
+      // A sent change will still arrive through the normal host snapshot.
+      if (action == "close" && host_trust_update_ && host_trust_update_->gallery == gallery_window) {
+        host_trust_update_.reset();
+        for (auto& window : {ui_->main, ui_->wall}) window->set_trust_update_pending(false);
+      }
+#endif
       main->set_trust_pairing_input("");
       SyncTrustedDevices();
       return;
@@ -7816,26 +7827,43 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
         if (SDL_SetClipboardText(text.c_str()))
           main->set_trust_copy_notice(message("配对信息已复制。"));
         else set_error("无法访问剪贴板，请重试。");
-      } else if (action == "import") {
+        return;
+      }
+      const bool importing = action == "import";
+      std::optional<TrustedDevices::Device> device;
+      if (importing) {
         const auto input = std::string(main->get_trust_pairing_input());
         if (input.empty()) return;
-        const auto device = TrustedDevices::ParsePairingInfo(input);
+        device = TrustedDevices::ParsePairingInfo(input);
         if (!device) {
           set_error("配对信息无效，请从控制端重新复制。");
           return;
         }
-        // The Add action approves the current input. Import only updates the
-        // list; a live connection must still complete its own authentication.
-        const bool existing = trusted_devices_->Contains(device->public_key);
-        if (existing ? PublishSharedIdentity() : AddTrustedDevice(*device)) {
-          main->set_trusted_devices_notice(message(existing
-              ? "已在可信列表中" : "已加入可信设备。"));
-          main->set_trust_pairing_input("");
-        } else set_error("无法更新可信设备，请检查列表容量和存储权限后重试。");
-      } else if ((action == "add" && !TrustController(std::string(id), std::string(key))) ||
-                 (action == "remove" && !RemoveTrustedDevice(std::string(key)))) {
-        set_error("无法更新可信设备，请检查列表容量和存储权限后重试。");
+      } else if (action == "add") {
+        const auto controller = std::string(id);
+        if (IsAuthorizedController(controller)) device = VerifiedController(controller);
+        if (!device || device->public_key != std::string(key)) {
+          set_error("对等连接已断开");
+          return;
+        }
+      } else if (action != "remove") return;
+#ifdef _WIN32
+      if (managed_host_frontend_) {
+        nlohmann::json command = device
+            ? nlohmann::json{{"op", "trust_add"}, {"key", device->public_key},
+                             {"name", device->name}, {"device", device->device_id}}
+            : nlohmann::json{{"op", "trust_remove"}, {"key", std::string(key)}};
+        command["request"] = ++next_trust_request_;
+        host_trust_update_ = HostTrustUpdate{std::move(command),
+            action == "add" ? std::string(id) : std::string{}, gallery_window, importing,
+            GetTickCount64() + 5000};
+        for (auto& window : {ui_->main, ui_->wall}) window->set_trust_update_pending(true);
+        main->set_trusted_devices_notice(message("正在等待后台宿主确认设置"));
+        return;
       }
+#endif
+      FinishTrustUpdate(gallery_window, importing,
+          device ? AddTrustedDevice(*device) : RemoveTrustedDevice(std::string(key)));
     } catch (const std::exception&) {
       set_error(copying ? "无法复制配对信息，请重试。"
                         : "无法更新可信设备，请检查列表容量和存储权限后重试。");
@@ -7843,6 +7871,76 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
     SyncTrustedDevices();
   });
 }
+
+void GuiApplication::FinishTrustUpdate(bool gallery, bool importing, TrustUpdateResult result) {
+  auto& main = ui_->Window(gallery);
+  main->set_trusted_devices_notice("");
+  const auto message = [this](const char* text) {
+    return UiText(localization::Literal(text, localization_language_index_));
+  };
+  if (result == TrustUpdateResult::Disconnected) {
+    main->set_trusted_devices_error(message("对等连接已断开"));
+  } else if (result == TrustUpdateResult::OtherSession) {
+    main->set_trusted_devices_error(UiText(localization::host_other_session[localization_language_index_]));
+  } else if (result == TrustUpdateResult::Unconfirmed) {
+    main->set_trusted_devices_error(message("未能确认可信设备更新。请检查 CrossDesk 后台服务和可信列表后重试。"));
+  } else if (result == TrustUpdateResult::SyncError) {
+    main->set_trusted_devices_error(message("可信列表已更改，但同步失败。请检查存储权限后重试。"));
+  } else if (result == TrustUpdateResult::StorageError) {
+    main->set_trusted_devices_error(message("无法更新可信设备，请检查列表容量和存储权限后重试。"));
+  } else if (importing) {
+    main->set_trusted_devices_notice(message(result == TrustUpdateResult::Existing
+        ? "已在可信列表中" : "已加入可信设备。"));
+    main->set_trust_pairing_input("");
+  }
+}
+
+#ifdef _WIN32
+void GuiApplication::TickHostTrustUpdate() {
+  if (!host_trust_update_) return;
+  auto& pending = *host_trust_update_;
+  const auto now = GetTickCount64();
+  const bool connected = local_host_ && local_host_->Connected();
+  if (now >= pending.deadline || (pending.generation &&
+      (!connected || pending.generation != local_host_->Generation()))) {
+    LOG_WARN("Trusted device update unconfirmed: sent={}, host_connected={}",
+             pending.generation != 0, connected);
+    FinishHostTrustUpdate(TrustUpdateResult::Unconfirmed);
+    return;
+  }
+  // Retry only until queued. Never replay a possibly committed change after
+  // a disconnect, even if the GUI attaches to a new host immediately.
+  if (pending.generation || now < pending.retry_at) return;
+  if (!connected) {
+    if (service_host_in_other_session_) FinishHostTrustUpdate(TrustUpdateResult::OtherSession);
+    return;
+  }
+  const auto generation = local_host_->Generation();
+  if (!generation) return;
+  // A live candidate may have disconnected or changed while the pipe was busy.
+  if (!pending.controller.empty()) {
+    const auto device = VerifiedController(pending.controller);
+    if (!device || device->public_key != pending.command.at("key").get_ref<const std::string&>() ||
+        !IsAuthorizedController(pending.controller)) {
+      FinishHostTrustUpdate(TrustUpdateResult::Disconnected);
+      return;
+    }
+  }
+  if (local_host_->Send(pending.command, generation)) {
+    pending.generation = generation;
+    pending.deadline = now + 10000;
+  } else {
+    pending.retry_at = now + 250;
+  }
+}
+
+void GuiApplication::FinishHostTrustUpdate(TrustUpdateResult result) {
+  const auto& pending = *host_trust_update_;
+  for (auto& window : {ui_->main, ui_->wall}) window->set_trust_update_pending(false);
+  FinishTrustUpdate(pending.gallery, pending.importing, result);
+  host_trust_update_.reset();
+}
+#endif
 
 void GuiApplication::SyncTrustedDevices() {
   if (!ui_->main->get_trusted_devices_open() && !ui_->wall->get_trusted_devices_open()) return;
