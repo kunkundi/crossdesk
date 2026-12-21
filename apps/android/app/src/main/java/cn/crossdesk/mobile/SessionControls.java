@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
@@ -13,7 +14,7 @@ import static cn.crossdesk.mobile.MobileUi.DANGER_FILL;
 
 /** Safe-area overlay: a draggable 54 dp orb, an adaptive menu and a docked keyboard. */
 @android.annotation.SuppressLint("ViewConstructor")
-final class SessionControls extends FrameLayout {
+final class SessionControls extends FrameLayout implements RemoteVideoView.DesktopMouseControls {
     interface Actions {
         default void keyboardMapping() {}
         void disconnect(); void display(); void clipboard(); void key(int code);
@@ -88,6 +89,7 @@ final class SessionControls extends FrameLayout {
     private View encryptionLock,encryptionOpen;
     private boolean muted,relative=true;
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
+    private final Rect desktopBounds = new Rect();
     private float orbDragX, orbY;
     private final Runnable hideIdleOrb = () -> setOrbIdle(true);
 
@@ -153,8 +155,7 @@ final class SessionControls extends FrameLayout {
         orb.setOnHoverListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
                     event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
-                orbHovered = event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER;
-                updateOrbIdleTimer();
+                setOrbHover(event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER);
             }
             return false;
         });
@@ -184,8 +185,37 @@ final class SessionControls extends FrameLayout {
     private static final int FOLLOW_POINTER = 18;
     private static final int KEYBOARD_MAPPING = 19;
     boolean gameModeActive() { return gameActive; }
-    boolean toggleGameMouse() {
-        return gameActive && gamePad.toggleGameMouse();
+    boolean toggleMouseCapture() {
+        return gameActive ? gamePad.toggleMouseCapture() : gameVideo != null && gameVideo.toggleMouseCapture();
+    }
+    @Override public boolean allowsMouseCapture() {
+        return acceptsTouchpadScroll() && !pictureInPicture && !orbPressed && !keyboard.isOpen()
+                && privacyNotice.getVisibility() != VISIBLE;
+    }
+    @Override public void desktopCaptureChanged(boolean captured) {
+        if (!captured) setOrbHover(false);
+        layoutOrb();
+        positionMouse();
+    }
+    private void setOrbHover(boolean hovered) {
+        if (orbHovered == hovered) return;
+        orbHovered = hovered;
+        // Keep the software cursor visible through the floating button.
+        orb.setAlpha(hovered && gameVideo != null && gameVideo.desktopMouseCaptured() ? .5f : 1f);
+        updateOrbIdleTimer();
+    }
+    @Override public boolean handleCapturedMouse(float px, float py, MotionEvent event) {
+        // Captured buttons bypass Android's normal hit testing. A drag already
+        // started on the desktop keeps its button until release.
+        boolean overOrb = px >= orb.getLeft() && px < orb.getRight() &&
+                py >= orb.getTop() && py < orb.getBottom();
+        setOrbHover(overOrb);
+        if (!overOrb) return false;
+        int action = event.getActionMasked();
+        if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS) &&
+                ((event.getButtonState() | event.getActionButton()) & MotionEvent.BUTTON_PRIMARY) != 0)
+            orb.performClick();
+        return true;
     }
     private boolean acceptsGameInput() {
         return gameActive && !pictureInPicture && !orbPressed && !keyboard.isOpen()
@@ -196,6 +226,7 @@ final class SessionControls extends FrameLayout {
     void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
         gameSession = session;
         gameVideo = video;
+        video.desktopControls = this;
         inputDefaults = defaults;
         gameMouseVisible = defaults.getBoolean(VirtualMousePreference.GAME_KEY, false);
         if (!session.isViewOnly() && defaults.getBoolean("gameMode", false)) setGameActive(true);
@@ -314,20 +345,19 @@ final class SessionControls extends FrameLayout {
         float maxY = getHeight() - height - ui.dp(8);
         gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
         // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
-        mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
+        mouseBar.setVisibility(menu == null && !gameVideo.desktopMouseCaptured() ? VISIBLE : INVISIBLE);
     }
     void refreshSessionControls() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
     boolean acceptsRemappedMouseButton() {
-        return acceptsTouchpadScroll() && !keyboard.isOpen() && (!gameActive || gameVideo.gameMouseCaptured());
+        return acceptsTouchpadScroll() && !keyboard.isOpen() && !orbHovered && (!gameActive || gameVideo.mouseCaptured());
     }
     boolean menuOpen() { return menu != null; }
     void dismissPanelOnBack() {
         if (remoteList != null) openMenu("files");
         else if (menuOpen()) closeMenu();
-        else if (gameActive && gameVideo.gameMouseCaptured()) gameVideo.releaseMouse();
-        else closeKeyboard();
+        else if (gameVideo == null || !gameVideo.releaseMouseCapture()) closeKeyboard();
     }
     void videoSize(int width,int height){waiting.setVisibility(GONE);updateGamePadVisibility();positionMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder,network.host,network.captureMethod));}
@@ -582,6 +612,8 @@ final class SessionControls extends FrameLayout {
         // Acknowledging a warning hides it until the privacy state changes.
         if (!android.text.TextUtils.equals(privacyNoticeText.getText(), warning)) {
             privacyNotice.setVisibility(warning.isEmpty() ? GONE : VISIBLE);
+            if (!warning.isEmpty() && gameVideo != null && gameVideo.desktopMouseCaptured())
+                gameVideo.releaseMouse();
             privacyNoticeText.setText(warning);
         }
         if (privacyFeedback != null) {
@@ -745,6 +777,15 @@ final class SessionControls extends FrameLayout {
         int maxX = Math.max(0, getWidth() - width);
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
         int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
+        if (gameVideo != null && gameVideo.desktopMouseCaptured()) {
+            // The cursor cannot enter letterbox margins. Keep the orb reachable
+            // without covering the remote title bar or taskbar.
+            gameVideo.visibleDesktopBounds(desktopBounds);
+            if (desktopBounds.width() >= width)
+                left = orbDockedLeft ? desktopBounds.left : desktopBounds.right - width;
+            if (desktopBounds.height() >= 3 * height)
+                top = Math.max(desktopBounds.top + height, Math.min(top, desktopBounds.bottom - 2 * height));
+        }
         orb.layout(left, top, left + width, top + height);
     }
     private void setOrbIdle(boolean idle) {
@@ -879,7 +920,7 @@ final class SessionControls extends FrameLayout {
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) { orbHovered = false; finishOrbTouch(); }
+        if (!focused) { setOrbHover(false); finishOrbTouch(); }
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}

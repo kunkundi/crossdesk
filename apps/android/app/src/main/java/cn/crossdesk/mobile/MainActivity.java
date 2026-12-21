@@ -393,7 +393,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             getWindow().setNavigationBarColor(color);
         }
         if (video != null) {
-            video.setSessionGestureExclusion(immersive && !isInPictureInPictureMode());
+            video.setImmersiveSession(immersive && !isInPictureInPictureMode());
         }
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -886,7 +886,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         applySessionOrientation();
         video=new RemoteVideoView(this,session);
         cursorChanged(session.cursorShape, session.cursorBitmap, true);
-        video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
+        video.setImmersiveSession(!isInMultiWindowMode() && !isInPictureInPictureMode());
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         video.setMouseBarMode(virtualMousePreference.mode());
@@ -2009,7 +2009,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (preIme && !hardware) return false;
         if (hardware && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
                 && event.hasModifiers(KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON)
-                && event.getRepeatCount() == 0 && controls != null && controls.toggleGameMouse()) {
+                && event.getRepeatCount() == 0 && controls != null && controls.toggleMouseCapture()) {
             physicalKeyboard.consumeLocally(event);
             return true;
         }

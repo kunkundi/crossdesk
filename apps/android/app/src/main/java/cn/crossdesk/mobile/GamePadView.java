@@ -126,8 +126,8 @@ final class GamePadView extends FrameLayout {
             Toast.makeText(getContext(), L10n.tr(hint), Toast.LENGTH_SHORT).show();
         }
     }
-    boolean toggleGameMouse() {
-        return !editing && inputEnabled.getAsBoolean() && video.toggleGameMouse();
+    boolean toggleMouseCapture() {
+        return !editing && inputEnabled.getAsBoolean() && video.toggleMouseCapture();
     }
     private void apply(String op, int id, int key, String name, float x, float y, int size) {
         if (getWidth() == 0 || getHeight() == 0)
