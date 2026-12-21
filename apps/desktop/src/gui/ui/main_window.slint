@@ -1073,7 +1073,6 @@ export component MainWindow inherits Window {
     in-out property <bool> self-hosted-enabled: false;
     in-out property <bool> autostart-enabled: false;
     in property <bool> autostart-available: true;
-    in property <bool> service-autostart-platform: false;
     in property <string> service-autostart-hint;
     in property <bool> autostart-system-managed: false;
     in property <AutostartStatus> autostart-status: AutostartStatus.checking;
@@ -3880,7 +3879,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[116];
-                            rows: 6 + (root.proxy-mode-index > 0 ? (proxy-row.stacked ? 3 : 2) : 0) + (root.proxy-check-result != "" ? 2 : 0) + (root.proxy-mode-index == 2 ? (root.proxy-username != "" ? 4 : 2) : 0) + (root.can-change-ip-only ? 0 : 2);
+                            rows: 6 + (root.proxy-mode-index > 0 ? (proxy-row.stacked ? 3 : 2) : 0) + (root.proxy-check-result != "" ? 2 : 0) + (root.proxy-mode-index == 2 ? (root.proxy-username != "" ? 4 : 2) : 0);
                             SettingsRow {
                                 label: GalleryStrings.texts[257]; label-reserve: mode-select.width + 28px;
                                 mode-select := SettingsSelect {
@@ -3891,14 +3890,6 @@ export component MainWindow inherits Window {
                                         root.can-change-ip-only || root.ip-only-saved,
                                         !root.ip-only-saved || root.can-change-ip-only];
                                     current-index <=> root.network-mode-index;
-                                }
-                            }
-                            if !root.can-change-ip-only: Rectangle {
-                                height: 72px;
-                                Text {
-                                    x: 12px; width: parent.width - 24px; height: 70px;
-                                    color: WorkbenchStyle.muted-text; font-size: 11px; wrap: word-wrap;
-                                    text: GalleryStrings.texts[249];
                                 }
                             }
                             SettingsToggleRow {
@@ -4154,7 +4145,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-                        if root.service-autostart-platform: Text {
+                        if root.service-autostart-hint != "": Text {
                             text: root.service-autostart-hint; wrap: word-wrap;
                             font-size: 11px; color: WorkbenchStyle.muted-text;
                         }
