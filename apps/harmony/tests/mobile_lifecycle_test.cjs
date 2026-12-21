@@ -9,6 +9,7 @@ class Store {
   constructor(){this.directory='/private/mobile';}
   flag(k,f=false){return preferences.get(k)??f;} number(k,f){return preferences.get(k)??f;} text(k,f=''){return preferences.get(k)??f;}
   put(k,v){preferences.set(k,v);} static scope(s,p){return `${s.trim().toLowerCase().replace(/\.$/,'')}:${p}`;}
+  static microphoneKey(scope,id){return `microphone:${JSON.stringify([scope,id])}`;}
   async secret(k){return secrets.get(k)??'';} async saveSecret(k,v){secrets.set(k,v);} async removeSecret(k){secrets.delete(k);}
   async trustKey(){return 'fixture-device-key';}
   recent(s){return records.get(s)??[];} clearPreviews(){this.cleared=true;}

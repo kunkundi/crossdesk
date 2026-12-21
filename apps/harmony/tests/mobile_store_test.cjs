@@ -17,7 +17,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'MobileStor
   {exports:exports_,Uint8Array,ArrayBuffer,Map,console,require:name=>{
     if(name==='./Localization')return {tr:text=>text};
     if(name==='libcrossdesk.so')return {default:{mobileGenerateTrustKey:()=>'fixture-device-key'}};
-    if(name==='@kit.ArkData')return {preferences:{getPreferencesSync:()=>({getSync:(k,d)=>values.get(k)??d,putSync:(k,v)=>values.set(k,v),flushSync(){}})}};
+    if(name==='@kit.ArkData')return {preferences:{getPreferencesSync:()=>({getSync:(k,d)=>values.get(k)??d,putSync:(k,v)=>values.set(k,v),deleteSync(k){values.delete(k);},flushSync(){}})}};
     if(name==='@kit.AssetStoreKit')return {asset};
     if(name==='@kit.CryptoArchitectureKit')return {cryptoFramework:{createMd:()=>{const hash=crypto.createHash('sha256');return {update:async b=>hash.update(b.data),digest:async()=>({data:hash.digest()})};}}};
     if(name==='@kit.ArkTS')return {util:{TextEncoder:class{encodeInto(v){return Buffer.from(v);}},TextDecoder:{create:()=>({decodeWithStream:v=>Buffer.from(v).toString()})}}};
