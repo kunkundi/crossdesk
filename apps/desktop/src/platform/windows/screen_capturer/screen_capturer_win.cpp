@@ -532,7 +532,7 @@ bool ScreenCapturerWin::PrepareUnattendedDisplay() {
   if (!unattended_host_ || !needs_display) return false;
   virtual_display_.PrepareAcquire();
   std::string error;
-  if (!virtual_display_.Acquire(ResolveVirtualDisplayMode(false), &error)) {
+  if (!virtual_display_.Acquire(ResolveVirtualDisplaySettings(false), &error)) {
     LOG_WARN("Cannot prepare unattended capture display: {}", error);
     return false;
   }
@@ -555,7 +555,7 @@ void ScreenCapturerWin::SetCaptureFrameRate(int fps) {
 }
 
 int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
-  ResolveVirtualDisplayMode();  // Remember the attached mode before a later unplug/reboot.
+  ResolveVirtualDisplaySettings();  // Remember size and scale before a later unplug/reboot.
   NotifyPrivacyCapture(false);
   fps_ = fps;
   SetCaptureFrameRate(fps);
@@ -1030,7 +1030,8 @@ int ScreenCapturerWin::Start(bool show_cursor) {
     ReleaseNativeCursor();
     return -1;
   }
-  ResolveVirtualDisplayMode(!physical_mode_recovery_pending_ && physical_mode_restore_attempts_ == 0);
+  ResolveVirtualDisplaySettings(!physical_mode_recovery_pending_ &&
+                                physical_mode_restore_attempts_ == 0);
   native_cursor_enabled_.store(native_cursor_default_.load());
   NotifyPrivacyCapture(false);
 
@@ -1188,7 +1189,7 @@ void ScreenCapturerWin::BeginVirtualDisplayProvisioning() {
     // A usbmmidd virtual monitor turns the phantom desktop into a real
     // display target, so the GPU backends and a chosen resolution apply.
     std::string error;
-    if (virtual_display_.Acquire(ResolveVirtualDisplayMode(false), &error)) {
+    if (virtual_display_.Acquire(ResolveVirtualDisplaySettings(false), &error)) {
       virtual_display_ready_.store(true, std::memory_order_release);
     } else if (error != "cancelled") {
       LOG_WARN("Windows capturer: no usbmmidd virtual display ({}); "
@@ -1666,9 +1667,10 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       NotifyPrivacyCapture(started);
       return;
     }
-    // Track user resolution changes during capture, not only process startup.
+    // Track resolution and scale changes during capture, not only process startup.
     // Resolve ignores phantom, RDP and virtual-display clone modes.
-    ResolveVirtualDisplayMode(!physical_mode_recovery_pending_ && physical_mode_restore_attempts_ == 0);
+    ResolveVirtualDisplaySettings(!physical_mode_recovery_pending_ &&
+                                  physical_mode_restore_attempts_ == 0);
   }
   bool target_ready = false;
   if (owns_display) {

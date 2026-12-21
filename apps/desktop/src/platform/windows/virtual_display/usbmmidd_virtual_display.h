@@ -43,13 +43,18 @@ struct UsbmmiddStatus {
 };
 UsbmmiddStatus QueryUsbmmiddStatus();
 
-// Remember an attached display's current pixel mode for GUI/SYSTEM startup.
+struct VirtualDisplaySettings {
+  VirtualDisplayMode mode;
+  int scale_percent = 0;  // Unknown on older records or unsupported desktops.
+};
+
+// Remember the physical display's pixel mode and scale for GUI/SYSTEM startup.
 // Phantom targets and our own fallback monitor must not overwrite that mode.
-VirtualDisplayMode ResolveVirtualDisplayMode(bool remember_attached = true);
+VirtualDisplaySettings ResolveVirtualDisplaySettings(bool remember_attached = true);
 // A real active monitor's current mode, or {0, 0} for headless/RDP desktops.
 // This probe does not update the remembered mode or change display settings.
 VirtualDisplayMode QueryAttachedPhysicalDisplayMode(
-    std::wstring* device_name = nullptr);
+    std::wstring* device_name = nullptr, int* scale_percent = nullptr);
 // After a headless/virtual-display handoff, recover each real screen's native
 // preferred pixel mode. Keep rotation and layout; never persist fallback modes.
 // Returns false while topology/EDID is settling, so the owner can retry.
@@ -89,6 +94,20 @@ struct UsbmmiddPlug {
   std::optional<std::set<Target>> previous;
   std::optional<Target> added;
 };
+
+// Windows remembers scale per output, even after unplugging the IDD. Only
+// override an isolated usbmmidd output and undo our own change before release.
+class UsbmmiddScaleOverride {
+ public:
+  void Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected = nullptr);
+  void Restore();
+
+ private:
+  UsbmmiddPlug::Target target_{};
+  int previous_ = 0;
+  int applied_ = 0;
+};
+
 // Capture waits for a desktop source and applies its mode. A privacy guard
 // activates the connected target itself and later releases any owned plug.
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,

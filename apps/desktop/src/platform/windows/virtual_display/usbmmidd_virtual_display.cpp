@@ -14,6 +14,9 @@
 // clang-format on
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <tuple>
@@ -204,14 +207,62 @@ bool ValidDisplayMode(VirtualDisplayMode mode) {
          mode.height <= 16384;
 }
 
+// These undocumented CCD packets use steps relative to each source's
+// recommended DPI. The minimum step is 100%, even if the recommendations
+// differ. Ignore unsupported/custom scales rather than changing global DPI.
+constexpr int kScalePercent[] = {100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500};
+constexpr auto kGetSourceScale = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(-3);
+constexpr auto kSetSourceScale = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(-4);
+
+struct SourceScale {
+  DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+  LONG minimum, current, maximum;
+
+  int Percent() const { return kScalePercent[current - minimum]; }
+};
+
+std::optional<SourceScale> ReadSourceScale(const DISPLAYCONFIG_PATH_SOURCE_INFO& source) {
+  SourceScale scale{};
+  scale.header = {kGetSourceScale, sizeof(scale), source.adapterId, source.id};
+  constexpr int64_t count = std::size(kScalePercent);
+  if (DisplayConfigGetDeviceInfo(&scale.header) != ERROR_SUCCESS ||
+      scale.minimum > 0 || scale.maximum < 0 || scale.current < scale.minimum ||
+      scale.current > scale.maximum ||
+      static_cast<int64_t>(scale.maximum) - scale.minimum >= count)
+    return std::nullopt;
+  return scale;
+}
+
+int SetSourceScale(const SourceScale& scale, int percent) {
+  const auto it = std::find(std::begin(kScalePercent), std::end(kScalePercent), percent);
+  if (it == std::end(kScalePercent)) return 0;
+  const LONG step = scale.minimum + static_cast<LONG>(it - kScalePercent);
+  const LONG desired = (std::min)(step, scale.maximum);
+  if (desired == scale.current) return 0;
+  struct {
+    DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    LONG relative;
+  } request{{kSetSourceScale, sizeof(request), scale.header.adapterId, scale.header.id}, desired};
+  const LONG result = DisplayConfigSetDeviceInfo(&request.header);
+  if (result != ERROR_SUCCESS) {
+    LOG_WARN("usbmmidd: could not set display scale to {}%, error={}", percent, result);
+    return 0;
+  }
+  const int applied = kScalePercent[desired - scale.minimum];
+  LOG_INFO("usbmmidd: changed display scale from {}% to {}%", scale.Percent(), applied);
+  return applied;
+}
+
 // One atomic registry value keeps the mode and its observation time together.
 // HKCU works for a normal GUI; HKLM makes the same record available before
 // login to the SYSTEM host. Pick the newest, not an arbitrarily preferred hive.
 struct RememberedDisplayMode {
   VirtualDisplayMode mode;
   ULONGLONG observed_at = 0;
+  int scale_percent = 0;
+  DWORD reserved = 0;
 };
-constexpr wchar_t kRememberedModeValue[] = L"LastAttachedDisplayModeV2";
+constexpr wchar_t kRememberedModeValue[] = L"LastAttachedDisplayModeV3";
 std::mutex remembered_mode_mutex;
 RememberedDisplayMode last_observed_mode;
 
@@ -221,6 +272,15 @@ RememberedDisplayMode ReadRememberedMode(HKEY root) {
   if (RegGetValueW(root, kUsbmmiddInstallMarkerKey, kRememberedModeValue,
                    RRF_RT_REG_BINARY | RRF_SUBKEY_WOW6464KEY, nullptr, &saved,
                    &size) == ERROR_SUCCESS && size == sizeof(saved) &&
+      ValidDisplayMode(saved.mode)) return saved;
+  // V2 ended after the timestamp. Its resolution is still useful before
+  // the first physical display observation after an upgrade.
+  saved = {};
+  constexpr DWORD v2_size = offsetof(RememberedDisplayMode, scale_percent);
+  size = v2_size;
+  if (RegGetValueW(root, kUsbmmiddInstallMarkerKey, L"LastAttachedDisplayModeV2",
+                   RRF_RT_REG_BINARY | RRF_SUBKEY_WOW6464KEY, nullptr, &saved,
+                   &size) == ERROR_SUCCESS && size == v2_size &&
       ValidDisplayMode(saved.mode)) return saved;
   // Migrate the packed value written by earlier versions.
   DWORD packed = 0;
@@ -249,8 +309,18 @@ struct PhysicalDisplayTarget {
   std::wstring device;
   std::wstring monitor_path;
   DISPLAYCONFIG_PATH_TARGET_INFO target;
+  DISPLAYCONFIG_PATH_SOURCE_INFO source;
   bool cloned = false;
 };
+
+bool IsClonedSource(const std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
+                    const DISPLAYCONFIG_PATH_SOURCE_INFO& source) {
+  return std::count_if(paths.begin(), paths.end(), [&](const auto& path) {
+    return (path.flags & DISPLAYCONFIG_PATH_ACTIVE) && path.sourceInfo.id == source.id &&
+           path.sourceInfo.adapterId.LowPart == source.adapterId.LowPart &&
+           path.sourceInfo.adapterId.HighPart == source.adapterId.HighPart;
+  }) > 1;
+}
 
 std::vector<PhysicalDisplayTarget> ActivePhysicalDisplays(bool* queried) {
   *queried = false;
@@ -267,9 +337,9 @@ std::vector<PhysicalDisplayTarget> ActivePhysicalDisplays(bool* queried) {
         paths.data(), &mode_count, modes.data(), nullptr);
     if (result == ERROR_INSUFFICIENT_BUFFER) continue;
     if (result != ERROR_SUCCESS) break;
+    paths.resize(path_count);
     std::vector<PhysicalDisplayTarget> displays;
-    for (UINT32 i = 0; i < path_count; ++i) {
-      const auto& path = paths[i];
+    for (const auto& path : paths) {
       if (!(path.flags & DISPLAYCONFIG_PATH_ACTIVE) ||
           !path.targetInfo.targetAvailable ||
           path.targetInfo.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED ||
@@ -284,15 +354,8 @@ std::vector<PhysicalDisplayTarget> ActivePhysicalDisplays(bool* queried) {
       source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source),
                        path.sourceInfo.adapterId, path.sourceInfo.id};
       if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS) continue;
-      const bool cloned = std::count_if(paths.begin(), paths.begin() + path_count,
-          [&](const DISPLAYCONFIG_PATH_INFO& other) {
-            return (other.flags & DISPLAYCONFIG_PATH_ACTIVE) &&
-                other.sourceInfo.id == path.sourceInfo.id &&
-                other.sourceInfo.adapterId.LowPart == path.sourceInfo.adapterId.LowPart &&
-                other.sourceInfo.adapterId.HighPart == path.sourceInfo.adapterId.HighPart;
-          }) > 1;
       displays.push_back({source.viewGdiDeviceName, target.monitorDevicePath,
-                          path.targetInfo, cloned});
+                          path.targetInfo, path.sourceInfo, IsClonedSource(paths, path.sourceInfo)});
     }
     return displays;
   }
@@ -301,8 +364,9 @@ std::vector<PhysicalDisplayTarget> ActivePhysicalDisplays(bool* queried) {
 
 }  // namespace
 
-VirtualDisplayMode QueryAttachedPhysicalDisplayMode(std::wstring* device_name) {
+VirtualDisplayMode QueryAttachedPhysicalDisplayMode(std::wstring* device_name, int* scale_percent) {
   if (device_name) device_name->clear();
+  if (scale_percent) *scale_percent = 0;
   VirtualDisplayMode attached;
   // RDP creates a display mode for that client, not the console's next boot.
   if (!GetSystemMetrics(SM_REMOTESESSION)) {
@@ -318,10 +382,11 @@ VirtualDisplayMode QueryAttachedPhysicalDisplayMode(std::wstring* device_name) {
       // A converter can retain an active EnumDisplayDevices monitor after its
       // real target disappears. Require the corresponding available CCD path
       // when CCD is accessible; an IDD path must not validate a phantom GPU.
-      if (queried && std::none_of(sources.begin(), sources.end(),
+      const auto display = std::find_if(sources.begin(), sources.end(),
           [&](const PhysicalDisplayTarget& source) {
             return _wcsicmp(source.device.c_str(), adapter.DeviceName) == 0;
-          })) continue;
+          });
+      if (queried && display == sources.end()) continue;
       bool present = false;
       for (DWORD child = 0; !present; ++child) {
         DISPLAY_DEVICEW monitor{sizeof(monitor)};
@@ -341,6 +406,10 @@ VirtualDisplayMode QueryAttachedPhysicalDisplayMode(std::wstring* device_name) {
           (adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE)) {
         attached = current;
         if (device_name) *device_name = adapter.DeviceName;
+        if (scale_percent && display != sources.end()) {
+          const auto scale = ReadSourceScale(display->source);
+          *scale_percent = scale ? scale->Percent() : 0;
+        }
       }
       if (adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) break;
     }
@@ -429,7 +498,7 @@ bool RestoreAttachedPhysicalDisplayModes(std::string* error) {
   return restored;
 }
 
-VirtualDisplayMode ResolveVirtualDisplayMode(bool remember_attached) {
+VirtualDisplaySettings ResolveVirtualDisplaySettings(bool remember_attached) {
   std::lock_guard lock(remembered_mode_mutex);
   RememberedDisplayMode saved = last_observed_mode;
   for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
@@ -440,28 +509,31 @@ VirtualDisplayMode ResolveVirtualDisplayMode(bool remember_attached) {
   }
   // A reattached physical screen may temporarily clone the fallback monitor.
   // Do not let that temporary desktop mode replace the original observation.
+  int scale_percent = 0;
   const auto attached = remember_attached && CountUsbmmiddMonitors() == 0
-                            ? QueryAttachedPhysicalDisplayMode()
+                            ? QueryAttachedPhysicalDisplayMode(nullptr, &scale_percent)
                             : VirtualDisplayMode{};
   if (ValidDisplayMode(attached)) {
-    if (attached != saved.mode) {
+    if (attached != saved.mode || (scale_percent && scale_percent != saved.scale_percent)) {
       FILETIME now{};
       GetSystemTimeAsFileTime(&now);
       saved = {attached, (static_cast<ULONGLONG>(now.dwHighDateTime) << 32) |
-                             now.dwLowDateTime};
-      LOG_INFO("Remembered attached display mode: {}x{}", attached.width,
-               attached.height);
+                             now.dwLowDateTime, scale_percent};
+      LOG_INFO("Remembered attached display mode: {}x{}, scale={}%", attached.width,
+               attached.height, scale_percent);
     }
     // Also propagate a record first observed by another process/hive. Avoid
     // repeated writes on the display probe's steady-state path.
     for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
       const auto record = ReadRememberedMode(root);
-      if (record.mode != saved.mode || record.observed_at != saved.observed_at)
+      if (record.mode != saved.mode || record.observed_at != saved.observed_at ||
+          record.scale_percent != saved.scale_percent)
         SaveRememberedMode(root, saved);
     }
   }
   last_observed_mode = saved;  // Still usable when neither hive is writable.
-  return ValidDisplayMode(saved.mode) ? saved.mode : kDefaultVirtualDisplayMode;
+  return ValidDisplayMode(saved.mode) ? VirtualDisplaySettings{saved.mode, saved.scale_percent}
+                                      : VirtualDisplaySettings{kDefaultVirtualDisplayMode};
 }
 
 UsbmmiddPackage LocateUsbmmiddPackage() {
@@ -614,6 +686,53 @@ DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) 
 }
 
 namespace {
+UsbmmiddPlug::Target TargetId(const DISPLAYCONFIG_PATH_TARGET_INFO& target) {
+  return {target.adapterId.HighPart, target.adapterId.LowPart, target.id};
+}
+
+// A cloned source can also drive a physical monitor. Resolve the source
+// again on restore, as Windows may have assigned another one after hotplug.
+std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const UsbmmiddPlug::Target* restoring = nullptr) {
+  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+  if (!ReadWindowsDisplayConfig(QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE, paths, modes) ||
+      (!restoring && paths.size() != 1)) return std::nullopt;
+  for (const auto& path : paths) {
+    if (!path.targetInfo.targetAvailable || (restoring && TargetId(path.targetInfo) != *restoring) ||
+        !IsUsbmmiddDisplayTarget(path.targetInfo)) continue;
+    if (IsClonedSource(paths, path.sourceInfo)) return std::nullopt;
+    return path;
+  }
+  return std::nullopt;
+}
+}  // namespace
+
+void UsbmmiddScaleOverride::Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected) {
+  if (!percent || applied_) return;
+  const auto path = ScalePath();
+  if (!path || (expected && TargetId(path->targetInfo) != TargetId(*expected))) return;
+  const auto scale = ReadSourceScale(path->sourceInfo);
+  if (!scale) {
+    LOG_WARN("usbmmidd: per-monitor scale unavailable, keeping current scale");
+    return;
+  }
+  target_ = TargetId(path->targetInfo);
+  previous_ = scale->Percent();
+  applied_ = SetSourceScale(*scale, percent);
+}
+
+void UsbmmiddScaleOverride::Restore() {
+  if (!applied_) return;
+  const auto path = ScalePath(&target_);
+  if (path) {
+    const auto scale = ReadSourceScale(path->sourceInfo);
+    // Leave a manual adjustment made during the session alone.
+    if (scale && scale->Percent() == applied_) SetSourceScale(*scale, previous_);
+  }
+  applied_ = 0;
+}
+
+namespace {
 using TargetSet = std::set<UsbmmiddPlug::Target>;
 
 // One connected target can have several possible source paths. An inactive
@@ -628,7 +747,7 @@ std::optional<TargetSet> ConnectedUsbmmiddTargets() {
   for (const auto& path : paths) {
     const auto& target = path.targetInfo;
     if (target.targetAvailable && IsUsbmmiddDisplayTarget(target))
-      targets.emplace(target.adapterId.HighPart, target.adapterId.LowPart, target.id);
+      targets.insert(TargetId(target));
   }
   return targets;
 }

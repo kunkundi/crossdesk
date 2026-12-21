@@ -175,6 +175,7 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
 struct FullscreenLayout {
   Layout previous;
   DISPLAYCONFIG_PATH_TARGET_INFO target{};
+  UsbmmiddScaleOverride scale;
 
   bool Isolate(Layout& active) {
     target = active.paths.front().targetInfo;
@@ -200,6 +201,7 @@ struct FullscreenLayout {
   }
 
   void Restore() {
+    scale.Restore();
     if (previous.paths.empty()) return;
     Layout current;
     for (int attempt = 0; attempt < 10; ++attempt) {
@@ -216,8 +218,9 @@ struct FullscreenLayout {
   }
 };
 
-DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplayMode expected,
+DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplaySettings settings,
                           HANDLE (&watched)[2], HANDLE state, HANDLE ready, FullscreenLayout& fullscreen) {
+  const auto expected = settings.mode;
   Layout active;
   if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
   const auto* applied = active.SourceMode(active.paths.front());
@@ -233,6 +236,7 @@ DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualD
     LOG_ERROR("Privacy display: could not isolate the fullscreen restore layout");
     return ERROR_INVALID_STATE;
   }
+  fullscreen.scale.Apply(settings.scale_percent, &target);
   LOG_INFO("Privacy display: isolated target {} at {}x{}", target.id, expected.width, expected.height);
   if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
   while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT) {
@@ -323,15 +327,17 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.UsbmmiddPath();  // CCD lists active paths first.
   // Snapshot the physical desktop before a plug or isolation can change it.
-  auto requested = QueryAttachedPhysicalDisplayMode();
-  const bool have_physical = requested.width > 0;
+  VirtualDisplaySettings settings;
+  settings.mode = QueryAttachedPhysicalDisplayMode(nullptr, &settings.scale_percent);
+  const bool have_physical = settings.mode.width > 0;
   const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
-  if (choose_resolution && !have_physical) requested = ResolveVirtualDisplayMode();
+  if (choose_resolution && !have_physical) settings = ResolveVirtualDisplaySettings(false);
+  const auto requested = settings.mode;
   const auto isolate_exact = [&]() -> DWORD {
     if (!IsolateAtExactMode(active, target->targetInfo, requested, watched))
       return ERROR_BAD_CONFIGURATION;
     layout_changed = true;
-    return HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready, fullscreen);
+    return HoldIsolatedDisplay(target->targetInfo, settings, watched, state, ready, fullscreen);
   };
   if (target && have_physical) {
     const DWORD result = isolate_exact();
@@ -350,7 +356,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
       if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
         display.RequestCancel();
     });
-    const bool acquired = display.Acquire(requested, &error, /*for_privacy=*/true);
+    const bool acquired = display.Acquire(settings, &error, /*for_privacy=*/true);
     SetEvent(finished.value);
     cancellation.join();
     if (!acquired && !borrowed) {
@@ -433,8 +439,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   if (ApplySinglePath(selected, &mode, SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   layout_changed = true;
-  return HoldIsolatedDisplay(selected.targetInfo,
-      {static_cast<int>(source.width), static_cast<int>(source.height)}, watched, state, ready, fullscreen);
+  settings.mode = {static_cast<int>(source.width), static_cast<int>(source.height)};
+  return HoldIsolatedDisplay(selected.targetInfo, settings, watched, state, ready, fullscreen);
 }
 }  // namespace
 

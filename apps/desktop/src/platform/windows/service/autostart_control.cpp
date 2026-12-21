@@ -163,7 +163,7 @@ bool ApplyServiceAutostart(StartupChange change, std::string& error,
     error = "Could not stop the old service to configure shared identity";
     return false;
   }
-  ResolveVirtualDisplayMode();  // Persist the console mode while enabling boot startup.
+  ResolveVirtualDisplaySettings();  // Persist console size and scale for boot startup.
   const bool update_service = !current || start_type != SERVICE_AUTO_START;
   bool preference_attempted = false;
   const auto finish_setup = [&] {

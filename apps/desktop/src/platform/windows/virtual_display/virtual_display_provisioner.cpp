@@ -210,8 +210,9 @@ bool VirtualDisplayProvisioner::AcquireLocally(VirtualDisplayMode mode,
   return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, &local_plug_, for_privacy);
 }
 
-bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
+bool VirtualDisplayProvisioner::Acquire(VirtualDisplaySettings settings,
                                         std::string* error, bool for_privacy) {
+  const auto mode = settings.mode;
   std::string local_error;
   if (error == nullptr) error = &local_error;
   if (Cancelled()) {
@@ -219,9 +220,14 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
     return false;
   }
   if (active_.load(std::memory_order_relaxed)) {
-    if (CountUsbmmiddMonitors() > 0) return ApplyUsbmmiddDisplayMode(mode, error);
+    if (CountUsbmmiddMonitors() > 0) {
+      if (!ApplyUsbmmiddDisplayMode(mode, error)) return false;
+      if (!for_privacy) scale_.Apply(settings.scale_percent);
+      return true;
+    }
     // Windows can remove a boot-time target while restoring display topology.
     LOG_WARN("Virtual display target disappeared; recreating it");
+    scale_.Restore();
     active_.store(false, std::memory_order_relaxed);
     via_helper_ = pending_helper_release_ = false;
   }
@@ -255,6 +261,9 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
              "available within {} ms",
              kPresenceSettleTimeoutMs);
   }
+  // Keep the helper protocol resolution-only. The acquiring desktop applies
+  // scale after either provisioning path, once Windows has assigned a source.
+  if (!for_privacy && !Cancelled()) scale_.Apply(settings.scale_percent);
   active_.store(true, std::memory_order_relaxed);
   LOG_INFO("Virtual display: usbmmidd monitor ready via {} in {} ms "
            "(requested {}x{})",
@@ -264,6 +273,7 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
 }
 
 void VirtualDisplayProvisioner::Release() {
+  scale_.Restore();
   const bool was_active = active_.exchange(false, std::memory_order_relaxed);
   // via_helper_ is only set by a completed helper plug; a cancelled one is
   // tracked by pending_helper_release_ instead.

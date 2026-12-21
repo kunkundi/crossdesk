@@ -28,7 +28,7 @@ class VirtualDisplayProvisioner {
   VirtualDisplayProvisioner& operator=(const VirtualDisplayProvisioner&) =
       delete;
 
-  bool Acquire(VirtualDisplayMode mode, std::string* error, bool for_privacy = false);
+  bool Acquire(VirtualDisplaySettings settings, std::string* error, bool for_privacy = false);
   // Owner calls this before launching an Acquire worker. Clearing cancellation
   // inside the worker would lose a Stop() racing with thread startup.
   void PrepareAcquire() { cancel_.store(false, std::memory_order_relaxed); }
@@ -61,6 +61,7 @@ class VirtualDisplayProvisioner {
   // Monitors plugged by this process (helper-plugged ones are tracked there).
   int plugged_locally_ = 0;
   UsbmmiddPlug local_plug_;
+  UsbmmiddScaleOverride scale_;
 };
 
 }  // namespace crossdesk
