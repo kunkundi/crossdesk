@@ -7132,6 +7132,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               : std::string{}));
   stream->set_mouse_control_enabled(props->control_mouse_);
   stream->set_view_only(props->view_only_);
+  if (visible || status != MiniRtcConnectionConnected) {
+    using BrowserStatus = FileTransferManager::BrowserStatus;
+    const auto browser = status == MiniRtcConnectionConnected
+        ? transfers_.BrowserStatusFor(props->remote_id_) : BrowserStatus::Unavailable;
+    stream->set_file_browser_supported(browser != BrowserStatus::Unavailable);
+    stream->set_file_browser_requested(browser == BrowserStatus::Requested);
+  }
   if (props->toolbar_save_failed_.exchange(false))
     stream->invoke_show_drop_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));

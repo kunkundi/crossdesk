@@ -437,6 +437,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
+  strings.set_file_browser_tooltip(Text(localization::Literal("文件传输", language) + "\n" +
+      localization::Literal("打开后，对方可在本次连接中浏览本机目录并发送文件。", language)));
+  strings.set_file_request_hint(Text(localization::Literal("对方希望传输文件，请点击文件夹按钮。", language)));
   strings.set_show_stats(
       Text(localization::show_net_traffic_stats[language]));
   strings.set_hide_stats(

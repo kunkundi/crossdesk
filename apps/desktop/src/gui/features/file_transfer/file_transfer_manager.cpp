@@ -594,7 +594,7 @@ void FileTransferManager::Poll() {
 // Called with browser_mutex_ held, before the peer binding is removed or replaced.
 void FileTransferManager::DisconnectBrowser(const std::string& remote) {
   browser_.Disconnect(remote);
-  browser_opened_.erase(remote);
+  browser_access_.erase(remote);
   browser_capabilities_.erase(remote);
   std::lock_guard lock(received_state_.file_transfer_list_mutex_);
   for (auto& [_, task] : batches_) {
@@ -629,10 +629,25 @@ void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
   browser_capabilities_[remote] = {supported, platform, drag_sources};
 }
 
-bool FileTransferManager::BrowserSupported(const std::string& remote) {
+FileTransferManager::BrowserStatus FileTransferManager::BrowserStatusFor(const std::string& remote) {
   std::lock_guard lock(browser_mutex_);
   const auto it = browser_capabilities_.find(remote);
-  return it != browser_capabilities_.end() && it->second.supported;
+  if (it == browser_capabilities_.end() || !it->second.supported)
+    return BrowserStatus::Unavailable;
+  if (const auto access = browser_access_.find(remote); access != browser_access_.end()) {
+    if (access->second.opened) return BrowserStatus::Open;
+    if (access->second.requested) return BrowserStatus::Requested;
+  }
+  return BrowserStatus::Available;
+}
+
+bool FileTransferManager::TakeBrowserReady(const std::string& remote, uint64_t generation) {
+  std::lock_guard lock(browser_mutex_);
+  const auto it = browser_access_.find(remote);
+  if (it == browser_access_.end() || !it->second.refresh_pending ||
+      browser_.Generation(remote) != generation) return false;
+  it->second.refresh_pending = false;
+  return true;
 }
 
 bool FileTransferManager::SupportsDragSources(const std::string& remote) {
@@ -647,15 +662,25 @@ bool FileTransferManager::OpenBrowser(const std::string& remote) {
   if (!events || !events->DataAllowed() || owner_.unattended_host_ ||
       (props ? props->view_only_ || props->closing_ || !props->connection_established_
              : !owner_.IsAuthorizedController(remote))) return false;
-  std::lock_guard lock(browser_mutex_);
-  if (const auto previous = browser_peers_.find(remote);
-      previous != browser_peers_.end() && previous->second != events) {
-    DisconnectBrowser(remote);
+  bool notify = false;
+  {
+    std::lock_guard lock(browser_mutex_);
+    if (const auto previous = browser_peers_.find(remote);
+        previous != browser_peers_.end() && previous->second != events) {
+      DisconnectBrowser(remote);
+    }
+    browser_peers_[remote] = events;
+    // Opening the legacy file picker authorizes a send, not disk browsing.
+    if (const auto it = browser_capabilities_.find(remote);
+        it != browser_capabilities_.end() && it->second.supported) {
+      auto& access = browser_access_[remote];
+      notify = props && access.requested && !access.opened;
+      access.opened = true;
+    }
   }
-  browser_peers_[remote] = events;
-  // Opening the legacy file picker authorizes a send, not disk browsing.
-  if (const auto it = browser_capabilities_.find(remote);
-      it != browser_capabilities_.end() && it->second.supported) browser_opened_.insert(remote);
+  // No RPC id: older peers ignore this optional hint. Send outside browser_mutex_.
+  if (notify) SendBrowser(remote, {{"type", "file_browser"}, {"version", 1},
+                                   {"op", "browser_ready"}}, events.get());
   return true;
 }
 
@@ -920,29 +945,41 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
              : !owner_.IsAuthorizedController(remote))) return true;
   bool opened;
   HostPlatform sender = HostPlatform::Unknown;
+  const auto op = message.value("op", FileBrowser::Json{});
   {
     std::lock_guard lock(browser_mutex_);
     const auto previous = browser_peers_.find(remote);
     if (previous != browser_peers_.end() && previous->second != events) DisconnectBrowser(remote);
     browser_peers_[remote] = events;
-    if (message.value("op", FileBrowser::Json{}) == "presentation") {
+    if (op == "presentation") {
       // Older browser builds synchronized window visibility. Ignore that
       // optional event: progress now belongs exclusively to the local sender.
       return true;
     }
-    opened = browser_opened_.count(remote);
+    auto& access = browser_access_[remote];
+    opened = access.opened;
+    if (op == "browser_ready") {
+      // The hint may arrive before the denied list reply reaches the UI.
+      // It only prompts a new list request, never changes local permissions.
+      if (!props && opened && message.value("version", FileBrowser::Json{}) == 1)
+        access.refresh_pending = true;
+      return true;
+    }
+    if (props && !opened && op == "list" && message.value("version", FileBrowser::Json{}) == 1 &&
+        message.contains("id") && message["id"].is_number_unsigned() &&
+        message["id"] > 0 && message["id"] <= UINT32_MAX)
+      access.requested = true;
     if (const auto it = browser_capabilities_.find(remote); it != browser_capabilities_.end())
       sender = it->second.platform;
   }
   // A controlled computer cannot browse the controller's disk until that
   // controller explicitly opens this peer's file manager in this connection.
-  const auto op = message.value("op", FileBrowser::Json{});
   const bool drag_only = props && !opened;
   if (props && (op == "drop_directory" || op == "drag_sources" ||
       (drag_only && op != "reply" && op != "prepare" && op != "notice" && op != "file_result"))) {
     if (message.contains("id")) SendBrowser(remote,
         {{"op", "reply"}, {"id", message["id"]}, {"type", "file_browser"},
-         {"version", 1}, {"ok", false}, {"error", "browser_not_open"}});
+         {"version", 1}, {"ok", false}, {"error", "browser_not_open"}}, handler);
     return true;
   }
   if (op == "file_result") FinishRemoteFile(handler, remote, message);

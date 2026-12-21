@@ -75,6 +75,8 @@ export global StreamStrings {
     in-out property <string> clipboard-global-off: "Turn on clipboard sync in Settings first";
     in-out property <string> mute: "Mute";
     in-out property <string> select-file: "Select File to Send";
+    in-out property <string> file-browser-tooltip: "File transfers\nOpening this allows the other device to browse your folders and send files during this session.";
+    in-out property <string> file-request-hint: "The other device wants to transfer files. Click the folder button.";
     in-out property <string> show-stats: "Show network status";
     in-out property <string> hide-stats: "Hide network status";
     in-out property <string> fullscreen: "Fullscreen";
@@ -1294,6 +1296,32 @@ export component StreamWindow inherits Window {
     in property <string> stats-encoder: "—";
     in property <string> stats-decoder: "—";
     in property <bool> stats-encryption-enabled: false;
+    in property <bool> file-browser-supported;
+    in property <bool> file-browser-requested;
+    private property <bool> file-request-shown;
+    private property <bool> can-show-file-request: root.file-browser-requested
+        && root.session-connected && root.window-active && !root.view-only
+        && !root.game-mouse-active && !root.remote-pointer-active && !root.control-drag-pending
+        && !root.control-menu-open && !root.modal-visible && !root.fullscreen-transitioning;
+    changed file-browser-requested => {
+        if !root.file-browser-requested {
+            root.file-request-shown = false;
+            file-request-timer.running = false;
+        }
+    }
+    changed can-show-file-request => {
+        if root.can-show-file-request && !root.file-request-shown {
+            root.file-request-shown = true;
+            root.control-expanded = true;
+            file-request-timer.running = true;
+            file-request-timer.restart();
+        }
+    }
+    file-request-timer := Timer {
+        running: false;
+        interval: 10s;
+        triggered => { self.running = false; }
+    }
     in property <bool> file-transfer-visible: false;
     in property <[FileTransferEntry]> file-transfers;
 
@@ -2229,7 +2257,13 @@ export component StreamWindow inherits Window {
                     muted: root.view-only;
                     x: microphone-button.x + root.control-microphone-width;
                     y: (parent.height - self.height) / 2;
-                    icon: FontAwesomeIcons.folder-open; tooltip: StreamStrings.select-file;
+                    icon: FontAwesomeIcons.folder-open;
+                    tooltip: root.file-browser-supported ? StreamStrings.file-browser-tooltip : StreamStrings.select-file;
+                    accessible-role: button;
+                    accessible-label: self.tooltip;
+                    accessible-enabled: self.action-enabled;
+                    accessible-action-default => { if self.action-enabled { self.clicked(); } }
+                    selected: file-request-timer.running && root.can-show-file-request;
                     clicked => { root.close-control-menus(); root.select-file(); }
                 }
                 clipboard-button := ControlBarButton {
@@ -2942,6 +2976,16 @@ export component StreamWindow inherits Window {
                 }
             }
 
+            if file-request-timer.running && root.can-show-file-request
+                && root.control-expanded && root.control-content-visible
+                && !(root.hovered-control.text != "" && root.control-tooltip-visible): HoverTooltip {
+                text: StreamStrings.file-request-hint;
+                available-width: min(280px, video.width - 8px);
+                x: clamp(control.x + file-button.x + file-button.width / 2 - self.width / 2,
+                    4px, video.width - self.width - 4px);
+                y: root.control-panel-y(self.height);
+                z: 12;
+            }
             if root.hovered-control.text != "" && root.control-tooltip-visible: HoverTooltip {
                 text: root.hovered-control.text;
                 available-width: min(240px, video.width - 8px);

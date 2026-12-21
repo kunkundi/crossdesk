@@ -50,7 +50,12 @@ class FileTransferManager {
   void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported,
                          HostPlatform platform, bool drag_sources);
   bool SupportsDragSources(const std::string& remote);
-  bool BrowserSupported(const std::string& remote);
+  enum class BrowserStatus { Unavailable, Available, Requested, Open };
+  BrowserStatus BrowserStatusFor(const std::string& remote);
+  bool BrowserSupported(const std::string& remote) {
+    return BrowserStatusFor(remote) != BrowserStatus::Unavailable;
+  }
+  bool TakeBrowserReady(const std::string& remote, uint64_t generation);
   bool BrowserConnected(const std::string& remote);
   bool HandleBrowser(const char* data, size_t size, PeerEventHandler* handler,
                      const std::string& remote);
@@ -118,7 +123,12 @@ class FileTransferManager {
   std::set<std::pair<std::string, uint32_t>> legacy_downloads_;
   std::mutex browser_mutex_;
   std::map<std::string, std::shared_ptr<PeerEventHandler>> browser_peers_;
-  std::set<std::string> browser_opened_;
+  struct BrowserAccess {
+    bool opened = false;  // Only a local OpenBrowser can grant directory access.
+    bool requested = false;
+    bool refresh_pending = false;
+  };
+  std::map<std::string, BrowserAccess> browser_access_;
   struct BrowserCapabilities { bool supported; HostPlatform platform; bool drag_sources; };
   std::map<std::string, BrowserCapabilities> browser_capabilities_;
   FileBrowser browser_;

@@ -56,7 +56,7 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     bool controller, int language)
     : transfers_(transfers), remote_(std::move(remote)),
       connection_generation_(transfers_.browser().Generation(remote_)),
-      language_(language) {
+      controller_(controller), language_(language) {
   transfers_.browser().TakeEvents(remote_);
   window_->window().window_handle().register_font_from_data(
       fa_solid_900_ttf, fa_solid_900_ttf_len);
@@ -65,8 +65,6 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   window_->window().set_size(slint::LogicalSize({900, 620}));
   UpdateActionLabels(language);
   SetPeerName("");
-  window_->set_local_role(S(controller ? Tr("控制端", "Controller") : Tr("被控端", "Host")));
-  window_->set_remote_role(S(controller ? Tr("被控端", "Host") : Tr("控制端", "Controller")));
   window_->set_local_entries(panes_[0].rows); window_->set_local_tree(panes_[0].tree);
   window_->set_remote_entries(panes_[1].rows); window_->set_remote_tree(panes_[1].tree);
   window_->set_tasks(tasks_);
@@ -210,8 +208,21 @@ void FileBrowserWindow::SetPeerName(const std::string& name) {
 void FileBrowserWindow::UpdateActionLabels(int language) {
   language_ = language;
   window_->set_chinese(language == 0 || language == 3);
+  const auto& controller = localization::Literal("控制端", language);
+  const auto& host = localization::Literal("被控端", language);
+  window_->set_local_role(S(controller_ ? controller : host));
+  window_->set_remote_role(S(controller_ ? host : controller));
+  window_->set_waiting_title(S(localization::Literal("等待控制端打开文件传输", language)));
+  window_->set_waiting_instruction(S(localization::Literal(
+      "请让控制端展开远控窗口的工具栏，点击文件夹按钮。", language)));
+  window_->set_waiting_detail(S(localization::Literal(
+      "本次连接只需打开一次，无需指定接收目录。", language)));
+  window_->set_waiting_status(S(localization::Literal("控制端打开文件传输后即可发送", language)));
+  window_->set_still_waiting_text(S(localization::Literal("控制端尚未打开文件传输", language)));
+  window_->set_refresh_controller_text(S(localization::Literal("刷新控制端目录", language)));
+  window_->set_retry_text(S(localization::Literal("重试", language)));
   window_->set_send_local_text(S(localization::Literal("发送到本机", language)));
-  window_->set_send_remote_text(S(localization::Literal("发送到远端", language)));
+  window_->set_send_remote_text(S(localization::Literal(controller_ ? "发送到远端" : "发送到控制端", language)));
   window_->set_clear_completed_text(S(localization::Literal("清除已完成", language)));
   window_->set_open_directory_text(S(localization::Literal("打开目录", language)));
 }
@@ -234,7 +245,8 @@ void FileBrowserWindow::Show(bool expand_tasks) {
     show_pending_ = true;
     ShowWhenReady();
   }
-  if (!panes_[1].busy && !panes_[1].error.empty()) Navigate(true, panes_[1].path);
+  if (!panes_[1].busy && (window_->get_waiting_for_controller() || !panes_[1].error.empty()))
+    Navigate(true, panes_[1].path);
 }
 void FileBrowserWindow::ShowWhenReady() {
   if (!show_pending_ || !NativeWindowReady(window_->window())) return;
@@ -369,7 +381,8 @@ void FileBrowserWindow::UpdateTree(bool remote) {
   ui::UpdateModelRows(*pane.tree, std::move(rows));
 }
 bool FileBrowserWindow::TransferReady() const {
-  return window_->get_connected() && panes_[0].loaded && panes_[1].loaded &&
+  return window_->get_connected() && !window_->get_waiting_for_controller() &&
+      panes_[0].loaded && panes_[1].loaded &&
       !panes_[0].busy && !panes_[1].busy && panes_[0].error.empty() && panes_[1].error.empty() &&
       panes_[0].path != "@roots" && panes_[1].path != "@roots" &&
       std::string(window_->get_local_path()) == panes_[0].path &&
@@ -459,9 +472,9 @@ void FileBrowserWindow::Notice(const std::string& message, bool error) {
   window_->set_notice(S(message)); window_->set_notice_error(error);
 }
 std::string FileBrowserWindow::Error(const std::string& code) const {
-  if (code == "timeout") return Tr("远端未响应，请确认两端已更新至支持文件浏览的版本后重试。", "Peer did not respond. Update both ends to a version that supports file browsing, then retry.");
+  if (code == "timeout") return localization::Literal("远端响应超时，请检查连接后重试。", language_);
   if (code == "disconnected") return Tr("连接已断开，请重新连接后打开文件管理器。", "Disconnected. Reconnect and reopen the file manager.");
-  if (code == "browser_not_open") return Tr("请先在控制端打开本连接的文件管理器，再浏览控制端目录。", "Open this connection's file manager on the controller to enable browsing its folders.");
+  if (code == "browser_not_open") return localization::Literal("等待控制端打开文件传输", language_);
   if (code == "directory_unavailable") return Tr("无法打开目录，请检查路径和访问权限后刷新。", "Cannot open folder. Check the path and access permissions, then refresh.");
   if (code == "pagination_unsupported") return Tr("远端版本无法完整读取此目录，请更新远端后重试。", "Update the remote app to load every item in this folder.");
   if (code == "invalid_listing" || code == "listing_expired") return Tr("目录列表未能完整加载，请刷新重试。", "The folder listing could not be fully loaded. Refresh to retry.");
@@ -602,8 +615,16 @@ bool FileBrowserWindow::Tick() {
     }
     requests_.erase(found);
     if (!request.tree) pane.busy = false;
-    if (!event.result.value("ok", false)) {
-      pane.error = Error(event.result.value("error", "unknown"));
+    const bool ok = event.result.value("ok", false);
+    const auto error = ok ? std::string{} : event.result.value("error", "unknown");
+    if (request.remote && !request.tree) {
+      window_->set_waiting_for_controller(!controller_ && error == "browser_not_open");
+      window_->set_remote_timeout(error == "timeout");
+      if (error == "timeout") window_->set_retry_path(S(request.path));
+    }
+    if (!ok) {
+      pane.error = request.remote && !request.tree && window_->get_waiting_for_controller()
+          ? std::string{} : Error(error);
       if (request.tree) pane.expanded.erase(request.path);
     } else {
       try {
@@ -655,6 +676,11 @@ bool FileBrowserWindow::Tick() {
     }
     UpdatePane(request.remote); UpdateTree(request.remote);
   }
+  // Keep the local selection intact. Consume the notification only after
+  // the outstanding list reply, even if the two arrive out of order.
+  if (window_->get_waiting_for_controller() && !panes_[1].busy &&
+      transfers_.TakeBrowserReady(remote_, connection_generation_))
+    Navigate(true, panes_[1].path);
   UpdateTasks(now);
   if (!window_->get_drag_active() && refresh_at_ != std::chrono::steady_clock::time_point{} && now >= refresh_at_) {
     refresh_at_ = {};

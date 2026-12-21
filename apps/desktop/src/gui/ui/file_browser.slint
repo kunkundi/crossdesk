@@ -165,6 +165,9 @@ component BrowserSortHeader inherits FlatSurface {
 
 component BrowserPane inherits WorkbenchCard {
     in property <bool> chinese;
+    in property <bool> waiting;
+    in property <string> retry-text;
+    in property <string> retry-path;
     in property <string> open-directory-text;
     in property <string> heading;
     in property <string> subtitle;
@@ -220,6 +223,7 @@ component BrowserPane inherits WorkbenchCard {
     changed sort-column => { file-list.reset-scroll(); }
     changed sort-descending => { file-list.reset-scroll(); }
     VerticalLayout {
+        visible: !root.waiting;
         padding-left: 14px; padding-right: 14px;
         padding-top: 12px; padding-bottom: 12px; spacing: 6px;
         HorizontalLayout {
@@ -418,7 +422,11 @@ component BrowserPane inherits WorkbenchCard {
                     Text { text: root.error; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; wrap: word-wrap; horizontal-alignment: center; }
                     HorizontalLayout {
                         alignment: center;
-                        BrowserButton { width: 128px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "打开主目录" : "Open home folder"; clicked => { root.navigate(""); } }
+                        BrowserButton {
+                            width: max(128px, self.content-width); height: 28px; text-size: ImGuiFontStyle.base;
+                            text: root.retry-text != "" ? root.retry-text : root.chinese ? "打开主目录" : "Open home folder";
+                            clicked => { root.navigate(root.retry-text != "" ? root.retry-path : ""); }
+                        }
                     }
                 }
             }
@@ -450,6 +458,7 @@ component BrowserPane inherits WorkbenchCard {
             font-size: ImGuiFontStyle.body; overflow: elide;
         }
     }
+    @children
     directory-popup := PopupWindow {
         x: 14px; y: 78px; width: root.width - 28px; height: min(330px, max(180px, root.height - 90px));
         close-policy: close-on-click-outside;
@@ -498,6 +507,16 @@ export component FileBrowserWindow inherits Window {
     background: WorkbenchStyle.canvas;
     default-font-size: ImGuiFontStyle.base;
     in property <bool> chinese: true;
+    in property <bool> waiting-for-controller;
+    in property <string> waiting-title;
+    in property <string> waiting-instruction;
+    in property <string> waiting-detail;
+    in property <string> waiting-status;
+    in property <string> still-waiting-text;
+    in property <string> refresh-controller-text;
+    in property <bool> remote-timeout;
+    in property <string> retry-text;
+    in property <string> retry-path;
     in property <string> send-local-text: root.chinese ? "发送到本机" : "Send to local";
     in property <string> send-remote-text: root.chinese ? "发送到远端" : "Send to remote";
     in property <string> clear-completed-text: root.chinese ? "清除已完成" : "Clear completed";
@@ -626,7 +645,7 @@ export component FileBrowserWindow inherits Window {
                 height: 32px; spacing: 12px;
                 Text { text: root.chinese ? "文件传输" : "File transfer"; font-size: ImGuiFontStyle.section-title; font-weight: 600; color: WorkbenchStyle.text; vertical-alignment: center; horizontal-stretch: 1; }
                 Text { text: root.peer-name; color: WorkbenchStyle.muted; vertical-alignment: center; font-size: ImGuiFontStyle.base; overflow: elide; }
-                Rectangle {
+                if !root.waiting-for-controller: Rectangle {
                     width: root.chinese ? 104px : 144px;
                     BrowserButton {
                         y: (parent.height - self.height) / 2;
@@ -667,7 +686,11 @@ export component FileBrowserWindow inherits Window {
                 }
                 remote-pane := BrowserPane {
                     width: (parent.width - 12px) / 2;
-                    horizontal-stretch: 1; chinese: root.chinese; heading: root.chinese ? "远端" : "Remote"; subtitle: root.remote-role; enabled: root.connected;
+                    horizontal-stretch: 1; chinese: root.chinese; heading: root.chinese ? "远端" : "Remote"; subtitle: root.remote-role;
+                    waiting: root.waiting-for-controller;
+                    enabled: root.connected && !root.waiting-for-controller;
+                    retry-text: root.remote-timeout ? root.retry-text : "";
+                    retry-path: root.retry-path;
                     path <=> root.remote-path; status: root.remote-status; error: root.remote-error; busy: root.remote-busy;
                     open-directory-text: root.open-directory-text;
                     open-directory(path) => { root.open-directory(true, path); }
@@ -676,7 +699,8 @@ export component FileBrowserWindow inherits Window {
                     show-hidden: root.remote-hidden; toggle-hidden => { root.toggle-hidden(true); }
                     sort-column: root.remote-sort-column; sort-descending: root.remote-sort-descending;
                     sort(column) => { root.sort(true, column); }
-                    selected-count: root.remote-selected; destination: root.local-selected > 0;
+                    selected-count: root.remote-selected;
+                    destination: root.local-selected > 0 && !root.waiting-for-controller && root.remote-error == "";
                     transfer-ready: root.transfer-ready; selection-revision: root.selection-revision; dragging: root.drag-active; drag-count: root.drag-count;
                     drop-hover: root.drag-active && root.drop-target == 1;
                     navigate(path) => { root.navigate(true, path); } up => { root.up(true); }
@@ -688,6 +712,59 @@ export component FileBrowserWindow inherits Window {
                     drag-move(x, y) => { root.move-drag(x, y); }
                     drag-end => { root.finish-drag(); }
                     drag-cancel => { root.cancel-drag(); }
+                    if root.waiting-for-controller: waiting-pane := VerticalLayout {
+                        private property <bool> checked;
+                        padding: 14px; spacing: 6px;
+                        HorizontalLayout {
+                            height: 24px;
+                            Text { text: remote-pane.heading; font-size: ImGuiFontStyle.prominent; font-weight: 600; color: WorkbenchStyle.text; }
+                            Text { text: root.remote-role; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; horizontal-alignment: right; }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 9px;
+                            Rectangle {
+                                height: 34px;
+                                Text {
+                                    text: FontAwesomeIcons.folder-open; font-family: "Font Awesome 6 Free";
+                                    font-weight: 900; font-size: 28px; horizontal-alignment: center; color: WorkbenchStyle.accent;
+                                }
+                                Rectangle {
+                                    x: parent.width / 2 + 3px; y: 14px; width: 21px; height: 21px;
+                                    background: WorkbenchStyle.surface; border-radius: 10px;
+                                    Text {
+                                        text: FontAwesomeIcons.lock; font-family: "Font Awesome 6 Free"; font-weight: 900;
+                                        font-size: 13px; horizontal-alignment: center; vertical-alignment: center; color: WorkbenchStyle.accent;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.waiting-title; color: WorkbenchStyle.text; font-weight: 600;
+                                font-size: ImGuiFontStyle.prominent; wrap: word-wrap; horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.waiting-instruction; color: WorkbenchStyle.text;
+                                font-size: ImGuiFontStyle.base; wrap: word-wrap; horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.waiting-detail; color: WorkbenchStyle.muted-text;
+                                font-size: ImGuiFontStyle.body; wrap: word-wrap; horizontal-alignment: center;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                BrowserButton {
+                                    width: max(148px, self.content-width); height: 30px; icon: FontAwesomeIcons.rotate;
+                                    text: root.refresh-controller-text; text-size: ImGuiFontStyle.base;
+                                    enabled: root.connected && !root.remote-busy;
+                                    clicked => { waiting-pane.checked = true; root.refresh(true); }
+                                }
+                            }
+                        }
+                        Text {
+                            height: 16px;
+                            text: root.remote-busy ? root.remote-status : waiting-pane.checked ? root.still-waiting-text : "";
+                            color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; horizontal-alignment: center;
+                        }
+                    }
                 }
             }
             WorkbenchCard {
@@ -702,6 +779,8 @@ export component FileBrowserWindow inherits Window {
                                 text: root.path-pending ? (root.chinese ? "按 Enter 打开路径" : "Press Enter to open the path")
                                     : root.drag-active ? (root.chinese ? "松手复制 · Esc 取消" : "Release to copy · Esc to cancel")
                                     : root.notice-error ? root.notice
+                                    : root.waiting-for-controller && root.selected-count == 0 ? root.waiting-status
+                                    : root.remote-error != "" && root.selected-count == 0 ? root.remote-error
                                     : root.selected-count > 0 ? (root.chinese ? "已选 " + root.selected-count + " 项 · " + (root.source-remote ? "远端 → 本机" : "本机 → 远端")
                                         : (root.source-remote ? "Remote → Local" : "Local → Remote") + " · " + root.selected-count + " selected")
                                     : root.notice-visible ? root.notice
@@ -711,7 +790,10 @@ export component FileBrowserWindow inherits Window {
                                 font-size: ImGuiFontStyle.base; font-weight: 400; overflow: elide;
                             }
                             if root.selected-count > 0 && !root.path-pending && !root.drag-active && !root.notice-error: Text {
-                                text: (root.chinese ? "目标：" : "To: ") + (root.source-remote ? root.local-current-path : root.remote-current-path);
+                                text: root.waiting-for-controller ? root.waiting-status
+                                    : root.remote-error != "" ? root.remote-error
+                                    : root.remote-busy ? root.remote-status
+                                    : (root.chinese ? "目标：" : "To: ") + (root.source-remote ? root.local-current-path : root.remote-current-path);
                                 color: WorkbenchStyle.muted;
                                 font-size: ImGuiFontStyle.body; overflow: elide;
                             }
