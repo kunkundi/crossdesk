@@ -16,11 +16,7 @@ namespace crossdesk {
 namespace {
 
 #if USE_CUDA && (defined(__x86_64__) || defined(__amd64__))
-bool HasNvidiaOffloadProvider() {
-  // CUDA availability says nothing about the X server's PRIME topology.
-  // In particular, NVIDIA-0 is a normal display provider, not an offload
-  // GPU screen. Forcing offload in that configuration can render into a GL
-  // buffer successfully while leaving the actual window blank.
+bool HasNvidiaRenderOffloadPair() {
   const char* display_name = std::getenv("DISPLAY");
   if (!display_name || display_name[0] == '\0') return false;
   std::unique_ptr<Display, decltype(&XCloseDisplay)> display(
@@ -37,28 +33,46 @@ bool HasNvidiaOffloadProvider() {
   std::unique_ptr<XRRProviderResources, decltype(&XRRFreeProviderResources)>
       providers(XRRGetProviderResources(display.get(), root),
                 XRRFreeProviderResources);
-  if (!screen || !providers) return false;
+  if (!screen || !providers || !providers->providers) return false;
 
+  // __NV_PRIME_RENDER_OFFLOAD=1 selects the first NVIDIA GPU screen for
+  // the whole process. Avoid guessing which GPU drives a multi-GPU desktop.
+  if (providers->nproviders != 2) {
+    LOG_INFO("X11 RandR provider count: {}", providers->nproviders);
+    return false;
+  }
+  bool modesetting_display = false;
+  bool nvidia_render_only = false;
   for (int i = 0; i < providers->nproviders; ++i) {
     std::unique_ptr<XRRProviderInfo, decltype(&XRRFreeProviderInfo)> provider(
         XRRGetProviderInfo(display.get(), screen.get(), providers->providers[i]),
         XRRFreeProviderInfo);
-    if (!provider || !provider->name) continue;
-    // libXrandr declares XRRProviderInfo::nameLen but never assigns it: the
-    // library fills name and writes the trailing '\0', leaving nameLen as
-    // uninitialized heap memory (see libxrandr src/XrrProvider.c). Reading it
-    // yields garbage such as 66 or 0, which either skips the provider or makes
-    // the digit check stop at the terminator. Use the NUL-terminated string.
+    if (!provider || !provider->name) return false;
+    // libXrandr NUL-terminates name but leaves nameLen uninitialized.
     const std::string_view name(provider->name);
-    // NVIDIA documents offload GPU screens as NVIDIA-G0, NVIDIA-G1, etc.
-    // Their RandR capability mask can be zero, so SourceOffload is not a
-    // reliable test for the proprietary driver's offload support.
+    const auto caps = provider->capabilities;
+    LOG_INFO("X11 RandR provider {}: name={}, capabilities={:#x}, crtcs={}, outputs={}",
+             i, name, caps, provider->ncrtcs, provider->noutputs);
+
+    // When the server reports capabilities, require modesetting to be an
+    // output source. It can also be a sink on an NVIDIA-driven desktop.
+    if (name == "modesetting") {
+      modesetting_display = caps == 0 || (caps & RR_Capability_SourceOutput);
+      continue;
+    }
+
+    // NVIDIA-G* can also drive outputs (Reverse PRIME). A render-only
+    // provider may have zero capabilities, so don't require SourceOffload.
     constexpr std::string_view prefix = "NVIDIA-G";
     if (name.size() > prefix.size() && name.substr(0, prefix.size()) == prefix &&
         name.find_first_not_of("0123456789", prefix.size()) ==
-            std::string_view::npos) return true;
+            std::string_view::npos) {
+      constexpr auto output_caps =
+          RR_Capability_SourceOutput | RR_Capability_SinkOutput;
+      nvidia_render_only = provider->noutputs == 0 && !(caps & output_caps);
+    }
   }
-  return false;
+  return modesetting_display && nvidia_render_only;
 }
 #endif
 
@@ -83,9 +97,9 @@ void ConfigureLinuxCudaGraphics() {
     }
   }
 
-  if (!HasNvidiaOffloadProvider()) {
-    LOG_INFO("Keeping default Linux graphics selection: no NVIDIA PRIME "
-             "offload GPU screen");
+  if (!HasNvidiaRenderOffloadPair()) {
+    LOG_INFO("Keeping default Linux graphics selection: no unambiguous "
+             "NVIDIA PRIME render offload pair");
     return;
   }
   if (!IsCudaDeviceAvailable()) {
