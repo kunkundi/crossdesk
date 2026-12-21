@@ -21000,20 +21000,20 @@
       "he": "כיבוי",
       "vi": "Tắt máy"
     },
-    "知道本机固定连接密码的人可以远程关机或重启。临时密码不可用。": {
-      "zh-Hans": "知道本机固定连接密码的人可以远程关机或重启。临时密码不可用。",
-      "en": "Anyone with this computer’s permanent connection password can shut it down or restart it. Temporary passwords won’t work.",
-      "ru": "Любой, кто знает постоянный пароль подключения, может выключить или перезагрузить этот компьютер. Временные пароли не подходят.",
-      "zh-Hant": "知道本機固定連線密碼的人可以遠端關機或重新啟動。臨時密碼無法使用。",
-      "ja": "このパソコンの固定接続パスワードを知っている人は、リモートでシャットダウンや再起動ができます。一時パスワードは使えません。",
-      "ko": "이 컴퓨터의 고정 연결 비밀번호를 아는 사람은 원격으로 종료하거나 다시 시작할 수 있습니다. 임시 비밀번호는 사용할 수 없습니다.",
-      "de": "Wer das feste Verbindungspasswort kennt, kann diesen Computer herunterfahren oder neu starten. Temporäre Passwörter gelten nicht.",
-      "fr": "Toute personne connaissant le mot de passe de connexion permanent peut éteindre ou redémarrer cet ordinateur. Les mots de passe temporaires ne sont pas acceptés.",
-      "es": "Quien conozca la contraseña de conexión permanente podrá apagar o reiniciar este equipo. Las contraseñas temporales no sirven.",
-      "pt-BR": "Qualquer pessoa com a senha de conexão permanente pode desligar ou reiniciar este computador. Senhas temporárias não funcionam.",
-      "tr": "Kalıcı bağlantı parolasını bilen herkes bu bilgisayarı kapatabilir veya yeniden başlatabilir. Geçici parolalar kullanılamaz.",
-      "he": "כל מי שיודע את סיסמת החיבור הקבועה יכול לכבות את המחשב או להפעיל אותו מחדש. סיסמאות זמניות לא יתקבלו.",
-      "vi": "Bất kỳ ai biết mật khẩu kết nối cố định đều có thể tắt hoặc khởi động lại máy tính này. Không thể dùng mật khẩu tạm thời."
+    "需使用本机固定连接密码，临时密码无效。": {
+      "zh-Hans": "需使用本机固定连接密码，临时密码无效。",
+      "en": "Use the permanent connection password. Temporary passwords won’t work.",
+      "ru": "Доступно всем, кто знает постоянный пароль этого компьютера. Временные пароли не подходят.",
+      "zh-Hant": "知道本機固定密碼的人即可操作。臨時密碼無效。",
+      "ja": "このパソコンの固定パスワードが必要です。一時パスワードは使えません。",
+      "ko": "이 컴퓨터의 고정 비밀번호로만 사용할 수 있습니다. 임시 비밀번호는 사용할 수 없습니다.",
+      "de": "Wer das feste Passwort dieses Computers kennt, kann diese Funktion nutzen. Temporäre Passwörter gelten nicht.",
+      "fr": "Toute personne qui connaît le mot de passe permanent peut utiliser cette fonction. Les mots de passe temporaires sont exclus.",
+      "es": "Cualquier persona con la contraseña permanente de este equipo puede usar esta función. Las contraseñas temporales no sirven.",
+      "pt-BR": "Qualquer pessoa com a senha permanente pode usar este recurso. Senhas temporárias não funcionam.",
+      "tr": "Bu bilgisayarın kalıcı parolasını bilenler kullanabilir. Geçici parolalar geçersizdir.",
+      "he": "כל מי שיודע את הסיסמה הקבועה של המחשב יכול להשתמש בתכונה. סיסמאות זמניות לא יתקבלו.",
+      "vi": "Bất kỳ ai biết mật khẩu cố định của máy này đều có thể thao tác. Mật khẩu tạm thời không dùng được."
     },
     "设备身份已变化，请核实目标设备。": {
       "zh-Hans": "设备身份已变化，请核实目标设备。",
@@ -21509,6 +21509,21 @@
       "tr": "Bekleniyor",
       "he": "בהמתנה",
       "vi": "Đang chờ"
+    },
+    "启用开机自启且服务运行时，登录 Windows 前也可操作。": {
+      "zh-Hans": "启用开机自启且服务运行时，登录 Windows 前也可操作。",
+      "en": "With autostart on and the service running, this also works before Windows sign-in.",
+      "ru": "При включённом автозапуске и работающей службе функция доступна до входа в Windows.",
+      "zh-Hant": "啟用開機自動啟動且服務執行時，登入 Windows 前也可操作。",
+      "ja": "自動起動が有効でサービスが実行中なら、Windows へのサインイン前も操作できます。",
+      "ko": "자동 시작이 켜져 있고 서비스가 실행 중이면 Windows 로그인 전에도 사용할 수 있습니다.",
+      "de": "Bei aktiviertem Autostart und laufendem Dienst auch vor der Windows-Anmeldung verfügbar.",
+      "fr": "Si le démarrage automatique est activé et le service en cours d’exécution, cette fonction est disponible avant la connexion à Windows.",
+      "es": "Con el inicio automático activado y el servicio en ejecución, también funciona antes de iniciar sesión en Windows.",
+      "pt-BR": "Com o início automático ativado e o serviço em execução, também funciona antes do login no Windows.",
+      "tr": "Otomatik başlatma açıkken ve hizmet çalışırken Windows oturumu açılmadan önce de kullanılabilir.",
+      "he": "כשהפעלה אוטומטית פעילה והשירות פועל, התכונה זמינה גם לפני הכניסה ל-Windows.",
+      "vi": "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows."
     }
   },
   "desktop": {
@@ -22246,7 +22261,7 @@
     "电源管理",
     "重启",
     "关机",
-    "知道本机固定连接密码的人可以远程关机或重启。临时密码不可用。",
+    "需使用本机固定连接密码，临时密码无效。",
     "设备身份已变化，请核实目标设备。",
     "已启用「仅允许可信设备控制」。可信设备仍需提供本机固定连接密码。",
     "请先用固定密码直连一次，以确认设备身份。",
@@ -22285,7 +22300,8 @@
     "一次最多选择 32 台设备。",
     "观察超时",
     "已跳过",
-    "正在等待"
+    "正在等待",
+    "启用开机自启且服务运行时，登录 Windows 前也可操作。"
   ],
   "platforms": {
     "desktop": [
@@ -23154,7 +23170,7 @@
       "电源管理",
       "重启",
       "关机",
-      "知道本机固定连接密码的人可以远程关机或重启。临时密码不可用。",
+      "需使用本机固定连接密码，临时密码无效。",
       "设备身份已变化，请核实目标设备。",
       "已启用「仅允许可信设备控制」。可信设备仍需提供本机固定连接密码。",
       "请先用固定密码直连一次，以确认设备身份。",
@@ -23187,7 +23203,8 @@
       "一次最多选择 32 台设备。",
       "观察超时",
       "已跳过",
-      "正在等待"
+      "正在等待",
+      "启用开机自启且服务运行时，登录 Windows 前也可操作。"
     ],
     "android": [
       "主题模式",

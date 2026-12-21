@@ -613,9 +613,15 @@ Anyone with the current permanent connection password can use these actions when
 
 CrossDesk checks signatures automatically and remembers the target’s identity. No manual pairing is needed. For an older IP record without an identity, connect directly once with the permanent password. If the identity changes, verify the target before removing its outdated history entry and connecting again.
 
-ID mode requires both devices online on the same signaling service that supports power routing. Direct mode uses a short encrypted connection on the existing LAN port without a cloud ID. Neither requires an active desktop stream. Supported targets include ordinary Windows desktops and Linux desktops with noninteractive system power permissions. Windows managed hosts, prelogin sessions and macOS targets are unavailable. Mobile devices retain their existing wake functions.
+ID mode requires both devices online on the same signaling service that supports power routing. Direct mode uses a short encrypted connection on the existing LAN port without a cloud ID. Neither requires an active desktop stream. Supported targets include Windows desktops, service-managed Windows hosts and Linux desktops with noninteractive system power permissions. macOS targets are unavailable. Mobile devices retain their existing wake functions.
 
-**Accepted by OS** confirms submission. A network interruption can also make a device go offline and return. Check the device before retrying an unknown result. Optional reconnect after restart makes one attempt after the target disappears and returns with the expected identity. Stopping observation cannot undo a submission.
+On installed Windows builds, **Allow remote shutdown and restart** controls both the desktop app and the background service. With [autostart](#windows-service) enabled and the service online, you can also restart or shut down the computer before Windows sign-in. Turn off the switch and save to disable new requests in both modes. Exiting from the system tray stops the service until you reopen CrossDesk or boot the computer again.
+
+Update the app and service together on the target. If you previously enabled power management only for the desktop, turn it on and save once locally to grant access for the whole computer.
+
+**Accepted by OS** confirms submission. After a restart request, the controller waits for three consecutive offline checks, then three consecutive online checks and a matching device identity before reporting the device back online. If automatic reconnection is enabled, the controller then tries to connect once. A network interruption can cause the same sequence of events.
+
+The controller monitors a restart for up to three minutes. A short outage or an unstable network may cause observation to time out. Check the device before retrying a timed-out or unknown result. Stopping observation cannot undo a submission.
 
 For multiple devices use **DeskHub → More → Power management**. Review skipped devices and entries marked `WoL ?`, which lack a saved local wake adapter. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions. Batch actions do not reconnect automatically.
 

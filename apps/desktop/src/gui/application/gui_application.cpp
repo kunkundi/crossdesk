@@ -1873,7 +1873,7 @@ int GuiApplication::Run(bool login_launch) {
   }
 #endif
   InitializeTrustedDevices(path_manager_->GetConfigPath() / "trusted-devices");
-  if (trusted_devices_ && !managed_host_frontend_ && !unattended_host_)
+  if (trusted_devices_ && !unattended_host_)
     power_.policy.Load(path_manager_->GetConfigPath() / "power", trusted_devices_->PublicKey());
   power_endpoint_ = power_.policy.Ready();
   wake_.Load(path_manager_->GetConfigPath() / "wake");
@@ -7709,8 +7709,12 @@ std::string GuiApplication::PowerServer() const {
 }
 
 bool GuiApplication::LocalPowerSettings() {
-  if (managed_host_frontend_ || unattended_host_ || server_switching_ ||
-      (lan_ && lan_->HasIncomingSession())) return false;
+  if (unattended_host_ || server_switching_ || (lan_ && lan_->HasIncomingSession())) return false;
+#ifdef _WIN32
+  if (managed_host_frontend_ &&
+      (!ManagedPowerReady() || !local_host_status_.values.value("update_idle", false) ||
+       local_status_deadline_ < GetTickCount64() + 13000)) return false;
+#endif
   std::shared_lock lock(connection_status_mutex_);
   return std::none_of(connection_status_.begin(), connection_status_.end(), [](const auto& entry) {
     return entry.second == MiniRtcConnectionConnecting || entry.second == MiniRtcConnectionConnected;
@@ -7718,22 +7722,49 @@ bool GuiApplication::LocalPowerSettings() {
 }
 
 power::Context GuiApplication::PowerContext() {
-  bool allowed = !stopping_ && !server_switching_ && !managed_host_frontend_ &&
-                 !unattended_host_ && power_.policy.Ready() &&
-                 !password_change_pending_ && !credential_recovery_in_progress_;
+  bool allowed = !stopping_ && !server_switching_ && power_endpoint_ && trusted_devices_ &&
+                 !password_change_pending_ && !credential_recovery_in_progress_ &&
+                 (unattended_host_ || power_.policy.Ready());
+  std::function<std::string()> machine_grant;
 #if defined(__linux__) && !defined(__OHOS__)
   allowed = allowed && !HeadlessConsole::Instance().active() &&
             !std::getenv("CROSSDESK_HEADLESS_ACTIVE");
 #endif
 #ifdef _WIN32
-  allowed = allowed && (!shared_identity_ || shared_identity_->OwnsRegistration());
+  if (managed_host_frontend_) allowed = allowed && ManagedPowerReady();
+  if (unattended_host_ && !shared_identity_) allowed = false;
+  if (shared_identity_) {
+    allowed = allowed && (managed_host_frontend_ || shared_identity_->OwnsRegistration());
+    machine_grant = [this]() -> std::string {
+      // Both processes read the same protected grant. Recheck ownership,
+      // service attachment and authorization before every submission.
+      if (!trusted_devices_ || UpdateMaintenanceActive() || settings_.HasPendingPasswordChange())
+        return {};
+      if (managed_host_frontend_ && !ManagedPowerReady()) return {};
+      if (unattended_host_ && (!local_host_ || local_gui_ready_ || local_host_->Connected() ||
+                              !IsUnattendedEnabled() || SharedHostIdentity::GuiPresent())) return {};
+      auto grant = SharedHostIdentity::ReadPowerGrant(trusted_devices_->PublicKey()).value_or("");
+      if (grant.empty() || !local_host_) return grant;
+      return grant + "/" + std::to_string(local_host_->Generation());
+    };
+  }
 #endif
   return {trusted_devices_.get(),
           LanAvailable() ? lan_.get() : nullptr,
           PowerServer(),
           client_id_,
-          [this](const auto& j) { return SendWakeSignal(j); },
+          [this](const power::Json& j) {
+#ifdef _WIN32
+            if (managed_host_frontend_ && power::Field(j, "type") == "power")
+              return SendManagedPower(j);
+#endif
+            return SendWakeSignal(j);
+          },
           [this](const std::string& key) {
+#ifdef _WIN32
+            if (unattended_host_ && (frontend_lan_controller_ || id_router_.HasGuiSessions()))
+              return true;
+#endif
 #if CROSSDESK_HAS_UPDATER
             if (updater_ && updater_->busy()) return true;
 #endif
@@ -7769,14 +7800,15 @@ power::Context GuiApplication::PowerContext() {
               if (session && active(session->file_transfer_)) return true;
             return false;
           },
-          allowed,
+          allowed && !unattended_host_,
           allowed && power::Supported(),
           [this](const power::Endpoint& target) {
             auto current = PowerTarget(target.id);
             return current.Index() == target.Index() && current.pin == target.pin &&
                    PowerControlAllowed(target.id);
           },
-          config_center_->IsTrustedDevicesOnly()};
+          config_center_->IsTrustedDevicesOnly(),
+          std::move(machine_grant)};
 }
 
 power::Endpoint GuiApplication::PowerTarget(const std::string& id) {
@@ -7904,9 +7936,10 @@ void GuiApplication::PowerBatch(const std::string& action) {
       if (!task ||
           power::Field(task->exchange.intent, "request_id") != item.request)
         continue;
-      item.status = task->returned  ? 333
-                    : task->offline ? 335
-                                    : PowerFeedback(task->exchange);
+      item.status = task->returned    ? 333
+                    : task->timed_out ? 353
+                    : task->offline   ? 335
+                                      : PowerFeedback(task->exchange);
       if (task->exchange.Pending()) ++pending;
       running = running || task->exchange.Pending();
     }
@@ -7962,7 +7995,18 @@ void GuiApplication::PowerAction(const std::string& action) {
   auto context = PowerContext();
   auto& policy = power_.policy;
   if (action == "settings") {
-    view.set_master(policy.Enabled());
+    bool enabled = policy.Enabled();
+    view.set_shared_power(false);
+#ifdef _WIN32
+    if (shared_identity_ && context.identity) {
+      view.set_shared_power(true);
+      const auto grant = SharedHostIdentity::ReadPowerGrant(context.identity->PublicKey());
+      enabled = grant && !grant->empty();
+      if (!grant) view.set_feedback(346);
+    }
+#endif
+    view.set_master(enabled);
+    view.set_saved_master(enabled);
     view.set_can_host(context.host);
     view.set_trusted_only(context.trusted_only);
     view.set_device("");
@@ -7972,8 +8016,32 @@ void GuiApplication::PowerAction(const std::string& action) {
   }
   if (action == "apply" && view.get_page() == "settings") {
     const bool local = LocalPowerSettings();
-    if (!context.host || !policy.SetEnabled(view.get_master(), local)) {
-      view.set_feedback(local ? 346 : 338);
+    if (!context.host || !context.identity) {
+      view.set_feedback(332);
+      return;
+    }
+    const bool enable = view.get_master();
+    if (enable && !local) {
+      view.set_feedback(338);
+      return;
+    }
+    bool saved = false;
+#ifdef _WIN32
+    if (shared_identity_) {
+      // Clear legacy desktop consent before opting in. On opt-out, revoke
+      // the shared grant first even if the legacy policy cannot be written.
+      const auto owner = context.identity->PublicKey();
+      if (enable)
+        saved = policy.SetEnabled(false, local) && SharedHostIdentity::SetPowerEnabled(owner, true);
+      else
+        saved = SharedHostIdentity::SetPowerEnabled(owner, false) && policy.SetEnabled(false, local);
+    } else
+#endif
+    {
+      saved = policy.SetEnabled(enable, local);
+    }
+    if (!saved) {
+      view.set_feedback(346);
       return;
     }
     view.set_opened(false);
@@ -8085,8 +8153,8 @@ void GuiApplication::TickPower() {
   view.set_can_cancel(task->exchange.Pending() && !task->exchange.Committed());
   view.set_watching(task->watching);
   view.set_observation(task->returned   ? 333
-                       : task->offline  ? 335
                        : task->timed_out ? 353
+                       : task->offline   ? 335
                        : task->watching ? 334
                                         : 0);
 }

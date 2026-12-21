@@ -446,6 +446,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Accessed only by the serialized remote input worker.
   std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
+  // GUI thread only. A replacement pipe or signaling login invalidates pending work.
+  uint64_t power_pipe_generation_ = 0, power_host_epoch_ = 0;
+  std::string power_host_channel_;
+  bool ManagedPowerReady() const;
+  bool SendManagedPower(const power::Json& message);
+  void SyncManagedPower();
   std::atomic<bool> local_gui_ready_{false};
   // The service relays clipboard writes to the attached user's desktop.
   std::atomic<bool> frontend_clipboard_sync_{false};

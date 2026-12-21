@@ -43,6 +43,9 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
   if (!apartment.ready()) return 1;
   config_center_ = std::make_unique<ConfigCenter>(shared_identity_->CachePath() / "config.ini");
   InitializeTrustedDevices(shared_identity_->TrustedDevicesPath());
+  // The registration belongs to this host even when the GUI is attached.
+  // Advertising the protocol does not opt the machine into unattended power.
+  power_endpoint_ = trusted_devices_ != nullptr;
   if (config_center_->SetPrivacyScreen(false) != 0 ||
       config_center_->SetSaveRemotePreviews(false) != 0)
     return 1;
@@ -88,6 +91,7 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
       }
     }
     TickLan();
+    if (power_endpoint_) power_.Tick(PowerContext());
     if (IdConnectionsAllowed() && !HasRegistration() && now >= next_peer_attempt) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();

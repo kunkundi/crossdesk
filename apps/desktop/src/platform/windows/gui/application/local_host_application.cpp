@@ -148,6 +148,41 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   return user_stream || user_control;
 }
 
+bool GuiRuntime::ManagedPowerReady() const {
+  const auto& snapshot = local_host_status_;
+  const auto& status = snapshot.values;
+  return managed_host_frontend_ && local_host_ && local_host_->Connected() &&
+         power_pipe_generation_ == local_host_->Generation() &&
+         local_status_deadline_ > GetTickCount64() &&
+         status.value("power_supported", false) && !status.value("server_switching", true) &&
+         !status.value("update_maintenance", true) && !status.value("password_pending", true) &&
+         !snapshot.config_dirty && !snapshot.trusted_dirty && !snapshot.identity_dirty &&
+         !snapshot.controllers_dirty && pending_local_config_.is_null() &&
+         status.value("server_key", "") == config_center_->ActiveServer().Key();
+}
+
+void GuiRuntime::SyncManagedPower() {
+  // Reset on IPC replacement as well as on a fresh login to the same server.
+  const auto& status = local_host_status_.values;
+  const auto pipe = local_host_ && local_host_->Connected() && !status.empty()
+                        ? local_host_->Generation() : uint64_t{};
+  const auto epoch = status.value("power_epoch", uint64_t{});
+  auto channel = status.value("online", false) ? status.value("power_channel", "") : std::string{};
+  if (pipe == power_pipe_generation_ && epoch == power_host_epoch_ && channel == power_host_channel_)
+    return;
+  power_pipe_generation_ = pipe;
+  power_host_epoch_ = epoch;
+  power_host_channel_ = std::move(channel);
+  power_.Registered(power_host_channel_);
+}
+
+bool GuiRuntime::SendManagedPower(const Json& message) {
+  if (!ManagedPowerReady() || !IdConnectionsAllowed() || !signal_connected_ ||
+      !power::Hex(power_host_channel_)) return false;
+  return local_host_->Send({{"op", "power_signal"}, {"epoch", power_host_epoch_},
+                            {"message", message.dump()}}, power_pipe_generation_);
+}
+
 void GuiRuntime::PublishLocalHostStatus() {
   if (!local_host_ || !local_gui_ready_) return;
   Json controllers = Json::object();
@@ -185,6 +220,10 @@ void GuiRuntime::PublishLocalHostStatus() {
       {"password_pending", password_pending || settings_.HasPendingPasswordChange()}, {"identity_rejected", CanRegisterDevice()}};
   // Read the lock before checking the routes. Once locked, new ID and LAN
   // sessions cannot enter the service while the GUI exits for installation.
+  const auto [power_epoch, channel] = power_.Registration();
+  status["power_supported"] = power_endpoint_.load();
+  status["power_epoch"] = power_epoch;
+  status["power_channel"] = channel;
   status["update_maintenance"] = UpdateMaintenanceActive();
   status["update_idle"] = !HasActiveSession() && !password_pending && !server_switching_;
   // Settings/trust mutations invalidate this profile; reattachment sends a
@@ -357,6 +396,7 @@ void GuiApplication::TickLocalHost() {
             (managed_host_frontend_ || server_switch_.request))
           FinishServerSwitch(SwitchState::Failed);
         local_host_status_.Reset();
+        if (managed_host_frontend_) SyncManagedPower();
         local_host_profile_dirty_ = true;
       }
       if (unattended_host_) {
@@ -506,6 +546,19 @@ void GuiApplication::TickLocalHost() {
               }
             }
           }
+        } else if (op == "power_signal") {
+          // GUI frames can only travel out to the registration server. Never
+          // feed an IPC request to the local privileged command handler.
+          const auto [epoch, channel] = power_.Registration();
+          if (!power_endpoint_ || !trusted_devices_ || !local_gui_ready_ ||
+              !local_host_->Connected() || generation != local_host_->Generation() ||
+              !IdConnectionsAllowed() ||
+              !signal_connected_ || !HasRegistration() || server_switching_ ||
+              message.at("epoch") != epoch || !power::Hex(channel)) continue;
+          const auto& text = message.at("message").get_ref<const std::string&>();
+          const auto frame = power::Parse(text);
+          if (power::ToSignalServer(frame, channel, client_id_, trusted_devices_->PublicKey()))
+            SendRegistrationMessage(text.data(), text.size());
         } else if (op == "signal") {
           const auto text = message.at("message").get<std::string>();
           const auto request = Json::parse(text, nullptr, false);
@@ -832,6 +885,11 @@ void GuiApplication::TickLocalHost() {
               LOG_ERROR("Cannot save the host trusted device list: {}", failure.what());
           }
         }
+        SyncManagedPower();
+      } else if (op == "power_signal") {
+        if (ManagedPowerReady() && signal_connected_ && generation == power_pipe_generation_ &&
+            power::Hex(power_host_channel_) && message.at("epoch") == power_host_epoch_)
+          power_.Receive(power::Parse(message.at("message").get_ref<const std::string&>()));
       } else if (op == "microphone_pcm") {
         const auto id = message.at("id").get<std::string>();
         {

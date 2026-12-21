@@ -1,10 +1,28 @@
 #include "runtime/power_manager.h"
 
 #include "network/lan/lan_session_manager.h"
+#include "runtime/device_presence_request.h"
 
 namespace crossdesk::power {
 using namespace std::chrono_literals;
 namespace {
+// During Windows shutdown the host can log in again before the OS exits.
+// Require separate, consecutive observations in both directions. An ID
+// observation is consumed by older servers on the first same-key login,
+// so reserve that check until the target has stayed online.
+constexpr auto kProbeInterval = 3s;
+constexpr int kStableSamples = 3;
+
+bool SampleReboot(Task& t, bool online) {
+  if (!online) {
+    t.hits = 0;
+    if (++t.misses >= kStableSamples) t.offline = true;
+    return false;
+  }
+  t.misses = 0;
+  return t.offline && ++t.hits >= kStableSamples;
+}
+
 void Lost(Task& t, const std::string& reason) {
   auto& x = t.exchange;
   if (x.Pending()) {
@@ -15,10 +33,33 @@ void Lost(Task& t, const std::string& reason) {
 }
 }  // namespace
 
+bool ToSignalServer(const Json& j, const std::string& channel,
+                    const std::string& self, const std::string& public_key) {
+  const auto op = Field(j, "op");
+  if (op == "open" || op == "resolve")
+    return Initial(j, false) && j.at("channel") == channel &&
+           j.at("source") == self && j.at("source_key") == public_key;
+  if (op == "cancel" && Exact(j, {})) return true;
+  if (!Hex(Field(j, "route_id"))) return false;
+  if (op == "observe" || op == "cancel") return Exact(j, {"route_id"});
+  if (op == "authorize")
+    return Exact(j, {"route_id", "intent_sig"}) && Hex(Field(j, "intent_sig"), 128);
+  if (op == "commit")
+    return Exact(j, {"route_id", "commit_sig"}) && Hex(Field(j, "commit_sig"), 128);
+  if (op == "challenge")
+    return Exact(j, {"route_id", "nonce", "host_sig"}) &&
+           Hex(Field(j, "nonce")) && Hex(Field(j, "host_sig"), 128);
+  return ValidStatus(j);
+}
+
 void Manager::Registered(std::string channel) {
   std::lock_guard lock(mutex_);
   pending_channel_ = std::move(channel);
   ++generation_;
+}
+std::pair<uint64_t, std::string> Manager::Registration() {
+  std::lock_guard lock(mutex_);
+  return {generation_.load(), pending_channel_};
 }
 void Manager::Receive(Json message, Socket socket) {
   std::lock_guard lock(mutex_);
@@ -29,9 +70,11 @@ void Manager::Receive(Json message, Socket socket) {
 void Manager::Closed(const Socket& s) {
   for (auto& [_, t] : tasks_)
     if (s == t.socket && t.watching) {
+      const bool reboot = t.exchange.intent.at("action") == "reboot";
+      if (reboot) t.next = Clock::now() + kProbeInterval;
       if (s->error.empty()) {
-        if (t.offline) t.returned = true;
-        t.misses = 0;
+        if (reboot) t.returned = SampleReboot(t, true);
+        else t.misses = 0;
       } else if (s->error.starts_with("HostKeyChanged") ||
                  s->error == "InvalidCertificate" ||
                  s->error == "FingerprintMissing") {
@@ -40,10 +83,11 @@ void Manager::Closed(const Socket& s) {
                  s->error == "ConnectionTimeout" || s->error == "Timeout" ||
                  s->error == "ConnectionFailed" ||
                  s->error.starts_with("ConnectionFailed:")) {
-        if (++t.misses >= 2) t.offline = true;
+        if (reboot) SampleReboot(t, false);
+        else if (++t.misses >= 2) t.offline = true;
       } else {
         // DNS, interface and protocol failures are not evidence of a reboot.
-        t.misses = 0;
+        t.misses = t.hits = 0;
         t.automatic = false;
       }
       t.socket.reset();
@@ -80,8 +124,13 @@ std::string Manager::Check(const Context& c, const Request& r) const {
               c.network->identity().fingerprint() != Field(m, "channel"))
            : m.at("channel") != channel_))
     return "identity_changed";
-  if (!policy.Enabled()) return "power_disabled";
-  if (policy.Revision() != r.revision) return "denied";
+  if (c.machine_grant) {
+    if (r.machine_grant.empty()) return "power_disabled";
+    if (c.machine_grant() != r.machine_grant) return "denied";
+  } else {
+    if (!policy.Enabled()) return "power_disabled";
+    if (!r.machine_grant.empty() || policy.Revision() != r.revision) return "denied";
+  }
   if (c.trusted_only && !c.identity->Contains(key)) return "trust_required";
   if (executing_ || Clock::now() < cooldown_ || c.busy(key)) return "busy";
   return {};
@@ -118,7 +167,8 @@ void Manager::Host(const Context& c, Envelope e) {
                                          Field(j, "intent_sig")))
       return;
     auto key = Field(j, "source_key") + req;
-    Request r{std::move(e), route, {}, policy.Revision(), now + 10s};
+    Request r{std::move(e), route, {}, policy.Revision(),
+              c.machine_grant ? c.machine_grant() : std::string{}, now + 10s};
     auto code = Check(c, r);
     if (challenges_.size() >= 2 || consumed_.size() >= 256 ||
         consumed_.contains(key))
@@ -268,6 +318,24 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
     const auto& j = e.message;
     const auto op = Field(j, "op");
     if (!e.socket && e.epoch != epoch_) continue;
+    if (!e.socket && Field(j, "type") == "presence") {
+      const auto devices = j.find("devices");
+      if (!Version(j, "power_v") || Field(j, "power_instance") != channel_ ||
+          devices == j.end() || !devices->is_array() || devices->size() != 1)
+        continue;
+      const auto& device = devices->front();
+      auto it = tasks_.find(Field(device, "id"));
+      if (it == tasks_.end() || !device.contains("online") ||
+          !device.at("online").is_boolean()) continue;
+      auto& t = it->second;
+      if (!t.watching || t.epoch != e.epoch || now >= t.deadline || now >= t.next ||
+          t.probe.empty() || Field(j, "probe_id") != t.probe)
+        continue;
+      t.probe.clear();
+      const bool stable = SampleReboot(t, device.at("online").get<bool>());
+      t.next = stable ? now : now + kProbeInterval;
+      continue;
+    }
     if (!e.socket && op == "cancel" && Exact(j, {"route_id"})) {
       auto found = challenges_.find(Field(j, "route_id"));
       if (found != challenges_.end() && !found->second.origin.socket &&
@@ -294,10 +362,16 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
       if (t.watching) {
         if (!e.socket && op == "observed" && Exact(j, {"route_id", "state"}) &&
             Field(j, "route_id") == x.route) {
-          if (Field(j, "state") == "offline") t.offline = true;
-          if (Field(j, "state") == "online_same_key" &&
-              x.intent.at("action") == "reboot")
+          if (x.intent.at("action") == "reboot" && (!t.confirming || now >= t.next))
+            continue;
+          if (Field(j, "state") == "offline") {
+            t.offline = true;
+            t.confirming = false;
+            t.hits = 0;
+          } else if (Field(j, "state") == "online_same_key" &&
+                     x.intent.at("action") == "reboot") {
             t.returned = true;
+          }
         }
         continue;
       }
@@ -339,7 +413,7 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
       if (x.state == "submitted" && !t.stopped) {
         t.watching = true;
         t.deadline = now + (x.intent.at("action") == "reboot" ? 180s : 60s);
-        t.next = now + 3s;
+        t.next = now + kProbeInterval;
       }
     }
   }
@@ -364,14 +438,26 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
         if (t.automatic && t.returned) connect.push_back(t.endpoint);
         t.automatic = false;
       } else if (now >= t.next && !t.socket) {
-        t.next = now + (t.endpoint.Lan() ? 3s : 5s);
+        t.next = now + (t.endpoint.Lan() ? kProbeInterval : 5s);
         try {
           if (t.endpoint.Lan())
             t.socket = c.network->ConnectPower(
                 t.endpoint.address, t.endpoint.port, t.endpoint.pin, nullptr);
-          else
-            c.send(Frame("observe", Field(t.exchange.intent, "request_id"),
-                         t.exchange.route));
+          else if (t.exchange.intent.at("action") == "reboot" &&
+                   t.hits < kStableSamples) {
+            // A missing or late response cannot count as a sample.
+            if (!t.probe.empty()) t.misses = t.hits = 0;
+            t.confirming = false;
+            t.probe = TrustedDevices::Nonce();
+            auto probe = BuildDevicePresenceRequest(c.self, {t.endpoint.id}, false);
+            probe["power_v"] = 1;
+            probe["probe_id"] = t.probe;
+            c.send(probe);
+          } else {
+            t.hits = 0;
+            t.confirming = c.send(Frame("observe", Field(t.exchange.intent, "request_id"),
+                                        t.exchange.route));
+          }
         } catch (...) {
           Lost(t, "unavailable");
         }

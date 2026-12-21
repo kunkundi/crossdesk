@@ -221,9 +221,31 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
        (type == "device_invite" && handler->viewer_target_.empty())))
     runtime->local_host_->Send({{"op", "signal"}, {"message", s}});
 #endif
+  if (type == "presence" && j.contains("probe_id") && j.contains("power_v")) {
+    // Power probes must not satisfy a normal desktop connection's presence check.
+    if (!runtime->unattended_host_ && handler->viewer_target_.empty() &&
+        runtime->power_endpoint_ && power::Hex(power::Field(j, "probe_id")))
+      runtime->power_.Receive(std::move(j));
+    return;
+  }
   if (type == "power") {
-    if (handler->viewer_target_.empty() && runtime->power_endpoint_)
-      runtime->power_.Receive(power::Parse(s));
+    if (!handler->viewer_target_.empty() || !runtime->power_endpoint_) return;
+    auto frame = power::Parse(s);
+    if (!frame.is_object()) return;
+#ifdef _WIN32
+    if (runtime->unattended_host_ && runtime->local_host_) {
+      auto& pipe = *runtime->local_host_;
+      const auto generation = pipe.Generation();
+      if (pipe.Connected()) {
+        // One owner per request. Never fall back to SYSTEM on a failed relay.
+        const auto [epoch, channel] = runtime->power_.Registration();
+        if (power::Hex(channel) && runtime->local_gui_ready_)
+          pipe.Send({{"op", "power_signal"}, {"epoch", epoch}, {"message", s}}, generation);
+        return;
+      }
+    }
+#endif
+    runtime->power_.Receive(std::move(frame));
     return;
   }
   if (type == "wake_device_dispatch" || type == "wake_device_result") {

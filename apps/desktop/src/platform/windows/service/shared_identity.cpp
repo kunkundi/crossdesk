@@ -16,6 +16,7 @@
 namespace crossdesk {
 namespace {
 using Json = nlohmann::json;
+constexpr wchar_t kPowerGrant[] = L"unattended-power.json";
 constexpr wchar_t kSnapshot[] = L"shared-identity.json";
 constexpr wchar_t kGuiOwner[] = L"gui-owner.json";
 
@@ -320,6 +321,44 @@ void SharedHostIdentity::PrepareLanProfile(const std::filesystem::path& source) 
   if (Configured() && std::filesystem::exists(directory / L"identity.json")) return;
   for (const char* name : {"certificate.pem", "private-key.pem", "password-key", "identity.json"})
     WriteLanFile(directory / name, private_file::Read(source / name));
+}
+
+std::optional<std::string> SharedHostIdentity::ReadPowerGrant(const std::string& owner) {
+  try {
+    if (!PrepareUnattendedDirectory(false) || owner.size() != 64) return std::nullopt;
+    const auto path = UnattendedDataPath() / kPowerGrant;
+    if (std::filesystem::symlink_status(path).type() == std::filesystem::file_type::not_found)
+      return std::string{};
+    const auto j = Json::parse(Read(path, 1024));
+    if (!j.is_object() || j.size() != 3 || j.at("version") != 1 ||
+        !j.at("owner").is_string() || !j.at("grant").is_string())
+      return std::nullopt;
+    // A changed device identity must be explicitly authorized again.
+    if (j.at("owner") != owner) return std::string{};
+    const auto grant = j.at("grant").get<std::string>();
+    if (!grant.empty() && Unhex(grant).size() != 32) return std::nullopt;
+    return grant;
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+bool SharedHostIdentity::SetPowerEnabled(const std::string& owner, bool enabled) {
+  try {
+    if (!IsAdministratorProcess() || IsLocalSystemProcess() || !PrepareUnattendedDirectory(false) ||
+        Unhex(owner).size() != 32) return false;
+    std::string grant;
+    if (enabled) {
+      // Changing the grant invalidates a challenge even if the switch is turned back on.
+      std::string nonce(32, '\0');
+      if (RAND_bytes(reinterpret_cast<unsigned char*>(nonce.data()), 32) != 1) return false;
+      grant = Hex(nonce);
+    }
+    WriteMachine(kPowerGrant, Json{{"version", 1}, {"owner", owner}, {"grant", grant}}.dump());
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 bool SharedHostIdentity::GuiPresent(bool* owns_registration) {

@@ -29,6 +29,11 @@ class SessionManager;
 namespace crossdesk::power {
 using Socket = std::shared_ptr<lan::Session>;
 using Clock = std::chrono::steady_clock;
+// Allowlist for the GUI-to-service relay. Only messages destined for
+// the ID signaling server may leave the authenticated local pipe.
+bool ToSignalServer(const Json& frame, const std::string& channel,
+                    const std::string& self, const std::string& public_key);
+
 struct Context {
   TrustedDevices* identity;
   lan::SessionManager* network;
@@ -39,6 +44,9 @@ struct Context {
   // Optional controller-side veto during a pending exchange.
   std::function<bool(const Endpoint&)> current_target{};
   bool trusted_only = false;
+  // A service installation shares one grant across its desktop and host.
+  // It must remain nonempty and unchanged through the final check.
+  std::function<std::string()> machine_grant{};
 };
 using BatchKeys = std::shared_ptr<std::set<std::string>>;
 struct Task {
@@ -51,7 +59,9 @@ struct Task {
   Clock::time_point deadline, next;
   bool stopped = false, watching = false, automatic = false, offline = false,
        returned = false, timed_out = false, resumed = false;
-  int misses = 0;
+  std::string probe;
+  int misses = 0, hits = 0;
+  bool confirming = false;
   bool Active() const { return exchange.Pending() || watching; }
 };
 
@@ -62,6 +72,7 @@ class Manager {
   explicit Manager(Result (*submit)(bool) = Submit) : submit_(submit) {}
   Policy policy;
   void Registered(std::string channel);
+  std::pair<uint64_t, std::string> Registration();
   void Receive(Json message, Socket socket = {});
   void Closed(const Socket& socket);
   bool Available(const Context& c, const Endpoint& e) const;
@@ -81,6 +92,7 @@ class Manager {
     Envelope origin;
     std::string route, nonce;
     uint64_t revision;
+    std::string machine_grant;
     Clock::time_point expires;
   };
   void Host(const Context& c, Envelope incoming);
