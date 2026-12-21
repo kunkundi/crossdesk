@@ -43,6 +43,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   bool SupportsTextInput() const override;
   int SendTextCommand(const std::string& text) override;
   int SendTextCommand(const std::string& text, const TextInputContext& context) override;
+  bool NeedsKeyRepeatRelease();
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false);

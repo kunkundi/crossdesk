@@ -1330,6 +1330,13 @@ bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,
                                    key_code, is_down, scan_code, extended) == 0;
 }
 
+#if defined(__linux__) && !defined(__OHOS__)
+bool SessionDeviceManager::NeedsKeyRepeatRelease() const {
+  auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_);
+  return capture && capture->NeedsKeyRepeatRelease();
+}
+#endif
+
 #ifdef __APPLE__
 bool SessionDeviceManager::SendMacKeyboardCommand(const KeyboardKey& key, bool down,
                                                   uint64_t modifiers) {

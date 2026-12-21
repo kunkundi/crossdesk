@@ -825,7 +825,25 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
   }
   state.packet.Reset();
 #endif
-#ifdef __APPLE__
+#if defined(__linux__) && !defined(__OHOS__)
+  // Only an explicit down from the same peer can repeat a press. Heartbeats
+  // reconcile held keys separately and must never generate extra keystrokes.
+  if (is_down && !IsKeyboardModifier(key.key_code) &&
+      !IsKeyboardLock(key.key_code)) {
+    const auto held = state.pressed_keys.find(key.Id());
+    if (held != state.pressed_keys.end() &&
+        owner_.devices_.NeedsKeyRepeatRelease()) {
+      const auto& previous = held->second;
+      if (!InjectRemoteKey(previous.key_code, false, previous.scan_code,
+                           previous.extended)) {
+        state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
+        return InputOutcome::failed;
+      }
+      // If the new down fails, the next heartbeat can restore the press.
+      state.pressed_keys.erase(held);
+    }
+  }
+#elif defined(__APPLE__)
   // macOS toggles its HID lock explicitly. Deduplicate against this peer's
   // reconciled keys, which are also cleared on disconnect.
   if (key.key_code == kVkCapsLock &&

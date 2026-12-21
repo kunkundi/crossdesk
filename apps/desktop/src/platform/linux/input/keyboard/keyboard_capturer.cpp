@@ -533,6 +533,17 @@ bool PlatformKeyboardCapturer::UseWaylandPortal() {
   return use_wayland_portal_;
 }
 
+bool PlatformKeyboardCapturer::NeedsKeyRepeatRelease() {
+  if (!display_ || IsWaylandSession()) return false;
+
+  // xorgxrdp can turn off core auto-repeat after the session starts. XTEST
+  // presses of an already held key then produce no new application event.
+  std::lock_guard<std::mutex> lock(x11_injection_mutex_);
+  XKeyboardState state{};
+  return x11_xtest_available_ && XGetKeyboardControl(display_, &state) &&
+         state.global_auto_repeat == AutoRepeatModeOff;
+}
+
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
   // Unicode packets are handled per peer before physical keyboard injection.

@@ -140,6 +140,9 @@ public:
   void PushAudio(const std::string& remote_id, const char *data, size_t size);
 
   bool SupportsTextInput() const;
+#if defined(__linux__) && !defined(__OHOS__)
+  bool NeedsKeyRepeatRelease() const;
+#endif
 #ifdef __APPLE__
   bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
   bool SendMacKeyboardCommand(const KeyboardKey& key, bool down, uint64_t modifiers);
