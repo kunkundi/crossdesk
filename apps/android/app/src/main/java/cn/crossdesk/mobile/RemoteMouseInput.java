@@ -1,5 +1,6 @@
 package cn.crossdesk.mobile;
 
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,9 +33,11 @@ final class RemoteMouseInput {
                 | (!backButtonDevices.isEmpty() ? 2 : 0)
                 | (hoverMiddleDevices.containsValue(true) ? 4 : 0);
     }
-    static boolean isRightButtonBack(KeyEvent event) {
-        // Linux BTN_RIGHT distinguishes the physical right button from a mouse's Back button.
-        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getScanCode() == 0x111;
+    static boolean isMouseBack(KeyEvent event) {
+        // Android TV firmwares may turn the pointer's secondary and side buttons into KEYCODE_BACK
+        // inside the framework, which drops the scan code but keeps the device id and the MOUSE
+        // source. That still separates the mouse from a remote control or an external keyboard.
+        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE);
     }
     void backButtonDown(int device, int repeat) {
         if (repeat != 0) return;
