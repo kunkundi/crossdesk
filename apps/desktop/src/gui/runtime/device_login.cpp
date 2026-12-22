@@ -1,6 +1,5 @@
 #include "runtime/device_login.h"
 
-#include <algorithm>
 #include <power_protocol.h>
 #include <cstring>
 
@@ -42,9 +41,6 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
     if (!identity || phase_ != Phase::AwaitingChallenge || message.at("device_key_version") != 1 ||
         message.at("user_id") != request_.at("user_id")) return -1;
     const auto nonce = message.at("nonce").get<std::string>();
-    if (nonce.size() != 64 || !std::all_of(nonce.begin(), nonce.end(),
-        [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
-      return -1;
     const auto id = request_.at("user_id").get<std::string>();
     auto reply = request_;
     used_password_ = message.at("password_required").get<bool>();
@@ -52,10 +48,10 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
       if (id.empty() || id.rfind("C-", 0) == 0 || password_.empty()) return -1;
       reply["user_id"] = id + "@" + password_;
     }
-    const auto transcript = nlohmann::json::array(
-        {"crossdesk.device-login.v1", id, identity->PublicKey(), nonce}).dump();
+    const auto signature = identity->SignLogin(id, nonce);
+    if (signature.empty()) return -1;
     reply["device_key"]["nonce"] = nonce;
-    reply["device_key"]["signature"] = identity->Sign(transcript);
+    reply["device_key"]["signature"] = signature;
     phase_ = Phase::AwaitingResult;
     password_.clear();
     return output(reply);

@@ -398,11 +398,27 @@ class ClipboardApartment {
   void Clear() {
     // Wake a rendering GetData before sending work to its STA.
     if (offer_) offer_->Cancel();
+    if (cached_change_ && OpenClipboard(window_)) {
+      if (Clipboard::ChangeCount() == *cached_change_) EmptyClipboard();
+      CloseClipboard();
+    }
+    cached_change_.reset();
     if (window_) SendMessageW(window_, WM_APP + 1, 0, 0);
     offer_.reset();
   }
   bool Owns(const std::shared_ptr<ClipboardFilePromise>& offer) const {
-    return offer_ == offer && GetClipboardOwner() == owner_;
+    return offer_ == offer && (cached_change_ ? Clipboard::ChangeCount() == *cached_change_
+                                              : GetClipboardOwner() == owner_);
+  }
+  bool Publish(const std::shared_ptr<ClipboardFilePromise>& offer,
+               const std::vector<std::string>& paths) {
+    const auto sequence = Clipboard::ChangeCount();
+    if (!Owns(offer)) return false;
+    if (cached_change_) return true;
+    uint64_t written = 0;
+    if (!Clipboard::SetFiles(paths, sequence, written)) return false;
+    cached_change_ = written;
+    return true;
   }
 
  private:
@@ -444,11 +460,34 @@ class ClipboardApartment {
   std::condition_variable wake_;
   bool ready_ = false;
   HWND owner_ = nullptr;
+  std::optional<uint64_t> cached_change_;
   std::shared_ptr<ClipboardFilePromise> offer_;  // UI thread only.
 };
 std::unique_ptr<ClipboardApartment> apartment;
 
 }  // namespace
+
+Clipboard::FilePasteTarget Clipboard::CaptureFilePasteTarget() {
+  const HWND window = GetForegroundWindow();
+  if (!window) return {};
+  wchar_t name[128]{};
+  if (!GetClassNameW(window, name, 128)) return {};
+  const std::wstring_view type(name);
+  if (type == L"CabinetWClass" || type == L"ExploreWClass" ||
+      type == L"Progman" || type == L"WorkerW") return {true, {}};
+  GUITHREADINFO info{sizeof(GUITHREADINFO)};
+  if (!GetGUIThreadInfo(0, &info) || info.hwndActive != window) return {};
+  return {false, [window, focus = info.hwndFocus] {
+    GUITHREADINFO current{sizeof(GUITHREADINFO)};
+    return GetForegroundWindow() == window && GetGUIThreadInfo(0, &current) &&
+           current.hwndActive == window && current.hwndFocus == focus;
+  }};
+}
+
+bool Clipboard::PublishCachedFiles(const std::shared_ptr<ClipboardFilePromise>& offer,
+                                   const std::vector<std::string>& paths) {
+  return apartment && apartment->Publish(offer, paths);
+}
 
 bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOfferError* error) {
   if (error) *error = FileOfferError::PublishFailed;

@@ -1,6 +1,7 @@
 #include "clipboard.h"
 
 #include <AppKit/AppKit.h>
+#include <ApplicationServices/ApplicationServices.h>
 #include <CoreServices/CoreServices.h>
 #include <copyfile.h>
 #include <fcntl.h>
@@ -65,6 +66,7 @@ struct EventContext {
 
 struct NativeOffer {
   std::shared_ptr<ClipboardFilePromise> offer;
+  bool cached = false;
   CrossDeskImageProvider* provider = nil;
   std::shared_ptr<PasteState> state;
   FSEventStreamRef stream = nullptr;
@@ -192,7 +194,78 @@ void ObservePaste(const std::shared_ptr<PasteState>& state, const char* value) {
   }).detach();
 }
 
+// Compare the actual focused window and control, even for two chats in one
+// process. Some applications expose only the window through accessibility.
+std::shared_ptr<const void> FocusedElement(pid_t pid, CFStringRef attribute) {
+  auto app = AXUIElementCreateApplication(pid);
+  if (!app) return {};
+  AXUIElementSetMessagingTimeout(app, 0.05f);
+  CFTypeRef value = nullptr;
+  AXUIElementCopyAttributeValue(app, attribute, &value);
+  CFRelease(app);
+  return value ? std::shared_ptr<const void>(value, CFRelease) : nullptr;
+}
+
+// Some custom chat UIs do not expose an AX window. Use the frontmost normal
+// window of the application, never just the PID shared by all of its windows.
+CGWindowID FrontWindow(pid_t pid) {
+  CFArrayRef list = CGWindowListCopyWindowInfo(
+      kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+  if (!list) return kCGNullWindowID;
+  CGWindowID result = kCGNullWindowID;
+  for (NSDictionary* item in (__bridge NSArray*)list) {
+    if ([item[(__bridge NSString*)kCGWindowOwnerPID] intValue] != pid ||
+        [item[(__bridge NSString*)kCGWindowLayer] intValue] != 0) continue;
+    result = [item[(__bridge NSString*)kCGWindowNumber] unsignedIntValue];
+    break;
+  }
+  CFRelease(list);
+  return result;
+}
+
 }  // namespace
+
+Clipboard::FilePasteTarget Clipboard::CaptureFilePasteTarget() {
+  @autoreleasepool {
+    auto* app = NSWorkspace.sharedWorkspace.frontmostApplication;
+    if ([app.bundleIdentifier isEqualToString:@"com.apple.finder"]) return {true, {}};
+    const pid_t pid = app.processIdentifier;
+    if (pid <= 0 || pid == getpid()) return {};
+    auto window = FocusedElement(pid, kAXFocusedWindowAttribute);
+    if (!window) {
+      const auto id = FrontWindow(pid);
+      if (!id) return {};
+      return {false, [pid, id] {
+        @autoreleasepool {
+          return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid &&
+                 FrontWindow(pid) == id;
+        }
+      }};
+    }
+    auto focus = FocusedElement(pid, kAXFocusedUIElementAttribute);
+    return {false, [pid, window, focus] {
+      @autoreleasepool {
+        if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
+        auto current = FocusedElement(pid, kAXFocusedWindowAttribute);
+        if (!current || !CFEqual(window.get(), current.get())) return false;
+        if (!focus) return true;
+        current = FocusedElement(pid, kAXFocusedUIElementAttribute);
+        return current && CFEqual(focus.get(), current.get());
+      }
+    }};
+  }
+}
+
+bool Clipboard::PublishCachedFiles(const std::shared_ptr<ClipboardFilePromise>& offer,
+                                   const std::vector<std::string>& paths) {
+  if (!OwnsFileOffer(offer)) return false;
+  if (current->cached) return true;
+  uint64_t written = 0;
+  if (!SetFiles(paths, current->change, written)) return false;
+  current->change = written;
+  current->cached = true;
+  return true;
+}
 
 bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOfferError* error) {
   if (error) *error = FileOfferError::PublishFailed;

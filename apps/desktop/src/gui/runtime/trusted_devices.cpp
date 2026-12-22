@@ -46,6 +46,16 @@ bool Label(const std::string& value) {
   return value.size() <= 128 && std::none_of(value.begin(), value.end(),
       [](unsigned char c) { return c < 32 || c == 127; });
 }
+std::map<std::string, TrustedDevices::Device> CheckedDevices(
+    const std::vector<TrustedDevices::Device>& devices) {
+  Require(devices.size() <= kMaxTrustedDevices);
+  std::map<std::string, TrustedDevices::Device> result;
+  for (const auto& device : devices) {
+    Require(IsHex(device.public_key, 32) && Label(device.name) && Label(device.device_id));
+    Require(result.emplace(device.public_key, device).second);
+  }
+  return result;
+}
 std::string Transcript(const std::string& nonce, const TrustedDevices::Device& device) {
   // Canonical encoding and a domain tag prevent ambiguous or cross-protocol use.
   return nlohmann::json::array({"crossdesk.device-trust.v1", nonce, device.public_key,
@@ -148,6 +158,23 @@ TrustedDevices::TrustedDevices(const std::filesystem::path& directory,
   }
 }
 
+TrustedDevices::TrustedDevices(std::string public_key, const std::vector<Device>& devices,
+                               LoginSigner signer)
+    : public_key_(std::move(public_key)), login_signer_(std::move(signer)),
+      devices_(CheckedDevices(devices)) {
+  Require(IsHex(public_key_, 32) && login_signer_);
+}
+
+std::string TrustedDevices::SignLogin(const std::string& device_id, const std::string& nonce) const {
+  if (!IsHex(nonce, 32)) return {};
+  const auto transcript = nlohmann::json::array(
+      {"crossdesk.device-login.v1", device_id, public_key_, nonce}).dump();
+  if (!login_signer_) return Sign(transcript);
+  const auto signature = login_signer_(device_id, nonce);
+  if (!VerifySignature(public_key_, transcript, signature)) return {};
+  return signature;
+}
+
 std::string TrustedDevices::Fingerprint(const std::string& public_key) {
   const auto bytes = Unhex(public_key, 32);
   std::array<uint8_t, SHA256_DIGEST_LENGTH> hash{};
@@ -196,6 +223,7 @@ nlohmann::json TrustedDevices::Prove(const std::string& nonce,
 }
 
 std::string TrustedDevices::Sign(std::string_view text) const {
+  Require(key_ != nullptr);
   Context context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
   std::array<uint8_t, 64> signature{};
   size_t size = signature.size();
@@ -272,6 +300,7 @@ std::vector<TrustedDevices::Device> TrustedDevices::List() const {
   return result;
 }
 void TrustedDevices::Save(const std::map<std::string, Device>& devices) const {
+  Require(!path_.empty());
   nlohmann::json saved{{"version", 2}, {"devices", nlohmann::json::array()}};
   for (const auto& [key, device] : devices)
     saved["devices"].push_back({{"public_key", key}, {"name", device.name}, {"device_id", device.device_id}});
@@ -316,12 +345,7 @@ void TrustedDevices::Remove(const std::string& public_key) {
   devices_.swap(next);
 }
 void TrustedDevices::Replace(const std::vector<Device>& devices) {
-  Require(devices.size() <= kMaxTrustedDevices);
-  std::map<std::string, Device> next;
-  for (const auto& device : devices) {
-    Require(IsHex(device.public_key, 32) && Label(device.name) && Label(device.device_id));
-    Require(next.emplace(device.public_key, device).second);
-  }
+  auto next = CheckedDevices(devices);
   std::lock_guard lock(mutex_);
   if (next == devices_) return;
   Save(next);

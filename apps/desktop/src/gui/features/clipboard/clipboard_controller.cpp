@@ -528,11 +528,16 @@ bool ClipboardController::QueueRead(uint64_t generation,
 }
 
 void ClipboardController::ApplyPendingRemoteText() {
+#if defined(_WIN32) || defined(__APPLE__)
+  while (!cached_pastes_.empty() && cached_pastes_.front().expires <= std::chrono::steady_clock::now())
+    cached_pastes_.pop_front();
+#endif
   if (!sync_generation_.load()) {
     return;
   }
   ApplyPendingWrite();
   ApplyPendingFiles();
+  UpdateFilePaste();
   std::deque<std::function<void(std::optional<std::string>)>> reads;
   {
     std::lock_guard lock(pending_mutex_);
@@ -1012,6 +1017,8 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
     }
     return {};
   }
+  if (local_files_ && !last_files_.empty())
+    return {.generation = generation, .copy_sequence = sequence, .files = true};
   const auto pending = pending_text_devices_.find(session->device_preference_key_);
   if (pending != pending_text_devices_.end()) {
     return {.reading = !pending->second.failed, .generation = generation, .copy_sequence = sequence,

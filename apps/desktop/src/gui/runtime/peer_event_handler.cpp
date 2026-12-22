@@ -942,6 +942,9 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.supports_clipboard_folders = action.i.supports_file_clipboard;
   action.i.supports_clipboard_images = action.i.supports_file_clipboard;
+#if defined(_WIN32) || defined(__APPLE__)
+  action.i.supports_file_paste_request = action.i.supports_file_clipboard;
+#endif
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif
   for (std::size_t i = 0; i < action.i.display_num; ++i)

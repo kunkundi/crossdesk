@@ -20,6 +20,9 @@ constexpr uint8_t kApplied = 7, kFailed = 9, kTreeOffer = 10;
 // Optional image offer extension. Publication precedes any content request.
 // kApplied still means the entire transfer completed.
 constexpr uint8_t kPublished = 11, kPrefetch = 12;
+// Optional desktop shortcut handshake. The payload identifies the individual
+// key press, while the header still identifies the original file offer.
+constexpr uint8_t kPreparePaste = 13, kPasteReady = 14, kPasteRejected = 15;
 constexpr size_t kHeader = 5, kMaxFiles = 128, kMaxEntries = 1024, kMaxDepth = 32, kMaxOffer = 60000;
 constexpr auto kTimeout = file_transfer::kDesktopTimeout;
 namespace fs = std::filesystem;
@@ -68,6 +71,11 @@ bool ClipboardFileTransfer::IsRevocation(const std::string& packet) {
 
 std::string ClipboardFileTransfer::RelayFailure(const char* data, size_t size) {
   if (!data || size < kHeader) return {};
+  if (data[0] == kPreparePaste && size == kHeader + 4) {
+    std::string reply(data, size);
+    reply[0] = kPasteRejected;
+    return reply;
+  }
   std::string reply(data, kHeader);
   switch (static_cast<uint8_t>(data[0])) {
     case kOffer:
@@ -96,6 +104,10 @@ void ClipboardFileTransfer::RevokeLocked() {
   current_receive_token_ = 0;
   if (copy_ && copy_->receipt) copy_->receipt->state = ImageReceipt::State::Rejected;
   copy_.reset();
+  if (requested_paste_) requested_paste_->state = ClipboardWriteReceipt::State::Rejected;
+  requested_paste_.reset();
+  incoming_paste_.reset();
+  file_revision_ = 0;
   published_ = 0;
   packets_.clear();
   queued_bytes_ = 0;
@@ -120,10 +132,27 @@ std::shared_ptr<ClipboardFileTransfer::ImageReceipt> ClipboardFileTransfer::Copy
   if (stopping_) return {};
   if (copy_ && copy_->receipt) copy_->receipt->state = ImageReceipt::State::Rejected;
   const auto token = file_transfer::Session::NextFileId();
+  if (requested_paste_) requested_paste_->state = ClipboardWriteReceipt::State::Rejected;
+  requested_paste_.reset();
+  file_revision_ = !image && !paths.empty() ? revision : 0;
+  file_token_ = token;
   auto receipt = image && revision ? std::make_shared<ImageReceipt>(token, revision) : nullptr;
   copy_ = LocalCopy{std::move(paths), std::move(image), receipt, token};
   wake_.notify_all();
   return receipt;
+}
+
+std::shared_ptr<ClipboardWriteReceipt> ClipboardFileTransfer::PrepareFilePaste(uint64_t revision) {
+  std::lock_guard lock(mutex_);
+  if (stopping_ || !revision || revision != file_revision_) return {};
+  requested_paste_ = std::make_shared<FilePaste>(file_token_, file_transfer::Session::NextFileId(), revision);
+  wake_.notify_all();
+  return requested_paste_;
+}
+
+std::shared_ptr<ClipboardWriteReceipt> ClipboardFileTransfer::IncomingFilePaste(uint32_t token) {
+  std::lock_guard lock(mutex_);
+  return incoming_paste_ && incoming_paste_->token == token ? incoming_paste_ : nullptr;
 }
 
 void ClipboardFileTransfer::Published(uint32_t token) {
@@ -304,11 +333,49 @@ void ClipboardFileTransfer::PumpImage(uint32_t published) {
     pending_published_ = SendPacket(kPublished, offered_token_) == file_transfer::kRetryLater;
 }
 
+void ClipboardFileTransfer::PumpFilePaste() {
+  using State = ClipboardWriteReceipt::State;
+  std::shared_ptr<FilePaste> request, response;
+  {
+    std::lock_guard lock(mutex_);
+    if (!copy_) request = requested_paste_;
+    response = incoming_paste_;
+  }
+  const auto send = [this](uint8_t type, const FilePaste& paste) {
+    char payload[4];
+    for (int i = 0; i < 4; ++i) payload[i] = static_cast<char>(paste.id >> (i * 8));
+    return SendPacket(type, paste.token, payload, sizeof(payload));
+  };
+  if (request && request->state == State::Pending) {
+    // StartCopy may still be enumerating when the shortcut is pressed.
+    // Use the transfer's idle timeout, not a size-dependent total time limit.
+    if (request->token != offered_send_token_) request->state = State::Rejected;
+    else if (Clock::now() - std::max(request->started, send_activity_) > kTimeout)
+      request->state = State::TimedOut;
+    else if (request->id != sent_paste_ && pending_offer_.empty()) {
+      const int result = send(kPreparePaste, *request);
+      if (!result) sent_paste_ = request->id;
+      else if (result != file_transfer::kRetryLater) request->state = State::Rejected;
+    }
+  }
+  if (!response) return;
+  const auto state = Current(response->token) && offered_ && offered_->valid()
+      ? response->state.load() : State::Rejected;
+  if (state == State::Pending) return;
+  if (send(state == State::Applied ? kPasteReady : kPasteRejected, *response) ==
+      file_transfer::kRetryLater) return;
+  std::lock_guard lock(mutex_);
+  if (incoming_paste_ == response) incoming_paste_.reset();
+}
+
 void ClipboardFileTransfer::SendOffer() {
   const int result = SendPacket(offer_type_, send_token_, pending_offer_.data(), pending_offer_.size());
   if (result == file_transfer::kRetryLater) return;
   if (result == 0) pending_offer_.clear();
-  else ResetOutgoing(file_transfer::Status::Failed);
+  else {
+    offered_send_token_ = 0;
+    ResetOutgoing(file_transfer::Status::Failed);
+  }
 }
 
 void ClipboardFileTransfer::StartNext() {
@@ -405,7 +472,22 @@ void ClipboardFileTransfer::Handle(const std::string& packet) {
   if (!token) return;
   const auto* data = packet.data() + kHeader;
   const auto size = packet.size() - kHeader;
-  if (type == kOffer || type == kTreeOffer) {
+  if (type == kPreparePaste || type == kPasteReady || type == kPasteRejected) {
+    if (size != 4) return;
+    uint32_t id = 0;
+    for (int i = 0; i < 4; ++i) id |= uint32_t(uint8_t(data[i])) << (8 * i);
+    if (!id) return;
+    using State = ClipboardWriteReceipt::State;
+    std::lock_guard lock(mutex_);
+    if (type == kPreparePaste) {
+      if (!offered_ || !Current(token) || offered_->IsImage()) return;
+      incoming_paste_ = std::make_shared<FilePaste>(token, id, 0);
+    } else if (requested_paste_ && requested_paste_->token == token &&
+               requested_paste_->id == id && sent_paste_ == id &&
+               requested_paste_->state == State::Pending) {
+      requested_paste_->state = type == kPasteReady ? State::Applied : State::Rejected;
+    }
+  } else if (type == kOffer || type == kTreeOffer) {
     if (latest_receive_token_ && static_cast<int32_t>(token - latest_receive_token_) <= 0) return;
     latest_receive_token_ = token;
     FinishReceive(file_transfer::ReceiveStatus::Cancelled);
@@ -512,8 +594,12 @@ void ClipboardFileTransfer::Handle(const std::string& packet) {
       current_receive_token_ = 0;
       if (offered_) offered_->Cancel();
     }
-  } else if (type == kReject && !size && token == send_token_) {
-    ResetOutgoing(file_transfer::Status::Failed);
+  } else if (type == kReject && !size) {
+    if (token == send_token_) ResetOutgoing(file_transfer::Status::Failed);
+    if (token == offered_send_token_) offered_send_token_ = 0;
+    std::lock_guard lock(mutex_);
+    if (requested_paste_ && requested_paste_->token == token)
+      requested_paste_->state = ClipboardWriteReceipt::State::Rejected;
   } else if (type == kApplied && !size && token == send_token_) {
     applied_ = true;
     if (!outgoing_ && ready_ && next_ == items_.size()) FinishApplied();
@@ -620,6 +706,7 @@ void ClipboardFileTransfer::Run() {
       for (const auto& packet : packets) Handle(packet);
       if (!pending_offer_.empty()) SendOffer();
       PumpImage(published);
+      PumpFilePaste();
       if (paste) StartReceive(paste);
       if (pending_ready_) {
         const int result = SendPacket(kReady, receive_token_);

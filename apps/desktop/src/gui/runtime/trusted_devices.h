@@ -10,6 +10,7 @@
 #include <openssl/evp.h>
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -39,6 +40,13 @@ class TrustedDevices {
   TrustedDevices(const std::filesystem::path& directory,
                  const std::filesystem::path& cache,
                  bool require_existing = false);
+  // A login screen can verify controllers and request device login proofs,
+  // but has neither the desktop's private key nor a writable trust store.
+  using LoginSigner = std::function<std::string(const std::string& device_id,
+                                                const std::string& nonce)>;
+  TrustedDevices(std::string public_key, const std::vector<Device>& devices,
+                 LoginSigner signer);
+  std::string SignLogin(const std::string& device_id, const std::string& nonce) const;
   std::string Fingerprint() const;
   const std::string& PublicKey() const { return public_key_; }
   // Callers supply a canonical, purpose-specific transcript.
@@ -70,6 +78,7 @@ class TrustedDevices {
   std::filesystem::path path_;
   std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key_{nullptr, EVP_PKEY_free};
   std::string public_key_;
+  LoginSigner login_signer_;
   mutable std::mutex mutex_;
   std::map<std::string, Device> devices_;
 };
