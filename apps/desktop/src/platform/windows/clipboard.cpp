@@ -145,7 +145,8 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles(uint64_t* sequence) 
 
 uint64_t Clipboard::ChangeCount() { return GetClipboardSequenceNumber(); }
 
-bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
+bool Clipboard::SetFiles(const std::vector<std::string>& paths, uint64_t expected_change,
+                         uint64_t& written_change) {
   if (paths.empty()) return false;
   std::wstring list;
   for (const auto& path : paths) {
@@ -166,7 +167,8 @@ bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
   // OpenClipboard(NULL) cannot own a clipboard after EmptyClipboard().
   const HWND owner = ClipboardOwnerWindow();
   if (!owner || !OpenClipboard(owner)) { GlobalFree(memory); return false; }
-  const bool ok = EmptyClipboard() && SetClipboardData(CF_HDROP, memory);
+  const bool ok = ChangeCount() == expected_change && EmptyClipboard() &&
+                  SetClipboardData(CF_HDROP, memory);
   if (!ok) GlobalFree(memory);
   if (ok) {
     // Explorer must copy these temporary files, even if the source used Cut.
@@ -181,7 +183,8 @@ bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
     }
   }
   CloseClipboard();
-  return ok;
+  written_change = ChangeCount();
+  return ok && GetClipboardOwner() == owner;
 }
 
 namespace platform {

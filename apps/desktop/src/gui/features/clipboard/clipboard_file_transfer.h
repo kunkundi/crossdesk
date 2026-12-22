@@ -47,6 +47,10 @@ class ClipboardFileTransfer {
   };
   std::shared_ptr<ImageReceipt> Copy(std::vector<std::string> paths,
                                      ClipboardImage image = {}, uint64_t revision = 0);
+  // A file paste is a separate operation from completing the transfer. One
+  // cached batch may be pasted repeatedly, into different foreground windows.
+  std::shared_ptr<ClipboardWriteReceipt> PrepareFilePaste(uint64_t revision);
+  std::shared_ptr<ClipboardWriteReceipt> IncomingFilePaste(uint32_t token);
   void Published(uint32_t token);
   void Receive(const char* data, size_t size);
   void Paste(uint32_t token);
@@ -78,6 +82,7 @@ class ClipboardFileTransfer {
   };
   void StartCopy(LocalCopy copy);
   void PumpImage(uint32_t published);
+  void PumpFilePaste();
   void SendOffer();
   void Handle(const std::string& packet);
   int SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
@@ -105,11 +110,21 @@ class ClipboardFileTransfer {
   std::deque<std::string> packets_;
   std::deque<uint32_t> cancellations_;
   std::optional<LocalCopy> copy_;
+  struct FilePaste : ClipboardWriteReceipt {
+    FilePaste(uint32_t batch, uint32_t request, uint64_t revision)
+        : ClipboardWriteReceipt(request, revision), token(batch) {}
+    const uint32_t token;
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+  };
+  uint64_t file_revision_ = 0;
+  uint32_t file_token_ = 0;
+  std::shared_ptr<FilePaste> requested_paste_, incoming_paste_;
   uint32_t published_ = 0;
   uint32_t paste_ = 0;
   std::thread worker_;
   std::atomic<uint32_t> current_receive_token_{0};
   // Worker thread only below.
+  uint32_t sent_paste_ = 0;
   std::unique_ptr<file_transfer::Session> outgoing_, incoming_;
   std::shared_ptr<Files> image_cache_;
   std::shared_ptr<ImageReceipt> image_receipt_;

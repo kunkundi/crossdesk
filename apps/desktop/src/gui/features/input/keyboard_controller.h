@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -29,6 +30,9 @@
 namespace crossdesk {
 
 class GuiRuntime;
+namespace gui_detail {
+struct RemoteSession;
+}
 #ifdef __APPLE__
 struct MacWindowKeyMonitor;
 #endif
@@ -69,6 +73,7 @@ public:
   bool HasWindowPress(int key_code);
   void SendText(const std::string& text, const std::string& relay_target = {});
   void FlushPendingPaste();
+  void FlushFilePaste();
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
   void ForceReleasePressedKeys();
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
@@ -109,7 +114,8 @@ private:
   WindowShiftState::Held HeldShift();
   void ForwardWindowKey(int key_code, uint32_t scan_code, bool down, bool shift);
   bool HandleGameModeEnter(bool down, bool extended);
-  bool IsPasteShortcut(int key_code);
+  bool IsPasteShortcut(int key_code, bool plain_only = false);
+  bool StartFilePaste(int key_code, uint64_t sequence);
   void ForwardKey(const KeyboardInput& key);
 #ifdef __APPLE__
   std::shared_ptr<MacWindowKeyMonitor> dead_key_monitor_;
@@ -130,6 +136,12 @@ private:
   void QueueAfterPaste(DeferredInput event);
   std::deque<DeferredInput> paste_queue_;
   std::shared_ptr<ClipboardWriteReceipt> paste_receipt_;
+  struct PendingFilePaste {
+    std::weak_ptr<gui_detail::RemoteSession> session;
+    std::shared_ptr<ClipboardWriteReceipt> receipt;
+    uint64_t input_generation, sequence;
+  };
+  std::optional<PendingFilePaste> file_paste_;
   std::chrono::steady_clock::time_point paste_started_;
   uint64_t paste_generation_ = 0;
   uint64_t paste_sequence_ = 0;

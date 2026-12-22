@@ -136,7 +136,8 @@ std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence,
   }
 }
 
-bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
+bool Clipboard::SetFiles(const std::vector<std::string>& paths, uint64_t expected_change,
+                         uint64_t& written_change) {
   @autoreleasepool {
     if (paths.empty()) return false;
     NSMutableArray* urls = [NSMutableArray arrayWithCapacity:paths.size()];
@@ -146,8 +147,11 @@ bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
       [urls addObject:[NSURL fileURLWithPath:value]];
     }
     NSPasteboard* pasteboard = [NSPasteboard generalPasteboard];
+    if (pasteboard.changeCount != expected_change) return false;
     [pasteboard clearContents];
-    return [pasteboard writeObjects:urls] == YES;
+    if (![pasteboard writeObjects:urls]) return false;
+    written_change = pasteboard.changeCount;
+    return true;
   }
 }
 

@@ -42,6 +42,7 @@ class ClipboardFilePromise {
   const std::vector<Entry>& entries() const { return entries_; }
   void SetRequest(std::function<void()> request);
   bool Request();
+  std::shared_ptr<Files> ReadyFiles() const;
   // Background/native transfer threads only. Cancel always wakes waiters.
   std::shared_ptr<Files> Wait();
   std::shared_ptr<Files> WaitFor(std::chrono::milliseconds timeout);

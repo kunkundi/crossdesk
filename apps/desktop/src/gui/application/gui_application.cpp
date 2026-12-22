@@ -4504,6 +4504,8 @@ void GuiApplication::Tick() {
   devices_.UpdateInteractions(WindowFullscreenKeyDown(),
                               !ui_->gallery_control_id.empty() && !controlled_remote_id_.empty() &&
                                   !ui_->gallery_transition.Active());
+  // Let newly captured input cancel a delayed file paste before replay.
+  keyboard_.FlushFilePaste();
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
   ShareLocalCursorState();

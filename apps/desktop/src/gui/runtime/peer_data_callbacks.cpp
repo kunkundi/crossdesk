@@ -590,7 +590,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->clipboard_.SetFileSupport(remote_id, handler,
           remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2,
           info.supports_clipboard_folders,
-          info.supports_clipboard_images && info.supports_clipboard_write_ack);
+          info.supports_clipboard_images && info.supports_clipboard_write_ack,
+          info.supports_file_paste_request && info.supports_clipboard_write_ack);
     }
     bool is_client_mode = false;
     std::shared_ptr<GuiRuntime::RemoteSession> props;

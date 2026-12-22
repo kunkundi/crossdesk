@@ -28,6 +28,11 @@ bool ClipboardFilePromise::Request() {
   return valid();
 }
 
+std::shared_ptr<ClipboardFilePromise::Files> ClipboardFilePromise::ReadyFiles() const {
+  std::lock_guard lock(mutex_);
+  return cancelled_ ? nullptr : files_;
+}
+
 std::shared_ptr<ClipboardFilePromise::Files> ClipboardFilePromise::Wait() {
   if (!Request()) return {};
   std::unique_lock lock(mutex_);

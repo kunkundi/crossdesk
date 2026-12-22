@@ -186,6 +186,7 @@ void KeyboardController::SendCapturedEvent(const CapturedKeyboardQueue::Event& e
 }
 
 void KeyboardController::SendText(const std::string& text, const std::string& relay_target) {
+  file_paste_.reset();
   if (!paste_queue_.empty()) {
     QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text, relay_target});
     return;
@@ -198,6 +199,7 @@ void KeyboardController::SendText(const std::string& text, const std::string& re
 }
 
 void KeyboardController::ForceReleasePressedKeys() {
+  file_paste_.reset();
   auto cancelled = std::exchange(paste_queue_, {});
   paste_receipt_.reset();
   suppressed_paste_key_ = 0;
@@ -397,10 +399,12 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
     if (!is_down) suppressed_paste_key_ = 0;
     return 0;
   }
+  if (is_down) file_paste_.reset();
   if (key_code == kVkReturn && !preserve_metadata && HandleGameModeEnter(is_down, extended))
     return 0;
   if (is_down && IsPasteShortcut(key_code)) {
     const auto sample = owner_.clipboard_.PreparePaste();
+    if (sample.files && StartFilePaste(key_code, sample.copy_sequence)) return 0;
     if (sample.send_failed) {
       suppressed_paste_key_ = key_code;
       return 0;
@@ -454,7 +458,7 @@ bool KeyboardController::HandleGameModeEnter(bool down, bool extended) {
   return true;
 }
 
-bool KeyboardController::IsPasteShortcut(int key_code) {
+bool KeyboardController::IsPasteShortcut(int key_code, bool plain_only) {
   const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
   if (!session || !session->CanSyncClipboard()) return false;
   std::lock_guard lock(session->remote_version_mutex_);
@@ -469,6 +473,10 @@ bool KeyboardController::IsPasteShortcut(int key_code) {
   for (auto key : preview.Held()) mods |= KeyChord::Bit(key.key_value);
   for (const auto& edge : edges) {
     if (!edge.down) continue;
+    if (plain_only) {
+      if (edge.key.key_value == 'V' && mods == KeyChord::Bit(mac ? 91 : 17)) return true;
+      continue;
+    }
     if (!mac && edge.key.key_value == 0x2D && (mods & KeyChord::Bit(0x10))) return true;
     if (edge.key.key_value == 'V' && (mods & (KeyChord::Bit(17) | KeyChord::Bit(91))) ==
         KeyChord::Bit(mac ? 91 : 17)) return true;
@@ -476,7 +484,63 @@ bool KeyboardController::IsPasteShortcut(int key_code) {
   return false;
 }
 
+bool KeyboardController::StartFilePaste(int key_code, uint64_t sequence) {
+  const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+  if (!session || owner_.gallery_group_control_id_ == session->remote_id_ ||
+      !IsPasteShortcut(key_code, true)) return false;
+  auto receipt = owner_.clipboard_.RequestFilePaste();
+  if (!receipt) return false;  // Legacy peer or a platform using filesystem URLs.
+  // Consume just this key and its release. Never hold Ctrl/Cmd or queue
+  // unrelated keyboard and pointer events behind an arbitrarily long download.
+  suppressed_paste_key_ = key_code;
+  file_paste_ = PendingFilePaste{session, std::move(receipt), session->input_generation_.load(), sequence};
+  return true;
+}
+
+void KeyboardController::FlushFilePaste() {
+  if (!file_paste_) return;
+  const auto& paste = *file_paste_;
+  const auto session = paste.session.lock();
+  using State = ClipboardWriteReceipt::State;
+  const auto state = paste.receipt->state.load();
+  if (!session || session->input_generation_ != paste.input_generation ||
+      session != owner_.FindRemoteSession(owner_.controlled_remote_id_) ||
+      owner_.gallery_group_control_id_ == session->remote_id_ || !session->IsFileClipboardTarget() ||
+      !session->CanSyncClipboard() || !session->control_mouse_ || session->view_only_ ||
+      session->closing_ || session->connection_status_ != MiniRtcConnectionConnected ||
+      !owner_.clipboard_.FilePasteCurrent(*paste.receipt, paste.sequence)) {
+    file_paste_.reset();
+    return;
+  }
+  if (state == State::Pending) return;
+  file_paste_.reset();
+  if (state != State::Applied) return;
+
+  // The physical modifier may have been released while waiting. Recreate
+  // only the missing edge in the target layout, without changing the mapper.
+  bool mac = false, held = false;
+  {
+    std::lock_guard lock(session->remote_version_mutex_);
+    mac = session->remote_platform_ == HostPlatform::MacOS;
+    for (const auto& key : session->key_mapper_.Held()) {
+      if (KeyChord::Family(key.key_value) != (mac ? 0x5B : 0x11)) return;
+      held = true;
+    }
+  }
+  const auto send = [this](size_t key, uint32_t scan, bool down) {
+    RemoteAction action{};
+    action.type = ControlType::keyboard;
+    action.k = {key, scan, false, down ? KeyFlag::key_down : KeyFlag::key_up};
+    owner_.SendRemoteInput(action, 0, false, {}, GuiRuntime::KeyboardSource::RemoteCommand);
+  };
+  if (!held) send(mac ? 0x5B : 0xA2, mac ? 0 : 0x1D, true);
+  send('V', 0x2F, true);
+  send('V', 0x2F, false);
+  if (!held) send(mac ? 0x5B : 0xA2, mac ? 0 : 0x1D, false);
+}
+
 bool KeyboardController::DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise) {
+  if (action.m.flag != MouseFlag::move) file_paste_.reset();
   if (paste_queue_.empty()) return false;
   DeferredPointer pointer{action.m, action.mouse_display, wheel_delta, precise};
   auto* last = std::get_if<DeferredPointer>(&paste_queue_.back());
@@ -547,7 +611,7 @@ void KeyboardController::FlushPendingPaste() {
             state == State::Rejected ? "write rejected" : "acknowledgment timed out");
       }
     }
-  } else {
+  } else if (!sample.files || !StartFilePaste(paste_key.key_code, sample.copy_sequence)) {
     ForwardKey(paste_key);
   }
   queued.pop_front();
