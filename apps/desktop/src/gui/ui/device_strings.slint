@@ -22,6 +22,15 @@ export global GalleryStrings {
         if self.language == 10 { return count + " cihaz"; }
         if self.language == 11 { return count == 1 ? "מכשיר אחד" : count + " מכשירים"; }
         if self.language == 12 { return count + " thiết bị"; }
+        if self.language == 13 {
+            let last-two = mod(count, 100);
+            if count == 0 { return "لا توجد أجهزة"; }
+            if count == 1 { return "جهاز واحد"; }
+            if count == 2 { return "جهازان"; }
+            if last-two >= 3 && last-two <= 10 { return count + " أجهزة"; }
+            if last-two >= 11 { return count + " جهازًا"; }
+            return count + " جهاز";
+        }
         if self.language == 2 {
             let last-two = mod(count, 100);
             let last = mod(count, 10);

@@ -26,7 +26,7 @@ std::optional<bool> Boolean(const std::string& value) {
   return std::nullopt;
 }
 const char* OnOff(bool value) { return value ? "on" : "off"; }
-const char* languages[] = {"zh-CN", "en-US", "ru-RU", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "system", "tr", "he", "vi"};
+const char* languages[] = {"zh-CN", "en-US", "ru-RU", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "system", "tr", "he", "vi", "ar"};
 constexpr const char* codecs[] = {"h264", "h265", "av1"};
 static_assert(std::size(codecs) == ConfigCenter::kVideoEncodeFormats.size());
 }  // namespace
@@ -35,7 +35,7 @@ std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
   const auto language = ConfigCenter::LanguageSettingValue(config.GetLanguage());
   const auto turn = std::clamp(static_cast<int>(config.GetTurnMode()), 0, static_cast<int>(MiniRtcTurnForceUdpTcp));
   return {
-      {"language", "console_setting_language", languages[language], "system / zh-CN / en-US / ru-RU / zh-Hant / ja / ko / de / fr / es / pt-BR / tr / he / vi"},
+      {"language", "console_setting_language", languages[language], "system / zh-CN / en-US / ru-RU / zh-Hant / ja / ko / de / fr / es / pt-BR / tr / he / vi / ar"},
       {"codec", "console_setting_codec", codecs[config.GetVideoEncodeFormatIndex()], "h264 / h265 / av1"},
       {"turn", "console_setting_turn", ConfigCenter::kTurnModeNames[turn], "off / auto / udp / tcp / relay"},
       {"self_hosted", "console_setting_self_hosted", OnOff(config.IsSelfHosted()), "on / off"},
