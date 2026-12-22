@@ -228,7 +228,7 @@ bool HasHigherIntegrityForegroundWindow() {
   DWORD pid = 0;
   if (!GetWindowThreadProcessId(GetForegroundWindow(), &pid) || !pid) return false;
   static const auto self = ProcessIntegrity(GetCurrentProcess());
-  const auto target = TargetIntegrity(pid);
+  const auto target = TargetIntegrity(pid, false).level;
   return self && target && *target > *self;
 }
 

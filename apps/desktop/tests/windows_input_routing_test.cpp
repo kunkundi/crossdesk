@@ -133,7 +133,9 @@ int main() {
   }
   Expect(!ScopedUserDesktopInputThread::IsCurrent(), "restore the caller's desktop context");
   Expect(!key() && probes == 2, "reuse a verified target for keys");
-  Expect(ShouldTryUserDesktopInput(false, false), "service unavailable");
+  Expect(HasHigherIntegrityForegroundWindow(), "report a verified higher-integrity window");
+  Expect(!ShouldTryUserDesktopInput(false, false),
+         "a higher-integrity target must allow service startup");
 
   now += 5001;
   target_available = false;
@@ -167,6 +169,8 @@ int main() {
   Expect(!click() && !key(), "persistent denial must route clicks and keys to the service");
   Expect(!ShouldTryUserDesktopInput(false, false),
          "a denied foreground query must allow the service startup path");
+  Expect(!HasHigherIntegrityForegroundWindow(),
+         "a denied query alone does not establish a higher integrity level");
   change_on_open = true;
   Expect(key(), "discard a denial if the foreground changed during the probe");
   change_on_open = false;
