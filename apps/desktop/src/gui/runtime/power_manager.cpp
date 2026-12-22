@@ -352,7 +352,8 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
       continue;
     }
     if (e.socket && e.socket->incoming) continue;
-    for (auto& [_, t] : tasks_) {
+    for (auto& entry : tasks_) {
+      auto& t = entry.second;
       auto& x = t.exchange;
       if (!t.Active() || e.socket != t.socket ||
           t.endpoint.Lan() != !!e.socket || (!e.socket && t.epoch != e.epoch) ||
