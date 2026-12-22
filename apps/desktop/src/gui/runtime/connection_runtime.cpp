@@ -426,6 +426,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
 
   LOG_INFO("Last remote controller disconnected; recovering privacy, reason={}",
            reason ? reason : "unknown");
+  StopSuperScreen();
   is_server_mode_ = false;
   // Direct sends hold a callback lease. SessionManager::Dispose drains it
   // off the UI thread before destroying the peer.

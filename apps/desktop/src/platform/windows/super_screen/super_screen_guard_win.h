@@ -50,6 +50,14 @@ void QueryWindowsSuperScreenCapabilities(bool* supported,
 // Entry point for the out-of-process display guard (`--windows-super-screen-guard`).
 int RunWindowsSuperScreenGuard(int argc, char** argv);
 
+// Signals any running Windows Super Screen guard to exit cleanly, waits for it
+// to release its guard mutex, and cleans up any orphaned virtual display.
+int StopRunningWindowsSuperScreenGuard(DWORD timeout_ms = 8000);
+
+// Recovers orphaned virtual displays left behind if a previous guard process
+// was force-killed or crashed before restoring physical monitors.
+void RecoverOrphanedWindowsSuperScreen();
+
 class WindowsSuperScreenBackend {
  public:
   WindowsSuperScreenBackend() = default;

@@ -132,7 +132,12 @@ void GuiRuntime::QueueSuperScreenCommand(const std::string& remote_id,
 
 void GuiRuntime::StopSuperScreen() {
 #ifdef _WIN32
-  super_screen_backend_.Stop();
+  if (super_screen_backend_.active()) {
+    LOG_INFO("SuperScreen: stopping guard");
+    super_screen_backend_.Stop();
+  }
+  super_screen_replaced_device_.clear();
+  super_screen_requested_replace_index_ = -1;
 #endif
 }
 

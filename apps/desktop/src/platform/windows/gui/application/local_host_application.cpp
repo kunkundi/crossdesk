@@ -796,6 +796,7 @@ void GuiApplication::TickLocalHost() {
         }
         retired_mirrors_.clear();  // The replacement host has its own epoch sequence.
         privacy_.Disconnected();
+        StopSuperScreen();
       } else if (op == "switch_result" && server_switching_ && server_switch_.sent &&
                  message.at("request") == server_switch_.request) {
         const int state = message.at("state").get<int>();

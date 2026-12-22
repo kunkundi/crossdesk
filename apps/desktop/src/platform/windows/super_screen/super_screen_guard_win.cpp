@@ -12,6 +12,8 @@
 #include <atomic>
 #include <charconv>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -39,6 +41,8 @@ constexpr wchar_t kSuperScreenActiveEvent[] =
     L"Local\\CrossDesk.SuperScreenActive";
 constexpr wchar_t kSuperScreenGuardMutex[] =
     L"Local\\CrossDesk.SuperScreenGuard";
+constexpr wchar_t kSuperScreenStopEvent[] =
+    L"Local\\CrossDesk.SuperScreenGuardStop";
 
 struct SharedSuperScreenState {
   // Parent -> Guard request
@@ -995,6 +999,73 @@ void SnapshotChannelRequest(HANDLE mutex, const SharedSuperScreenState* shared,
   ReleaseMutex(mutex);
 }
 
+std::filesystem::path SuperScreenMarkerPath() {
+  wchar_t local_app_data[MAX_PATH]{};
+  const DWORD len = GetEnvironmentVariableW(
+      L"LOCALAPPDATA", local_app_data, static_cast<DWORD>(MAX_PATH));
+  if (len == 0 || len >= MAX_PATH) return {};
+  return std::filesystem::path(local_app_data) / L"CrossDesk" /
+         L"super_screen_active.marker";
+}
+
+void WriteSuperScreenMarker(const char* engine) {
+  const auto path = SuperScreenMarkerPath();
+  if (path.empty()) return;
+  std::error_code ec;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  std::ofstream out(path, std::ios::trunc);
+  if (!out.is_open()) return;
+  Json data{{"engine", engine ? engine : "unknown"}};
+  out << data.dump();
+}
+
+void RemoveSuperScreenMarker() {
+  const auto path = SuperScreenMarkerPath();
+  if (path.empty()) return;
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+}
+
+int CountDistinctPhysicalTargets(const DisplayLayout& layout) {
+  std::vector<DISPLAYCONFIG_PATH_TARGET_INFO> seen;
+  for (const auto& p : layout.paths) {
+    if (!p.targetInfo.targetAvailable) continue;
+    if (IsMttVddDisplayTarget(p.targetInfo) ||
+        IsUsbmmiddDisplayTarget(p.targetInfo)) {
+      continue;
+    }
+    const bool already = std::any_of(
+        seen.begin(), seen.end(), [&](const DISPLAYCONFIG_PATH_TARGET_INFO& s) {
+          return s.adapterId.LowPart == p.targetInfo.adapterId.LowPart &&
+                 s.adapterId.HighPart == p.targetInfo.adapterId.HighPart &&
+                 s.id == p.targetInfo.id;
+        });
+    if (!already) seen.push_back(p.targetInfo);
+  }
+  return static_cast<int>(seen.size());
+}
+
+void RestorePhysicalMonitorsAfterOrphanUnplug() {
+  SetDisplayConfig(0, nullptr, 0, nullptr,
+                   SDC_APPLY | SDC_USE_DATABASE_CURRENT);
+  Sleep(300);
+  DisplayLayout all_paths;
+  DisplayLayout active_paths;
+  if (all_paths.Read(QDC_ALL_PATHS) &&
+      active_paths.Read(QDC_ONLY_ACTIVE_PATHS)) {
+    const int avail_phys = CountDistinctPhysicalTargets(all_paths);
+    const int active_phys = CountDistinctPhysicalTargets(active_paths);
+    if (avail_phys > active_phys) {
+      LOG_WARN(
+          "SuperScreen: restoring missing physical monitors via extend "
+          "(available={}, active={})",
+          avail_phys, active_phys);
+      SetDisplayConfig(0, nullptr, 0, nullptr,
+                       SDC_APPLY | SDC_TOPOLOGY_EXTEND);
+    }
+  }
+}
+
 }  // namespace
 
 void QueryWindowsSuperScreenCapabilities(bool* supported,
@@ -1058,6 +1129,10 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     return ERROR_BUSY;
   }
 
+  Handle external_stop{
+      CreateEventW(nullptr, TRUE, FALSE, kSuperScreenStopEvent)};
+  if (external_stop.value) ResetEvent(external_stop.value);
+
   if (GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
     WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0, 60,
                        false, false, false, 0, {}, "privacy_active");
@@ -1109,7 +1184,9 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
   bool have_target = false;
   int exit_code = ERROR_SUCCESS;
 
-  while (WaitForMultipleObjects(2, watched, FALSE, 0) == WAIT_TIMEOUT) {
+  while (WaitForMultipleObjects(2, watched, FALSE, 0) == WAIT_TIMEOUT &&
+         (!external_stop.value ||
+          WaitForSingleObject(external_stop.value, 0) != WAIT_OBJECT_0)) {
     int req_w = 0, req_h = 0, req_hz = 60;
     bool req_off = true;
     std::wstring req_replace_device;
@@ -1129,6 +1206,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
       exit_code = ERROR_DEVICE_NOT_AVAILABLE;
       break;
     }
+    WriteSuperScreenMarker(using_mttvdd ? "mttvdd" : "usbmmidd");
 
     DISPLAYCONFIG_PATH_TARGET_INFO target{};
     bool is_mttvdd = false;
@@ -1179,9 +1257,12 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     // Hold and monitor until stop, parent exit, update_event, or target loss.
     bool should_reconfigure = false;
     while (true) {
-      HANDLE wait_handles[] = {parent, stop, update};
-      const DWORD wres = WaitForMultipleObjects(3, wait_handles, FALSE, 250);
-      if (wres == WAIT_OBJECT_0 || wres == WAIT_OBJECT_0 + 1) {
+      HANDLE wait_handles[4] = {parent, stop, update, external_stop.value};
+      const DWORD wait_count = external_stop.value ? 4 : 3;
+      const DWORD wres =
+          WaitForMultipleObjects(wait_count, wait_handles, FALSE, 250);
+      if (wres == WAIT_OBJECT_0 || wres == WAIT_OBJECT_0 + 1 ||
+          (external_stop.value && wres == WAIT_OBJECT_0 + 3)) {
         break;
       }
       if (wres == WAIT_OBJECT_0 + 2) {
@@ -1221,6 +1302,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
       SetDisplayConfig(0, nullptr, 0, nullptr,
                        SDC_APPLY | SDC_USE_DATABASE_CURRENT);
     }
+    RemoveSuperScreenMarker();
     if (owner.value) {
       ReleaseMutex(owner.value);
       CloseHandle(owner.value);
@@ -1244,8 +1326,88 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     }
   }
 
+  if (!layout_changed) {
+    RemoveSuperScreenMarker();
+  }
   cleanup_view();
   return exit_code;
+}
+
+void RecoverOrphanedWindowsSuperScreen() {
+  const auto marker = SuperScreenMarkerPath();
+  if (marker.empty()) return;
+  std::error_code ec;
+  if (!std::filesystem::exists(marker, ec)) return;
+
+  Handle owner{CreateMutexW(nullptr, FALSE, kSuperScreenGuardMutex)};
+  if (!owner.value) return;
+  const DWORD wr = WaitForSingleObject(owner.value, 0);
+  if (wr != WAIT_OBJECT_0 && wr != WAIT_ABANDONED) {
+    // Another live guard owns the virtual display; do not disturb it.
+    return;
+  }
+
+  LOG_WARN(
+      "SuperScreen: detected orphaned active marker; recovering virtual and "
+      "physical displays");
+  std::string err;
+  const std::wstring pipe = OwnSessionHelperPipe();
+  bool used_helper = false;
+  if (!pipe.empty()) {
+    Json reply;
+    if (QueryHelperPipe(pipe, kCrossDeskSuperScreenUnplugCommand, 2000, &reply,
+                        &err)) {
+      used_helper = true;
+      for (int i = 0; i < 20; ++i) {
+        Json st;
+        if (!QueryHelperPipe(pipe, kCrossDeskSuperScreenStatusCommand, 1000,
+                             &st, &err)) {
+          break;
+        }
+        if (!st.value("busy", false)) break;
+        Sleep(250);
+      }
+    }
+  }
+  if (!used_helper) {
+    if (CountConnectedMttVddTargets() > 0) {
+      ReleaseMttVddDisplay(true, &err);
+    }
+    const UsbmmiddPackage pkg = LocateUsbmmiddPackage();
+    for (int i = 0; i < 4; ++i) {
+      if (CountConnectedUsbmmiddTargets() <= 0 &&
+          CountUsbmmiddMonitors() <= 0) {
+        break;
+      }
+      if (!pkg.Available() || !UnplugUsbmmiddMonitor(pkg, 5000, &err)) {
+        break;
+      }
+      Sleep(300);
+    }
+  }
+
+  RestorePhysicalMonitorsAfterOrphanUnplug();
+  RemoveSuperScreenMarker();
+  ReleaseMutex(owner.value);
+}
+
+int StopRunningWindowsSuperScreenGuard(DWORD timeout_ms) {
+  HANDLE stop_ev =
+      OpenEventW(EVENT_MODIFY_STATE, FALSE, kSuperScreenStopEvent);
+  if (stop_ev) {
+    SetEvent(stop_ev);
+    CloseHandle(stop_ev);
+  }
+  HANDLE guard_mutex = OpenMutexW(SYNCHRONIZE, FALSE, kSuperScreenGuardMutex);
+  if (guard_mutex) {
+    const DWORD wr = WaitForSingleObject(guard_mutex, timeout_ms);
+    if (wr == WAIT_OBJECT_0 || wr == WAIT_ABANDONED) {
+      ReleaseMutex(guard_mutex);
+    }
+    CloseHandle(guard_mutex);
+  }
+  RecoverOrphanedWindowsSuperScreen();
+  return 0;
 }
 
 WindowsSuperScreenBackend::~WindowsSuperScreenBackend() { Stop(); }

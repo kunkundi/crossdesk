@@ -303,6 +303,7 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
   crossdesk::get_logger()->info(
       "CrossDesk executable: {}",
       std::filesystem::path(crossdesk::platform::CurrentExecutablePath()).u8string());
+  crossdesk::RecoverOrphanedWindowsSuperScreen();
 #endif
 
   if (HasArgument(argc, argv, "--child")) {
@@ -392,6 +393,11 @@ int main(int argc, char* argv[]) {
     crossdesk::PathManager paths("CrossDesk");
     crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-super-screen-guard");
     return crossdesk::RunWindowsSuperScreenGuard(argc, argv);
+  }
+  if (argc == 2 && std::strcmp(argv[1], "--stop-super-screen-guard") == 0) {
+    crossdesk::PathManager paths("CrossDesk");
+    crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-super-screen-guard");
+    return crossdesk::StopRunningWindowsSuperScreenGuard();
   }
 #endif
 #ifdef __APPLE__

@@ -167,6 +167,8 @@ Section "MainSection"
     ${EndIf}
 
 closeApp:
+    IfFileExists "$INSTDIR\CrossDesk.exe" 0 +2
+        ExecWait '"$INSTDIR\CrossDesk.exe" --stop-super-screen-guard' $0
     nsProcess::_KillProcess "$1"
     Pop $R0
     Sleep 500
@@ -335,6 +337,8 @@ Section "Uninstall"
     ${EndIf}
 
 closeApp:
+    IfFileExists "$INSTDIR\CrossDesk.exe" 0 +2
+        ExecWait '"$INSTDIR\CrossDesk.exe" --stop-super-screen-guard' $0
     nsProcess::_KillProcess "$1"
     Pop $R0
     Sleep 500
