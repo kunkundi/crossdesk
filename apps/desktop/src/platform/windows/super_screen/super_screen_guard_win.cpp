@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../../gui/features/settings/follow_controller_resolution.h"
 #include "../privacy/privacy_cursor_process.h"
 #include "../privacy/privacy_display_off.h"
 #include "../virtual_display/mttvdd_virtual_display.h"
@@ -46,12 +47,14 @@ struct SharedSuperScreenState {
   int req_height = 1080;
   int req_refresh_rate = 60;
   bool req_turn_off_physical = true;
+  wchar_t req_replace_device[64]{};
 
   // Guard -> Parent status
   uint32_t applied_seq = 0;
   int state = static_cast<int>(SuperScreenState::starting);
   bool fallback_60hz = false;
   bool physical_displays_off = false;
+  bool replaced_in_place = false;
   int actual_width = 0;
   int actual_height = 0;
   int actual_refresh_rate = 60;
@@ -247,20 +250,29 @@ class DualEngineProvisioner {
     }
 
     // Direct local provisioning (admin/SYSTEM or fallback when helper absent).
+    if (used_engine_ == Engine::kUsbmmidd && mtt_unavailable_ &&
+        usbmmidd_.Provisioned()) {
+      if (using_mttvdd) *using_mttvdd = false;
+      return true;
+    }
     if (used_engine_ == Engine::kUsbmmidd) {
       usbmmidd_.Release();
       used_engine_ = Engine::kNone;
     }
     std::string mtt_err;
     bool enabled = false;
-    if (ProvisionMttVddDisplay(width, height, refresh_rate, &enabled, &mtt_err)) {
-      used_engine_ = Engine::kMttVdd;
-      mtt_enabled_locally_ = mtt_enabled_locally_ || enabled;
-      if (using_mttvdd) *using_mttvdd = true;
-      return true;
+    if (!mtt_unavailable_) {
+      if (ProvisionMttVddDisplay(width, height, refresh_rate, &enabled,
+                                 &mtt_err)) {
+        used_engine_ = Engine::kMttVdd;
+        mtt_enabled_locally_ = mtt_enabled_locally_ || enabled;
+        if (using_mttvdd) *using_mttvdd = true;
+        return true;
+      }
+      mtt_unavailable_ = true;
+      LOG_WARN("SuperScreen: MttVDD unavailable locally ({}), falling back",
+               mtt_err);
     }
-    LOG_WARN("SuperScreen: MttVDD unavailable locally ({}), falling back",
-             mtt_err);
     std::string usb_err;
     if (usbmmidd_.Provisioned() || true) {
       // Wait cancellable local usbmmidd provision.
@@ -378,6 +390,7 @@ class DualEngineProvisioner {
 
   Engine used_engine_ = Engine::kNone;
   bool mtt_enabled_locally_ = false;
+  bool mtt_unavailable_ = false;
   std::wstring helper_pipe_;
   LocalUsbmmiddWrapper usbmmidd_;
 };
@@ -416,12 +429,148 @@ bool FindVirtualTargetInConfig(bool prefer_mttvdd,
   return false;
 }
 
+struct ReplacedMonitorWindow {
+  HWND hwnd = nullptr;
+  RECT bounds{};
+  bool maximized = false;
+  double rel_x = 0.0;
+  double rel_y = 0.0;
+};
+
+struct WindowSnapshotContext {
+  DisplayRectBounds target_rect{};
+  std::vector<ReplacedMonitorWindow>* windows = nullptr;
+  HWND taskbar = nullptr;
+};
+
+BOOL CALLBACK SnapshotReplacedMonitorWindow(HWND hwnd, LPARAM param) {
+  auto* ctx = reinterpret_cast<WindowSnapshotContext*>(param);
+  if (!ctx || !ctx->windows) return TRUE;
+  if (hwnd == ctx->taskbar) return TRUE;
+  if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
+  const LONG style = GetWindowLongW(hwnd, GWL_STYLE);
+  const LONG ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+  if (ex_style & WS_EX_TOOLWINDOW) return TRUE;
+  if (!(style & (WS_CAPTION | WS_THICKFRAME))) return TRUE;
+  RECT rect{};
+  if (!GetWindowRect(hwnd, &rect) || IsRectEmpty(&rect)) return TRUE;
+  const int cx = (rect.left + rect.right) / 2;
+  const int cy = (rect.top + rect.bottom) / 2;
+  if (cx < ctx->target_rect.left || cx >= ctx->target_rect.right ||
+      cy < ctx->target_rect.top || cy >= ctx->target_rect.bottom) {
+    return TRUE;
+  }
+  const int orig_w = (std::max)(1, ctx->target_rect.width());
+  const int orig_h = (std::max)(1, ctx->target_rect.height());
+  ReplacedMonitorWindow saved{};
+  saved.hwnd = hwnd;
+  saved.bounds = rect;
+  saved.maximized = IsZoomed(hwnd) != FALSE;
+  saved.rel_x = std::clamp(double(rect.left - ctx->target_rect.left) / orig_w,
+                           0.0, 0.9);
+  saved.rel_y = std::clamp(double(rect.top - ctx->target_rect.top) / orig_h,
+                           0.0, 0.9);
+  ctx->windows->push_back(saved);
+  return TRUE;
+}
+
+std::wstring_view StripWinDevicePrefix(std::wstring_view name) {
+  if (name.size() >= 4 &&
+      (name.substr(0, 4) == L"\\\\.\\" || name.substr(0, 4) == L"\\\\?\\")) {
+    name.remove_prefix(4);
+  }
+  return name;
+}
+
+bool SameDisplayDeviceNameW(const std::wstring& a, const std::wstring& b) {
+  const auto sa = StripWinDevicePrefix(a);
+  const auto sb = StripWinDevicePrefix(b);
+  return !sa.empty() && sa.size() == sb.size() &&
+         _wcsnicmp(sa.data(), sb.data(), sa.size()) == 0;
+}
+
+bool TryFindOriginalBoundsForDevice(const DisplayLayout& original,
+                                    const std::wstring& device_name,
+                                    DisplayRectBounds* out_rect) {
+  if (!out_rect) return false;
+  for (const auto& p : original.paths) {
+    if (!SameDisplayDeviceNameW(SourceDeviceNameForPath(p), device_name)) {
+      continue;
+    }
+    const UINT32 mode_idx = p.sourceInfo.modeInfoIdx;
+    if (mode_idx != DISPLAYCONFIG_PATH_MODE_IDX_INVALID &&
+        mode_idx < original.modes.size() &&
+        original.modes[mode_idx].infoType ==
+            DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) {
+      const auto& src = original.modes[mode_idx].sourceMode;
+      out_rect->left = src.position.x;
+      out_rect->top = src.position.y;
+      out_rect->right = src.position.x + static_cast<int>(src.width);
+      out_rect->bottom = src.position.y + static_cast<int>(src.height);
+      return out_rect->width() > 0 && out_rect->height() > 0;
+    }
+  }
+  return false;
+}
+
 bool ApplySuperScreenTopologyAndMode(
     const DisplayLayout& original, const DISPLAYCONFIG_PATH_TARGET_INFO& vdd_target,
     bool is_mttvdd, int req_w, int req_h, int req_hz,
-    bool turn_off_physical, HANDLE (&watched)[2], int* actual_w,
-    int* actual_h, int* actual_hz, bool* fallback_60hz,
+    bool turn_off_physical, const std::wstring& replace_device_name,
+    HANDLE (&watched)[2], int* actual_w, int* actual_h, int* actual_hz,
+    bool* fallback_60hz, bool* out_replaced_in_place,
     std::wstring* out_device_name, std::string* error_code) {
+  if (out_replaced_in_place) *out_replaced_in_place = false;
+  const bool in_place_replace =
+      !turn_off_physical && !replace_device_name.empty();
+
+  // Snapshot current desktop layout and windows on the monitor being replaced.
+  std::vector<std::pair<std::wstring, DisplayRectBounds>> orig_monitors;
+  std::vector<DisplayRectBounds> orig_rects;
+  int replace_idx = -1;
+  std::vector<ReplacedMonitorWindow> saved_windows;
+  if (in_place_replace) {
+    for (DWORD i = 0;; ++i) {
+      DISPLAY_DEVICEW dd{sizeof(dd)};
+      if (!EnumDisplayDevicesW(nullptr, i, &dd, 0)) break;
+      if (!(dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP)) continue;
+      if (IsUsbmmiddDisplayDevice(dd.DeviceName) &&
+          !SameDisplayDeviceNameW(dd.DeviceName, replace_device_name)) {
+        continue;
+      }
+      DEVMODEW dm{};
+      dm.dmSize = sizeof(dm);
+      if (!EnumDisplaySettingsExW(dd.DeviceName, ENUM_CURRENT_SETTINGS, &dm,
+                                  0)) {
+        continue;
+      }
+      DisplayRectBounds rect{dm.dmPosition.x, dm.dmPosition.y,
+                             dm.dmPosition.x + static_cast<int>(dm.dmPelsWidth),
+                             dm.dmPosition.y + static_cast<int>(dm.dmPelsHeight)};
+      if (SameDisplayDeviceNameW(dd.DeviceName, replace_device_name)) {
+        replace_idx = static_cast<int>(orig_monitors.size());
+      }
+      orig_monitors.emplace_back(dd.DeviceName, rect);
+      orig_rects.push_back(rect);
+    }
+    if (replace_idx < 0) {
+      DisplayRectBounds fallback_rect{};
+      if (TryFindOriginalBoundsForDevice(original, replace_device_name,
+                                         &fallback_rect)) {
+        replace_idx = static_cast<int>(orig_monitors.size());
+        orig_monitors.emplace_back(replace_device_name, fallback_rect);
+        orig_rects.push_back(fallback_rect);
+      }
+    }
+    if (replace_idx >= 0) {
+      WindowSnapshotContext ctx{};
+      ctx.target_rect = orig_rects[replace_idx];
+      ctx.windows = &saved_windows;
+      ctx.taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+      EnumWindows(SnapshotReplacedMonitorWindow, reinterpret_cast<LPARAM>(&ctx));
+    }
+  }
+
   DisplayLayout all;
   if (!all.Read(QDC_ALL_PATHS)) {
     if (error_code) *error_code = "apply_failed";
@@ -469,6 +618,45 @@ bool ApplySuperScreenTopologyAndMode(
     }
     if (res != ERROR_SUCCESS) {
       LOG_ERROR("SuperScreen: SetDisplayConfig isolate failed, error={}", res);
+      if (error_code) *error_code = "apply_failed";
+      return false;
+    }
+  } else if (in_place_replace) {
+    // In-place replacement: keep every other original physical path, drop only
+    // the target physical monitor (and stale virtual targets), add vdd_path.
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes = original.modes;
+    for (const auto& p : original.paths) {
+      if (SameTarget(p.targetInfo, vdd_target)) continue;
+      if (IsMttVddDisplayTarget(p.targetInfo) ||
+          IsUsbmmiddDisplayTarget(p.targetInfo)) {
+        continue;
+      }
+      if (SameDisplayDeviceNameW(SourceDeviceNameForPath(p),
+                                 replace_device_name)) {
+        continue;
+      }
+      paths.push_back(p);
+    }
+    paths.push_back(vdd_path);
+    LONG res = SetDisplayConfig(
+        static_cast<UINT32>(paths.size()), paths.data(),
+        static_cast<UINT32>(modes.size()), modes.empty() ? nullptr : modes.data(),
+        SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+    if (res != ERROR_SUCCESS) {
+      LOG_WARN("SuperScreen: in-place SetDisplayConfig with modes returned {}, retrying without modes",
+               res);
+      for (auto& p : paths) {
+        p.sourceInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+        p.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+      }
+      res = SetDisplayConfig(
+          static_cast<UINT32>(paths.size()), paths.data(), 0, nullptr,
+          SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+    }
+    if (res != ERROR_SUCCESS) {
+      LOG_ERROR("SuperScreen: SetDisplayConfig in-place replace failed, error={}",
+                res);
       if (error_code) *error_code = "apply_failed";
       return false;
     }
@@ -521,16 +709,48 @@ bool ApplySuperScreenTopologyAndMode(
     return false;
   }
 
-  // Determine placement for extend mode: place virtual monitor to the right
-  // of all active physical monitors so existing windows stay undisturbed.
+  const auto modes = EnumerateDisplayModesWithHz(device_name);
+  VirtualDisplayModeWithHz chosen{req_w, req_h, is_mttvdd ? req_hz : 60};
+  if (!modes.empty()) {
+    ChooseDisplayModeWithRefreshRate(modes, req_w, req_h,
+                                     is_mttvdd ? req_hz : 60, &chosen);
+  }
+
+  // Determine placement coordinates.
   LONG target_pos_x = 0;
   LONG target_pos_y = 0;
-  if (!turn_off_physical) {
+  bool used_in_place_layout = false;
+  std::vector<DisplayRectBounds> new_layout;
+  bool was_primary = false;
+  bool other_monitor_shifted = false;
+
+  if (in_place_replace && replace_idx >= 0) {
+    used_in_place_layout = true;
+    new_layout = ComputeInPlaceReplacementLayout(
+        orig_rects, static_cast<size_t>(replace_idx), chosen.width,
+        chosen.height);
+    target_pos_x = new_layout[replace_idx].left;
+    target_pos_y = new_layout[replace_idx].top;
+    was_primary =
+        orig_rects[replace_idx].left == 0 && orig_rects[replace_idx].top == 0;
+    for (size_t i = 0; i < orig_rects.size(); ++i) {
+      if (static_cast<int>(i) == replace_idx) continue;
+      if (new_layout[i].left != orig_rects[i].left ||
+          new_layout[i].top != orig_rects[i].top) {
+        other_monitor_shifted = true;
+        break;
+      }
+    }
+  } else if (!turn_off_physical) {
     for (DWORD i = 0;; ++i) {
       DISPLAY_DEVICEW dd{sizeof(dd)};
       if (!EnumDisplayDevicesW(nullptr, i, &dd, 0)) break;
       if (!(dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP)) continue;
       if (_wcsicmp(dd.DeviceName, device_name.c_str()) == 0) continue;
+      if (IsUsbmmiddDisplayDevice(dd.DeviceName) &&
+          !SameDisplayDeviceNameW(dd.DeviceName, replace_device_name)) {
+        continue;
+      }
       DEVMODEW dm{};
       dm.dmSize = sizeof(dm);
       if (EnumDisplaySettingsExW(dd.DeviceName, ENUM_CURRENT_SETTINGS, &dm,
@@ -540,13 +760,6 @@ bool ApplySuperScreenTopologyAndMode(
         if (right > target_pos_x) target_pos_x = right;
       }
     }
-  }
-
-  const auto modes = EnumerateDisplayModesWithHz(device_name);
-  VirtualDisplayModeWithHz chosen{req_w, req_h, is_mttvdd ? req_hz : 60};
-  if (!modes.empty()) {
-    ChooseDisplayModeWithRefreshRate(modes, req_w, req_h,
-                                     is_mttvdd ? req_hz : 60, &chosen);
   }
 
   DEVMODEW current{};
@@ -561,27 +774,98 @@ bool ApplySuperScreenTopologyAndMode(
       static_cast<int>(current.dmPelsHeight) != chosen.height ||
       static_cast<int>(current.dmDisplayFrequency) != chosen.refresh_rate ||
       current.dmPosition.x != target_pos_x ||
-      current.dmPosition.y != target_pos_y;
+      current.dmPosition.y != target_pos_y ||
+      (used_in_place_layout && (was_primary || other_monitor_shifted));
 
   if (need_mode_change) {
-    DEVMODEW dm{};
-    dm.dmSize = sizeof(dm);
-    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL |
-                  DM_DISPLAYFREQUENCY | DM_POSITION;
-    dm.dmPelsWidth = static_cast<DWORD>(chosen.width);
-    dm.dmPelsHeight = static_cast<DWORD>(chosen.height);
-    dm.dmBitsPerPel = 32;
-    dm.dmDisplayFrequency = static_cast<DWORD>(chosen.refresh_rate);
-    dm.dmPosition.x = target_pos_x;
-    dm.dmPosition.y = target_pos_y;
-    const LONG chg = ChangeDisplaySettingsExW(device_name.c_str(), &dm, nullptr,
-                                              0, nullptr);
-    if (chg != DISP_CHANGE_SUCCESSFUL) {
-      LOG_WARN("SuperScreen: ChangeDisplaySettingsExW({}x{}@{}Hz) returned {}",
-               chosen.width, chosen.height, chosen.refresh_rate, chg);
-      // Try without forcing frequency in case fallback driver expects default.
-      dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_POSITION;
-      ChangeDisplaySettingsExW(device_name.c_str(), &dm, nullptr, 0, nullptr);
+    if (used_in_place_layout) {
+      // Pure in-memory CCD SetDisplayConfig update: never pass CDS_UPDATEREGISTRY
+      // or ChangeDisplaySettingsExW(nullptr, ...), which reloads the registry and
+      // resurrects the physical monitor we just replaced.
+      DisplayLayout live;
+      if (live.Read(QDC_ONLY_ACTIVE_PATHS)) {
+        for (auto& p : live.paths) {
+          if (p.sourceInfo.modeInfoIdx != DISPLAYCONFIG_PATH_MODE_IDX_INVALID &&
+              p.sourceInfo.modeInfoIdx < live.modes.size() &&
+              live.modes[p.sourceInfo.modeInfoIdx].infoType ==
+                  DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) {
+            auto& src = live.modes[p.sourceInfo.modeInfoIdx].sourceMode;
+            if (SameTarget(p.targetInfo, vdd_target)) {
+              src.width = static_cast<UINT32>(chosen.width);
+              src.height = static_cast<UINT32>(chosen.height);
+              src.position.x = target_pos_x;
+              src.position.y = target_pos_y;
+              p.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+            } else {
+              const std::wstring src_name = SourceDeviceNameForPath(p);
+              for (size_t i = 0; i < orig_monitors.size(); ++i) {
+                if (static_cast<int>(i) == replace_idx) continue;
+                if (SameDisplayDeviceNameW(src_name, orig_monitors[i].first)) {
+                  src.position.x = new_layout[i].left;
+                  src.position.y = new_layout[i].top;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        LONG cfg_res = SetDisplayConfig(
+            static_cast<UINT32>(live.paths.size()), live.paths.data(),
+            static_cast<UINT32>(live.modes.size()),
+            live.modes.empty() ? nullptr : live.modes.data(),
+            SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+        if (cfg_res != ERROR_SUCCESS) {
+          LOG_WARN("SuperScreen: in-place layout SetDisplayConfig returned {}, retrying without target modes",
+                   cfg_res);
+          for (auto& p : live.paths) {
+            p.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+          }
+          cfg_res = SetDisplayConfig(
+              static_cast<UINT32>(live.paths.size()), live.paths.data(),
+              static_cast<UINT32>(live.modes.size()),
+              live.modes.empty() ? nullptr : live.modes.data(),
+              SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+          if (cfg_res != ERROR_SUCCESS) {
+            LOG_WARN("SuperScreen: in-place layout SetDisplayConfig retry returned {}",
+                     cfg_res);
+          }
+        }
+      }
+      if (is_mttvdd && chosen.refresh_rate > 1) {
+        DEVMODEW applied_hz{};
+        applied_hz.dmSize = sizeof(applied_hz);
+        if (!EnumDisplaySettingsExW(device_name.c_str(), ENUM_CURRENT_SETTINGS,
+                                    &applied_hz, 0) ||
+            applied_hz.dmDisplayFrequency !=
+                static_cast<DWORD>(chosen.refresh_rate)) {
+          DEVMODEW dm_hz{};
+          dm_hz.dmSize = sizeof(dm_hz);
+          dm_hz.dmFields = DM_DISPLAYFREQUENCY;
+          dm_hz.dmDisplayFrequency = static_cast<DWORD>(chosen.refresh_rate);
+          ChangeDisplaySettingsExW(device_name.c_str(), &dm_hz, nullptr, 0,
+                                   nullptr);
+        }
+      }
+    } else {
+      DEVMODEW dm{};
+      dm.dmSize = sizeof(dm);
+      dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL |
+                    DM_DISPLAYFREQUENCY | DM_POSITION;
+      dm.dmPelsWidth = static_cast<DWORD>(chosen.width);
+      dm.dmPelsHeight = static_cast<DWORD>(chosen.height);
+      dm.dmBitsPerPel = 32;
+      dm.dmDisplayFrequency = static_cast<DWORD>(chosen.refresh_rate);
+      dm.dmPosition.x = target_pos_x;
+      dm.dmPosition.y = target_pos_y;
+      const LONG chg = ChangeDisplaySettingsExW(device_name.c_str(), &dm,
+                                                nullptr, 0, nullptr);
+      if (chg != DISP_CHANGE_SUCCESSFUL) {
+        LOG_WARN("SuperScreen: ChangeDisplaySettingsExW({}x{}@{}Hz) returned {}",
+                 chosen.width, chosen.height, chosen.refresh_rate, chg);
+        // Try without forcing frequency in case fallback driver expects default.
+        dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_POSITION;
+        ChangeDisplaySettingsExW(device_name.c_str(), &dm, nullptr, 0, nullptr);
+      }
     }
   }
 
@@ -600,17 +884,80 @@ bool ApplySuperScreenTopologyAndMode(
     *actual_hz = chosen.refresh_rate;
   }
   *fallback_60hz = !is_mttvdd || (*actual_hz <= 60 && req_hz > 60);
+  if (out_replaced_in_place) *out_replaced_in_place = used_in_place_layout;
   *out_device_name = device_name;
-  LOG_INFO("SuperScreen: applied '{}' {}x{}@{}Hz (physical_off={}, engine={})",
+
+  // Migrate windows captured from the replaced physical monitor onto its replacement.
+  if (used_in_place_layout && !saved_windows.empty()) {
+    Sleep(120);
+    for (const auto& w : saved_windows) {
+      if (!IsWindow(w.hwnd) || !IsWindowVisible(w.hwnd)) continue;
+      if (w.maximized) {
+        ShowWindow(w.hwnd, SW_RESTORE);
+        const int max_w = (std::max)(200, *actual_w - 80);
+        const int max_h = (std::max)(150, *actual_h - 80);
+        const int orig_win_w =
+            (std::min)(max_w, static_cast<int>(w.bounds.right - w.bounds.left));
+        const int orig_win_h =
+            (std::min)(max_h, static_cast<int>(w.bounds.bottom - w.bounds.top));
+        SetWindowPos(w.hwnd, nullptr, target_pos_x + 40, target_pos_y + 40,
+                     orig_win_w, orig_win_h,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        ShowWindow(w.hwnd, SW_MAXIMIZE);
+      } else {
+        const int win_w = static_cast<int>(w.bounds.right - w.bounds.left);
+        const int win_h = static_cast<int>(w.bounds.bottom - w.bounds.top);
+        const int max_x = target_pos_x + (std::max)(0, *actual_w - (std::min)(win_w, *actual_w));
+        const int max_y = target_pos_y + (std::max)(0, *actual_h - (std::min)(win_h, *actual_h));
+        const int nx = std::clamp(
+            static_cast<int>(target_pos_x) + static_cast<int>(w.rel_x * (*actual_w)),
+            static_cast<int>(target_pos_x), max_x);
+        const int ny = std::clamp(
+            static_cast<int>(target_pos_y) + static_cast<int>(w.rel_y * (*actual_h)),
+            static_cast<int>(target_pos_y), max_y);
+        SetWindowPos(w.hwnd, nullptr, nx, ny, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                         SWP_ASYNCWINDOWPOS);
+      }
+    }
+  }
+
+  std::string active_summary;
+  int active_count = 0;
+  DisplayLayout verify;
+  if (verify.Read(QDC_ONLY_ACTIVE_PATHS)) {
+    active_count = static_cast<int>(verify.paths.size());
+    for (const auto& p : verify.paths) {
+      if (!active_summary.empty()) active_summary += ", ";
+      const std::string name = Narrow(SourceDeviceNameForPath(p));
+      if (p.sourceInfo.modeInfoIdx != DISPLAYCONFIG_PATH_MODE_IDX_INVALID &&
+          p.sourceInfo.modeInfoIdx < verify.modes.size() &&
+          verify.modes[p.sourceInfo.modeInfoIdx].infoType ==
+              DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) {
+        const auto& src = verify.modes[p.sourceInfo.modeInfoIdx].sourceMode;
+        active_summary += name + "(" + std::to_string(src.position.x) + "," +
+                          std::to_string(src.position.y) + " " +
+                          std::to_string(src.width) + "x" +
+                          std::to_string(src.height) + ")";
+      } else {
+        active_summary += name;
+      }
+    }
+  }
+
+  LOG_INFO("SuperScreen: applied '{}' {}x{}@{}Hz (physical_off={}, replaced_in_place={}, replace_target='{}', active_count={}, active=[{}], engine={})",
            Narrow(device_name), *actual_w, *actual_h, *actual_hz,
-           turn_off_physical, is_mttvdd ? "mttvdd" : "usbmmidd");
+           turn_off_physical, used_in_place_layout,
+           Narrow(replace_device_name), active_count, active_summary,
+           is_mttvdd ? "mttvdd" : "usbmmidd");
   return true;
 }
 
 void WriteChannelStatus(HANDLE mutex, SharedSuperScreenState* shared,
                         SuperScreenState state, int w, int h, int hz,
                         bool fallback_60hz, bool physical_off,
-                        uint32_t applied_seq, const std::wstring& dev_name,
+                        bool replaced_in_place, uint32_t applied_seq,
+                        const std::wstring& dev_name,
                         const std::string& error_code) {
   if (!shared || !mutex) return;
   WaitForSingleObject(mutex, 1000);
@@ -620,6 +967,7 @@ void WriteChannelStatus(HANDLE mutex, SharedSuperScreenState* shared,
   shared->actual_refresh_rate = hz;
   shared->fallback_60hz = fallback_60hz;
   shared->physical_displays_off = physical_off;
+  shared->replaced_in_place = replaced_in_place;
   shared->applied_seq = applied_seq;
   std::memset(shared->device_name, 0, sizeof(shared->device_name));
   if (!dev_name.empty()) {
@@ -634,12 +982,15 @@ void WriteChannelStatus(HANDLE mutex, SharedSuperScreenState* shared,
 
 void SnapshotChannelRequest(HANDLE mutex, const SharedSuperScreenState* shared,
                             int* w, int* h, int* hz, bool* physical_off,
-                            uint32_t* seq) {
+                            std::wstring* replace_device, uint32_t* seq) {
   WaitForSingleObject(mutex, 1000);
   *w = shared->req_width;
   *h = shared->req_height;
   *hz = shared->req_refresh_rate;
   *physical_off = shared->req_turn_off_physical;
+  if (replace_device) {
+    *replace_device = shared->req_replace_device;
+  }
   *seq = shared->request_seq;
   ReleaseMutex(mutex);
 }
@@ -701,7 +1052,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
   Handle owner{CreateMutexW(nullptr, TRUE, kSuperScreenGuardMutex)};
   if (!owner.value || GetLastError() == ERROR_ALREADY_EXISTS) {
     WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0, 60,
-                       false, false, 0, {}, "already_running");
+                       false, false, false, 0, {}, "already_running");
     SetEvent(ready);
     cleanup_view();
     return ERROR_BUSY;
@@ -709,7 +1060,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
 
   if (GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
     WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0, 60,
-                       false, false, 0, {}, "privacy_active");
+                       false, false, false, 0, {}, "privacy_active");
     SetEvent(ready);
     cleanup_view();
     return ERROR_BUSY;
@@ -718,10 +1069,25 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
   DisplayLayout original;
   if (!original.Read(QDC_ONLY_ACTIVE_PATHS)) {
     WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0, 60,
-                       false, false, 0, {}, "apply_failed");
+                       false, false, false, 0, {}, "apply_failed");
     SetEvent(ready);
     cleanup_view();
     return ERROR_BAD_CONFIGURATION;
+  }
+  {
+    std::vector<DISPLAYCONFIG_PATH_INFO> physical_paths;
+    for (const auto& p : original.paths) {
+      if (!IsMttVddDisplayTarget(p.targetInfo) &&
+          !IsUsbmmiddDisplayTarget(p.targetInfo)) {
+        physical_paths.push_back(p);
+      }
+    }
+    if (!physical_paths.empty() &&
+        physical_paths.size() < original.paths.size()) {
+      LOG_WARN("SuperScreen: filtered {} stale virtual path(s) from original layout",
+               original.paths.size() - physical_paths.size());
+      original.paths = std::move(physical_paths);
+    }
   }
 
   Handle active_event{
@@ -746,9 +1112,10 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
   while (WaitForMultipleObjects(2, watched, FALSE, 0) == WAIT_TIMEOUT) {
     int req_w = 0, req_h = 0, req_hz = 60;
     bool req_off = true;
+    std::wstring req_replace_device;
     uint32_t req_seq = 0;
     SnapshotChannelRequest(mutex.value, shared, &req_w, &req_h, &req_hz,
-                           &req_off, &req_seq);
+                           &req_off, &req_replace_device, &req_seq);
     ResetEvent(update);
 
     bool using_mttvdd = false;
@@ -756,7 +1123,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     if (!provisioner.Acquire(req_w, req_h, req_hz, watched, &using_mttvdd,
                              &err_code)) {
       WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0,
-                         60, false, false, req_seq, {},
+                         60, false, false, false, req_seq, {},
                          err_code.empty() ? "driver_unavailable" : err_code);
       SetEvent(ready);
       exit_code = ERROR_DEVICE_NOT_AVAILABLE;
@@ -778,7 +1145,7 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     }
     if (!err_code.empty()) {
       WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0,
-                         60, false, false, req_seq, {}, err_code);
+                         60, false, false, false, req_seq, {}, err_code);
       SetEvent(ready);
       exit_code = ERROR_NOT_FOUND;
       break;
@@ -786,12 +1153,14 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
 
     int act_w = 0, act_h = 0, act_hz = 60;
     bool fallback_60 = false;
+    bool replaced_in_place = false;
     std::wstring dev_name;
     if (!ApplySuperScreenTopologyAndMode(
-            original, target, is_mttvdd, req_w, req_h, req_hz, req_off, watched,
-            &act_w, &act_h, &act_hz, &fallback_60, &dev_name, &err_code)) {
+            original, target, is_mttvdd, req_w, req_h, req_hz, req_off,
+            req_replace_device, watched, &act_w, &act_h, &act_hz, &fallback_60,
+            &replaced_in_place, &dev_name, &err_code)) {
       WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0, 0,
-                         60, false, false, req_seq, {},
+                         60, false, false, false, req_seq, {},
                          err_code.empty() ? "apply_failed" : err_code);
       SetEvent(ready);
       exit_code = ERROR_BAD_CONFIGURATION;
@@ -803,8 +1172,8 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     have_target = true;
     if (active_event.value) SetEvent(active_event.value);
     WriteChannelStatus(mutex.value, shared, SuperScreenState::active, act_w,
-                       act_h, act_hz, fallback_60, req_off, req_seq, dev_name,
-                       {});
+                       act_h, act_hz, fallback_60, req_off, replaced_in_place,
+                       req_seq, dev_name, {});
     SetEvent(ready);
 
     // Hold and monitor until stop, parent exit, update_event, or target loss.
@@ -829,7 +1198,8 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
                          })) {
           LOG_WARN("SuperScreen: virtual display target disconnected unexpectedly");
           WriteChannelStatus(mutex.value, shared, SuperScreenState::failed, 0,
-                             0, 60, false, false, req_seq, {}, "target_lost");
+                             0, 60, false, false, false, req_seq, {},
+                             "target_lost");
           exit_code = ERROR_INVALID_STATE;
           break;
         }
@@ -850,6 +1220,11 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
     if (!restored) {
       SetDisplayConfig(0, nullptr, 0, nullptr,
                        SDC_APPLY | SDC_USE_DATABASE_CURRENT);
+    }
+    if (owner.value) {
+      ReleaseMutex(owner.value);
+      CloseHandle(owner.value);
+      owner.value = nullptr;
     }
     if (restored && !maximized.empty()) {
       for (int attempt = 0; !maximized.empty() && attempt < 30; ++attempt) {
@@ -875,9 +1250,9 @@ int RunWindowsSuperScreenGuard(int argc, char** argv) {
 
 WindowsSuperScreenBackend::~WindowsSuperScreenBackend() { Stop(); }
 
-bool WindowsSuperScreenBackend::WriteRequest(int width, int height,
-                                             int refresh_rate,
-                                             bool turn_off_physical_displays) {
+bool WindowsSuperScreenBackend::WriteRequest(
+    int width, int height, int refresh_rate, bool turn_off_physical_displays,
+    const std::wstring& replace_device_name) {
   if (!channel_view_ || !channel_mutex_) return false;
   WaitForSingleObject(channel_mutex_, 1000);
   auto* shared = static_cast<SharedSuperScreenState*>(channel_view_);
@@ -887,6 +1262,12 @@ bool WindowsSuperScreenBackend::WriteRequest(int width, int height,
   shared->req_height = height;
   shared->req_refresh_rate = refresh_rate;
   shared->req_turn_off_physical = turn_off_physical_displays;
+  std::memset(shared->req_replace_device, 0,
+              sizeof(shared->req_replace_device));
+  if (!turn_off_physical_displays && !replace_device_name.empty()) {
+    wcsncpy_s(shared->req_replace_device, replace_device_name.c_str(),
+              _TRUNCATE);
+  }
   shared->state = static_cast<int>(SuperScreenState::starting);
   ReleaseMutex(channel_mutex_);
   return true;
@@ -925,12 +1306,17 @@ void WindowsSuperScreenBackend::CloseHandles() {
   stop_requested_ = false;
 }
 
-bool WindowsSuperScreenBackend::Start(int width, int height, int refresh_rate,
-                                      bool turn_off_physical_displays,
-                                      std::string* error_code) {
+bool WindowsSuperScreenBackend::Start(
+    int width, int height, int refresh_rate, bool turn_off_physical_displays,
+    std::string* error_code, const std::wstring& replace_device_name) {
   if (process_) {
-    return Update(width, height, refresh_rate, turn_off_physical_displays,
-                  error_code);
+    if (stop_requested_) {
+      WaitForSingleObject(process_, 4000);
+      CloseHandles();
+    } else {
+      return Update(width, height, refresh_rate, turn_off_physical_displays,
+                    error_code, replace_device_name);
+    }
   }
   static std::atomic<uint32_t> counter{0};
   const uint32_t id = ++counter;
@@ -956,7 +1342,8 @@ bool WindowsSuperScreenBackend::Start(int width, int height, int refresh_rate,
     return false;
   }
   std::memset(channel_view_, 0, sizeof(SharedSuperScreenState));
-  WriteRequest(width, height, refresh_rate, turn_off_physical_displays);
+  WriteRequest(width, height, refresh_rate, turn_off_physical_displays,
+               replace_device_name);
 
   Handle parent;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
@@ -1023,15 +1410,22 @@ bool WindowsSuperScreenBackend::Start(int width, int height, int refresh_rate,
   return true;
 }
 
-bool WindowsSuperScreenBackend::Update(int width, int height, int refresh_rate,
-                                       bool turn_off_physical_displays,
-                                       std::string* error_code) {
+bool WindowsSuperScreenBackend::Update(
+    int width, int height, int refresh_rate, bool turn_off_physical_displays,
+    std::string* error_code, const std::wstring& replace_device_name) {
   if (!process_) {
     return Start(width, height, refresh_rate, turn_off_physical_displays,
-                 error_code);
+                 error_code, replace_device_name);
+  }
+  if (stop_requested_) {
+    WaitForSingleObject(process_, 4000);
+    CloseHandles();
+    return Start(width, height, refresh_rate, turn_off_physical_displays,
+                 error_code, replace_device_name);
   }
   ResetEvent(ready_);
-  if (!WriteRequest(width, height, refresh_rate, turn_off_physical_displays)) {
+  if (!WriteRequest(width, height, refresh_rate, turn_off_physical_displays,
+                    replace_device_name)) {
     if (error_code) *error_code = "channel_init_failed";
     return false;
   }
@@ -1069,6 +1463,7 @@ bool WindowsSuperScreenBackend::Poll(SuperScreenBackendStatus* status) {
     status->refresh_rate = shared->actual_refresh_rate;
     status->fallback_60hz = shared->fallback_60hz;
     status->physical_displays_off = shared->physical_displays_off;
+    status->replaced_in_place = shared->replaced_in_place;
     status->device_name = shared->device_name;
     status->error_code = shared->error_code;
     ReleaseMutex(channel_mutex_);

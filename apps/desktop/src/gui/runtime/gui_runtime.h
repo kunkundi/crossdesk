@@ -565,11 +565,15 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::deque<std::pair<std::string, SuperScreenCommand>> super_screen_commands_;
 #ifdef _WIN32
   WindowsSuperScreenBackend super_screen_backend_;
+  std::wstring super_screen_replaced_device_;
+  int super_screen_requested_replace_index_ = -1;
   mutable std::mutex super_screen_status_mutex_;
   SuperScreenStatus super_screen_status_{};
   uint32_t last_super_screen_revision_ = 0;
   uint64_t last_super_screen_status_tick_ = 0;
   bool super_screen_pending_announce_ = false;
+  std::optional<uint32_t> last_relayed_super_screen_revision_;
+  SuperScreenState last_relayed_super_screen_state_ = SuperScreenState::off;
 #endif
   ClipboardController clipboard_;
   SessionDeviceManager devices_;

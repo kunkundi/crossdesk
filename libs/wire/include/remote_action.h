@@ -332,6 +332,8 @@ struct SuperScreenCommand {
   int refresh_rate = 60;
   bool turn_off_physical_displays = true;
   bool sync_capture_fps = true;
+  int replace_display_index = -1;
+  std::string replace_display_name;
 };
 
 struct SuperScreenStatus {
@@ -347,6 +349,8 @@ struct SuperScreenStatus {
   uint32_t revision = 0;
   uint32_t request_id = 0;
   std::string error_code;
+  int replaced_display_index = -1;
+  std::string virtual_display_name;
 };
 
 inline bool ValidSuperScreenResolution(int width, int height) {

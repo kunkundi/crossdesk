@@ -497,13 +497,21 @@ void PeerEventHandler::OnReceiveDataBuffer(
         const bool was_active =
             props->super_screen_status_received_ &&
             props->super_screen_status_.state == SuperScreenState::active;
+        const int prev_replaced =
+            props->super_screen_status_.replaced_display_index;
+        const std::string prev_vname =
+            props->super_screen_status_.virtual_display_name;
         const bool params_changed =
             !props->super_screen_status_received_ ||
             props->super_screen_status_.width != incoming.width ||
             props->super_screen_status_.height != incoming.height ||
             props->super_screen_status_.refresh_rate != incoming.refresh_rate ||
             props->super_screen_status_.physical_displays_off !=
-                incoming.physical_displays_off;
+                incoming.physical_displays_off ||
+            props->super_screen_status_.replaced_display_index !=
+                incoming.replaced_display_index ||
+            props->super_screen_status_.virtual_display_name !=
+                incoming.virtual_display_name;
         props->super_screen_status_ = incoming;
         props->super_screen_status_received_ = true;
         if (incoming.state == SuperScreenState::active &&
@@ -512,9 +520,26 @@ void PeerEventHandler::OnReceiveDataBuffer(
             props->super_screen_target_hz_ = incoming.refresh_rate;
             props->super_screen_sync_fps_pending_ = true;
           }
-          if (!incoming.physical_displays_off && incoming.display_index >= 0) {
-            props->super_screen_auto_switch_display_ = incoming.display_index;
+          if (!incoming.physical_displays_off) {
+            const int target_slot =
+                incoming.display_index >= 0
+                    ? incoming.display_index
+                    : (incoming.replaced_display_index >= 0
+                           ? incoming.replaced_display_index
+                           : (!incoming.virtual_display_name.empty() ? 0 : -1));
+            if (target_slot >= 0) {
+              props->super_screen_auto_switch_display_ = target_slot;
+              props->super_screen_auto_switch_avoid_name_.clear();
+            }
           }
+        } else if (was_active && incoming.state == SuperScreenState::off &&
+                   prev_replaced >= 0 &&
+                   props->selected_display_.load() == prev_replaced) {
+          props->super_screen_auto_switch_display_ = prev_replaced;
+          props->super_screen_auto_switch_avoid_name_ = prev_vname;
+        } else if (incoming.state == SuperScreenState::failed) {
+          props->super_screen_auto_switch_display_.reset();
+          props->super_screen_auto_switch_avoid_name_.clear();
         }
         if (incoming.state != SuperScreenState::starting &&
             incoming.state != SuperScreenState::stopping &&

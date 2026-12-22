@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "features/settings/follow_controller_resolution.h"
 #include "interactive_desktop.h"
 #include "service_host.h"
 #include "signal_server_settings.h"
@@ -420,6 +421,8 @@ void GuiApplication::TickLocalHost() {
             if (request) SendMicrophoneStatus(id, {request, MicrophoneState::unavailable});
             SharedDxgiCursorState().SetExternalCursorHidden(false);
             devices_.SetNativeCursorPolicy(true, true);
+            last_relayed_super_screen_revision_.reset();
+            last_relayed_super_screen_state_ = SuperScreenState::off;
           }
           if (op == "hello") {
             frontend_auto_display_off_ = message.value("privacy_display_off", false) &&
@@ -496,6 +499,51 @@ void GuiApplication::TickLocalHost() {
                     info.contains("host_info") && info["host_info"].is_object()) {
                   SendHostInformation(id, std::move(info));
                   continue;
+                }
+              }
+              if (payload.find("\"super_screen_status\"") != std::string_view::npos) {
+                RemoteAction ss_action{};
+                if (ss_action.from_json(std::string(payload)) &&
+                    ss_action.type == ControlType::super_screen_status) {
+                  const auto st = ss_action.super_screen_status.state;
+                  const uint32_t rev = ss_action.super_screen_status.revision;
+                  const bool changed =
+                      !last_relayed_super_screen_revision_.has_value() ||
+                      *last_relayed_super_screen_revision_ != rev ||
+                      last_relayed_super_screen_state_ != st;
+                  if (changed &&
+                      (st == SuperScreenState::active ||
+                       st == SuperScreenState::off ||
+                       st == SuperScreenState::failed)) {
+                    last_relayed_super_screen_revision_ = rev;
+                    last_relayed_super_screen_state_ = st;
+                    next_display_resolution_poll_ = 0;
+                    devices_.SyncDisplayInfo();
+                    if (st == SuperScreenState::active) {
+                      int target_slot = -1;
+                      if (ss_action.super_screen_status.physical_displays_off) {
+                        target_slot = 0;
+                      } else if (!ss_action.super_screen_status
+                                      .virtual_display_name.empty()) {
+                        const auto displays = devices_.host_display_list();
+                        for (size_t i = 0; i < displays.size(); ++i) {
+                          if (displays[i].right > displays[i].left &&
+                              displays[i].bottom > displays[i].top &&
+                              SameDisplayDeviceName(
+                                  displays[i].name,
+                                  ss_action.super_screen_status
+                                      .virtual_display_name)) {
+                            target_slot = static_cast<int>(i);
+                            break;
+                          }
+                        }
+                      }
+                      if (target_slot >= 0) {
+                        devices_.SwitchDisplay(id, target_slot);
+                      }
+                    }
+                    AnnounceHostCapabilities(id);
+                  }
                 }
               }
             }

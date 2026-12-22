@@ -22,6 +22,7 @@ struct ToolbarPreferences {
   bool microphone = false;
   bool fullscreen = false;
   bool lock_remote = false;
+  bool follow_controller_resolution = false;
 };
 
 class RemoteDisplaySettingsStore {

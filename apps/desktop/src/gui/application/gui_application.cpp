@@ -52,6 +52,7 @@
 #include "features/gallery/gallery_workspace.h"
 #include "features/gallery/preview_bandwidth.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/settings/follow_controller_resolution.h"
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
 #include "features/input/stream_keyboard_focus.h"
@@ -1310,6 +1311,27 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  bool follow_resolution_loaded = false;
+  bool follow_controller_resolution = false;
+  bool follow_remote_selected = false;
+  bool follow_initiated_super_screen = false;
+  bool resolution_dropdown_has_follow_items = false;
+  std::unordered_map<std::string, DisplayResolution> pre_follow_resolutions;
+  std::optional<DisplayResolution> replaced_physical_native_res;
+  int replaced_physical_slot = -1;
+  std::optional<int> follow_replace_failed_slot;
+  int last_observed_local_w = 0;
+  int last_observed_local_h = 0;
+  uint64_t local_monitor_changed_tick = 0;
+  struct FollowAttemptKey {
+    int display_id = -1;
+    std::string display_key;
+    int local_w = 0;
+    int local_h = 0;
+    bool replaced_in_place = false;
+    bool operator==(const FollowAttemptKey&) const = default;
+  };
+  std::optional<FollowAttemptKey> last_follow_attempt;
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
         : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
@@ -3887,15 +3909,18 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_enable_super_screen(
       [this, &view](bool solo, int width, int height, int hz, bool sync_fps) {
+        view.follow_initiated_super_screen = false;
         SendSuperScreenCommand(view.session, SuperScreenCommandFlag::enable,
                                solo, width, height, hz, sync_fps);
       });
   stream->on_update_super_screen(
       [this, &view](bool solo, int width, int height, int hz, bool sync_fps) {
+        view.follow_initiated_super_screen = false;
         SendSuperScreenCommand(view.session, SuperScreenCommandFlag::update,
                                solo, width, height, hz, sync_fps);
       });
   stream->on_disable_super_screen([this, &view] {
+    view.follow_initiated_super_screen = false;
     SendSuperScreenCommand(view.session, SuperScreenCommandFlag::disable,
                            view.window->get_super_screen_draft_solo(), 0, 0,
                            60, false);
@@ -3904,43 +3929,77 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
         props->connection_status_ != MiniRtcConnectionConnected ||
-        view.resolution_choices.display_id != props->selected_display_ ||
-        index >= int(view.resolution_choices.modes.size())) return;
-    RemoteAction action;
-    action.type = ControlType::display_resolution;
-    {
-      std::lock_guard lock(props->display_resolution_mutex_);
-      auto& state = props->display_resolution_;
-      const DisplayResolutionChange selection{props->selected_display_,
-          view.resolution_choices.display_key, view.resolution_choices.modes[index]};
-      // Explicitly choosing the current mode also establishes a preference.
-      const auto current = std::find_if(state.displays.begin(), state.displays.end(),
-          [&](const auto& display) {
-            return SupportsDisplayResolution(display, selection) &&
-                   display.current == selection.resolution;
-          });
-      if (!state.pending && current != state.displays.end()) {
-        if (!remote_display_settings_.RememberResolution(props->device_preference_key_,
-                current->CurrentPreference()))
-          LOG_WARN("Could not save remote display resolution");
+        view.resolution_choices.display_id != props->selected_display_) return;
+    if (view.resolution_dropdown_has_follow_items) {
+      if (index == 0) {
+        bool current_is_replaced = false;
+        {
+          std::lock_guard lock(props->super_screen_mutex_);
+          const auto& st = props->super_screen_status_;
+          current_is_replaced =
+              props->super_screen_status_received_ &&
+              st.state == SuperScreenState::active &&
+              st.replaced_display_index >= 0 &&
+              st.display_index == props->selected_display_.load();
+        }
+        if (!current_is_replaced &&
+            !view.resolution_choices.display_key.empty() &&
+            ValidDisplayResolution(view.resolution_choices.current) &&
+            !view.pre_follow_resolutions.contains(
+                view.resolution_choices.display_key)) {
+          view.pre_follow_resolutions[view.resolution_choices.display_key] =
+              view.resolution_choices.current;
+        }
+        view.follow_controller_resolution = true;
+        view.follow_remote_selected = false;
+        view.last_follow_attempt.reset();
+        view.follow_replace_failed_slot.reset();
+        view.local_monitor_changed_tick = 0;
+        SaveToolbarPreference(*props,
+                              &ToolbarPreferences::follow_controller_resolution,
+                              true);
         return;
       }
-      if (!state.Begin(selection, SDL_GetTicks())) return;
-      action.resolution_change = state.requested;
-    }
-    const auto message = action.to_json();
-    const int result = MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                                    props->control_data_label_.c_str());
-    if (result != 0) {
-      LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
-               action.resolution_change.request_id, action.resolution_change.display_id, result);
-      std::lock_guard lock(props->display_resolution_mutex_);
-      if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
-        props->display_resolution_.pending = false;
-        props->display_resolution_.failed = true;
+      if (index == 1) {
+        RestoreFollowResolutionToRemote(view);
+        return;
       }
+      const int mode_index = index - 2;
+      if (mode_index >= int(view.resolution_choices.modes.size())) return;
+      view.follow_controller_resolution = false;
+      view.follow_remote_selected = false;
+      view.last_follow_attempt.reset();
+      view.follow_replace_failed_slot.reset();
+      SaveToolbarPreference(*props,
+                            &ToolbarPreferences::follow_controller_resolution,
+                            false);
+      bool replaced_active = false;
+      {
+        std::lock_guard lock(props->super_screen_mutex_);
+        const auto& st = props->super_screen_status_;
+        replaced_active = props->super_screen_status_received_ &&
+                          st.state == SuperScreenState::active &&
+                          (st.replaced_display_index >= 0 ||
+                           view.follow_initiated_super_screen);
+      }
+      if (replaced_active) {
+        view.follow_initiated_super_screen = false;
+        SendSuperScreenCommand(props, SuperScreenCommandFlag::disable, false, 0,
+                               0, 60, false, -1);
+        view.replaced_physical_native_res.reset();
+        view.replaced_physical_slot = -1;
+      }
+      RequestRemoteResolutionChange(view,
+                                    view.resolution_choices.modes[mode_index],
+                                    /*remember_if_current=*/true);
+      return;
     }
+    if (index >= int(view.resolution_choices.modes.size())) return;
+    RequestRemoteResolutionChange(view, view.resolution_choices.modes[index],
+                                  /*remember_if_current=*/true);
   });
+  stream->on_restore_follow_resolution(
+      [this, &view] { RestoreFollowResolutionToRemote(view); });
   stream->on_toggle_audio([this, &view] {
     const auto& props = view.session;
     if (!props->connection_established_) {
@@ -6867,7 +6926,8 @@ bool GuiApplication::SendVideoSettings(
 
 void GuiApplication::SendSuperScreenCommand(
     const std::shared_ptr<RemoteSession>& props, SuperScreenCommandFlag flag,
-    bool solo, int width, int height, int hz, bool sync_fps) {
+    bool solo, int width, int height, int hz, bool sync_fps,
+    int replace_display_index, const std::string& replace_display_name) {
   if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
       props->connection_status_.load() !=
           MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
@@ -6881,6 +6941,9 @@ void GuiApplication::SendSuperScreenCommand(
        !ValidSuperScreenRefreshRate(hz))) {
     return;
   }
+  const int effective_replace_idx = solo ? -1 : replace_display_index;
+  const std::string effective_replace_name =
+      solo ? std::string() : replace_display_name;
   RemoteAction action{};
   action.type = ControlType::super_screen_command;
   {
@@ -6888,7 +6951,8 @@ void GuiApplication::SendSuperScreenCommand(
     if (!props->super_screen_supported_) return;
     const uint32_t req_id = ++props->super_screen_request_id_;
     action.super_screen_command = {flag, req_id, safe_w, safe_h, hz, solo,
-                                   sync_fps};
+                                   sync_fps, effective_replace_idx,
+                                   effective_replace_name};
     const auto payload = action.to_json();
     if (payload.empty()) return;
     if (MiniRtcSendReliableDataFrame(props->peer_, payload.data(),
@@ -6898,14 +6962,371 @@ void GuiApplication::SendSuperScreenCommand(
     }
     props->super_screen_pending_ = true;
     props->super_screen_command_tick_ = SDL_GetTicks();
-    if (flag == SuperScreenCommandFlag::enable ||
-        flag == SuperScreenCommandFlag::update) {
+    if ((flag == SuperScreenCommandFlag::enable ||
+         flag == SuperScreenCommandFlag::update) &&
+        effective_replace_idx < 0 && effective_replace_name.empty()) {
       props->super_screen_sync_fps_requested_ = sync_fps;
       remote_display_settings_.RememberSuperScreenPreference(
           props->device_preference_key_,
           {solo, safe_w, safe_h, hz, sync_fps});
+    } else if (effective_replace_idx >= 0 || !effective_replace_name.empty()) {
+      props->super_screen_sync_fps_requested_ = false;
     }
   }
+}
+
+bool GuiApplication::RequestRemoteResolutionChange(StreamView& view,
+                                                   DisplayResolution target,
+                                                   bool remember_if_current) {
+  const auto& props = view.session;
+  if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
+      props->connection_status_ != MiniRtcConnectionConnected ||
+      view.resolution_choices.display_id != props->selected_display_ ||
+      !ValidDisplayResolution(target)) {
+    return false;
+  }
+  RemoteAction action;
+  action.type = ControlType::display_resolution;
+  {
+    std::lock_guard lock(props->display_resolution_mutex_);
+    auto& state = props->display_resolution_;
+    const DisplayResolutionChange selection{
+        props->selected_display_, view.resolution_choices.display_key, target};
+    const auto current = std::find_if(
+        state.displays.begin(), state.displays.end(),
+        [&](const auto& display) {
+          return SupportsDisplayResolution(display, selection) &&
+                 display.current == selection.resolution;
+        });
+    if (!state.pending && current != state.displays.end()) {
+      if (remember_if_current &&
+          !remote_display_settings_.RememberResolution(
+              props->device_preference_key_, current->CurrentPreference())) {
+        LOG_WARN("Could not save remote display resolution");
+      }
+      return false;
+    }
+    if (!state.Begin(selection, SDL_GetTicks())) return false;
+    action.resolution_change = state.requested;
+  }
+  const auto message = action.to_json();
+  const int result = MiniRtcSendReliableDataFrame(
+      props->peer_, message.data(), message.size(),
+      props->control_data_label_.c_str());
+  if (result != 0) {
+    LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
+             action.resolution_change.request_id,
+             action.resolution_change.display_id, result);
+    std::lock_guard lock(props->display_resolution_mutex_);
+    if (props->display_resolution_.requested.request_id ==
+        action.resolution_change.request_id) {
+      props->display_resolution_.pending = false;
+      props->display_resolution_.failed = true;
+    }
+    return false;
+  }
+  return true;
+}
+
+namespace {
+int ResolveVirtualDisplaySlot(const std::vector<DisplayInfo>& displays,
+                              const SuperScreenStatus& status) {
+  if (!status.virtual_display_name.empty()) {
+    for (size_t i = 0; i < displays.size(); ++i) {
+      if (SameDisplayDeviceName(displays[i].name,
+                                status.virtual_display_name)) {
+        return static_cast<int>(i);
+      }
+    }
+  }
+  return status.display_index;
+}
+}  // namespace
+
+void GuiApplication::RestoreFollowResolutionToRemote(StreamView& view) {
+  const auto& props = view.session;
+  if (!props) return;
+  view.follow_controller_resolution = false;
+  view.follow_remote_selected = true;
+  view.last_follow_attempt.reset();
+  view.follow_replace_failed_slot.reset();
+  SaveToolbarPreference(*props,
+                        &ToolbarPreferences::follow_controller_resolution,
+                        false);
+  if (!props->peer_ || props->closing_ || props->view_only_ ||
+      props->connection_status_ != MiniRtcConnectionConnected) {
+    return;
+  }
+  bool replaced_active = false;
+  {
+    std::lock_guard lock(props->super_screen_mutex_);
+    const auto& st = props->super_screen_status_;
+    replaced_active = props->super_screen_status_received_ &&
+                      (st.state == SuperScreenState::active ||
+                       st.state == SuperScreenState::starting) &&
+                      (st.replaced_display_index >= 0 ||
+                       view.follow_initiated_super_screen);
+  }
+  if (replaced_active) {
+    view.follow_initiated_super_screen = false;
+    view.replaced_physical_native_res.reset();
+    view.replaced_physical_slot = -1;
+    SendSuperScreenCommand(props, SuperScreenCommandFlag::disable, false, 0, 0,
+                           60, false, -1);
+    return;
+  }
+  const auto saved =
+      view.pre_follow_resolutions.find(view.resolution_choices.display_key);
+  if (saved != view.pre_follow_resolutions.end() &&
+      ValidDisplayResolution(saved->second) &&
+      view.resolution_choices.current != saved->second) {
+    RequestRemoteResolutionChange(view, saved->second,
+                                  /*remember_if_current=*/true);
+  }
+}
+
+void GuiApplication::SyncFollowControllerResolution(StreamView& view,
+                                                    bool connected) {
+  auto& stream = view.window;
+  const auto& props = view.session;
+  auto format_text = [&](const char* key, const std::string& p0 = {}) {
+    std::string text = localization::Literal(key, localization_language_index_);
+    if (!p0.empty()) {
+      if (const auto pos = text.find("{0}"); pos != std::string::npos) {
+        text.replace(pos, 3, p0);
+      }
+    }
+    return UiText(text);
+  };
+
+  if (!connected) {
+    view.follow_resolution_loaded = false;
+    view.follow_remote_selected = false;
+    view.follow_initiated_super_screen = false;
+    view.pre_follow_resolutions.clear();
+    view.replaced_physical_native_res.reset();
+    view.replaced_physical_slot = -1;
+    view.follow_replace_failed_slot.reset();
+    view.last_follow_attempt.reset();
+    view.last_observed_local_w = 0;
+    view.last_observed_local_h = 0;
+    view.local_monitor_changed_tick = 0;
+    stream->set_resolution_status_mode(0);
+    stream->set_resolution_status_text("");
+    stream->set_resolution_status_sub_text("");
+    return;
+  }
+
+  const auto [local_w, local_h] = QueryLocalMonitorResolution(stream->window());
+  const uint64_t now = SDL_GetTicks();
+  if (view.last_observed_local_w == 0 || view.last_observed_local_h == 0) {
+    view.last_observed_local_w = local_w;
+    view.last_observed_local_h = local_h;
+    view.local_monitor_changed_tick = 0;
+  } else if (view.last_observed_local_w != local_w ||
+             view.last_observed_local_h != local_h) {
+    view.last_observed_local_w = local_w;
+    view.last_observed_local_h = local_h;
+    view.local_monitor_changed_tick = now + 250;
+  }
+  const bool debounce_settled =
+      view.local_monitor_changed_tick == 0 ||
+      now >= view.local_monitor_changed_tick;
+
+  std::vector<DisplayInfo> display_info_snapshot;
+  {
+    std::lock_guard dlock(props->remote_version_mutex_);
+    display_info_snapshot = props->display_info_list_;
+  }
+  SuperScreenStatus ss_snapshot{};
+  bool super_supported = false;
+  bool super_high_hz = false;
+  bool super_active = false;
+  bool super_transitioning = false;
+  bool super_solo = false;
+  int super_replaced_idx = -1;
+  int super_w = 0;
+  int super_h = 0;
+  int super_hz = 60;
+  {
+    std::lock_guard lock(props->super_screen_mutex_);
+    const auto& st = props->super_screen_status_;
+    ss_snapshot = st;
+    if (props->super_screen_status_received_ &&
+        (st.state == SuperScreenState::off ||
+         st.state == SuperScreenState::unsupported)) {
+      view.follow_initiated_super_screen = false;
+    }
+    super_supported = props->super_screen_supported_;
+    super_high_hz = super_supported && props->super_screen_high_refresh_supported_;
+    super_active = props->super_screen_status_received_ &&
+                   st.state == SuperScreenState::active;
+    if (props->super_screen_pending_ &&
+        now - props->super_screen_command_tick_ > 20000) {
+      props->super_screen_pending_ = false;
+    }
+    super_transitioning = props->super_screen_pending_ ||
+                          st.state == SuperScreenState::starting ||
+                          st.state == SuperScreenState::stopping;
+    super_solo = st.physical_displays_off;
+    super_replaced_idx = st.replaced_display_index;
+    super_w = st.width;
+    super_h = st.height;
+    super_hz = st.refresh_rate;
+  }
+
+  const int virtual_slot =
+      ResolveVirtualDisplaySlot(display_info_snapshot, ss_snapshot);
+  const bool standalone_solo =
+      super_active && super_replaced_idx < 0 && super_solo;
+  const int selected_slot = props->selected_display_.load();
+  const bool current_is_replaced =
+      super_active && super_replaced_idx >= 0 &&
+      virtual_slot == selected_slot;
+  const std::string selected_display_name =
+      (selected_slot >= 0 &&
+       selected_slot < static_cast<int>(display_info_snapshot.size()))
+          ? display_info_snapshot[selected_slot].name
+          : std::string();
+
+  bool res_pending = false;
+  {
+    std::lock_guard lock(props->display_resolution_mutex_);
+    res_pending = props->display_resolution_.pending;
+  }
+
+  if (!view.follow_controller_resolution || standalone_solo ||
+      !view.resolution_dropdown_has_follow_items || props->closing_ ||
+      props->view_only_) {
+    stream->set_resolution_status_mode(0);
+    stream->set_resolution_status_text("");
+    stream->set_resolution_status_sub_text("");
+    return;
+  }
+
+  if (!current_is_replaced && !view.resolution_choices.display_key.empty() &&
+      ValidDisplayResolution(view.resolution_choices.current) &&
+      !view.pre_follow_resolutions.contains(
+          view.resolution_choices.display_key)) {
+    view.pre_follow_resolutions[view.resolution_choices.display_key] =
+        view.resolution_choices.current;
+  }
+
+  const std::string local_label = FormatResolution(local_w, local_h);
+  int status_mode = 0;
+  slint::SharedString status_text;
+  slint::SharedString sub_text;
+
+  if (super_transitioning || res_pending) {
+    status_mode = 1;
+    status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+  } else if (current_is_replaced) {
+    if (super_w != local_w || super_h != local_h) {
+      const StreamView::FollowAttemptKey key{selected_slot, "__replaced__",
+                                             local_w, local_h, true};
+      if (debounce_settled && view.last_follow_attempt != key) {
+        view.last_follow_attempt = key;
+        int hz = super_hz > 0 ? super_hz : (super_high_hz ? 144 : 60);
+        if (!super_high_hz) hz = 60;
+        view.follow_initiated_super_screen = true;
+        SendSuperScreenCommand(props, SuperScreenCommandFlag::update,
+                               /*solo=*/false, local_w, local_h, hz,
+                               /*sync_fps=*/false, selected_slot,
+                               selected_display_name);
+        status_mode = 1;
+        status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+      } else {
+        status_mode = 3;
+        status_text = format_text("已保持多屏布局 · 当前屏已适配 {0}",
+                                  FormatResolution(super_w, super_h));
+        sub_text = format_text("其余物理屏不受影响，断开后自动恢复");
+      }
+    } else {
+      status_mode = 3;
+      status_text = format_text("已保持多屏布局 · 当前屏已适配 {0}", local_label);
+      sub_text = format_text("其余物理屏不受影响，断开后自动恢复");
+    }
+  } else {
+    const auto decision = EvaluateFollowControllerResolution(
+        view.resolution_choices, {local_w, local_h});
+    const StreamView::FollowAttemptKey key{
+        view.resolution_choices.display_id, view.resolution_choices.display_key,
+        local_w, local_h, false};
+    if (decision.kind == FollowResolutionDecision::Kind::exact_match) {
+      if (view.resolution_choices.current != decision.target) {
+        if (debounce_settled && view.last_follow_attempt != key) {
+          view.last_follow_attempt = key;
+          if (RequestRemoteResolutionChange(view, decision.target,
+                                            /*remember_if_current=*/false)) {
+            status_mode = 1;
+            status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+          }
+        }
+      } else {
+        status_mode = 2;
+        status_text = format_text("已匹配本机分辨率 {0}", local_label);
+      }
+    } else if (decision.kind ==
+               FollowResolutionDecision::Kind::hardware_limited) {
+      const bool can_replace_in_place =
+          super_supported &&
+          view.follow_replace_failed_slot != selected_slot &&
+          !standalone_solo;
+      if (can_replace_in_place) {
+        const StreamView::FollowAttemptKey replace_key{
+            selected_slot, view.resolution_choices.display_key, local_w,
+            local_h, true};
+        if (debounce_settled && view.last_follow_attempt != replace_key) {
+          view.last_follow_attempt = replace_key;
+          view.replaced_physical_native_res =
+              ValidDisplayResolution(decision.max_mode)
+                  ? decision.max_mode
+                  : view.resolution_choices.current;
+          view.replaced_physical_slot = selected_slot;
+          const int hz = super_high_hz ? 144 : 60;
+          view.follow_initiated_super_screen = true;
+          SendSuperScreenCommand(
+              props,
+              super_active ? SuperScreenCommandFlag::update
+                           : SuperScreenCommandFlag::enable,
+              /*solo=*/false, local_w, local_h, hz, /*sync_fps=*/false,
+              selected_slot, selected_display_name);
+          status_mode = 1;
+          status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+        } else if (!debounce_settled) {
+          status_mode = 1;
+          status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+        } else {
+          // Host completed reply without replacing this display in-place; fall back gracefully.
+          view.follow_replace_failed_slot = selected_slot;
+          const std::string max_label = FormatResolution(
+              decision.max_mode.width, decision.max_mode.height);
+          status_mode = 4;
+          status_text = format_text(
+              "当前显示器最高仅支持 {0}，已切换至最接近分辨率", max_label);
+        }
+      } else if (ValidDisplayResolution(decision.target) &&
+                 view.resolution_choices.current != decision.target &&
+                 debounce_settled && view.last_follow_attempt != key) {
+        view.last_follow_attempt = key;
+        if (RequestRemoteResolutionChange(view, decision.target,
+                                          /*remember_if_current=*/false)) {
+          status_mode = 1;
+          status_text = format_text("正在为当前屏幕适配 {0}…", local_label);
+        }
+      } else {
+        const std::string max_label =
+            FormatResolution(decision.max_mode.width, decision.max_mode.height);
+        status_mode = 4;
+        status_text = format_text(
+            "当前显示器最高仅支持 {0}，已切换至最接近分辨率", max_label);
+      }
+    }
+  }
+
+  stream->set_resolution_status_mode(status_mode);
+  stream->set_resolution_status_text(status_text);
+  stream->set_resolution_status_sub_text(sub_text);
 }
 
 void GuiApplication::SyncDisplayWindows(StreamView& view) {
@@ -7094,35 +7515,59 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     super_status = props->super_screen_status_;
     super_status_received = props->super_screen_status_received_;
   }
+  const int super_virtual_slot =
+      ResolveVirtualDisplaySlot(display_info, super_status);
   const bool super_active =
       super_status_received && super_status.state == SuperScreenState::active;
-  const bool super_solo = super_active && super_status.physical_displays_off;
+  const bool is_standalone_super =
+      super_active && super_status.replaced_display_index < 0;
+  const bool super_solo = is_standalone_super && super_status.physical_displays_off;
   if (super_solo && connected && !props->closing_ && !display_info.empty() &&
       props->selected_display_.load() != 0) {
     SwitchStreamDisplay(view, 0);
   }
+  auto is_live_display = [](const DisplayInfo& d) {
+    return d.right > d.left && d.bottom > d.top;
+  };
+  size_t live_count = 0;
+  for (const auto& d : display_info) {
+    if (is_live_display(d)) ++live_count;
+  }
   displays.reserve(display_info.size());
   tab_labels.reserve(display_info.size());
+  size_t visible_num = 0;
   for (size_t index = 0; index < display_info.size(); ++index) {
     if (super_solo && index != 0) continue;
+    if (!super_solo && live_count > 0 && !is_live_display(display_info[index])) {
+      continue;
+    }
+    ++visible_num;
     const auto& name = display_info[index].name;
-    auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
+    auto full_name = UiText(localization::FormatDisplayLabel(visible_num - 1, name, localization_language_index_));
     std::string type = name == kCrossDeskVirtualDisplayName
         ? localization::Literal("虚拟屏", localization_language_index_)
         : localization::display_screen[localization_language_index_];
     const bool is_super_screen_tab =
         (super_solo && index == 0) ||
-        (super_active && !super_solo &&
-         int(index) == super_status.display_index);
+        (is_standalone_super && !super_solo &&
+         int(index) == super_virtual_slot);
+    const bool is_replaced_tab =
+        super_active && super_status.replaced_display_index >= 0 &&
+        int(index) == super_virtual_slot;
     auto tab_label = UiText(is_super_screen_tab
         ? localization::Literal("超级屏", localization_language_index_)
-        : (type + " " + std::to_string(index + 1)));
+        : (type + " " + std::to_string(visible_num)));
     if (is_super_screen_tab && super_status.width > 0 && super_status.height > 0) {
       full_name = UiText(
           localization::Literal("超级屏", localization_language_index_) +
           " (" + std::to_string(super_status.width) + "×" +
           std::to_string(super_status.height) + " · " +
           std::to_string(super_status.refresh_rate) + "Hz)");
+    } else if (is_replaced_tab && super_status.width > 0 && super_status.height > 0) {
+      full_name = UiText(
+          type + " " + std::to_string(visible_num) +
+          " (" + std::to_string(super_status.width) + "×" +
+          std::to_string(super_status.height) + ")");
     }
     if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
       auto& window = detached->second.window;
@@ -7148,6 +7593,22 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     displays.emplace_back(std::move(full_name));
   }
   if (super_solo && selected < 0 && !view.tab_displays.empty()) selected = 0;
+  if (!super_solo && selected < 0 && !view.tab_displays.empty() &&
+      connected && !props->closing_) {
+    int recovery_slot = view.tab_displays.front();
+    if (super_active && super_status.replaced_display_index >= 0 &&
+        super_virtual_slot >= 0 &&
+        std::find(view.tab_displays.begin(), view.tab_displays.end(),
+                  super_virtual_slot) != view.tab_displays.end()) {
+      recovery_slot = super_virtual_slot;
+    }
+    const auto it = std::find(view.tab_displays.begin(),
+                              view.tab_displays.end(), recovery_slot);
+    if (it != view.tab_displays.end()) {
+      selected = static_cast<int>(it - view.tab_displays.begin());
+    }
+    SwitchStreamDisplay(view, recovery_slot);
+  }
   const bool can_open = connected && !props->closing_ && props->display_windows_supported_ &&
                         view.tab_displays.size() > 1;
   stream->set_display_windows_supported(can_open);
@@ -7449,27 +7910,37 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       const bool active =
           connected_ss && props->super_screen_status_received_ &&
           st.state == SuperScreenState::active;
+      const bool standalone_active = active && st.replaced_display_index < 0;
       const bool transitioning =
           connected_ss &&
           (props->super_screen_pending_ ||
            st.state == SuperScreenState::starting ||
            st.state == SuperScreenState::stopping);
+      const bool standalone_transitioning =
+          transitioning &&
+          (st.replaced_display_index < 0 && !view.follow_controller_resolution);
       const bool failed =
           connected_ss && props->super_screen_status_received_ &&
           st.state == SuperScreenState::failed;
+      if (failed && view.follow_controller_resolution &&
+          st.replaced_display_index < 0 &&
+          view.last_follow_attempt.has_value() &&
+          view.last_follow_attempt->replaced_in_place) {
+        view.follow_replace_failed_slot = props->selected_display_.load();
+      }
 
       stream->set_super_screen_visible(connected_ss);
       stream->set_super_screen_supported(supported);
       stream->set_super_screen_high_refresh_supported(high_hz);
-      stream->set_super_screen_active(active);
-      stream->set_super_screen_transitioning(transitioning);
-      stream->set_super_screen_failed(failed);
+      stream->set_super_screen_active(standalone_active);
+      stream->set_super_screen_transitioning(standalone_transitioning);
+      stream->set_super_screen_failed(failed && !view.follow_controller_resolution);
       stream->set_super_screen_fallback_60hz(
-          active && st.fallback_60hz);
+          standalone_active && st.fallback_60hz);
       stream->set_super_screen_applied_solo(st.physical_displays_off);
-      stream->set_super_screen_applied_width(st.width);
-      stream->set_super_screen_applied_height(st.height);
-      stream->set_super_screen_applied_hz(st.refresh_rate);
+      stream->set_super_screen_applied_width(standalone_active ? st.width : 0);
+      stream->set_super_screen_applied_height(standalone_active ? st.height : 0);
+      stream->set_super_screen_applied_hz(standalone_active ? st.refresh_rate : 60);
 
       std::string err_text;
       if (failed && !st.error_code.empty()) {
@@ -7489,12 +7960,33 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         sync_fps_now = true;
         sync_target_hz = props->super_screen_target_hz_;
       }
-      if (props->super_screen_auto_switch_display_.has_value()) {
-        const int target_slot = *props->super_screen_auto_switch_display_;
-        if (target_slot >= 0 &&
-            target_slot < static_cast<int>(props->display_info_list_.size())) {
-          props->super_screen_auto_switch_display_.reset();
-          if (props->selected_display_.load() != target_slot) {
+      if (!connected_ss) {
+        props->super_screen_auto_switch_display_.reset();
+        props->super_screen_auto_switch_avoid_name_.clear();
+      } else if (props->super_screen_auto_switch_display_.has_value()) {
+        int target_slot = *props->super_screen_auto_switch_display_;
+        std::vector<DisplayInfo> disp_snap;
+        {
+          std::lock_guard dlock(props->remote_version_mutex_);
+          disp_snap = props->display_info_list_;
+        }
+        if (active && !st.virtual_display_name.empty()) {
+          const int resolved = ResolveVirtualDisplaySlot(disp_snap, st);
+          if (resolved >= 0) {
+            props->super_screen_auto_switch_display_.reset();
+            props->super_screen_auto_switch_avoid_name_.clear();
+            switch_slot = resolved;
+          }
+        } else if (target_slot >= 0 &&
+                   target_slot < static_cast<int>(disp_snap.size()) &&
+                   disp_snap[target_slot].width > 0 &&
+                   disp_snap[target_slot].height > 0) {
+          if (props->super_screen_auto_switch_avoid_name_.empty() ||
+              !SameDisplayDeviceName(
+                  disp_snap[target_slot].name,
+                  props->super_screen_auto_switch_avoid_name_)) {
+            props->super_screen_auto_switch_display_.reset();
+            props->super_screen_auto_switch_avoid_name_.clear();
             switch_slot = target_slot;
           }
         }
@@ -7609,6 +8101,50 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
 
   {
+    if (status == MiniRtcConnectionConnected && !view.follow_resolution_loaded) {
+      view.follow_controller_resolution =
+          remote_display_settings_
+              .GetToolbarPreferences(props->device_preference_key_)
+              .follow_controller_resolution;
+      view.follow_resolution_loaded = true;
+      view.follow_remote_selected = !view.follow_controller_resolution;
+      view.last_follow_attempt.reset();
+      view.local_monitor_changed_tick = 0;
+    }
+
+    std::vector<DisplayInfo> dd_displays;
+    {
+      std::lock_guard dlock(props->remote_version_mutex_);
+      dd_displays = props->display_info_list_;
+    }
+    SuperScreenStatus dd_ss{};
+    bool super_active = false;
+    bool super_solo = false;
+    int super_replaced_idx = -1;
+    bool super_transitioning = false;
+    {
+      std::lock_guard ss_lock(props->super_screen_mutex_);
+      const auto& st = props->super_screen_status_;
+      dd_ss = st;
+      super_active = props->super_screen_status_received_ &&
+                     st.state == SuperScreenState::active;
+      super_solo = st.physical_displays_off;
+      super_replaced_idx = st.replaced_display_index;
+      if (props->super_screen_pending_ &&
+          SDL_GetTicks() - props->super_screen_command_tick_ > 20000) {
+        props->super_screen_pending_ = false;
+      }
+      super_transitioning = props->super_screen_pending_ ||
+                            st.state == SuperScreenState::starting ||
+                            st.state == SuperScreenState::stopping;
+    }
+    const int dd_virtual_slot = ResolveVirtualDisplaySlot(dd_displays, dd_ss);
+    const bool standalone_solo =
+        super_active && super_replaced_idx < 0 && super_solo;
+    const bool current_is_replaced =
+        super_active && super_replaced_idx >= 0 &&
+        dd_virtual_slot == props->selected_display_.load();
+
     std::lock_guard lock(props->display_resolution_mutex_);
     auto& state = props->display_resolution_;
     if (state.Expire(SDL_GetTicks())) {
@@ -7618,26 +8154,80 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                request.resolution.height, request.accepted ? "matching mode" : "host reply");
     }
     view.resolution_choices = {};
-    int selected = -1;
+    int matched_mode_idx = -1;
     std::vector<slint::SharedString> resolutions;
     for (const auto& display : state.displays) {
       if (display.display_id != props->selected_display_) continue;
       view.resolution_choices = display;
-      for (const auto& mode : display.modes) {
-        if (mode == display.current) selected = int(resolutions.size());
-        resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
+      for (size_t i = 0; i < display.modes.size(); ++i) {
+        if (display.modes[i] == display.current) matched_mode_idx = int(i);
       }
       break;
     }
-    const bool visible = status == MiniRtcConnectionConnected &&
-                         !resolutions.empty();
+    const bool has_modes = !view.resolution_choices.modes.empty();
+    const bool visible =
+        status == MiniRtcConnectionConnected && has_modes && !standalone_solo;
+    int selected = -1;
+    if (visible) {
+      view.resolution_dropdown_has_follow_items = true;
+      const auto [local_w, local_h] =
+          QueryLocalMonitorResolution(stream->window());
+      auto fmt_item = [&](const char* key, const std::string& p0) {
+        std::string text =
+            localization::Literal(key, localization_language_index_);
+        if (const auto pos = text.find("{0}"); pos != std::string::npos) {
+          text.replace(pos, 3, p0);
+        }
+        return UiText(text);
+      };
+      resolutions.push_back(
+          fmt_item("跟随当前显示屏（{0}）", FormatResolution(local_w, local_h)));
+
+      DisplayResolution orig_res{};
+      if (current_is_replaced &&
+          view.replaced_physical_slot == props->selected_display_.load() &&
+          view.replaced_physical_native_res.has_value() &&
+          ValidDisplayResolution(*view.replaced_physical_native_res)) {
+        orig_res = *view.replaced_physical_native_res;
+      } else if (const auto it = view.pre_follow_resolutions.find(
+                     view.resolution_choices.display_key);
+                 it != view.pre_follow_resolutions.end() &&
+                 ValidDisplayResolution(it->second)) {
+        orig_res = it->second;
+      } else if (ValidDisplayResolution(view.resolution_choices.current)) {
+        orig_res = view.resolution_choices.current;
+      }
+      if (ValidDisplayResolution(orig_res)) {
+        resolutions.push_back(fmt_item(
+            "跟随被控端（{0}）",
+            FormatResolution(orig_res.width, orig_res.height)));
+      } else {
+        resolutions.push_back(
+            UiText(localization::Literal("跟随被控端",
+                                         localization_language_index_)));
+      }
+      for (const auto& mode : view.resolution_choices.modes) {
+        resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
+      }
+      if (view.follow_controller_resolution) {
+        selected = 0;
+      } else if (view.follow_remote_selected) {
+        selected = 1;
+      } else if (matched_mode_idx >= 0) {
+        selected = 2 + matched_mode_idx;
+      }
+    } else {
+      view.resolution_dropdown_has_follow_items = false;
+    }
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     stream->set_remote_resolution_visible(visible);
-    stream->set_remote_resolution_enabled(visible && !props->view_only_ && !state.pending);
+    stream->set_remote_resolution_enabled(
+        visible && !props->view_only_ && !state.pending && !super_transitioning);
     stream->set_remote_resolution_index(selected);
     stream->set_remote_resolution_feedback(UiText(
         state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
   }
+  SyncFollowControllerResolution(view, status == MiniRtcConnectionConnected);
 
   SyncStreamCursor(view);
 

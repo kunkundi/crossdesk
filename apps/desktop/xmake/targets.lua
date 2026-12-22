@@ -278,6 +278,8 @@ function setup_targets()
             add_packages("nlohmann_json")
             add_deps("rd_log", "crossdesk_wire", "private_file")
             add_includedirs("apps/desktop/src",
+                "apps/desktop/src/common",
+                "apps/desktop/src/platform/windows/screen_capturer",
                 "apps/desktop/src/platform/windows/virtual_display",
                 "apps/desktop/src/gui/features/settings")
             add_files("apps/desktop/tests/windows_super_screen_test.cpp",

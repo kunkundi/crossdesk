@@ -46,6 +46,7 @@ export global StreamStrings {
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
     in-out property <string> remote-resolution: "Resolution";
+    in-out property <string> restore-original-display: "Restore original";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
     in-out property <string> frame-rate: "Capture frame rate";
@@ -343,18 +344,20 @@ component StreamSettingRow inherits VerticalLayout {
 
 component StreamToggleRow inherits HorizontalLayout {
     in property <string> label;
+    in property <bool> enabled: true;
     in-out property <bool> checked;
     callback toggled(bool);
     height: 28px; spacing: 8px;
     Text {
         text: root.label;
-        color: UiTheme.secondary-text(#5c626c); font-size: 11px; overflow: elide;
+        color: root.enabled ? UiTheme.secondary-text(#5c626c) : UiTheme.disabled-text; font-size: 11px; overflow: elide;
         vertical-alignment: center;
     }
     Rectangle {
         width: 36px; height: 28px; horizontal-stretch: 0;
         ToggleSwitch {
             x: 0px; y: (parent.height - self.height) / 2;
+            enabled: root.enabled;
             checked <=> root.checked;
             toggled(enabled) => { root.toggled(enabled); }
         }
@@ -1348,6 +1351,11 @@ export component StreamWindow inherits Window {
     in property <bool> remote-resolution-enabled: false;
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
+    // 0=none, 1=transitioning, 2=native match, 3=in-place replaced, 4=hardware-limited fallback
+    in property <int> resolution-status-mode: 0;
+    in property <string> resolution-status-text: "";
+    in property <string> resolution-status-sub-text: "";
+    callback restore-follow-resolution();
     in property <bool> fullscreen-enabled: false;
     in property <bool> immersive-fullscreen: false;
     in property <string> fullscreen-shortcut-label;
@@ -1536,7 +1544,11 @@ export component StreamWindow inherits Window {
         + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
         + (root.sensitivity-error == "" ? 0px : 28px)
-        + (root.remote-resolution-visible && root.remote-resolution-feedback != "" ? 32px : 0px);
+        + (root.remote-resolution-visible && root.remote-resolution-feedback != "" ? 32px : 0px)
+        + (root.resolution-status-mode == 1 || root.resolution-status-mode == 2 ? 36px + StreamSettingsStyle.row-spacing
+            : root.resolution-status-mode == 3 ? 56px + StreamSettingsStyle.row-spacing
+            : root.resolution-status-mode == 4 ? 44px + StreamSettingsStyle.row-spacing
+            : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
@@ -3034,6 +3046,83 @@ export component StreamWindow inherits Window {
                         if root.remote-resolution-visible && root.remote-resolution-feedback != "": Text {
                             text: root.remote-resolution-feedback; wrap: word-wrap;
                             color: UiTheme.disabled-text; font-size: 11px; height: 24px;
+                        }
+                        if root.resolution-status-mode == 1: FlatSurface {
+                            height: 34px; border-radius: UiRadius.control;
+                            background: UiTheme.pick(#f5f7fa, #2d313b);
+                            outline-color: UiTheme.pick(#d7dfe9, #3c424f);
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
+                                Text {
+                                    text: root.resolution-status-text;
+                                    color: UiTheme.secondary-text(#5c626c); font-size: 11px;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                            }
+                        }
+                        if root.resolution-status-mode == 2: FlatSurface {
+                            height: 34px; border-radius: UiRadius.control;
+                            background: UiTheme.pick(#edf3fc, #1e2d45);
+                            outline-color: UiTheme.pick(#c6daf7, #314b75);
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
+                                Text {
+                                    text: FontAwesomeIcons.check;
+                                    font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 11px;
+                                    color: UiTheme.pick(#275188, #93c5fd);
+                                    vertical-alignment: center; accessible-role: none;
+                                }
+                                Text {
+                                    text: root.resolution-status-text;
+                                    color: UiTheme.pick(#275188, #93c5fd); font-size: 11px;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                            }
+                        }
+                        if root.resolution-status-mode == 3: FlatSurface {
+                            height: 54px; border-radius: UiRadius.control;
+                            background: UiTheme.pick(#edf3fc, #1e2d45);
+                            outline-color: UiTheme.pick(#c6daf7, #314b75);
+                            VerticalLayout {
+                                padding-left: 10px; padding-right: 10px; padding-top: 7px; padding-bottom: 7px; spacing: 3px; alignment: center;
+                                Text {
+                                    text: root.resolution-status-text;
+                                    color: UiTheme.pick(#275188, #93c5fd); font-size: 11px; font-weight: 600;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.resolution-status-sub-text;
+                                        color: UiTheme.pick(#466a9c, #7eb0f2); font-size: 10px;
+                                        vertical-alignment: center; overflow: elide;
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 0; width: restore-orig-text.preferred-width; height: 18px;
+                                        restore-orig-text := Text {
+                                            text: StreamStrings.restore-original-display;
+                                            color: UiTheme.pick(#275188, #93c5fd); font-size: 10px; font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.restore-follow-resolution(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if root.resolution-status-mode == 4: FlatSurface {
+                            height: 42px; border-radius: UiRadius.control;
+                            background: UiTheme.pick(#fffbeb, #2d2415);
+                            outline-color: UiTheme.pick(#f5d08a, #5c451d);
+                            Text {
+                                x: 10px; y: 5px; width: parent.width - 20px; height: parent.height - 10px;
+                                text: root.resolution-status-text;
+                                color: UiTheme.pick(#92400e, #fcd34d); font-size: 11px;
+                                wrap: word-wrap; vertical-alignment: center;
+                            }
                         }
                         VideoSettingRow {
                             label: StreamStrings.video-quality;

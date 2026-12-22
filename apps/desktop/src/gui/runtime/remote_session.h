@@ -349,6 +349,7 @@ struct RemoteSession {
   bool super_screen_sync_fps_pending_ = false;
   int super_screen_target_hz_ = 60;
   std::optional<int> super_screen_auto_switch_display_;
+  std::string super_screen_auto_switch_avoid_name_;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;
   DisplayResolutionState display_resolution_;

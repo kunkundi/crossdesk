@@ -475,6 +475,18 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"refresh_rate", cmd.refresh_rate},
           {"turn_off_physical_displays", cmd.turn_off_physical_displays},
           {"sync_capture_fps", cmd.sync_capture_fps}};
+      if (!cmd.turn_off_physical_displays && cmd.replace_display_index >= 0) {
+        object["super_screen_command"]["replace_display_index"] =
+            cmd.replace_display_index;
+      }
+      if (!cmd.turn_off_physical_displays && !cmd.replace_display_name.empty()) {
+        if (cmd.replace_display_name.size() > 64 ||
+            cmd.replace_display_name.find('\0') != std::string::npos) {
+          return {};
+        }
+        object["super_screen_command"]["replace_display_name"] =
+            cmd.replace_display_name;
+      }
       break;
     }
     case ControlType::super_screen_status: {
@@ -496,6 +508,18 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"revision", st.revision},
           {"request_id", st.request_id},
           {"error_code", st.error_code}};
+      if (!st.physical_displays_off && st.replaced_display_index >= 0) {
+        object["super_screen_status"]["replaced_display_index"] =
+            st.replaced_display_index;
+      }
+      if (!st.virtual_display_name.empty()) {
+        if (st.virtual_display_name.size() > 64 ||
+            st.virtual_display_name.find('\0') != std::string::npos) {
+          return {};
+        }
+        object["super_screen_status"]["virtual_display_name"] =
+            st.virtual_display_name;
+      }
       break;
     }
     case ControlType::host_infomation: {
@@ -937,6 +961,30 @@ bool RemoteAction::FromJson(const std::string& json_string,
             command.value("turn_off_physical_displays", true);
         output.super_screen_command.sync_capture_fps =
             command.value("sync_capture_fps", true);
+        output.super_screen_command.replace_display_index = -1;
+        if (command.contains("replace_display_index")) {
+          int64_t replace_idx = -1;
+          if (!ReadInteger(command, "replace_display_index", -1,
+                           kMaxResolutionDisplays - 1, replace_idx)) {
+            return false;
+          }
+          if (!output.super_screen_command.turn_off_physical_displays) {
+            output.super_screen_command.replace_display_index =
+                int(replace_idx);
+          }
+        }
+        output.super_screen_command.replace_display_name.clear();
+        if (command.contains("replace_display_name")) {
+          if (!command.at("replace_display_name").is_string()) return false;
+          const std::string name =
+              command.at("replace_display_name").get<std::string>();
+          if (name.size() > 64 || name.find('\0') != std::string::npos) {
+            return false;
+          }
+          if (!output.super_screen_command.turn_off_physical_displays) {
+            output.super_screen_command.replace_display_name = name;
+          }
+        }
         break;
       }
       case ControlType::super_screen_status: {
@@ -981,6 +1029,28 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.super_screen_status.request_id =
             static_cast<uint32_t>(request_id);
         output.super_screen_status.error_code = error_code;
+        output.super_screen_status.replaced_display_index = -1;
+        if (status.contains("replaced_display_index")) {
+          int64_t replaced_idx = -1;
+          if (!ReadInteger(status, "replaced_display_index", -1,
+                           kMaxResolutionDisplays - 1, replaced_idx)) {
+            return false;
+          }
+          if (!output.super_screen_status.physical_displays_off) {
+            output.super_screen_status.replaced_display_index =
+                int(replaced_idx);
+          }
+        }
+        output.super_screen_status.virtual_display_name.clear();
+        if (status.contains("virtual_display_name")) {
+          if (!status.at("virtual_display_name").is_string()) return false;
+          const std::string vname =
+              status.at("virtual_display_name").get<std::string>();
+          if (vname.size() > 64 || vname.find('\0') != std::string::npos) {
+            return false;
+          }
+          output.super_screen_status.virtual_display_name = vname;
+        }
         break;
       }
       case ControlType::host_infomation: {

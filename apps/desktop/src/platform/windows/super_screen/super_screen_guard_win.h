@@ -26,6 +26,7 @@ struct SuperScreenBackendStatus {
   bool high_refresh_supported = false;
   bool fallback_60hz = false;
   bool physical_displays_off = false;
+  bool replaced_in_place = false;
   int width = 0;
   int height = 0;
   int refresh_rate = 60;
@@ -58,9 +59,11 @@ class WindowsSuperScreenBackend {
   WindowsSuperScreenBackend& operator=(const WindowsSuperScreenBackend&) = delete;
 
   bool Start(int width, int height, int refresh_rate,
-             bool turn_off_physical_displays, std::string* error_code);
+             bool turn_off_physical_displays, std::string* error_code,
+             const std::wstring& replace_device_name = {});
   bool Update(int width, int height, int refresh_rate,
-              bool turn_off_physical_displays, std::string* error_code);
+              bool turn_off_physical_displays, std::string* error_code,
+              const std::wstring& replace_device_name = {});
   void Stop();
 
   bool active() const { return process_ != nullptr; }
@@ -68,7 +71,8 @@ class WindowsSuperScreenBackend {
 
  private:
   bool WriteRequest(int width, int height, int refresh_rate,
-                    bool turn_off_physical_displays);
+                    bool turn_off_physical_displays,
+                    const std::wstring& replace_device_name = {});
   void CloseHandles();
 
   HANDLE process_ = nullptr;

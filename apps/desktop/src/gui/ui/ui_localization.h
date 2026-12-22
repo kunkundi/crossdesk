@@ -412,6 +412,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_super_screen_60hz_notice(Text(localization::Literal("当前远程环境仅支持 60Hz 标准刷新率，仍可自由使用任意自定义分辨率与关闭物理屏幕。", language)));
   strings.set_super_screen_range_hint(Text(localization::Literal("支持范围 800×600 至 7680×4320（偶数）", language)));
   strings.set_super_screen_range_invalid(Text(localization::Literal("请输入有效偶数宽高：宽度 800–7680，高度 600–4320", language)));
+  strings.set_restore_original_display(Text(localization::Literal("恢复原屏", language)));
   strings.set_view_only(Text(localization::Literal("仅观看", language)));
   strings.set_view_only_notice(Text(localization::Literal("当前处于仅观看模式", language)));
   strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));

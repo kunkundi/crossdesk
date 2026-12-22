@@ -57,6 +57,7 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
         read("microphone", saved.microphone);
         read("fullscreen", saved.fullscreen);
         read("lock_remote", saved.lock_remote);
+        read("follow_controller_resolution", saved.follow_controller_resolution);
       }
     }
     const auto ss = json.find("super_screen");
@@ -198,7 +199,9 @@ bool RemoteDisplaySettingsStore::Save(
       json["toolbar"][id] = {{"privacy_screen", saved.privacy_screen},
                              {"audio", saved.audio}, {"microphone", saved.microphone},
                              {"fullscreen", saved.fullscreen},
-                             {"lock_remote", saved.lock_remote}};
+                             {"lock_remote", saved.lock_remote},
+                             {"follow_controller_resolution",
+                              saved.follow_controller_resolution}};
     for (const auto &[id, pref] : super_screens)
       json["super_screen"][id] = {
           {"turn_off_physical_displays", pref.turn_off_physical_displays},

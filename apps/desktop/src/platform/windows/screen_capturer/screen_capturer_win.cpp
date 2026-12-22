@@ -1431,15 +1431,50 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
     return;
   }
   // DXGI, GDI and WGC all retain their negotiated slots during live updates.
-  if (!preserve_backend_slots) backend_to_canonical_.assign(current.size(), -1);
-  const auto previous_handles = handle_to_canonical_index_;
-  handle_to_canonical_index_.clear();
   std::unordered_map<std::string, size_t> name_counts;
   for (const auto& display : current) {
     if (!display.name.empty()) {
       ++name_counts[display.name];
     }
   }
+  if (preserve_backend_slots) {
+    handle_to_canonical_index_.clear();
+    RebindCanonicalSlotsPreservingTopology(current, &canonical_displays_,
+                                           &backend_to_canonical_);
+    for (size_t current_index = 0; current_index < current.size();
+         ++current_index) {
+      const int canonical_index =
+          current_index < backend_to_canonical_.size()
+              ? backend_to_canonical_[current_index]
+              : -1;
+      if (canonical_index < 0) continue;
+      const auto& di = current[current_index];
+      const std::string backend_stream_id = MakeDisplayStreamId(current_index);
+      const std::string stable_stream_id =
+          MakeDisplayStreamId(static_cast<size_t>(canonical_index));
+      stream_id_alias_[backend_stream_id] = stable_stream_id;
+      if (!di.name.empty() && name_counts[di.name] == 1) {
+        stream_id_alias_[di.name] = stable_stream_id;
+      }
+      if (di.handle) {
+        handle_to_canonical_index_[di.handle] =
+            static_cast<size_t>(canonical_index);
+      }
+      if (canonical_displays_[canonical_index].name.empty()) {
+        canonical_displays_[canonical_index].name = stable_stream_id;
+      }
+    }
+    const int active = impl_->GetCurrentMonitorIndex();
+    if (active >= 0 &&
+        active < static_cast<int>(backend_to_canonical_.size()) &&
+        backend_to_canonical_[active] >= 0) {
+      monitor_index_.store(backend_to_canonical_[active]);
+    }
+    return;
+  }
+  backend_to_canonical_.assign(current.size(), -1);
+  const auto previous_handles = handle_to_canonical_index_;
+  handle_to_canonical_index_.clear();
   auto similar = [&](const DisplayInfo& a, const DisplayInfo& b) {
     int dl = std::abs(a.left - b.left);
     int dt = std::abs(a.top - b.top);
@@ -1452,12 +1487,6 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
        ++current_index) {
     const auto& di = current[current_index];
     int canonical_index = -1;
-    if (preserve_backend_slots) {
-      // New outputs have no registered wire stream in this session.
-      if (current_index >= backend_to_canonical_.size() ||
-          backend_to_canonical_[current_index] < 0) continue;
-      canonical_index = backend_to_canonical_[current_index];
-    }
     auto old_handle = previous_handles.find(di.handle);
     if (canonical_index < 0 && old_handle != previous_handles.end() &&
         old_handle->second < canonical_displays_.size() &&
