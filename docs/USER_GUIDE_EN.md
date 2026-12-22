@@ -577,7 +577,7 @@ Upgrades automatically bind the one local user who has Auto Start enabled for th
 
 - The local `seat0` must have an X11 greeter with XTEST, valid X11 authorization for its own account and systemd-logind. The installer recognizes LightDM, GDM and SDDM. Choosing an X11 user desktop does not change the greeter's display protocol.
 - The host uses the current server, device ID, connection password and trusted-device restrictions. Sign-in supports ID connections, video, keyboard and mouse. Files, clipboard, audio, privacy screen and IP-only mode are unavailable. An unconfirmed password change, an authenticated proxy or a profile unavailable at boot (for example an encrypted home directory) prevents access.
-- The service runs as the display manager account. It obtains the current connection settings over a restricted local socket only when the greeter is active. Its temporary profile in `/run` is removed when the service stops. CrossDesk does not save the Linux sign-in password for this feature.
+- The service runs as the display manager account. It obtains the current connection settings over a restricted local socket only while the greeter is active. Each time the host signs in to the server, the enrolled desktop account signs the login challenge with the original device key. The service receives the signature and never receives the private key. Its temporary profile in `/run` is removed when the service stops. CrossDesk does not save the Linux sign-in password for this feature.
 
 **Troubleshooting**
 

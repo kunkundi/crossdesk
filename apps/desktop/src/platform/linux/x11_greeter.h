@@ -22,7 +22,8 @@ class X11Greeter {
  public:
   bool Wait();
   bool Active() const;
-  static bool AuthorizedPeer(int socket);
+  const std::string& Session() const { return session_; }
+  static bool AuthorizedPeer(int socket, const std::string& session = {});
 
  private:
   std::string session_;

@@ -95,7 +95,7 @@ bool PrepareDisplay(const std::string& display) {
 
 }  // namespace
 
-bool X11Greeter::AuthorizedPeer(int socket) {
+bool X11Greeter::AuthorizedPeer(int socket, const std::string& session) {
   // Only the system manager's greeter host may request the bound user's
   // profile. Another process running as the display manager is insufficient.
   ucred peer{};
@@ -108,8 +108,9 @@ bool X11Greeter::AuthorizedPeer(int socket) {
   if (sd_pid_get_unit(peer.pid, &unit) < 0 || !unit) return false;
   std::string name(unit);
   std::free(unit);
+  const auto active = ActiveSession(peer.uid);
   return name.starts_with("crossdesk-x11-login@") && name.ends_with(".service") &&
-         !GreeterDisplay(ActiveSession(peer.uid), peer.uid).empty();
+         (session.empty() || session == active) && !GreeterDisplay(active, peer.uid).empty();
 }
 
 bool X11Greeter::Wait() {
