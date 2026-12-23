@@ -415,5 +415,55 @@ int main() {
         "Failed or unsupported Super Screen must not send disable on Follow Remote");
   }
 
+  // 10. GDI display slot refresh appends returning physical display after virtual screen closes.
+  {
+    void* h_display2 = reinterpret_cast<void*>(0x201);
+    void* h_display1 = reinterpret_cast<void*>(0x202);
+    void* h_display26 = reinterpret_cast<void*>(0x226);
+
+    std::vector<crossdesk::DisplayInfo> gdi_slots = {
+        {h_display26, "DISPLAY26", true, 0, 0, 2560, 1440},
+        {h_display1, "DISPLAY1", false, 2560, -243, 5120, 1197}};
+    std::vector<crossdesk::DisplayInfo> canonical = gdi_slots;
+    std::vector<int> b2c = {0, 1};
+
+    // Virtual screen closes; Windows restores DISPLAY2 alongside DISPLAY1.
+    const std::vector<crossdesk::DisplayInfo> restored_enum = {
+        {h_display2, "DISPLAY2", true, 0, 0, 1920, 1080},
+        {h_display1, "DISPLAY1", false, 1920, -243, 4480, 1197}};
+    const bool changed_restore =
+        crossdesk::UpdateGdiDisplaySlots(restored_enum, &gdi_slots);
+    crossdesk::RebindCanonicalSlotsPreservingTopology(gdi_slots, &canonical,
+                                                      &b2c);
+    ok &= Expect(
+        changed_restore && gdi_slots.size() == 3 &&
+            gdi_slots[0].name == "DISPLAY26" && gdi_slots[0].width == 0 &&
+            gdi_slots[1].name == "DISPLAY1" && gdi_slots[1].width == 2560 &&
+            gdi_slots[2].name == "DISPLAY2" && gdi_slots[2].width == 1920 &&
+            canonical.size() == 2 &&
+            canonical[0].name == "DISPLAY2" && canonical[0].width == 1920 &&
+            canonical[1].name == "DISPLAY1" && canonical[1].width == 2560 &&
+            b2c == std::vector<int>({-1, 1, 0}),
+        "GDI slot refresh must append returning DISPLAY2 and rebind it into canonical slot 0");
+
+    // Re-enable virtual screen; must reuse existing slots without duplicating.
+    const std::vector<crossdesk::DisplayInfo> replaced_enum = {
+        {h_display1, "DISPLAY1", false, 2560, -243, 5120, 1197},
+        {h_display26, "DISPLAY26", true, 0, 0, 2560, 1440}};
+    const bool changed_replace =
+        crossdesk::UpdateGdiDisplaySlots(replaced_enum, &gdi_slots);
+    crossdesk::RebindCanonicalSlotsPreservingTopology(gdi_slots, &canonical,
+                                                      &b2c);
+    ok &= Expect(
+        changed_replace && gdi_slots.size() == 3 &&
+            gdi_slots[0].name == "DISPLAY26" && gdi_slots[0].width == 2560 &&
+            gdi_slots[2].name == "DISPLAY2" && gdi_slots[2].width == 0 &&
+            canonical.size() == 2 &&
+            canonical[0].name == "DISPLAY26" && canonical[0].width == 2560 &&
+            canonical[1].name == "DISPLAY1" && canonical[1].width == 2560 &&
+            b2c == std::vector<int>({0, 1, -1}),
+        "Re-enabling virtual display under GDI must reuse slots without duplicates");
+  }
+
   return ok ? 0 : 1;
 }

@@ -18,6 +18,7 @@
 #include "dxgi_nv12_frames.h"
 #include "libyuv.h"
 #include "rd_log.h"
+#include "virtual_display_binding.h"
 #include "windows_thread_dpi.h"
 #include "../privacy/privacy_display_off.h"
 
@@ -158,18 +159,7 @@ std::vector<DisplayInfo> ScreenCapturerGdi::EnumerateDisplays() {
 
 bool ScreenCapturerGdi::RefreshDisplayBounds(std::vector<DisplayInfo>& slots) {
   const auto current = EnumerateDisplays();
-  bool changed = false;
-  // Keep each negotiated DisplayN on its device even if the primary changes
-  // or Windows replaces HMONITOR during a mode switch.
-  for (auto& slot : slots) {
-    const auto found = std::find_if(current.begin(), current.end(),
-        [&](const DisplayInfo& display) { return display.name == slot.name; });
-    const DisplayInfo next = found != current.end() ? *found
-        : DisplayInfo(nullptr, slot.name, false, 0, 0, 0, 0);
-    if (next == slot) continue;
-    slot = next;
-    changed = true;
-  }
+  const bool changed = UpdateGdiDisplaySlots(current, &slots);
   if (changed) {
     std::lock_guard lock(displays_mutex_);
     display_info_list_ = slots;

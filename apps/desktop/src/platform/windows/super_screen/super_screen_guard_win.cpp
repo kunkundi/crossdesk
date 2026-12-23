@@ -1632,9 +1632,11 @@ bool WindowsSuperScreenBackend::Poll(SuperScreenBackendStatus* status) {
   }
 
   if (exited) {
+    const bool was_stop_requested = stop_requested_;
     CloseHandles();
-    if (stop_requested_) {
+    if (was_stop_requested) {
       status->state = SuperScreenState::off;
+      status->error_code.clear();
     } else if (status->state != SuperScreenState::failed) {
       status->state = SuperScreenState::failed;
       if (status->error_code.empty()) status->error_code = "apply_failed";

@@ -7,6 +7,7 @@
 #ifndef _VIRTUAL_DISPLAY_BINDING_H_
 #define _VIRTUAL_DISPLAY_BINDING_H_
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -116,6 +117,34 @@ inline void RebindCanonicalSlotsPreservingTopology(
       (*canonical)[c].is_primary = false;
     }
   }
+}
+
+// Updates GDI display slots in-place for existing device names (marking
+// vanished devices as 0x0) and appends newly returned/attached live displays
+// so ScreenCapturerWin can rebind them into vacated canonical wire slots.
+inline bool UpdateGdiDisplaySlots(const std::vector<DisplayInfo>& current,
+                                  std::vector<DisplayInfo>* slots) {
+  if (!slots) return false;
+  bool changed = false;
+  for (auto& slot : *slots) {
+    const auto found = std::find_if(current.begin(), current.end(),
+        [&](const DisplayInfo& display) { return display.name == slot.name; });
+    const DisplayInfo next = found != current.end() ? *found
+        : DisplayInfo(nullptr, slot.name, false, 0, 0, 0, 0);
+    if (next == slot) continue;
+    slot = next;
+    changed = true;
+  }
+  for (const auto& display : current) {
+    if (display.width <= 0 || display.height <= 0) continue;
+    const bool exists = std::any_of(slots->begin(), slots->end(),
+        [&](const DisplayInfo& slot) { return slot.name == display.name; });
+    if (!exists) {
+      slots->push_back(display);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 }  // namespace crossdesk
