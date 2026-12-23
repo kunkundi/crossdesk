@@ -130,8 +130,8 @@ struct RemoteSession {
 
   // UI-owned. Only this Join's replacement may inherit its stream window.
   uint64_t recovery_from_ = 0;
-  enum class DirectRetry { Idle, Manual, ConsentExpired };
-  std::atomic<DirectRetry> direct_retry_{DirectRetry::Idle};
+  enum class IceRetry { Idle, Manual, ConsentExpired };
+  std::atomic<IceRetry> ice_retry_{IceRetry::Idle};
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
   uint64_t history_password_revision_ = 0;

@@ -6406,12 +6406,12 @@ void GuiApplication::SyncStreamWindows() {
         session->second->recovery_from_ == view.session->recovery_from_) {
       // The old peer and all of its callbacks have drained before replacement.
       view.session->SetVideoRenderer(nullptr);
-      view.renderer->DiscardStream(it->first);
+      // The new session restarts frame numbering in the same window.
+      view.presenter.ClearFrame();
       view.session = session->second;
       view.session->audio_capture_button_pressed_ = view.recovery_audio;
       BindStreamSession(view);
       view.recovery_deadline = {};
-      view.window->set_has_frame(false);
       NotifyVideoFrameReady(*view.session);
     }
     if (session != open.end() && session->second == view.session) {
@@ -6533,9 +6533,9 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
     }
   }
 
-  using Retry = RemoteSession::DirectRetry;
-  if (!timed_out && !props->recovery_from_ && props->direct_retry_ == Retry::Idle) return;
-  const auto retry = props->direct_retry_.exchange(Retry::Idle);
+  using Retry = RemoteSession::IceRetry;
+  if (!timed_out && !props->recovery_from_ && props->ice_retry_ == Retry::Idle) return;
+  const auto retry = props->ice_retry_.exchange(Retry::Idle);
   const bool manual = std::exchange(view.retry_requested, false);
   if (exit_ || server_switching_ || !IdConnectionsAllowed() || !props->stream_window_open_ ||
       props->lan_session_ || props->wall_managed_ || props->remote_close_pending_ ||
@@ -6562,7 +6562,7 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
     if ((!disabled || std::string_view(disabled) != "1") &&
         limits.try_emplace(id, now + seconds(60)).second) {
       automatic = true;
-      LOG_INFO("Direct ICE consent expired, recovering Join {}", props->join_attempt_);
+      LOG_INFO("ICE consent expired, recovering Join {}", props->join_attempt_);
     }
   }
   if ((automatic || manual) && !pending_reconnects_.count(id) && !auth.retry_after) {

@@ -747,11 +747,12 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         } else if (status == MiniRtcConnectionFailed && props->was_connected_) {
           // Publish after retiring input, audio and video. A path report alone
           // can offer a manual retry, but never authorizes an automatic Join.
-          using Retry = GuiRuntime::RemoteSession::DirectRetry;
-          if (failure == MiniRtcIceFailureDirectConsentExpired)
-            props->direct_retry_ = Retry::ConsentExpired;
+          using Retry = GuiRuntime::RemoteSession::IceRetry;
+          if (failure == MiniRtcIceFailureDirectConsentExpired ||
+              failure == MiniRtcIceFailureRelayConsentExpired)
+            props->ice_retry_ = Retry::ConsentExpired;
           else if (last_path == MiniRtcTraversalP2P)
-            props->direct_retry_ = Retry::Manual;
+            props->ice_retry_ = Retry::Manual;
         }
 
         break;
