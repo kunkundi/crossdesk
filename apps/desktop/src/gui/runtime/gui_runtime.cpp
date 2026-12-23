@@ -278,39 +278,48 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
 
 #ifdef _WIN32
 namespace {
-bool StartSharedHostService(bool offer_repair, std::string& error) {
+bool StartSharedHostService(bool offer_repair, int language, std::string& error) {
+  error.clear();
   const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
   DWORD query_error = ERROR_SUCCESS;
   switch (QueryCrossDeskServiceRegistration(service.wstring(), &query_error)) {
     case ServiceRegistrationState::current:
       if (StartAndWaitForCrossDeskService()) return true;
-      error = "The CrossDesk service did not start or respond";
+      error = localization::windows_shared_service_start_failed[language];
       return false;
     case ServiceRegistrationState::query_failed:
-      error = "Cannot query the CrossDesk service registration (Windows error " +
-              std::to_string(query_error) + ")";
+      error = localization::windows_shared_service_query_failed[language];
+      if (const auto pos = error.find("{0}"); pos != std::string::npos)
+        error.replace(pos, 3, std::to_string(query_error));
       return false;
     case ServiceRegistrationState::not_installed:
     case ServiceRegistrationState::repair_required:
       break;
   }
   if (offer_repair && !service.empty()) {
-    const std::wstring prompt =
-        L"The shared device ID needs the Windows service from this folder. "
-        L"Register and restart the service using the following program?\n\n" +
-        service.wstring();
-    if (MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
-                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES) {
+    const auto prompt = localization::WindowsText(localization::windows_shared_service_prompt[language]) +
+                        L"\n\n" + service.wstring();
+    const int choice = MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
+                                   MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND);
+    if (choice == IDYES) {
       platform::SingleInstanceGuard command;
-      if (command.TryAcquire(platform::InstanceRole::kServiceCli, error) !=
-          platform::InstanceResult::kAcquired) {
-        if (error.empty()) error = "Another service configuration is in progress";
+      std::string diagnostic;
+      const auto result = command.TryAcquire(platform::InstanceRole::kServiceCli, diagnostic);
+      if (result != platform::InstanceResult::kAcquired) {
+        if (!diagnostic.empty()) LOG_ERROR("Cannot acquire service configuration lock: {}", diagnostic);
+        error = result == platform::InstanceResult::kAlreadyRunning
+                    ? localization::windows_shared_service_busy[language]
+                    : localization::windows_shared_service_lock_failed[language];
         return false;
       }
       if (RepairCrossDeskService(service.wstring())) return true;
+      error = localization::windows_shared_service_repair_failed[language];
+    } else if (choice == IDNO) {
+      error = localization::windows_shared_service_cancelled[language];
     }
   }
-  error = "Repair the service from this installation with CrossDesk.exe --service-repair";
+  if (!error.empty()) error += "\n";
+  error += localization::windows_shared_service_repair_hint[language] + "\nCrossDesk.exe --service-repair";
   return false;
 }
 }  // namespace
@@ -349,6 +358,7 @@ bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
 }
 
 bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error) {
+  const int language = static_cast<int>(config_center_->GetLanguage());
   const auto cache = path_manager_->GetCachePath();
   const auto trusted = path_manager_->GetConfigPath() / "trusted-devices";
   std::unique_ptr<SharedHostIdentity> identity;
@@ -363,11 +373,13 @@ bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error)
       if (config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
         break;
       }
-      error = retryable ? "Cannot save shared host configuration"
-                        : "Invalid shared host configuration";
+      error = retryable ? localization::windows_shared_config_save_failed[language]
+                        : localization::windows_shared_config_invalid[language];
     }
     if (!retryable || attempt == max_retries) {
       LOG_ERROR("Cannot load the machine identity: {}", error);
+      // AttachGui can return internal exceptions. Keep the details in the log.
+      if (!identity) error = localization::windows_shared_identity_load_failed[language];
       return false;
     }
     // Keep the GUI attached while retrying a config save. A process restart
@@ -387,7 +399,7 @@ bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error)
   }
   // Another owner holds the network lease, or unattended access is armed.
   // Never start a second registration if the frontend cannot attach.
-  if (!StartSharedHostService(interactive, error)) {
+  if (!StartSharedHostService(interactive, language, error)) {
     LOG_ERROR("Cannot attach to the shared host: {}", error);
     return false;
   }

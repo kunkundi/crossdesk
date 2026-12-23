@@ -12,13 +12,13 @@
 #include <atomic>
 #include <string>
 
-#include "usbmmidd_virtual_display.h"
+#include "vdd_display.h"
 
 namespace crossdesk {
 
-// Session-scoped usbmmidd virtual display for a host without any monitor.
-// SYSTEM/elevated hosts provision directly with their existing token. Other
-// hosts use the session helper, with a local fallback if it is unreachable.
+// Session-scoped VDD virtual display for a host without any monitor.
+// Elevated hosts create the software device locally. Other hosts keep a
+// lease on the device owner until they finish or their process exits.
 // Release() unplugs only what this object plugged.
 class VirtualDisplayProvisioner {
  public:
@@ -37,31 +37,22 @@ class VirtualDisplayProvisioner {
   // True when Release() has something to undo. Read on the owner's thread
   // after the provisioning worker has been joined.
   bool NeedsRelease() const {
-    return active() || pending_helper_release_ || plugged_locally_ > 0;
+    return active() || display_.owned();
   }
   // Makes a blocking Acquire() return early with "cancelled" at its next poll
   // (helper install/plug can take up to two minutes).
   void RequestCancel() { cancel_.store(true, std::memory_order_relaxed); }
 
  private:
-  // |helper_reachable| tells the caller whether a local fallback makes sense.
-  bool AcquireViaHelper(VirtualDisplayMode mode, std::string* error,
-                        bool* helper_reachable, bool for_privacy);
-  bool AcquireLocally(VirtualDisplayMode mode, std::string* error, bool for_privacy);
   bool Cancelled() const { return cancel_.load(std::memory_order_relaxed); }
 
   // Acquire/Release run on the owner's provisioning worker; active() and
   // RequestCancel() are used from other threads.
   std::atomic<bool> active_{false};
   std::atomic<bool> cancel_{false};
-  bool via_helper_ = false;
-  bool privacy_helper_ = false;
-  // A cancelled helper plug still completes in the helper; Release() undoes it.
-  bool pending_helper_release_ = false;
-  // Monitors plugged by this process (helper-plugged ones are tracked there).
-  int plugged_locally_ = 0;
-  UsbmmiddPlug local_plug_;
-  UsbmmiddScaleOverride scale_;
+  std::wstring bound_source_;
+  VddDisplay display_;
+  VddScaleOverride scale_;
 };
 
 }  // namespace crossdesk

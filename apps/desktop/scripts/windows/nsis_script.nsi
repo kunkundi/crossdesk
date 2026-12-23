@@ -201,7 +201,7 @@ installApp:
     File "${APP_BUILD_DIR}\crossdesk_privacy_cursor_helper.exe"
     File "${APP_BUILD_DIR}\crossdesk_privacy_window.dll"
     File /x crossdesk_unlock.dll /x crossdesk_privacy_window.dll /x slint_cpp.dll "${APP_BUILD_DIR}\*.dll"
-    File /r "${APP_BUILD_DIR}\usbmmidd_v2"
+    File /r "${APP_BUILD_DIR}\vdd"
     File "${APP_BUILD_DIR}\VBCABLE_Driver_Pack46.zip"
     ClearErrors
     WriteUninstaller "$PLUGINSDIR\payload\uninstall.exe"
@@ -373,6 +373,15 @@ uninstallApp:
     !endif
 
     Call un.UnregisterInstalledService
+    DetailPrint "$(RemoveDriver)"
+    nsExec::ExecToLog '"$INSTDIR\CrossDesk.exe" --uninstall-display-driver'
+    Pop $2
+    ${If} $2 S== "3010"
+        DetailPrint "$(RestartToRemove)"
+    ${ElseIf} $2 S!= "0"
+        DetailPrint "$(DriverRemovalFailed)"
+    ${EndIf}
+
     ${If} $PurgeLocalData == ${BST_CHECKED}
         nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --purge-local-data'
         Pop $0
@@ -382,7 +391,6 @@ uninstallApp:
             Quit
         ${EndIf}
     ${EndIf}
-    Call un.RemoveUsbmmiddDriver
 
     ; Delete main executable and uninstaller
     Delete "$INSTDIR\CrossDesk.exe"
@@ -510,7 +518,10 @@ FunctionEnd
 
 Function PrepareBundledDrivers
     StrCpy $DriverSetupResult 0
-    !insertmacro PrepareDriver "Amyuni usbmmidd" "--install-display-driver"
+    ; The upstream package has no native 32-bit Windows driver.
+    ${If} ${RunningX64}
+        !insertmacro PrepareDriver "Virtual Display Driver" "--install-display-driver"
+    ${EndIf}
     !insertmacro PrepareDriver "VB-CABLE" "--install-audio-driver"
 FunctionEnd
 
@@ -703,90 +714,4 @@ unregister_with_sc:
         MessageBox MB_ICONSTOP|MB_OK "$(RemoveFailed)$\r$\n$(MUI_UNTEXT_ABORT_TITLE)"
         Abort
     ${EndIf}
-FunctionEnd
-
-; The installer or first headless session records HKLM\SOFTWARE\CrossDesk\
-; UsbmmiddDriverInstalled in the 64-bit registry view. Only a driver CrossDesk
-; installed is removed here; one set up by the user for other software stays.
-; The native driver installer resolves usbmmIdd.dll relative to the working
-; directory, so run it from the driver folder. Failures are logged, not fatal:
-; the driver can still be removed from Device Manager.
-Function un.RemoveUsbmmiddDriver
-    ${If} ${RunningX64}
-        StrCpy $3 "$INSTDIR\usbmmidd_v2\deviceinstaller64.exe"
-        SetRegView 64
-    ${Else}
-        StrCpy $3 "$INSTDIR\usbmmidd_v2\deviceinstaller.exe"
-    ${EndIf}
-    ClearErrors
-    ReadRegDWORD $0 HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled"
-    ${If} ${Errors}
-        Goto done
-    ${EndIf}
-
-    ; 1 = installed by CrossDesk, 2 = removal attempted or pending.
-    ; A device with the same hardware ID may have been installed since the
-    ; last uninstall. A pending marker permits only a read-only query.
-    ${If} $0 == 1
-        ; Record the attempt first so interruption cannot authorize another removal.
-        ClearErrors
-        WriteRegDWORD HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled" 2
-        ${If} ${Errors}
-            DetailPrint "$(DriverMarkerFailed)"
-            Goto done
-        ${EndIf}
-    ${ElseIf} $0 != 2
-        Goto done
-    ${EndIf}
-
-    IfFileExists "$3" 0 done
-    SetOutPath "$INSTDIR\usbmmidd_v2"
-    ${If} $0 == 2
-        Goto confirm_absence
-    ${EndIf}
-
-    DetailPrint "$(RemoveDriver)"
-    ; Unplug every virtual monitor first (the driver allows up to four).
-    StrCpy $1 0
-unplug_loop:
-    nsExec::ExecToLog '"$3" enableidd 0'
-    Pop $2
-    IntOp $1 $1 + 1
-    ${If} $2 = 0
-    ${AndIf} $1 < 4
-        Goto unplug_loop
-    ${EndIf}
-    nsExec::ExecToLog '"$3" stop usbmmidd'
-    Pop $2
-    nsExec::ExecToLog '"$3" remove usbmmidd'
-    Pop $2
-    ${If} $2 = 1
-        DetailPrint "$(RestartToRemove)"
-        Goto leave_driver_dir
-    ${ElseIf} $2 != 0
-        DetailPrint "$(DriverRemovalFailed)"
-        Goto leave_driver_dir
-    ${EndIf}
-
-confirm_absence:
-    ; DevCon may return zero even when a per-device removal failed. Check all
-    ; devices (including non-present ones) and require the bundled tool's exact
-    ; absence message; errors, unknown or truncated output must keep ownership.
-    nsExec::ExecToStack '"$3" findall usbmmidd'
-    Pop $2
-    Pop $4
-    ${If} $2 != 0
-    ${OrIf} $4 S!= "No matching devices found.$\r$\n"
-        DetailPrint "$(DriverRemovalUnknown)"
-        DetailPrint "$4"
-        Goto leave_driver_dir
-    ${EndIf}
-
-    DeleteRegValue HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled"
-    DeleteRegKey /ifempty HKLM "Software\${PRODUCT_NAME}"
-
-leave_driver_dir:
-    SetOutPath "$TEMP"
-done:
-    SetRegView 32
 FunctionEnd

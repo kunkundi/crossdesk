@@ -49,6 +49,11 @@ rule("crossdesk.about_resources")
         }}
         if target:is_plat("windows") then
             table.insert(components, {
+                id = "vdd", name = "Virtual Display Driver", version = "26.12.3", license = "MIT",
+                sourceURL = "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3",
+                documents = {{title = "MIT", text = read("apps/desktop/resources/windows/vdd/LICENSE.txt")}}
+            })
+            table.insert(components, {
                 id = "vb-cable", name = "VB-CABLE (VB-Audio)", version = "Pack46", license = "Donationware",
                 sourceURL = "https://vb-audio.com/Cable/",
                 documents = {{title = "VB-Audio", text = "VB-CABLE is donationware from VB-Audio. " ..

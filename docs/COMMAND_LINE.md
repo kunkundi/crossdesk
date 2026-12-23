@@ -154,7 +154,8 @@ Windows 安装器直接调用 `crossdesk_service.exe --install` 注册服务。�
 | `--service-start` / `--service-stop` | 启动或停止服务。停止或重启服务可能中断远程连接 |
 | `--service-uninstall` | 卸载服务，保留机器身份 |
 | `--service-sas` | 请求服务发送安全注意序列（Ctrl+Alt+Del） |
-| `--install-display-driver` / `--install-audio-driver` | 安装虚拟显示驱动或 VB-CABLE 音频驱动，要求管理员权限 |
+| `--install-display-driver` / `--install-audio-driver` | 预装 VDD 虚拟显示驱动或安装 VB-CABLE 音频驱动，要求管理员权限 |
+| `--uninstall-display-driver` | 清理 CrossDesk 创建的虚拟显示设备及由它安装且不再被占用的 VDD 驱动包，要求管理员权限 |
 | `--unattended-enable` | 仅 Windows 安装版 Release 支持启用开机无人值守，要求管理员权限。首次用命令启用前先退出普通客户端，也可直接在运行中的客户端开启「设置 → 开机自启」。使用 ID 连接时需先取得有效设备 ID |
 | `--unattended-disable` | 关闭开机无人值守，保留机器身份，要求管理员权限 |
 | `--purge-unattended-profile` | 删除 `%ProgramData%\CrossDeskUnattended` 中的机器共享身份和无人值守资料 |

@@ -34,7 +34,7 @@ def windows_resources(data):
         'DriverDeferred': ('$DriverName',), 'DriverInstalled': ('$DriverName',),
         'DriverFailed': ('$DriverName', '$0'), 'RegistrationFailed': ('$0',),
         'RepairHint': ('$(RepairShortcut)',),
-        'DriverRemovalFailed': ('$2',), 'DriverRemovalUnknown': ('$2',),
+        'DriverRemovalFailed': ('$2',),
     }
     def nsis_string(value):
         return value.replace('$', '$$').replace('"', '$\\"').replace('\n', '$\\r$\\n')

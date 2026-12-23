@@ -21,7 +21,7 @@
 #include "rd_log.h"
 #include "windows_thread_dpi.h"
 #include "../privacy/privacy_display_off.h"
-#include "../virtual_display/usbmmidd_virtual_display.h"
+#include "../virtual_display/vdd_display.h"
 
 namespace crossdesk {
 
@@ -352,13 +352,14 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   const bool has_output_desc =
       SUCCEEDED(outputs_[monitor_index]->GetDesc(&output_desc));
   software_cursor_output_ =
-      has_output_desc && IsUsbmmiddDisplayDevice(output_desc.DeviceName);
+      has_output_desc && IsVddDisplayDevice(output_desc.DeviceName);
   // NVIDIA can fault in a D3D11 fence wait after the first successful
-  // duplication of the isolated IDD. Select GDI before creating that device.
+  // duplication of the isolated IDD. WGC uses the OS frame pool and CPU
+  // readback rather than duplication or cross-device shared textures.
   if (software_cursor_output_ && adapter_desc.VendorId == 0x10de &&
       GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated) {
-    LOG_INFO("DXGI: requesting GDI for the NVIDIA privacy display");
-    requested_fallback_ = ScreenCaptureMethod::Gdi;
+    LOG_INFO("DXGI: requesting WGC for the NVIDIA privacy display");
+    requested_fallback_ = ScreenCaptureMethod::Wgc;
     return false;
   }
 
@@ -820,7 +821,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     };
     const auto publish = [&](const FrameCursor& cursor, bool embedded, bool changed) {
       if (last_logged_cursor_embedding_ != static_cast<int>(embedded)) {
-        LOG_DEBUG("DXGI cursor: monitor={} usbmmidd={} mouse_update={} "
+        LOG_DEBUG("DXGI cursor: monitor={} VDD={} mouse_update={} "
                   "separate_pointer_visible={} pointer_shape_bytes={} "
                   "compose_cursor={} embedded={}",
                   frame_monitor, software_cursor_output_, frame_info.LastMouseUpdateTime.QuadPart,

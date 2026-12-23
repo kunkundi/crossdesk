@@ -1,0 +1,70 @@
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-24
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _MAXIMIZED_WINDOW_RECOVERY_H_
+#define _MAXIMIZED_WINDOW_RECOVERY_H_
+
+#include <Windows.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace crossdesk {
+
+// Keep the baseline from before a temporary mode change. Only the thread
+// performing that change owns and polls the snapshot.
+class MaximizedWindowRecovery {
+ public:
+  explicit MaximizedWindowRecovery(const std::string& display = {});
+  void BeforeRestore(bool leaving_virtual_display);
+  bool Poll(bool desktop_ready = true);
+  size_t size() const { return windows_.size(); }
+
+ private:
+  struct Window {
+    HWND hwnd{};
+    DWORD thread{}, process{};
+    LONG style{};
+    UINT dpi{};
+    RECT bounds{}, client{};
+    UINT border_x{}, border_y{};
+    MONITORINFOEXW monitor{};
+    WINDOWPLACEMENT placement{};
+    bool zoomed{};
+    bool retryable{};
+
+    const char* Read(HWND window);
+    bool SameWindow(const Window& current) const;
+    bool Fullscreen() const;
+    bool CoversWorkArea() const;
+    bool HasMonitorFrame() const;
+    bool OverlapsTaskbar(const Window& current) const;
+    bool Repair(const Window& current, bool fallback) const;
+    void Log(const char* stage, const char* reason) const;
+  };
+
+  struct Candidate {
+    Window original;
+    RECT last_bounds{}, last_client{};
+    bool last_zoomed{};
+    ULONGLONG stable_since{}, requested_at{};
+    unsigned requests{};
+    const char* waiting = "desktop";
+  };
+
+  struct UserActivity;
+  static BOOL CALLBACK Save(HWND window, LPARAM context);
+  std::shared_ptr<UserActivity> activity_;
+  std::vector<Candidate> windows_;
+  RECT taskbar_{};
+  ULONGLONG next_poll_ = 0;
+  ULONGLONG deadline_ = 0;
+};
+
+}  // namespace crossdesk
+
+#endif

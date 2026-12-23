@@ -13,7 +13,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "../virtual_display/usbmmidd_policy.h"
+#include "../virtual_display/virtual_display_policy.h"
 
 namespace crossdesk {
 

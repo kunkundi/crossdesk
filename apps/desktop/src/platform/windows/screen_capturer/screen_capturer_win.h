@@ -168,7 +168,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   ULONGLONG last_virtual_adoption_tick_ = 0;
   ULONGLONG physical_display_since_ = 0;
   // A phantom desktop can return on the same DISPLAYn without ever acquiring
-  // usbmmidd. Remember that transition independently of virtual ownership.
+  // VDD. Remember that transition independently of virtual ownership.
   bool physical_mode_recovery_pending_ = false;
   unsigned physical_mode_restore_attempts_ = 0;
   // Protected by alias_mutex_. The virtual screen and then the returning

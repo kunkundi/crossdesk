@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -37,8 +38,7 @@
 #include "shutdown_order.h"
 #include "shared_capture_lifecycle.h"
 #include "shared_capture_configuration.h"
-#include "usbmmidd_policy.h"
-#include "usbmmidd_virtual_display.h"
+#include "vdd_display.h"
 #include "windows_cursor_state.h"
 #include "cursor_draw.h"
 #include "windows_keyboard_input.h"
@@ -462,196 +462,8 @@ std::string BuildHelperStatusResponse(HelperState* helper_state) {
   return json.dump();
 }
 
-// Driver install and monitor plug/unplug take seconds. They run on a worker
-// so the status pipe stays responsive;
-// the GUI polls the status command until |busy| clears.
-struct VirtualDisplayJobState {
-  std::mutex mutex;
-  std::thread worker;
-  bool busy = false;
-  // Monitors this helper plugged and has not yet unplugged. Unplug releases
-  // only these, so a monitor the user plugged for other software survives.
-  int plugged_by_helper = 0;
-  int plugged_for_privacy = 0;
-  crossdesk::UsbmmiddPlug privacy_plug;
-  int& OwnedMonitors(bool for_privacy) {
-    return for_privacy ? plugged_for_privacy : plugged_by_helper;
-  }
-  // An unplug that arrived while a plug was running; the plug worker honours
-  // it on completion so a cancelled session never leaves a monitor behind.
-  bool unplug_queued = false;
-  std::string last_action;
-  std::string last_error;
-
-  ~VirtualDisplayJobState() {
-    if (worker.joinable()) worker.join();
-  }
-};
-
-// The helper pipe grants read/write to every authenticated user so that the
-// GUI can poll status without elevation. Plug/unplug install a driver and
-// change the interactive desktop's topology as SYSTEM, so those commands are
-// accepted only from a CrossDesk executable in this helper's own directory.
-bool IsTrustedVirtualDisplayClient(HANDLE pipe) {
-  ULONG client_pid = 0;
-  if (!GetNamedPipeClientProcessId(pipe, &client_pid)) return false;
-  HANDLE process =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, client_pid);
-  if (process == nullptr) return false;
-  wchar_t image[MAX_PATH] = {0};
-  DWORD length = MAX_PATH;
-  const bool queried =
-      QueryFullProcessImageNameW(process, 0, image, &length) && length > 0;
-  CloseHandle(process);
-  if (!queried) return false;
-
-  wchar_t own[MAX_PATH] = {0};
-  const DWORD own_length = GetModuleFileNameW(nullptr, own, MAX_PATH);
-  if (own_length == 0 || own_length >= MAX_PATH) return false;
-  std::error_code ignored;
-  const std::filesystem::path client(image);
-  if (_wcsicmp(client.filename().c_str(), L"CrossDesk.exe") != 0) return false;
-  const std::filesystem::path client_directory =
-      std::filesystem::weakly_canonical(client.parent_path(), ignored);
-  const std::filesystem::path own_directory = std::filesystem::weakly_canonical(
-      std::filesystem::path(own).parent_path(), ignored);
-  return _wcsicmp(client_directory.c_str(), own_directory.c_str()) == 0;
-}
-
-std::string BuildVirtualDisplayStatusResponse(VirtualDisplayJobState* job) {
-  const crossdesk::UsbmmiddStatus status = crossdesk::QueryUsbmmiddStatus();
-  Json json;
-  json["ok"] = true;
-  json["package_available"] = status.package_available;
-  json["package_directory"] = status.package_directory;
-  json["driver_installed"] = status.driver_installed;
-  json["plugged_monitors"] = status.plugged_monitors;
-  std::lock_guard<std::mutex> lock(job->mutex);
-  json["busy"] = job->busy;
-  json["last_action"] = job->last_action;
-  json["last_error"] = job->last_error;
-  return json.dump();
-}
-
-std::string StartVirtualDisplayJob(
-    VirtualDisplayJobState* job, const char* action, bool for_privacy,
-    std::function<bool(std::string*)> work) {
-  std::lock_guard<std::mutex> lock(job->mutex);
-  if (job->busy) return BuildErrorJson("virtual_display_busy");
-  // A finished worker no longer touches the mutex; joining under it is safe.
-  if (job->worker.joinable()) job->worker.join();
-  job->busy = true;
-  job->unplug_queued = false;
-  job->last_action = action;
-  job->last_error.clear();
-  LOG_INFO("Session helper virtual display job started: {}", action);
-  job->worker = std::thread([job, action, for_privacy, work = std::move(work)]() {
-    std::string error;
-    bool ok = work(&error);
-    // Consume cancellation and publish completion under the same lock. An
-    // unplug that arrives later will start its own job and see the final count.
-    std::unique_lock<std::mutex> lock(job->mutex);
-    int& owned = job->OwnedMonitors(for_privacy);
-    if (job->unplug_queued && owned > 0) {
-      const int count = owned;
-      lock.unlock();
-      std::string release_error;
-      const bool released = crossdesk::ReleaseUsbmmiddDisplays(
-          count, &release_error, for_privacy ? &job->privacy_plug : nullptr);
-      lock.lock();
-      if (released) owned = 0;
-      else {
-        ok = false;
-        error = release_error;
-      }
-    }
-    job->unplug_queued = false;
-    if (ok) {
-      LOG_INFO("Session helper virtual display job finished: {}", action);
-    } else {
-      LOG_WARN("Session helper virtual display job failed: {}, error={}",
-               action, error);
-    }
-    job->busy = false;
-    job->last_error = ok ? std::string() : (error.empty() ? "unknown" : error);
-  });
-  Json json;
-  json["ok"] = true;
-  json["pending"] = true;
-  return json.dump();
-}
-
-std::string HandleVirtualDisplayCommand(const std::string& command,
-                                       HANDLE pipe,
-                                       VirtualDisplayJobState* job,
-                                       bool* handled) {
-  *handled = true;
-  if (command == crossdesk::kCrossDeskVirtualDisplayStatusCommand) {
-    return BuildVirtualDisplayStatusResponse(job);
-  }
-  const bool privacy_unplug = command == crossdesk::kCrossDeskPrivacyDisplayUnplugCommand;
-  const bool unplug = privacy_unplug || command == crossdesk::kCrossDeskVirtualDisplayUnplugCommand;
-  const bool mutating =
-      unplug ||
-      command.rfind(crossdesk::kCrossDeskVirtualDisplayPlugCommandPrefix, 0) ==
-          0;
-  if (mutating && !IsTrustedVirtualDisplayClient(pipe)) {
-    LOG_WARN("Session helper rejected virtual display command '{}' from an "
-             "untrusted client",
-             command);
-    return BuildErrorJson("virtual_display_client_not_allowed",
-                          ERROR_ACCESS_DENIED);
-  }
-  if (unplug) {
-    {
-      std::lock_guard<std::mutex> lock(job->mutex);
-      if (job->busy && job->last_action == (privacy_unplug ? "privacy-plug" : "plug")) {
-        job->unplug_queued = true;
-        Json json;
-        json["ok"] = true;
-        json["pending"] = true;
-        json["queued"] = true;
-        return json.dump();
-      }
-    }
-    return StartVirtualDisplayJob(job, "unplug", privacy_unplug, [job, privacy_unplug](std::string* error) {
-      int count = 0;
-      {
-        std::lock_guard<std::mutex> lock(job->mutex);
-        count = job->OwnedMonitors(privacy_unplug);
-      }
-      if (!crossdesk::ReleaseUsbmmiddDisplays(count, error, privacy_unplug ? &job->privacy_plug : nullptr))
-        return false;
-      std::lock_guard<std::mutex> lock(job->mutex);
-      job->OwnedMonitors(privacy_unplug) = 0;
-      return true;
-    });
-  }
-  crossdesk::VirtualDisplayMode mode;
-  const bool for_privacy = command == crossdesk::kCrossDeskPrivacyDisplayPlugCommand ||
-      crossdesk::ParseVirtualDisplayPlugCommand(command, &mode, true);
-  if (for_privacy || crossdesk::ParseVirtualDisplayPlugCommand(command, &mode)) {
-    const char* action = for_privacy ? "privacy-plug" : "plug";
-    return StartVirtualDisplayJob(job, action, for_privacy, [job, mode, for_privacy](std::string* error) {
-      int plugged = 0;
-      const bool ok = crossdesk::ProvisionUsbmmiddDisplay(
-          mode, &plugged, error, for_privacy ? &job->privacy_plug : nullptr, for_privacy);
-      std::lock_guard<std::mutex> lock(job->mutex);
-      job->OwnedMonitors(for_privacy) += plugged;
-      return ok;
-    });
-  }
-  if (command.rfind(crossdesk::kCrossDeskVirtualDisplayPlugCommandPrefix, 0) ==
-      0) {
-    return BuildErrorJson("invalid_virtual_display_mode");
-  }
-  *handled = false;
-  return {};
-}
-
 void HelperIpcServerLoop(HANDLE stop_event, DWORD session_id,
-                         HelperState* helper_state,
-                         VirtualDisplayJobState* virtual_display_job) {
+                         HelperState* helper_state) {
   IpcSecurityAttributes security_attributes;
   SECURITY_ATTRIBUTES* pipe_attributes = nullptr;
   if (security_attributes.Initialize()) {
@@ -720,14 +532,11 @@ void HelperIpcServerLoop(HANDLE stop_event, DWORD session_id,
         bytes_read > 0) {
       std::string command(buffer, buffer + bytes_read);
       std::string response;
-      bool handled = false;
       if (command == crossdesk::kCrossDeskSessionHelperStatusCommand) {
         response = BuildHelperStatusResponse(helper_state);
       } else if (command == "ping") {
         response = "{\"ok\":true,\"reply\":\"pong\"}";
-      } else if (response = HandleVirtualDisplayCommand(
-                     command, pipe, virtual_display_job, &handled);
-                 !handled) {
+      } else {
         response = BuildErrorJson("unknown_command");
       }
 
@@ -2156,6 +1965,16 @@ int main(int argc, char* argv[]) {
              shutdown_error);
   }
 
+  if (argc == 4 && std::string(argv[1]) == "--vdd-owner") {
+    char* end = nullptr;
+    const DWORD pid = std::strtoul(argv[2], &end, 10);
+    const std::string role(argv[3]);
+    if (!pid || !end || *end || (role != "headless" && role != "privacy"))
+      return ERROR_INVALID_PARAMETER;
+    crossdesk::RunVddBroker(nullptr, role == "privacy", pid);
+    return 0;
+  }
+
   bool run_helper = false;
   bool run_secure_input_helper = false;
   DWORD expected_session_id = 0xFFFFFFFF;
@@ -2256,9 +2075,7 @@ int main(int argc, char* argv[]) {
   }
 
   UpdateHelperStateLocked(&helper_state);
-  VirtualDisplayJobState virtual_display_job;
-  std::thread ipc_thread(HelperIpcServerLoop, stop_event, current_session_id,
-                         &helper_state, &virtual_display_job);
+  std::thread ipc_thread(HelperIpcServerLoop, stop_event, current_session_id, &helper_state);
 
   while (true) {
     DWORD wait_result =

@@ -94,11 +94,15 @@ Android、iOS 和鸿蒙原生移动端可在悬浮菜单直接开关“隐私屏
 
 ## 被控 Windows 电脑没有接显示器
 
-CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安装包或便携包提供的虚拟显示器。请确认 CrossDesk Service 已安装且可运行；未安装服务时，普通权限下可能无法准备虚拟显示器。
+CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安装包或便携包提供的虚拟显示器。普通权限运行时，CrossDesk 会优先使用同一安装目录中的 CrossDesk Service 创建虚拟屏。服务不可用或尚未预装驱动时，便携版会请求 Windows 管理员确认。无人值守使用前，建议在本机完成安装和首次授权。
 
 无人值守模式会优先恢复已记录的显示分辨率，没有记录时使用 1920×1080。驱动不可用时，仍可能进入系统提供的兼容画面，分辨率和帧率会降低。接入真实显示器后重新连接，也可以检查是否恢复正常画面。
 
-安装包附带的驱动位于 `usbmmidd_v2`，许可文件随包提供。卸载安装版会移除由 CrossDesk 安装的驱动，原先为其他软件安装的驱动保持不动。便携版需要手动移除时，可在设备管理器中卸载“USB Mobile Monitor Virtual Display”。
+安装版和便携版的 `vdd` 目录包含 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3) 及其许可。驱动按 Windows 的架构选择，支持 x64 和 ARM64 系统。原生 32 位 Windows 无法创建 VDD 虚拟屏。安装驱动时，Windows 可能要求确认发布者。CrossDesk 不会改写已有的 VDD 配置。已有配置不支持请求的分辨率时，CrossDesk 会选择驱动提供的可用分辨率。
+
+从旧版升级后，如果设备管理器里仍有 USB Mobile Monitor Virtual Display，通常无需手动删除。VDD 准备就绪后，CrossDesk 只会尝试移除有安装记录、与旧版驱动包匹配且没有连接显示器的唯一 usbmmidd 设备。来源不明、存在多个匹配设备或无法确认是否空闲时会保留旧设备。其他设备仍在使用的驱动包也会保留。
+
+卸载安装版时，CrossDesk 会清理自己的软件设备，并尝试移除自己安装的驱动包。若驱动包已由其他软件安装或仍被其他设备占用，则保留。便携版请先结束远程连接，再在程序目录以管理员身份运行 `.\CrossDesk.exe --uninstall-display-driver`。
 
 ## 修改密码后连接失败
 
@@ -150,8 +154,9 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Chinese double quotes disappear with Baidu Pinyin on a Windows host | Check whether the privacy screen is on. Its local input guard blocks the keystrokes Baidu Pinyin 6.1.13.13 generates to complete paired quotes. To keep the screen private, switch to Microsoft Pinyin on the host or paste the quotes if clipboard sync is already enabled. If the privacy screen was off, report which computer switched input methods, the affected app, and both CrossDesk versions. |
 | Privacy screen does not activate for a mobile connection | Use **Privacy screen** in the native mobile floating menu. Update both clients if the entry is missing. Automatic activation also requires the host setting and a supported user desktop; older or Web controllers connected at the same time may prevent it. Locking on disconnect is separate. |
 | Mac host has no monitor attached | In a signed-in session with Screen Recording permission, **Create a virtual display when no monitor is connected** is on by default. When only the macOS placeholder or no output is available, CrossDesk creates a virtual display at 1920×1080. During a connection, select **Settings → Resolution** in the control bar to switch to 2560×1440 or 3840×2160 (4K). CrossDesk reuses existing displays, including Snug. The managed display remains available between connections and is released when idle after a monitor is attached or the setting is disabled. |
-| Windows host has no monitor attached | CrossDesk automatically selects a capture method and tries the bundled virtual display. Check that CrossDesk Service is installed and running. Unattended mode prefers a saved resolution, otherwise 1920×1080. If the driver is unavailable, resolution and frame rate may be limited. Reconnect after attaching a physical monitor to check recovery. |
-| Removing the bundled virtual display driver | The installer removes a driver installed by CrossDesk. For a portable build, uninstall “USB Mobile Monitor Virtual Display” in Device Manager when it is no longer needed. |
+| Windows host has no monitor attached | CrossDesk automatically selects a capture method and tries the bundled Virtual Display Driver (VDD) on x64 or ARM64 Windows. A non-elevated client uses the service from the same installation. Without the service or a staged driver, the portable edition requests local administrator approval. Complete setup locally before unattended use. Unattended mode prefers a saved resolution, otherwise 1920×1080. If the driver is unavailable, resolution and frame rate may be limited. Reconnect after attaching a physical monitor to check recovery. |
+| USB Mobile Monitor Virtual Display still appears after an upgrade | You can leave it installed. Once VDD is ready, CrossDesk checks its previous installation record and the original driver package. It removes the old adapter only if exactly one matches and no monitor is connected to it. Other devices can keep using a shared driver package. |
+| Removing the bundled virtual display driver | Uninstalling CrossDesk removes its software devices and attempts to remove its own driver package. Pre-existing or in-use packages are kept. For the portable build, end remote sessions and run `.\CrossDesk.exe --uninstall-display-driver` as administrator in the application folder. |
 | Saved password no longer works | Use six case-sensitive ASCII letters or digits. ID password changes require a server connection; wait for confirmation. Direct IP has a separate password that applies immediately after a successful change. Enter the new password on the controller. |
 | Correct password but device is not trusted | Copy the controller’s pairing information, add it to the host’s trusted list, and compare fingerprints. Mobile: Settings → This device’s pairing info. Older clients, the current terminal CLI and MCP cannot complete this pairing. |
 | Cannot find received files | Desktop: Settings → File Save Path. iOS: share from `Documents/Received`. Android / HarmonyOS: use the save/export action. Export Android files before disconnecting, as its temporary received files are cleared when the session ends. |

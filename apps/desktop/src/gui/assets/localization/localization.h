@@ -112,6 +112,17 @@ CROSSDESK_LOCALIZATION_ALL(CROSSDESK_DECLARE_LOCALIZED_STRING)
 #undef CROSSDESK_DECLARE_LOCALIZED_STRING
 
 #if _WIN32
+inline std::wstring WindowsText(const std::string& text) {
+  if (text.empty()) return {};
+  const int bytes = static_cast<int>(text.size());
+  const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), bytes, nullptr, 0);
+  if (length <= 0) return {};
+  std::wstring wide(static_cast<size_t>(length), L'\0');
+  if (MultiByteToWideChar(CP_UTF8, 0, text.data(), bytes, wide.data(), length) != length)
+    return {};
+  return wide;
+}
+
 inline const wchar_t* GetWindowsLocalizedLabel(
     int language_index, const char* key, const wchar_t* fallback,
     std::vector<std::wstring>& cache) {
@@ -121,27 +132,8 @@ inline const wchar_t* GetWindowsLocalizedLabel(
     return cached_text.c_str();
   }
 
-  const std::string& utf8_text =
-      detail::GetTranslatedText(key, normalized_index);
-  if (utf8_text.empty()) {
-    cached_text = fallback;
-    return cached_text.c_str();
-  }
-
-  int wide_length =
-      MultiByteToWideChar(CP_UTF8, 0, utf8_text.c_str(), -1, nullptr, 0);
-  if (wide_length <= 0) {
-    cached_text = fallback;
-    return cached_text.c_str();
-  }
-
-  cached_text.resize(static_cast<size_t>(wide_length));
-  if (MultiByteToWideChar(CP_UTF8, 0, utf8_text.c_str(), -1,
-                          cached_text.data(), wide_length) <= 0) {
-    cached_text = fallback;
-    return cached_text.c_str();
-  }
-  cached_text.pop_back();
+  cached_text = WindowsText(detail::GetTranslatedText(key, normalized_index));
+  if (cached_text.empty()) cached_text = fallback;
   return cached_text.c_str();
 }
 

@@ -1898,21 +1898,10 @@ int GuiApplication::Run(bool login_launch) {
       // the retry budget and hide a persistent failure.
       platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
       if (!login_launch) {
-        std::wstring text =
-            L"CrossDesk could not attach to the shared machine identity.\n\n";
-        if (!identity_error.empty()) {
-          const int needed = MultiByteToWideChar(
-              CP_UTF8, 0, identity_error.data(),
-              static_cast<int>(identity_error.size()), nullptr, 0);
-          if (needed > 0) {
-            std::wstring wide_error(static_cast<size_t>(needed), L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, identity_error.data(),
-                                static_cast<int>(identity_error.size()),
-                                wide_error.data(), needed);
-            text += L"Reason: " + wide_error + L"\n\n";
-          }
-        }
-        text += L"Correct the reported problem, then open CrossDesk again.";
+        const int language = static_cast<int>(config_center_->GetLanguage());
+        const auto text = localization::WindowsText(
+            localization::windows_shared_identity_failed[language] + "\n\n" + identity_error +
+            "\n\n" + localization::windows_shared_identity_retry[language]);
         MessageBoxW(nullptr, text.c_str(), L"CrossDesk",
                     MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
       }

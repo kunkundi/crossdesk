@@ -31,6 +31,7 @@
 #include "platform/windows/executable_path.h"
 #include "rd_log.h"
 #include "session_helper_shared.h"
+#include "../virtual_display/vdd_display.h"
 #include "session_ui_processes.h"
 #include "secure_text_input.h"
 #include "unattended_config.h"
@@ -1408,7 +1409,13 @@ int CrossDeskServiceHost::RunServiceLoop(bool as_service) {
               << std::endl;
   }
 
+  // VDD device handles require administrator access. Keep their lifetimes
+  // independent of the input pipe and the user-token session helper.
+  std::thread headless(RunVddBroker, stop_event_, false, 0);
+  std::thread privacy(RunVddBroker, stop_event_, true, 0);
   WaitForSingleObject(stop_event_, INFINITE);
+  headless.join();
+  privacy.join();
 
   if (as_service) {
     ReportServiceStatus(SERVICE_STOP_PENDING, NO_ERROR, 20000);

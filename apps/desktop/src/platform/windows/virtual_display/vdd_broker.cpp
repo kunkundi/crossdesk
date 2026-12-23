@@ -1,0 +1,269 @@
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-17
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#include "vdd_display.h"
+
+#include <cfgmgr32.h>
+#include <sddl.h>
+#include <shellapi.h>
+
+#include <filesystem>
+#include <utility>
+
+#include "../executable_path.h"
+#include "../service/named_pipe_deadline.h"
+#include "rd_log.h"
+
+namespace crossdesk {
+namespace {
+using pipe_deadline_detail::Handle;
+using pipe_deadline_detail::Transfer;
+
+// The only request is a pair of pixel dimensions. Neither executable paths
+// nor PnP IDs come from a client. Keep one connection for the device lifetime.
+struct Request {
+  DWORD width, height;
+};
+struct Reply {
+  wchar_t instance[MAX_DEVICE_ID_LEN]{};
+  char error[128]{};
+};
+
+std::wstring PipeName(bool privacy, DWORD pid) {
+  std::wstring name = L"\\\\.\\pipe\\CrossDesk.VDD.";
+  name += privacy ? L"Privacy" : L"Headless";
+  if (pid) name += L"." + std::to_wstring(pid);
+  return name;
+}
+
+bool RunsSiblingExecutable(HANDLE process, const wchar_t* executable) {
+  const auto expected = platform::SiblingExecutablePath(executable);
+  wchar_t path[MAX_PATH]{};
+  DWORD size = MAX_PATH;
+  return process && !expected.empty() && QueryFullProcessImageNameW(process, 0, path, &size) &&
+         !_wcsicmp(path, expected.c_str());
+}
+
+bool TrustedClient(HANDLE pipe, DWORD expected_pid, Handle& process) {
+  ULONG pid = 0, session = 0;
+  if (!GetNamedPipeClientProcessId(pipe, &pid) || (expected_pid && pid != expected_pid) ||
+      !GetNamedPipeClientSessionId(pipe, &session) || session != WTSGetActiveConsoleSessionId())
+    return false;
+  process.value = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+  return RunsSiblingExecutable(process.value, L"CrossDesk.exe");
+}
+
+bool MatchingService(HANDLE pipe) {
+  ULONG pid = 0;
+  if (!GetNamedPipeServerProcessId(pipe, &pid)) return false;
+  Handle service(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+  return RunsSiblingExecutable(service.value, L"crossdesk_service.exe");
+}
+
+bool WaitForIo(HANDLE pipe, OVERLAPPED& op, HANDLE stop, HANDLE client, DWORD timeout) {
+  HANDLE wait[] = {op.hEvent, client, stop};
+  if (!client) wait[1] = stop;
+  DWORD bytes = 0;
+  const DWORD result = WaitForMultipleObjects(1 + !!client + !!stop, wait, FALSE, timeout);
+  if (result != WAIT_OBJECT_0) CancelIoEx(pipe, &op);
+  const BOOL complete = GetOverlappedResult(pipe, &op, &bytes, TRUE);
+  return result == WAIT_OBJECT_0 && complete;
+}
+
+void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner) {
+  Handle client;
+  Request request{};
+  DWORD bytes = 0, code = 0;
+  if (!TrustedClient(pipe, owner, client) ||
+      !Transfer(pipe, event, false, &request, sizeof(request), GetTickCount64() + 2000,
+                &bytes, &code) || bytes != sizeof(request) || !request.width || !request.height ||
+      request.width > 16384 || request.height > 16384) return;
+
+  Reply reply;
+  auto send = [&] {
+    return Transfer(pipe, event, true, &reply, sizeof(reply), GetTickCount64() + 2000,
+                    &bytes, &code) && bytes == sizeof(reply);
+  };
+  VddDisplay display;
+  std::string error;
+  bool sent = false;
+  // A service only uses a pre-staged package. Setup from a portable folder
+  // requires a separate interactive UAC approval, even if the service exists.
+  const bool ready = owner ? InstallVddDriver(&error) == ERROR_SUCCESS
+                           : IsVddDriverStaged();
+  if (!ready && error.empty()) error = "vdd_not_staged";
+  if (WaitForSingleObject(client.value, 0) != WAIT_TIMEOUT ||
+      (stop && WaitForSingleObject(stop, 0) != WAIT_TIMEOUT) ||
+      !PeekNamedPipe(pipe, nullptr, 0, nullptr, nullptr, nullptr)) return;
+  if (!ready || !display.Create({int(request.width), int(request.height)}, privacy, &error,
+      [&](const std::wstring& instance) {
+        if (instance.size() >= MAX_DEVICE_ID_LEN) return false;
+        wcscpy_s(reply.instance, instance.c_str());
+        sent = send();
+        // The service is in session zero. The client confirms CCD arrival
+        // in its own session before we remove any temporary mode table.
+        char ack = 0;
+        return sent && Transfer(pipe, event, false, &ack, 1, GetTickCount64() + 12000,
+                                &bytes, &code) && bytes == 1 && ack == 1;
+      })) {
+    if (!sent) {
+      reply.instance[0] = 0;
+      strncpy_s(reply.error, error.c_str(), _TRUNCATE);
+      send();
+    }
+    return;
+  }
+
+  // Explicit release closes the pipe. Also watch the original process so a
+  // crash or an inherited pipe handle cannot strand a display.
+  char end = 0;
+  OVERLAPPED op{};
+  op.hEvent = event;
+  ResetEvent(event);
+  if (!ReadFile(pipe, &end, 1, &bytes, &op) && GetLastError() == ERROR_IO_PENDING)
+    WaitForIo(pipe, op, stop, client.value, INFINITE);
+  if (!display.Release(&error)) LOG_WARN("VDD broker: {}", error);
+}
+
+bool LaunchOwner(bool privacy, Handle& child, std::string* error) {
+  static std::atomic<ULONGLONG> denied_until{0};
+  if (GetTickCount64() < denied_until.load()) {
+    *error = "vdd_elevation_declined";
+    return false;
+  }
+  const auto helper = platform::SiblingExecutablePath(L"crossdesk_session_helper.exe");
+  const auto args = L"--vdd-owner " + std::to_wstring(GetCurrentProcessId()) +
+                    (privacy ? L" privacy" : L" headless");
+  SHELLEXECUTEINFOW info{sizeof(info)};
+  info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+  info.lpVerb = L"runas";
+  info.lpFile = helper.c_str();
+  info.lpParameters = args.c_str();
+  info.nShow = SW_HIDE;
+  if (helper.empty() || !ShellExecuteExW(&info) || !info.hProcess) {
+    *error = "vdd_elevation_failed:" + std::to_string(GetLastError());
+    denied_until.store(GetTickCount64() + 60000);
+    return false;
+  }
+  child.value = info.hProcess;
+  return true;
+}
+
+HANDLE Connect(bool privacy, DWORD pid) {
+  return CreateFileW(PipeName(privacy, pid).c_str(), GENERIC_READ | FILE_WRITE_DATA,
+                     0, nullptr, OPEN_EXISTING,
+                     FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+}
+}  // namespace
+
+void RunVddBroker(HANDLE stop, bool privacy, DWORD owner) {
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12008b;;;IU)", SDDL_REVISION_1,
+          &descriptor, nullptr)) return;
+  SECURITY_ATTRIBUTES sa{sizeof(sa), descriptor, FALSE};
+  const auto name = PipeName(privacy, owner);
+  Handle pipe(CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED |
+      FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE |
+      PIPE_REJECT_REMOTE_CLIENTS, 1, 1024, 1024, 0, &sa));
+  LocalFree(descriptor);
+  Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+  if (pipe.value == INVALID_HANDLE_VALUE || !event.value) return;
+  do {
+    OVERLAPPED op{};
+    op.hEvent = event.value;
+    ResetEvent(event.value);
+    if (!ConnectNamedPipe(pipe.value, &op)) {
+      const DWORD code = GetLastError();
+      if (code == ERROR_IO_PENDING) {
+        if (!WaitForIo(pipe.value, op, stop, nullptr, owner ? 10000 : INFINITE)) break;
+      } else if (code != ERROR_PIPE_CONNECTED) {
+        DisconnectNamedPipe(pipe.value);
+        if (code != ERROR_NO_DATA) break;
+        continue;
+      }
+    }
+    Serve(pipe.value, event.value, stop, privacy, owner);
+    DisconnectNamedPipe(pipe.value);
+  } while (!owner && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT);
+}
+
+bool VddDisplay::AcquireRemote(VirtualDisplayMode mode, bool privacy, std::string* error,
+                               const std::atomic<bool>& cancelled) {
+  Handle child, event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+  if (!event.value) return false;
+  Handle pipe;
+  if (IsVddDriverStaged()) {
+    pipe.value = Connect(privacy, 0);
+    if (pipe.value == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) {
+      if (WaitNamedPipeW(PipeName(privacy, 0).c_str(), 1500))
+        pipe.value = Connect(privacy, 0);
+      if (pipe.value == INVALID_HANDLE_VALUE) {
+        *error = "vdd_device_busy";
+        return false;
+      }
+    }
+    // A portable copy can find another installation's machine-wide pipe.
+    // That service rejects this client. Use our elevated helper instead.
+    if (pipe.value != INVALID_HANDLE_VALUE && !MatchingService(pipe.value))
+      CloseHandle(std::exchange(pipe.value, INVALID_HANDLE_VALUE));
+  }
+  if (pipe.value == INVALID_HANDLE_VALUE) {
+    if (cancelled.load() || !LaunchOwner(privacy, child, error)) return false;
+    const ULONGLONG deadline = GetTickCount64() + 10000;
+    while (!cancelled.load() && GetTickCount64() < deadline) {
+      pipe.value = Connect(privacy, GetCurrentProcessId());
+      if (pipe.value != INVALID_HANDLE_VALUE) break;
+      if (WaitForSingleObject(child.value, 50) != WAIT_TIMEOUT) break;
+    }
+    ULONG server = 0;
+    if (!GetNamedPipeServerProcessId(pipe.value, &server) || server != GetProcessId(child.value)) {
+      *error = "vdd_owner_unavailable";
+      return false;
+    }
+  }
+  Request request{DWORD(mode.width), DWORD(mode.height)};
+  Reply reply{};
+  DWORD bytes = 0, code = 0;
+  if (!Transfer(pipe.value, event.value, true, &request, sizeof(request),
+                GetTickCount64() + 2000, &bytes, &code) || bytes != sizeof(request)) {
+    *error = "vdd_broker_failed:" + std::to_string(code);
+    return false;
+  }
+  // During first-use installation the publisher prompt can remain open.
+  // Closing this lease cancels the request even if the owner is still busy.
+  const ULONGLONG deadline = GetTickCount64() + 110000;
+  DWORD available = 0;
+  while (PeekNamedPipe(pipe.value, nullptr, 0, nullptr, &available, nullptr) && !available) {
+    if (cancelled.load() || GetTickCount64() >= deadline) {
+      *error = cancelled.load() ? "cancelled" : "vdd_broker_timeout";
+      return false;
+    }
+    Sleep(50);
+  }
+  if (!Transfer(pipe.value, event.value, false, &reply, sizeof(reply),
+                GetTickCount64() + 2000, &bytes, &code) || bytes != sizeof(reply)) {
+    *error = "vdd_broker_failed:" + std::to_string(code);
+    return false;
+  }
+  reply.error[sizeof(reply.error) - 1] = 0;
+  reply.instance[MAX_DEVICE_ID_LEN - 1] = 0;
+  if (!reply.instance[0] || _wcsicmp(reply.instance, privacy ? kVddPrivacyInstance : kVddHeadlessInstance)) {
+    *error = reply.error[0] ? reply.error : "vdd_unexpected_instance";
+    return false;
+  }
+  instance_ = reply.instance;
+  lease_ = std::exchange(pipe.value, INVALID_HANDLE_VALUE);
+  char ack = 1;
+  if (!WaitForTarget(privacy, cancelled) ||
+      !Transfer(lease_, event.value, true, &ack, 1, GetTickCount64() + 2000, &bytes, &code)) {
+    *error = cancelled.load() ? "cancelled" : "vdd_monitor_not_attached";
+    Release(nullptr);
+    return false;
+  }
+  return true;
+}
+}  // namespace crossdesk

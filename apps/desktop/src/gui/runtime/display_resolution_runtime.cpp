@@ -7,6 +7,7 @@
 
 #ifdef _WIN32
 #include "interactive_desktop.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/screen_capturer/display_resolution_win.h"
 #elif defined(__APPLE__)
 #include "platform/macos/screen_capturer/display_resolution_mac.h"
@@ -19,7 +20,11 @@ namespace crossdesk {
 namespace {
 // Serialize native queries on transport threads with mode changes on the
 // application thread (EnumDisplaySettings also caches its enumeration).
+#ifdef _WIN32
+auto& native_display_resolution_mutex = windows_display_mode_mutex;
+#else
 std::mutex native_display_resolution_mutex;
+#endif
 } // namespace
 
 std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
@@ -118,6 +123,11 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   std::lock_guard lock(native_display_resolution_mutex);
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   const auto prepare = [&](const DisplayModeRecord& record) {
+#ifdef _WIN32
+    // A persistent journal must not restore a transient device's mode to a
+    // future incarnation. The in-session rollback still checks its LUID.
+    if (IsManagedVddKey(change.display_key)) return true;
+#endif
     return display_resolution_restoration_.Prepare(change.display_key, record);
   };
 #endif
@@ -126,9 +136,32 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
     LOG_WARN("Display resolution: request={} user desktop inactive", change.request_id);
     return false;
   }
+  if (pending_window_recovery_.erase(change.display_key))
+    LOG_INFO("Window recovery: superseded by a new resolution request");
+  const auto capture = [&]() -> DisplayResolutionRestoration::Restore {
+    auto restore = CaptureWindowsDisplayResolution(displays, change);
+    if (!restore || IsManagedVddKey(change.display_key)) return restore;
+    // Matching the controller may resize the physical desktop before privacy
+    // starts. Its last mode change can happen after the guard has exited.
+    MaximizedWindowRecovery windows(displays[change.display_id].name);
+    if (!windows.size()) return restore;
+    return [this, key = change.display_key, restore = std::move(restore),
+            windows = std::move(windows)] {
+      if (!resolution_used_privacy_display_) return restore();
+      auto pending = windows;
+      pending.BeforeRestore(/*leaving_virtual_display=*/false);
+      if (!restore()) {
+        LOG_INFO("Window recovery: keeping original snapshot until physical mode is restored");
+        return false;
+      }
+      LOG_INFO("Window recovery: physical mode restored, candidates={} retained={}",
+               windows.size(), pending.size());
+      if (pending.size()) pending_window_recovery_.insert_or_assign(key, std::move(pending));
+      return true;
+    };
+  };
   bool attempted = false;
-  const bool applied = display_resolution_restoration_.Apply(change.display_key,
-      [&] { return CaptureWindowsDisplayResolution(displays, change); },
+  const bool applied = display_resolution_restoration_.Apply(change.display_key, capture,
       [&] {
         attempted = true;
         return ApplyWindowsDisplayResolution(displays, change, prepare, rollback != nullptr);
@@ -155,6 +188,9 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
   if (display_resolution_restoration_.Empty()) {
+#ifdef _WIN32
+    resolution_used_privacy_display_ = false;
+#endif
     handled_display_resolution_epoch_ = epoch;
     return;
   }
@@ -172,9 +208,12 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
     return;
 #endif
   handled_display_resolution_epoch_ = epoch;
-  if (display_resolution_restoration_.RestoreAll())
+  if (display_resolution_restoration_.RestoreAll()) {
+#ifdef _WIN32
+    resolution_used_privacy_display_ = false;
+#endif
     LOG_INFO("Restored original display modes after remote control");
-  else if (disconnected || force)
+  } else if (disconnected || force)
     LOG_WARN("Could not restore every display mode; will retry while idle");
   next_display_resolution_poll_ = 0;
 }
@@ -241,7 +280,28 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     startup_recovery = true;
   }
 #endif
+#ifdef _WIN32
+  if (!display_resolution_restoration_.Empty() && !resolution_used_privacy_display_ &&
+      GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated) {
+    resolution_used_privacy_display_ = true;
+    LOG_INFO("Window recovery: privacy active during temporary display mode");
+  }
+#endif
   RestoreHostDisplayResolutions(startup_recovery);
+#ifdef _WIN32
+  if (!pending_window_recovery_.empty()) {
+    const auto privacy = GetWindowsPrivacyOutputState();
+    if (privacy == PrivacyOutputState::isolated || !IsCurrentSessionUserDesktopActive()) {
+      LOG_INFO("Window recovery: skipping pending checks, reason={}",
+               privacy == PrivacyOutputState::isolated ? "privacy-restarted" : "desktop-inactive");
+      pending_window_recovery_.clear();
+    } else {
+      std::erase_if(pending_window_recovery_, [privacy](auto& entry) {
+        return !entry.second.Poll(privacy == PrivacyOutputState::inactive);
+      });
+    }
+  }
+#endif
   std::vector<std::pair<std::string, InitialDisplayResolutions>> initial;
   const auto startup_tick = SDL_GetTicks();
   {
@@ -274,6 +334,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     // early preferences pending until admission has actually been committed.
     if (!active()) continue;
     std::vector<DisplayResolutionPreference> remaining;
+#ifdef _WIN32
+    std::vector<DisplayResolutionPreference> deferred_vdd;
+#endif
     bool applied = false;
     for (const auto &preference : startup.state.preferences) {
       RestoreHostDisplayResolutions();
@@ -281,6 +344,12 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       const auto available = QueryHostDisplayResolutions();
       const auto display = std::find_if(available.begin(), available.end(),
           [&](const auto &info) { return info.display_key == preference.display_key; });
+#ifdef _WIN32
+      if (display == available.end() && IsManagedVddKey(preference.display_key)) {
+        deferred_vdd.push_back(preference);
+        continue;
+      }
+#endif
       // Resolve a fresh slot from the native identity: hotplug can reorder the
       // list, and another display must never inherit the remembered mode.
       if (display != available.end() &&
@@ -302,6 +371,10 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
             startup_tick >= startup.state.retry_deadline)
           LOG_INFO("Remembered display resolution is unavailable; keeping current mode");
         found->second.state.RetryPending(std::move(remaining), startup_tick);
+#ifdef _WIN32
+        auto &pending = found->second.deferred_vdd;
+        pending.insert(pending.end(), deferred_vdd.begin(), deferred_vdd.end());
+#endif
       }
     }
     if (applied && active())
@@ -351,9 +424,13 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
         // An explicit change wins over a remembered mode still waiting to be applied.
         std::lock_guard lock(display_resolution_commands_mutex_);
         for (auto &[_, startup] : initial_display_resolutions_) {
-          std::erase_if(startup.state.preferences, [&](const auto &preference) {
+          const auto matches = [&](const auto &preference) {
             return preference.display_key == change.display_key;
-          });
+          };
+          std::erase_if(startup.state.preferences, matches);
+#ifdef _WIN32
+          std::erase_if(startup.deferred_vdd, matches);
+#endif
         }
       }
     }
@@ -407,6 +484,25 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   // topology transition. Reuse the verified reply when one was just sent.
   auto current = latest && poll_epoch == display_resolution_epoch_.load()
       ? std::move(*latest) : QueryHostDisplayResolutions();
+#ifdef _WIN32
+  // Use the settled topology poll to resume only the preferences whose
+  // virtual outputs have appeared. Missing VDDs must never hold up capture.
+  {
+    std::lock_guard lock(display_resolution_commands_mutex_);
+    for (auto &[_, startup] : initial_display_resolutions_) {
+      std::erase_if(startup.deferred_vdd, [&](const auto &preference) {
+        if (std::none_of(current.begin(), current.end(), [&](const auto &display) {
+              return display.display_key == preference.display_key;
+            })) return false;
+        auto &state = startup.state;
+        if (state.preferences.empty()) state.retry_deadline = 0;
+        state.next_attempt = 0;
+        state.preferences.push_back(preference);
+        return true;
+      });
+    }
+  }
+#endif
   if (!geometry_changed && current == last_display_resolutions_) return;
   last_display_resolutions_ = std::move(current);
   // Re-advertise after local changes/hotplug as well as remote requests. The

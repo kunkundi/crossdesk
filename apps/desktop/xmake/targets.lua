@@ -68,11 +68,14 @@ function setup_targets()
         if not target:is_plat("windows") then
             return
         end
-        local source = path.join(os.projectdir(), "apps/desktop/resources/windows/usbmmidd_v2")
-        assert(os.isfile(path.join(source, "deviceinstaller64.exe")) and
-            os.isfile(path.join(source, "deviceinstaller.exe")),
-            "usbmmidd_v2 driver package not found: " .. source)
-        local destination = path.join(target:targetdir(), "usbmmidd_v2")
+        local source = path.join(os.projectdir(), "apps/desktop/resources/windows/vdd")
+        for _, arch in ipairs({"x64", "ARM64"}) do
+            for _, file in ipairs({"MttVDD.inf", "MttVDD.cat", "MttVDD.dll"}) do
+                local driver = path.join(source, arch, file)
+                assert(os.isfile(driver), "Missing Virtual Display Driver file: " .. driver)
+            end
+        end
+        local destination = path.join(target:targetdir(), "vdd")
         os.tryrm(destination)
         os.cp(source, destination)
         os.cp(path.join(os.projectdir(), "apps/desktop/resources/windows/VBCABLE_Driver_Pack46.zip"), target:targetdir())
@@ -404,6 +407,16 @@ function setup_targets()
         end
 
     if is_os("windows") then
+        target("windows_virtual_display")
+            set_kind("object")
+            add_deps("rd_log")
+            add_includedirs("apps/desktop/src/common", "libs/wire/include")
+            add_files("apps/desktop/src/platform/windows/virtual_display/vdd_display.cpp",
+                "apps/desktop/src/platform/windows/virtual_display/vdd_broker.cpp",
+                "apps/desktop/src/platform/windows/virtual_display/vdd_driver.cpp")
+            add_syslinks("User32", "Gdi32", "Advapi32", "Shell32", "Setupapi", "Swdevice", "Cfgmgr32", "Bcrypt",
+                {public = true})
+
         target("crossdesk_privacy_window")
             set_kind("shared")
             set_runtimes("MT")
@@ -433,13 +446,13 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_gdi.cpp",
                 "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_win.cpp",
                 "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_factory.cpp")
-            add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp",
-                "apps/desktop/src/platform/windows/virtual_display/virtual_display_provisioner.cpp")
+            add_deps("windows_virtual_display")
+            add_files("apps/desktop/src/platform/windows/virtual_display/virtual_display_provisioner.cpp")
             add_includedirs("apps/desktop/src/platform/windows",
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "apps/desktop/src/platform/windows/service",
                 "apps/desktop/src/platform/windows/virtual_display")
-            add_syslinks("Setupapi", "RuntimeObject", "PowrProf", {public = true})
+            add_syslinks("RuntimeObject", "PowrProf", {public = true})
         elseif is_os("macosx") then
             add_deps("privacy")
             add_mxxflags("-fobjc-arc")
@@ -915,6 +928,7 @@ function setup_targets()
                 add_defines("CROSSDESK_PORTABLE=1")
             end
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
+            add_deps("windows_virtual_display")
             add_files("apps/desktop/src/platform/windows/service/main.cpp",
                 "apps/desktop/src/platform/windows/service/service_host.cpp",
                 "apps/desktop/src/platform/windows/service/rdp_session_handoff.cpp")
@@ -928,10 +942,9 @@ function setup_targets()
             add_deps("wgc_plugin", {inherit = false})
             add_packages("libyuv", "nlohmann_json")
             add_deps("rd_log", "path_manager", "windows_hdr_capture")
-            add_links("Advapi32", "User32", "Wtsapi32", "Gdi32", "Setupapi",
-                  "d3d11", "dxgi", "RuntimeObject")
+            add_deps("windows_virtual_display")
+            add_links("Advapi32", "User32", "Wtsapi32", "Gdi32", "d3d11", "dxgi", "RuntimeObject")
             add_files("apps/desktop/src/platform/windows/service/session_helper_main.cpp")
-            add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp")
             add_files("apps/desktop/resources/windows/crossdesk_session_helper.rc",
                 {defines = windows_resource_defines})
             add_includedirs("apps/desktop/src/common",

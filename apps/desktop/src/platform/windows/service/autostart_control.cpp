@@ -12,7 +12,7 @@
 #include "platform/single_instance.h"
 #include "platform/windows/autostart_task.h"
 #include "platform/windows/executable_path.h"
-#include "platform/windows/virtual_display/usbmmidd_virtual_display.h"
+#include "platform/windows/virtual_display/vdd_display.h"
 #include "rd_log.h"
 #include "service_host.h"
 #include "shared_identity.h"

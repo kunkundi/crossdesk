@@ -56,6 +56,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "platform/windows/gui/runtime/session_microphone_defaults.h"
 #include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/input/locked_mouse_motion.h"
+#include "platform/windows/privacy/maximized_window_recovery.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
@@ -554,6 +555,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   struct InitialDisplayResolutions {
     std::weak_ptr<PeerEventHandler> source;
     DisplayResolutionStartup state;
+#ifdef _WIN32
+    // These outputs can arrive only after capture or privacy has started.
+    std::vector<DisplayResolutionPreference> deferred_vdd;
+#endif
     uint64_t generation = 0;
   };
   std::map<std::string, InitialDisplayResolutions> initial_display_resolutions_;
@@ -562,6 +567,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint64_t next_display_resolution_poll_ = 0;
 #ifdef _WIN32
   std::atomic<bool> display_geometry_changed_{false};
+  bool resolution_used_privacy_display_ = false;
+  std::map<std::string, MaximizedWindowRecovery> pending_window_recovery_;
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
   uint64_t last_randr_generation_ = 0;
