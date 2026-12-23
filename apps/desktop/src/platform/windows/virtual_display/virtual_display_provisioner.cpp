@@ -48,7 +48,7 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplaySettings settings,
   scale_.Restore();
   active_.store(false, std::memory_order_relaxed);
   const ULONGLONG started = GetTickCount64();
-  if (!display_.Acquire(mode, for_privacy, error, cancel_)) {
+  if (!display_.Acquire(settings, for_privacy, error, cancel_)) {
     LOG_WARN("VDD: provisioning failed after {} ms, error={}", GetTickCount64() - started, *error);
     return false;
   }

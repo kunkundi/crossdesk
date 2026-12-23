@@ -244,7 +244,7 @@ struct DisplayResolutionState {
   }
 
   bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now,
-                      float controller_scale = 1.0f) {
+                      float controller_scale = 1.0f, bool match_viewport = false) {
     if (!IsCurrent(info)) return false;
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
@@ -259,7 +259,15 @@ struct DisplayResolutionState {
       const auto native = [&](DisplayResolution mode) {
         return std::find(info.modes.begin(), info.modes.end(), mode) != info.modes.end();
       };
-      if (native(target)) {
+      if (match_viewport && info.virtual_follow && ValidVirtualFollowResolution(target)) {
+        // Keep the existing VDD for a resize, including sizes that are
+        // native to the inactive physical monitor. Do not unplug a shared
+        // privacy display by following a rejected resize with a fixed mode.
+        if (display.declined_virtual_mode == target) return false;
+        display.declined_virtual_mode = {};
+        closest = target;
+        use_virtual = true;
+      } else if (native(target)) {
         // Preserve DPI matching when it already fills the screen. This
         // decision must be stable after the physical mode has changed.
         if (!SameDisplayAspect(closest, target)) closest = target;

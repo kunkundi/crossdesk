@@ -6,6 +6,8 @@
 
 #include "privacy_display_off.h"
 
+#include <sddl.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -27,6 +29,10 @@ namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
 constexpr wchar_t kRestoreAllowed[] = L"Local\\CrossDesk.PrivacyRestoreAllowed";
 constexpr wchar_t kRenewRestoreHold[] = L"Local\\CrossDesk.PrivacyRenewRestoreHold";
+// The capture owner can be the persistent host while privacy runs in the GUI.
+// Only the original guard owns the device and the pre-plug desktop snapshot.
+constexpr wchar_t kFollowReady[] = L"Local\\CrossDesk.VirtualFollowReady";
+constexpr wchar_t kFollowPrivacy[] = L"Local\\CrossDesk.VirtualFollowPrivacy";
 constexpr UINT32 kSuppliedPaths = SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
 
 bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
@@ -145,6 +151,57 @@ struct Layout {
                             kSuppliedPaths | options);
   }
 
+  // Ask CCD for the saved modes of these exact connectors. A database
+  // snapshot can be valid even when replaying its mode table fails with
+  // ERROR_GEN_FAILURE. With no mode table each virtual source needs a group.
+  LONG UseSavedTopology(UINT32 action) const {
+    auto topology = paths;
+    for (auto& path : topology) {
+      auto& source = path.sourceInfo;
+      if (path.flags & DISPLAYCONFIG_PATH_SUPPORT_VIRTUAL_MODE) {
+        // Source indices are shared by clones and distinct for extended
+        // outputs, including when two adapters both report source id 0.
+        if (SourceMode(path)) source.cloneGroupId = source.sourceModeInfoIdx;
+        if (source.cloneGroupId == DISPLAYCONFIG_PATH_CLONE_GROUP_INVALID)
+          return ERROR_INVALID_PARAMETER;
+        source.sourceModeInfoIdx = DISPLAYCONFIG_PATH_SOURCE_MODE_IDX_INVALID;
+      } else {
+        source.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+      }
+      path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+    }
+    return SetDisplayConfig(static_cast<UINT32>(topology.size()), topology.data(), 0, nullptr,
+                            action | SDC_TOPOLOGY_SUPPLIED | SDC_VIRTUAL_MODE_AWARE);
+  }
+
+  // QDC_DATABASE_CURRENT can return incomplete signal timings. Keep the
+  // source modes, clone relationships and refresh rates. CCD rejects a
+  // desktop image without its target mode, so regenerate the pair together.
+  Layout WithSourceModes() const {
+    Layout result;
+    result.paths = paths;
+    std::vector<UINT32> indices(modes.size(), DISPLAYCONFIG_PATH_MODE_IDX_INVALID);
+    for (size_t i = 0; i < modes.size(); ++i) {
+      if (modes[i].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) continue;
+      indices[i] = static_cast<UINT32>(result.modes.size());
+      result.modes.push_back(modes[i]);
+    }
+    const auto remap = [&](UINT32 index) {
+      return index < indices.size() ? indices[index] : DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+    };
+    for (auto& path : result.paths) {
+      if (path.flags & DISPLAYCONFIG_PATH_SUPPORT_VIRTUAL_MODE) {
+        path.sourceInfo.sourceModeInfoIdx = remap(path.sourceInfo.sourceModeInfoIdx);
+        path.targetInfo.desktopModeInfoIdx = DISPLAYCONFIG_PATH_DESKTOP_IMAGE_IDX_INVALID;
+        path.targetInfo.targetModeInfoIdx = DISPLAYCONFIG_PATH_TARGET_MODE_IDX_INVALID;
+      } else {
+        path.sourceInfo.modeInfoIdx = remap(path.sourceInfo.modeInfoIdx);
+        path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+      }
+    }
+    return result;
+  }
+
   bool Apply() {
     // Try the saved timing first. Windows may already have restored the
     // original paths on unplug even if another input desktop denies writes.
@@ -248,28 +305,73 @@ struct FullscreenLayout {
   Layout previous;
   DISPLAYCONFIG_PATH_TARGET_INFO target{};
   VddScaleOverride scale;
+  enum class RestoreMode { exact, topology, sources };
+  RestoreMode restore_mode = RestoreMode::exact;
 
-  bool Isolate(Layout& active) {
+  enum class Result { isolated, unavailable, failed };
+
+  LONG SetSaved(const Layout& layout, RestoreMode mode, UINT32 action) const {
+    if (mode == RestoreMode::topology) return layout.UseSavedTopology(action);
+    auto request = mode == RestoreMode::exact ? layout : layout.WithSourceModes();
+    return request.Set(action == SDC_APPLY ? SDC_APPLY | SDC_SAVE_TO_DATABASE : SDC_VALIDATE);
+  }
+
+  bool ValidateSaved(const Layout& layout, int attempt) {
+    const bool multi = layout.paths.size() > 1 && layout.ConnectedPathTo(target);
+    const bool have_sources = std::all_of(layout.paths.begin(), layout.paths.end(),
+        [&](const auto& path) { return layout.SourceMode(path) != nullptr; });
+    for (auto mode : {RestoreMode::exact, RestoreMode::topology, RestoreMode::sources}) {
+      if (mode == RestoreMode::topology && !multi) continue;
+      if (mode != RestoreMode::exact && !have_sources) break;
+      const char* method = mode == RestoreMode::exact ? "exact modes" :
+                           mode == RestoreMode::topology ? "stored topology" : "source modes";
+      const auto result = SetSaved(layout, mode, SDC_VALIDATE);
+      if (result == ERROR_SUCCESS) {
+        restore_mode = mode;
+        if (mode != RestoreMode::exact)
+          LOG_INFO("Privacy display: validated {} saved paths using {}", layout.paths.size(), method);
+        return true;
+      }
+      if (attempt == 0)
+        LOG_WARN("Privacy display: saved layout validation failed, method={} error={} paths={}",
+                 method, result, layout.paths.size());
+      if (result == ERROR_ACCESS_DENIED || result == ERROR_NOT_SUPPORTED) break;
+      if (mode == RestoreMode::exact && result != ERROR_GEN_FAILURE &&
+          result != ERROR_BAD_CONFIGURATION) break;
+    }
+    return false;
+  }
+
+  Result Isolate(const Layout& active, HANDLE (&watched)[2]) {
     target = active.paths.front().targetInfo;
     Layout database;
-    if (!database.Read(QDC_DATABASE_CURRENT)) return false;
-    if (database.Isolated(target)) return true;
-
-    // Never overwrite a layout we cannot reapply to these connectors.
-    LONG result = database.Set(SDC_VALIDATE);
-    if (result != ERROR_SUCCESS) {
-      LOG_ERROR("Privacy display: cannot validate saved layout, error={}", result);
-      return false;
+    bool validated = false;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+      if (WaitForMultipleObjects(2, watched, FALSE, attempt ? 150 : 0) != WAIT_TIMEOUT)
+        return Result::failed;
+      Layout current;
+      if (!current.Read() || !active.Matches(current)) return Result::failed;
+      if (!database.Read(QDC_DATABASE_CURRENT)) continue;
+      if (database.Isolated(target)) return Result::isolated;
+      // Never overwrite a layout we cannot reapply to these connectors.
+      if (ValidateSaved(database, attempt)) {
+        validated = true;
+        break;
+      }
     }
-    result = active.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE);
+    if (!validated) return Result::unavailable;
+    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return Result::failed;
+    auto requested = active;
+    const LONG result = requested.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE);
     if (result != ERROR_SUCCESS) {
       LOG_ERROR("Privacy display: cannot save isolated layout, error={}", result);
-      return false;
+      return Result::failed;
     }
     previous = std::move(database);
     Layout saved, actual;
-    return saved.Read(QDC_DATABASE_CURRENT) && saved.Isolated(target) &&
-           actual.Read() && active.Matches(actual);
+    if (!saved.Read(QDC_DATABASE_CURRENT) || !saved.Isolated(target) ||
+        !actual.Read() || !active.Matches(actual)) return Result::failed;
+    return Result::isolated;
   }
 
   void Restore() {
@@ -283,15 +385,44 @@ struct FullscreenLayout {
       // A hotplug or an explicit settings change can select a different
       // database entry. Only undo our own single-output override.
       if (!current.Isolated(target)) break;
-      if (previous.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE) == ERROR_SUCCESS &&
-          current.Read(QDC_DATABASE_CURRENT) && previous.Matches(current)) return;
+      const auto mode = attempt % 2 == 0 ? restore_mode : RestoreMode::exact;
+      if (SetSaved(previous, mode, SDC_APPLY) == ERROR_SUCCESS &&
+          current.Read(QDC_DATABASE_CURRENT) && previous.Matches(current)) {
+        LOG_INFO("Privacy display: verified restoration of {} saved paths", previous.paths.size());
+        return;
+      }
     }
     LOG_WARN("Privacy display: could not verify restoration of the saved display layout");
   }
 };
 
+struct Handle {
+  HANDLE value = nullptr;
+  void Close() { if (value) CloseHandle(std::exchange(value, nullptr)); }
+  ~Handle() { Close(); }
+};
+
+// The unattended host runs as SYSTEM. Let the interactive frontend observe
+// its readiness in this session without giving it permission to signal it.
+HANDLE CreateOutputEvent(const wchar_t* name) {
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          L"D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x00100000;;;IU)", SDDL_REVISION_1,
+          &descriptor, nullptr)) return nullptr;
+  SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+  HANDLE event = CreateEventW(&attributes, TRUE, FALSE, name);
+  const DWORD error = GetLastError();
+  LocalFree(descriptor);
+  if (event && error == ERROR_ALREADY_EXISTS) {
+    CloseHandle(event);
+    return nullptr;
+  }
+  return event;
+}
+
 DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplaySettings settings,
-                          HANDLE (&watched)[2], HANDLE state, HANDLE ready, FullscreenLayout& fullscreen) {
+                          HANDLE (&watched)[2], HANDLE state, HANDLE ready, FullscreenLayout& fullscreen,
+                          bool following = false) {
   const auto expected = settings.mode;
   Layout active;
   if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
@@ -310,27 +441,59 @@ DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualD
   }
 
   if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-  if (!fullscreen.Isolate(active)) {
+  using Result = FullscreenLayout::Result;
+  auto isolation = fullscreen.Isolate(active, watched);
+  if (isolation == Result::unavailable && following) {
+    // Matching alone makes no privacy guarantee. Leave the database untouched
+    // and continue watching the live path. Privacy must verify both layouts.
+    LOG_WARN("Virtual follow: saved layout unavailable, keeping only the live VDD layout");
+  } else if (isolation != Result::isolated) {
     LOG_ERROR("Privacy display: could not isolate the fullscreen restore layout");
     return ERROR_INVALID_STATE;
   }
   fullscreen.scale.Apply(settings.scale_percent, &target);
+  if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
+  OffscreenWindowRecovery windows;
+  windows.Poll();
   const auto rate = active.paths.front().targetInfo.refreshRate;
   LOG_INFO("Privacy display: isolated target {} at {}x{}, refresh={}/{} Hz for {} fps",
            target.id, expected.width, expected.height, rate.Numerator, rate.Denominator,
            VddTargetFrameRate());
   if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
+  ULONGLONG retry_promotion = 0;
   while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT) {
     if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
+    windows.Poll();
+    if (!following) continue;
+    Handle request{OpenEventW(SYNCHRONIZE | EVENT_MODIFY_STATE, FALSE, kFollowPrivacy)};
+    if (!request.value) {
+      retry_promotion = 0;
+      continue;
+    }
+    if (WaitForSingleObject(request.value, 0) == WAIT_OBJECT_0 ||
+        GetTickCount64() < retry_promotion) continue;
+    retry_promotion = GetTickCount64() + 500;
+    if (isolation == Result::unavailable) {
+      isolation = fullscreen.Isolate(active, watched);
+      if (isolation == Result::failed) return ERROR_INVALID_STATE;
+    }
+    Layout saved, confirmed;
+    if (isolation == Result::isolated && saved.Read(QDC_DATABASE_CURRENT) &&
+        saved.Isolated(target) && confirmed.Read() && confirmed.Isolated(target) &&
+        active.Matches(confirmed)) {
+      // The controller may have switched this same output to another
+      // advertised viewport since the guard was started.
+      const auto* current = confirmed.SourceMode(confirmed.paths.front());
+      if (!current) continue;
+      LOG_INFO("Privacy display: sharing matched VDD target {} at {}x{}",
+               target.id, current->sourceMode.width, current->sourceMode.height);
+      SetEvent(request.value);
+      retry_promotion = 0;
+    }
   }
   return ERROR_SUCCESS;
 }
 
-struct Handle {
-  HANDLE value = nullptr;
-  void Close() { if (value) CloseHandle(std::exchange(value, nullptr)); }
-  ~Handle() { Close(); }
-};
 HANDLE ParseHandle(const char* arg) {
   uintptr_t value = 0;
   const char* end = arg + strlen(arg);
@@ -342,7 +505,7 @@ HANDLE ParseHandle(const char* arg) {
 // restored by the guard's topology snapshot, including on cancellation.
 DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
                      VirtualDisplayProvisioner& display, bool& layout_changed, FullscreenLayout& fullscreen,
-                     DisplayResolution follow) {
+                     const VirtualDisplaySettings& follow) {
   Layout active;
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.VddPath(kVddHeadlessInstance);  // Only borrow our own headless output.
@@ -350,10 +513,11 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   VirtualDisplaySettings settings;
   settings.mode = QueryAttachedPhysicalDisplayMode(nullptr, &settings.scale_percent);
   const bool have_physical = settings.mode.width > 0;
-  if (follow.width) {
+  if (follow.mode.width) {
     // Never borrow or resize a headless session for automatic matching.
     if (!have_physical || target) return ERROR_INVALID_STATE;
-    settings.mode = {follow.width, follow.height};
+    settings.mode = follow.mode;
+    settings.viewport_modes = follow.viewport_modes;
   }
   const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
   if (choose_resolution && !have_physical) settings = ResolveVirtualDisplaySettings(false);
@@ -362,7 +526,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     const auto isolated = target->targetInfo;
     if (!IsolateAtExactMode(active, isolated, requested, watched)) return ERROR_BAD_CONFIGURATION;
     layout_changed = true;
-    const DWORD result = HoldIsolatedDisplay(isolated, settings, watched, state, ready, fullscreen);
+    const DWORD result = HoldIsolatedDisplay(isolated, settings, watched, state, ready, fullscreen,
+                                             follow.mode.width != 0);
     // The mode request changed the layout. Re-read it before trying a supported size.
     if (result == ERROR_BAD_CONFIGURATION &&
         (!active.Read() || !(target = active.ConnectedPathTo(isolated)))) return ERROR_INVALID_STATE;
@@ -409,7 +574,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
       const DWORD result = isolate_exact();
       // A different size defeats the purpose of blanking the physical
       // monitors. Restore them and let the controller use a native mode.
-      if (follow.width || result != ERROR_BAD_CONFIGURATION) return result;
+      if (follow.mode.width || result != ERROR_BAD_CONFIGURATION) return result;
     }
   }
 
@@ -478,6 +643,11 @@ PrivacyOutputState GetWindowsPrivacyOutputState() {
       ? PrivacyOutputState::isolated : PrivacyOutputState::transitioning;
 }
 
+bool WindowsPrivacyUsesVirtualFollow() {
+  Handle claim{OpenEventW(SYNCHRONIZE, FALSE, kFollowPrivacy)};
+  return claim.value != nullptr;
+}
+
 std::shared_ptr<void> HoldWindowsPrivacyDisplayRestore() {
   // The persistent host may be locking on behalf of the GUI that owns the guard.
   HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, kRestoreAllowed);
@@ -498,7 +668,8 @@ bool RenewWindowsPrivacyDisplayRestoreHold() {
 }
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
-  if (argc != 6 && argc != 7 && argc != 9) return ERROR_INVALID_PARAMETER;
+  if (argc != 6 && argc != 7 && argc != 9 && argc != 11 && argc != 13)
+    return ERROR_INVALID_PARAMETER;
   const auto read_number = [](const char* arg, int& value) {
     const auto end = arg + std::strlen(arg);
     const auto parsed = std::from_chars(arg, end, value);
@@ -510,29 +681,31 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       return ERROR_INVALID_PARAMETER;
     SetVddTargetFrameRate(fps);
   }
-  DisplayResolution follow;
-  if (argc == 9 && (!read_number(argv[7], follow.width) || !read_number(argv[8], follow.height) ||
-                    !ValidVirtualFollowResolution(follow))) return ERROR_INVALID_PARAMETER;
+  VirtualDisplaySettings follow;
+  for (int i = 7; i < argc; i += 2) {
+    auto& mode = i == 7 ? follow.mode : follow.viewport_modes[(i - 9) / 2];
+    if (!read_number(argv[i], mode.width) || !read_number(argv[i + 1], mode.height) ||
+        !ValidVirtualFollowResolution({mode.width, mode.height})) return ERROR_INVALID_PARAMETER;
+  }
   HANDLE watched[] = {ParseHandle(argv[2]), ParseHandle(argv[3])};
   HANDLE ready = ParseHandle(argv[4]);
   HANDLE restored_event = ParseHandle(argv[5]);
   if (!ready || !restored_event || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
     return ERROR_INVALID_HANDLE;
-  // An explicit privacy request makes the capture owner release its follow
-  // guard. Allow the physical layout to settle before taking our snapshot.
+  // A previous guard may still be finishing an unplug on rapid reconnect.
   Handle owner;
   const auto until = GetTickCount64() + 5000;
   for (;;) {
     owner.value = CreateMutexW(nullptr, TRUE, L"Local\\CrossDesk.PrivacyDisplayOff");
     if (owner.value && GetLastError() != ERROR_ALREADY_EXISTS) break;
     owner.Close();
-    if (follow.width || GetTickCount64() >= until) return ERROR_BUSY;
+    if (follow.mode.width || GetTickCount64() >= until) return ERROR_BUSY;
     if (WaitForMultipleObjects(2, watched, FALSE, 50) != WAIT_TIMEOUT) return ERROR_CANCELLED;
   }
   Layout original;
   if (!original.Read()) return ERROR_BAD_CONFIGURATION;
-  Handle state{CreateEventW(nullptr, TRUE, FALSE, kIsolationEvent)};
-  if (!state.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
+  Handle state{CreateOutputEvent(kIsolationEvent)};
+  if (!state.value) return ERROR_BUSY;
   Handle restore{CreateEventW(nullptr, TRUE, TRUE, kRestoreAllowed)};
   if (!restore.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
   Handle renew{CreateEventW(nullptr, FALSE, FALSE, kRenewRestoreHold)};
@@ -591,24 +764,27 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
     LOG_INFO("Privacy display: verified {} restored paths, window candidates={} retained={}",
              original.paths.size(), captured_windows, maximized.size());
     original.RecheckRestoredOutput();
-    // Capture and the next activation need the verified outputs, not Explorer's
-    // work area. Retain ownership if the provisioner still has an unplug to retry.
-    if (!display.NeedsRelease()) {
-      renew.Close();
-      restore.Close();
-      state.Close();
-      owner.Close();
-      SetEvent(restored_event);
+  }
+  // Even a fallback topology can strand windows. Check it once before a
+  // fast reconnect can take its snapshot, then let Explorer finish settling.
+  OffscreenWindowRecovery windows;
+  bool settling = windows.Poll();
+  if (!display.NeedsRelease()) {
+    renew.Close();
+    restore.Close();
+    state.Close();
+    owner.Close();
+    SetEvent(restored_event);
+  }
+  for (;;) {
+    const bool checking_maximized = restored && maximized.Poll();
+    if (!checking_maximized && !settling) break;
+    Sleep(100);
+    if (!owner.value && GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
+      LOG_INFO("Window recovery: superseded by another privacy session");
+      break;
     }
-    // A new guard owns the desktop and its window snapshot takes precedence.
-    while (maximized.size()) {
-      if (!owner.value && GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
-        LOG_INFO("Window recovery: superseded by another privacy session");
-        break;
-      }
-      if (!maximized.Poll()) break;
-      Sleep(100);
-    }
+    settling = windows.Poll();
   }
   return result;
 }
@@ -623,10 +799,37 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
   }
 }
 
-bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow) {
-  if (active() || (follow.width && !ValidVirtualFollowResolution(follow))) {
+bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow,
+                                     const std::vector<DisplayResolution>& viewport_modes) {
+  if (active() || (follow.width && !ValidVirtualFollowResolution(follow)) ||
+      viewport_modes.size() > 2 || (!follow.width && !viewport_modes.empty())) {
     error = "Invalid display guard request";
     return false;
+  }
+  if (!follow.width) {
+    Handle existing{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
+    if (existing.value) {
+      Handle claim{CreateOutputEvent(kFollowPrivacy)};
+      if (!claim.value) {
+        error = "Cannot claim the matched virtual display";
+        return false;
+      }
+      borrowed_ = std::exchange(claim.value, nullptr);
+      borrow_deadline_ = GetTickCount64() +
+          (WaitForSingleObject(existing.value, 0) == WAIT_OBJECT_0 ? 5000 : 20000);
+      LOG_INFO("Privacy display: requesting reuse of the virtual follow guard");
+      return true;
+    }
+  }
+  // Do not pass the named event to the child. Its post-restore window checks
+  // can outlive the capture owner and overlap the next follow request.
+  Handle matched;
+  if (follow.width) {
+    matched.value = CreateOutputEvent(kFollowReady);
+    if (!matched.value) {
+      error = "Cannot reserve the virtual follow output";
+      return false;
+    }
   }
   Handle parent, stop, ready, restored;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
@@ -658,6 +861,10 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
   command += L" " + std::to_wstring(VddTargetFrameRate());
   if (follow.width)
     command += L" " + std::to_wstring(follow.width) + L" " + std::to_wstring(follow.height);
+  for (const auto& mode : viewport_modes) {
+    if (mode == follow || !ValidVirtualFollowResolution(mode)) continue;
+    command += L" " + std::to_wstring(mode.width) + L" " + std::to_wstring(mode.height);
+  }
   PROCESS_INFORMATION child{};
   bool fallback = false;
   bool ok = UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
@@ -667,6 +874,7 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
   if (!ok) { error = "Cannot start Windows display recovery guard"; return false; }
   CloseHandle(child.hThread);
   process_ = child.hProcess;
+  matched_ = std::exchange(matched.value, nullptr);
   stop_ = stop.value;
   ready_ = ready.value;
   restored_ = restored.value;
@@ -674,7 +882,26 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
   return true;
 }
 
+void WindowsPrivacyDisplayOff::ConfirmFollowCapture() {
+  if (matched_) SetEvent(matched_);
+}
+
 PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
+  if (borrowed_) {
+    Handle follow{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
+    if (!follow.value) return {"Virtual follow ended during privacy", false};
+    if (WaitForSingleObject(borrowed_, 0) != WAIT_OBJECT_0 ||
+        WaitForSingleObject(follow.value, 0) != WAIT_OBJECT_0) {
+      if (GetTickCount64() >= borrow_deadline_)
+        return {"Cannot verify fullscreen isolation on the matched virtual display", false};
+      return {{}, false, false};
+    }
+    if (GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated)
+      return {"Shared virtual display isolation interrupted", false};
+    PrivacyHealth health;
+    health.reusing_captured_output = true;
+    return health;
+  }
   DWORD code = 0;
   if (!GetExitCodeProcess(process_, &code) || code != STILL_ACTIVE)
     return {"Cannot maintain virtual display isolation (Windows error " + std::to_string(code) + ")", false};
@@ -684,7 +911,13 @@ PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
 }
 
 void WindowsPrivacyDisplayOff::Stop(DWORD wait_ms) {
+  if (borrowed_) {
+    CloseHandle(std::exchange(borrowed_, nullptr));
+    LOG_INFO("Privacy display: released shared output, keeping virtual follow");
+    return;
+  }
   if (!process_) return;
+  if (matched_) CloseHandle(std::exchange(matched_, nullptr));
   SetEvent(stop_);
   HANDLE finished[] = {process_, restored_};
   const DWORD wait = WaitForMultipleObjects(2, finished, FALSE, wait_ms);

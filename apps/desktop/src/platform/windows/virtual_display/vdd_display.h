@@ -11,6 +11,7 @@
 
 #include <swdevice.h>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -29,6 +30,7 @@ bool IsVddDriverStaged();
 struct VirtualDisplaySettings {
   VirtualDisplayMode mode;
   int scale_percent = 0;  // Unknown on older records or unsupported desktops.
+  std::array<VirtualDisplayMode, 2> viewport_modes{};
 };
 
 // Remember the physical display's pixel mode and scale for GUI/SYSTEM startup.
@@ -68,6 +70,7 @@ bool SyncVddRefreshRate(bool for_privacy, std::string* error);
 // Only resize an independent CrossDesk VDD source, never a shared clone.
 // Never persists the virtual resolution in Windows display configuration.
 bool ApplyVddDisplayMode(VirtualDisplayMode requested, std::string* error);
+bool ResizeFollowDisplay(VirtualDisplayMode requested);
 
 // Windows remembers scaling per output. Only override a single managed
 // target and restore its scale before releasing the device.
@@ -91,17 +94,17 @@ class VddDisplay {
   VddDisplay(const VddDisplay&) = delete;
   VddDisplay& operator=(const VddDisplay&) = delete;
 
-  bool Acquire(VirtualDisplayMode mode, bool for_privacy, std::string* error,
+  bool Acquire(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
                const std::atomic<bool>& cancelled);
   // Only the device owner creates PnP nodes. The requesting desktop checks
   // the actual target before the temporary mode table can be removed.
-  bool Create(VirtualDisplayMode mode, bool for_privacy, std::string* error,
+  bool Create(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
               const std::function<bool(const std::wstring&)>& arrived);
   bool Release(std::string* error);
   bool owned() const { return device_ != nullptr || !instance_.empty(); }
 
  private:
-  bool AcquireRemote(VirtualDisplayMode mode, bool for_privacy, std::string* error,
+  bool AcquireRemote(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
                      const std::atomic<bool>& cancelled);
   bool WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled);
   HANDLE lease_ = INVALID_HANDLE_VALUE;

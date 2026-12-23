@@ -7,6 +7,7 @@
 #include "maximized_window_recovery.h"
 
 #include <ShlObj.h>
+#include <dwmapi.h>
 
 #include <algorithm>
 #include <atomic>
@@ -37,6 +38,81 @@ bool ExclusivePresentation() {
          state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE;
 }
 }  // namespace
+
+bool OffscreenWindowRecovery::Poll() {
+  ScopedWindowsPhysicalCoordinates coordinates;
+  const int width = GetSystemMetrics(SM_CXSCREEN), height = GetSystemMetrics(SM_CYSCREEN);
+  const auto now = GetTickCount64();
+  if (!deadline_ || width != width_ || height != height_) {
+    width_ = width;
+    height_ = height;
+    attempts_.clear();
+    next_ = now;
+    deadline_ = now + 3000;
+  }
+  if (now < next_) return true;
+  if (next_ > deadline_) return false;
+  next_ = now + 300;
+  if (coordinates.active() && width > 0 && height > 0)
+    EnumWindows(Check, reinterpret_cast<LPARAM>(this));
+  return next_ <= deadline_;
+}
+
+BOOL CALLBACK OffscreenWindowRecovery::Check(HWND hwnd, LPARAM context) {
+  if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
+  WINDOWINFO info{sizeof(info)};
+  if (!GetWindowInfo(hwnd, &info) || IsRectEmpty(&info.rcWindow) ||
+      (info.dwStyle & WS_CHILD) ||
+      !(info.dwStyle & (WS_CAPTION | WS_THICKFRAME)) ||
+      (info.dwExStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE))) return TRUE;
+
+  // Use the client rectangle so a few invisible resize-border pixels on
+  // the edge of the desktop don't make a lost window appear reachable.
+  const RECT& visible = IsRectEmpty(&info.rcClient) ? info.rcWindow : info.rcClient;
+  if (MonitorFromRect(&visible, MONITOR_DEFAULTTONULL)) return TRUE;
+  DWORD cloaked = 0;
+  if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) ||
+      cloaked || hwnd == GetShellWindow()) return TRUE;
+  DWORD pid = 0;
+  const DWORD thread = GetWindowThreadProcessId(hwnd, &pid);
+  GUITHREADINFO gui{sizeof(gui)};
+  if (!thread || (GetGUIThreadInfo(thread, &gui) && gui.hwndMoveSize == hwnd)) return TRUE;
+  MONITORINFO monitor{sizeof(monitor)};
+  if (!GetMonitorInfoW(MonitorFromRect(&visible, MONITOR_DEFAULTTONEAREST), &monitor) ||
+      IsRectEmpty(&monitor.rcWork)) return TRUE;
+
+  auto& attempts = reinterpret_cast<OffscreenWindowRecovery*>(context)->attempts_[hwnd];
+  if (attempts >= 3) return TRUE;
+  const auto& work = monitor.rcWork;
+  const auto& old = info.rcWindow;
+  RECT dest = work;
+  const bool zoomed = IsZoomed(hwnd) != FALSE;
+  if (!zoomed) {
+    const LONG width = (std::min)(old.right - old.left, work.right - work.left);
+    const LONG height = (std::min)(old.bottom - old.top, work.bottom - work.top);
+    dest.left += (work.right - work.left - width) / 2;
+    dest.top += (work.bottom - work.top - height) / 2;
+    dest.right = dest.left + width;
+    dest.bottom = dest.top + height;
+  } else if ((info.dwStyle & WS_CAPTION) == WS_CAPTION) {
+    InflateRect(&dest, info.cxWindowBorders, info.cyWindowBorders);
+  }
+  // Never activate, unminimize or change the maximized state of another app.
+  // Recheck the position after querying DWM in case the shell just moved it.
+  RECT latest{};
+  if (!GetWindowRect(hwnd, &latest) || !EqualRect(&old, &latest) ||
+      IsIconic(hwnd) || !IsWindowVisible(hwnd) || (IsZoomed(hwnd) != FALSE) != zoomed)
+    return TRUE;
+  ++attempts;
+  const BOOL ok = SetWindowPos(hwnd, nullptr, dest.left, dest.top, dest.right - dest.left,
+      dest.bottom - dest.top, SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
+  const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+  LOG_INFO("Window recovery: offscreen pid={} hwnd={} zoomed={} from=({},{},{},{}) "
+           "to=({},{},{},{}) attempt={} error={}", pid, reinterpret_cast<uintptr_t>(hwnd),
+           zoomed, old.left, old.top, old.right, old.bottom,
+           dest.left, dest.top, dest.right, dest.bottom, attempts, error);
+  return TRUE;
+}
 
 // A display change also produces LOCATIONCHANGE events. Only explicit
 // move/size and minimize operations should veto a later correction. The

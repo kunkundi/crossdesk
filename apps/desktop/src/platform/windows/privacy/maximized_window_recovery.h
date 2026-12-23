@@ -9,11 +9,25 @@
 
 #include <Windows.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace crossdesk {
+
+// The shell can finish moving windows after CCD has confirmed the new paths.
+// Run independently of the taskbar repair snapshot, including on VDD entry.
+class OffscreenWindowRecovery {
+ public:
+  bool Poll();
+
+ private:
+  static BOOL CALLBACK Check(HWND hwnd, LPARAM context);
+  std::map<HWND, unsigned> attempts_;
+  int width_ = 0, height_ = 0;
+  ULONGLONG next_ = 0, deadline_ = 0;
+};
 
 // Keep the baseline from before a temporary mode change. Only the thread
 // performing that change owns and polls the snapshot.

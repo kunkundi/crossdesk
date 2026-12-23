@@ -679,6 +679,16 @@ bool SyncVddRefreshRate(bool for_privacy, std::string* error) {
                               static_cast<int>(current.dmPelsHeight)}, fps, for_privacy, error);
 }
 
+bool ResizeFollowDisplay(VirtualDisplayMode requested) {
+  std::lock_guard lock(windows_display_mode_mutex);
+  const auto device = FindVddDisplayDeviceName(true);
+  if (_wcsicmp(IndependentVddInstance(device, nullptr).c_str(), kVddPrivacyInstance)) return false;
+  VirtualDisplayMode chosen;
+  if (!ChooseVddDisplayMode(device, requested, &chosen) || !(chosen == requested)) return false;
+  std::string error;
+  return ApplyVddMode(device, requested, VddTargetFrameRate(), true, &error);
+}
+
 bool ApplyVddDisplayMode(VirtualDisplayMode requested, std::string* error) {
   std::lock_guard lock(windows_display_mode_mutex);
   const auto device = FindVddDisplayDeviceName();
@@ -698,7 +708,8 @@ namespace {
 
 // The privacy guard can borrow a headless output. Both need the same modes
 // at device arrival, before the controller can match its desktop or change FPS.
-std::string BuildVddModeTable(VirtualDisplayMode requested) {
+std::string BuildVddModeTable(VirtualDisplayMode requested,
+                              const std::array<VirtualDisplayMode, 2>& viewports = {}) {
   // The 26.12.3 driver failed to attach with 105 timings. Stay within
   // the size of its built-in table, including a custom desktop size.
   constexpr size_t max_timings = 36;
@@ -713,14 +724,23 @@ std::string BuildVddModeTable(VirtualDisplayMode requested) {
   // VDD prefers the first entry. A broker starts at 60 Hz until the
   // interactive desktop applies its own target rate.
   const int preferred = VddTargetFrameRate();
-  add(requested, preferred);
-  for (int fps : kVideoFrameRates) if (fps != preferred) add(requested, fps);
-  size_t timings = kVideoFrameRates.size();
-  for (auto mode : presets) {
-    if (mode == requested) continue;
-    if (timings + kVideoFrameRates.size() > max_timings) break;
-    for (int fps : kVideoFrameRates) add(mode, fps);
-    timings += kVideoFrameRates.size();
+  std::vector<VirtualDisplayMode> sizes{requested};
+  const auto include = [&](VirtualDisplayMode mode) {
+    if (ValidDisplayMode(mode) && std::find(sizes.begin(), sizes.end(), mode) == sizes.end())
+      sizes.push_back(mode);
+  };
+  for (auto mode : viewports) include(mode);
+  for (auto mode : presets) include(mode);
+  // Reserve one timing per size. Spend the remaining entries on the
+  // requested and anticipated viewports before less common presets.
+  size_t available = max_timings - sizes.size();
+  for (auto mode : sizes) {
+    add(mode, preferred);
+    for (int fps : kVideoFrameRates) {
+      if (!available || fps == preferred) continue;
+      add(mode, fps);
+      --available;
+    }
   }
   return table;
 }
@@ -729,8 +749,8 @@ std::string BuildVddModeTable(VirtualDisplayMode requested) {
 // open an existing settings file for writing or change VDDPATH.
 class ScopedVddMode {
  public:
-  explicit ScopedVddMode(VirtualDisplayMode mode) {
-    if (!ValidDisplayMode(mode)) return;
+  explicit ScopedVddMode(const VirtualDisplaySettings& settings) {
+    if (!ValidDisplayMode(settings.mode)) return;
 
     DWORD size = 0;
     if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver",
@@ -744,7 +764,7 @@ class ScopedVddMode {
                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
                         FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (file_ == INVALID_HANDLE_VALUE) return;
-    const auto table = BuildVddModeTable(mode);
+    const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes);
     DWORD written = 0;
     if (!WriteFile(file_, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
         written != table.size() || !FlushFileBuffers(file_)) {
@@ -814,7 +834,7 @@ bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancel
   }) && !cancelled.load();
 }
 
-bool VddDisplay::Acquire(VirtualDisplayMode mode, bool for_privacy, std::string* error,
+bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
                          const std::atomic<bool>& cancelled) {
   if (owned() && !Release(error)) return false;
   if (cancelled.load()) {
@@ -826,18 +846,18 @@ bool VddDisplay::Acquire(VirtualDisplayMode mode, bool for_privacy, std::string*
   BOOL admin = FALSE;
   if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
       !CheckTokenMembership(nullptr, sid, &admin) || !admin)
-    return AcquireRemote(mode, for_privacy, error, cancelled);
+    return AcquireRemote(settings, for_privacy, error, cancelled);
   if (InstallVddDriver(error) != ERROR_SUCCESS || cancelled.load()) return false;
-  return Create(mode, for_privacy, error, [&](const std::wstring&) {
+  return Create(settings, for_privacy, error, [&](const std::wstring&) {
     return WaitForTarget(for_privacy, cancelled);
   });
 }
 
-bool VddDisplay::Create(VirtualDisplayMode mode, bool for_privacy, std::string* error,
+bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
                         const std::function<bool(const std::wstring&)>& arrived) {
   // The INF supports both Root\MttVDD and MttVDD. Use the software device
   // match so setup never leaves a root-enumerated monitor on the desktop.
-  ScopedVddMode settings(mode);
+  ScopedVddMode table(settings);
   DeviceCreation creation;
   if (!creation.ready) {
     SetError(error, "vdd_event_failed:" + std::to_string(GetLastError()));

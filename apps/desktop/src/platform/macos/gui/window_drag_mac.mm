@@ -3,6 +3,7 @@
 #include "platform/macos/gui/window_colors.h"
 #include "platform/macos/input/keyboard/mac_fullscreen_shortcut.h"
 #include "platform/macos/input/mac_injected_event.h"
+#include "rd_log.h"
 
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -463,9 +464,16 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 - (void)didToggleFullscreen:(NSNotification*)notification {
   NSWindow* window = notification.object;
   [self finishTransition:window];
-  if ([notification.name isEqualToString:NSWindowDidEnterFullScreenNotification] &&
-      self.immersiveFullscreen && !_closing && !_topEdgeMonitor) {
-    [self monitorFullscreenTopEdge:window];
+  if ([notification.name isEqualToString:NSWindowDidEnterFullScreenNotification] && !_closing) {
+    if (self.immersiveFullscreen && !_topEdgeMonitor) [self monitorFullscreenTopEdge:window];
+    const NSSize content = window.contentView.bounds.size;
+    const CGFloat scale = window.backingScaleFactor;
+    float primaryScale = 1.0f;
+    const auto target = crossdesk::MacPrimaryDesktopResolution(primaryScale);
+    using crossdesk::get_logger;
+    LOG_INFO("macOS fullscreen: content={}x{} scale={} primary target={}x{} scale={}",
+             std::lround(content.width * scale), std::lround(content.height * scale),
+             scale, target.width, target.height, primaryScale);
   }
   if ([notification.name isEqualToString:NSWindowDidExitFullScreenNotification]) {
     _windowedFrame = NSZeroRect;
@@ -609,16 +617,55 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
+static NSSize FullscreenContentSize(NSScreen* screen) {
+  NSSize size = screen.frame.size;
+  if (@available(macOS 12.0, *)) {
+    const auto insets = screen.safeAreaInsets;
+    size.width -= insets.left + insets.right;
+    size.height -= insets.top + insets.bottom;
+  }
+  return size;
+}
+
 DisplayResolution MacPrimaryDesktopResolution(float& scale) {
   @autoreleasepool {
     // AppKit lists the primary display first. mainScreen follows the key window.
     NSScreen *primary = NSScreen.screens.firstObject;
     if (!primary) return {};
-    // Preserve points for DPI matching via the scale, while a virtual
-    // display can use the fullscreen window's actual backing pixel size.
     scale = static_cast<float>(primary.backingScaleFactor);
-    const NSSize size = primary.frame.size;
+    const NSSize size = FullscreenContentSize(primary);
     return {int(std::lround(size.width * scale)), int(std::lround(size.height * scale))};
+  }
+}
+
+bool MacStreamViewportModes(void* stream_view, float video_top,
+                            std::vector<DisplayResolution>& modes) {
+  @autoreleasepool {
+    NSView* view = (__bridge NSView*)stream_view;
+    NSWindow* window = view.window;
+    NSScreen* screen = window.screen;
+    if (!screen || window.isMiniaturized || view.inLiveResize ||
+        IsStreamWindowFullscreenTransitioning(stream_view)) return false;
+
+    // These are only extra timings for the driver. The actual request uses
+    // the video rectangle shared by the renderer and pointer mapping.
+    const auto add = [&](NSSize size) {
+      const CGFloat scale = window.backingScaleFactor;
+      const DisplayResolution mode{int(std::lround(size.width * scale)) & ~1,
+                                   int(std::lround(size.height * scale)) & ~1};
+      if (ValidVirtualFollowResolution(mode)) modes.push_back(mode);
+    };
+    add(FullscreenContentSize(screen));
+    const auto style = window.styleMask & ~NSWindowStyleMaskFullScreen;
+    NSRect content = [NSWindow contentRectForFrameRect:screen.visibleFrame styleMask:style];
+    if (!(window.styleMask & NSWindowStyleMaskFullScreen)) {
+      // The actual titlebar can include the native display tabs.
+      content.size.height = NSHeight(screen.visibleFrame) -
+          (NSHeight(window.frame) - NSHeight(view.bounds));
+    }
+    content.size.height -= video_top;
+    add(content.size);
+    return true;
   }
 }
 

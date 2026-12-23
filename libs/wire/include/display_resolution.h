@@ -92,6 +92,9 @@ struct DisplayResolutionChange {
   uint32_t request_id = 0;
   bool accepted = false;
   bool virtual_follow = false;
+  // Optional window sizes to advertise when provisioning a temporary VDD.
+  // The driver reads its mode table only once, at device creation.
+  std::vector<DisplayResolution> viewport_modes;
 };
 
 // JSON-free boundary for native bridges that do not expose the JSON library.

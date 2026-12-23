@@ -1072,11 +1072,26 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 struct ControllerDesktop {
   DisplayResolution mode;
   float scale = 1.0f;
+  std::vector<DisplayResolution> viewport_modes;
 };
 
-ControllerDesktop ControllerPrimaryDesktop() {
+ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindow& stream,
+                                          [[maybe_unused]] bool supports_vdd) {
 #if defined(__APPLE__)
   ControllerDesktop desktop;
+  if (supports_vdd) {
+    const auto& native = stream.window();
+    if (!MacStreamViewportModes(native.appkit_view(), stream.get_video_area_top(),
+                                desktop.viewport_modes)) return {};
+    desktop.scale = native.scale_factor();
+    if (!ValidDesktopScale(desktop.scale)) return {};
+    const auto pixels = [&](float points) {
+      return int(std::lround(points * desktop.scale)) & ~1;
+    };
+    desktop.mode = {pixels(stream.get_video_area_width()), pixels(stream.get_video_area_height())};
+    if (!ValidVirtualFollowResolution(desktop.mode)) return {};
+    return desktop;
+  }
   desktop.mode = MacPrimaryDesktopResolution(desktop.scale);
   return desktop;
 #else
@@ -1321,6 +1336,9 @@ struct GuiApplication::StreamView {
   int resolution_language = -1;
   bool resolution_follow = false;
   uint64_t next_controller_resolution_poll = 0;
+#if defined(__APPLE__)
+  DisplayResolution last_viewport;
+#endif
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
         : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
@@ -7197,12 +7215,24 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
         if (!display->pending && now >= view.next_controller_resolution_poll) {
           view.next_controller_resolution_poll = now + 500;
           const auto key = info->display_key;
+          const bool supports_vdd = info->supports_virtual_follow;
           lock.unlock();
           // During recovery the old slot stays selected until the first frame
           // of the requested display arrives. Avoid changing that old screen.
           const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
-          const auto target = selection.current == id && selection.pending < 0
-                                  ? ControllerPrimaryDesktop() : ControllerDesktop{};
+          auto target = selection.current == id && selection.pending < 0
+                            ? ControllerDisplayTarget(*view.window, supports_vdd) : ControllerDesktop{};
+#if defined(__APPLE__)
+          // Send the first size before privacy admission. Coalesce subsequent
+          // zoom, tab and backing-scale changes across two stable samples.
+          if (supports_vdd && target.mode.width && !(view.last_viewport == target.mode)) {
+            const auto previous = std::exchange(view.last_viewport, target.mode);
+            if (previous.width) {
+              view.next_controller_resolution_poll = now + 300;
+              return;
+            }
+          }
+#endif
           lock.lock();
           // A topology update or a reply can arrive during the native query.
           info = state.Find(id);
@@ -7211,7 +7241,13 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
               props.capture_state_ != RemoteSession::CaptureState::Live ||
               props.connection_status_ != MiniRtcConnectionConnected) return;
           display = &state.StateFor(*info);
-          if (state.BeginFollowing(*info, target.mode, now, target.scale)) change = display->requested;
+          if (state.BeginFollowing(*info, target.mode, now, target.scale, !target.viewport_modes.empty())) {
+            change = display->requested;
+            if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
+            LOG_INFO("Display resolution: following {}x{} scale={} requested={}x{} virtual={}",
+                     target.mode.width, target.mode.height, target.scale,
+                     change->resolution.width, change->resolution.height, change->virtual_follow);
+          }
         }
       } else {
         view.next_controller_resolution_poll = 0;

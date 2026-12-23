@@ -22,11 +22,13 @@ namespace {
 using pipe_deadline_detail::Handle;
 using pipe_deadline_detail::Transfer;
 
-// The only request is a pair of pixel dimensions. Neither executable paths
+// Only pixel dimensions cross this channel. Neither executable paths
 // nor PnP IDs come from a client. Keep one connection for the device lifetime.
 struct Request {
   DWORD width, height;
+  std::array<VirtualDisplayMode, 2> viewport_modes{};
 };
+constexpr DWORD kBasicRequestSize = sizeof(DWORD) * 2;
 struct Reply {
   wchar_t instance[MAX_DEVICE_ID_LEN]{};
   char error[128]{};
@@ -79,8 +81,16 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner) {
   DWORD bytes = 0, code = 0;
   if (!TrustedClient(pipe, owner, client) ||
       !Transfer(pipe, event, false, &request, sizeof(request), GetTickCount64() + 2000,
-                &bytes, &code) || bytes != sizeof(request) || !request.width || !request.height ||
+                &bytes, &code) || (bytes != kBasicRequestSize && bytes != sizeof(request)) ||
+      !request.width || !request.height ||
       request.width > 16384 || request.height > 16384) return;
+  VirtualDisplaySettings settings{{int(request.width), int(request.height)}};
+  for (auto mode : request.viewport_modes) {
+    if (!mode.width && !mode.height) continue;
+    if (!privacy || mode.width <= 0 || mode.height <= 0 || mode.width > 16384 ||
+        mode.height > 16384 || mode.width % 2 || mode.height % 2) return;
+  }
+  settings.viewport_modes = request.viewport_modes;
 
   Reply reply;
   auto send = [&] {
@@ -98,7 +108,7 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner) {
   if (WaitForSingleObject(client.value, 0) != WAIT_TIMEOUT ||
       (stop && WaitForSingleObject(stop, 0) != WAIT_TIMEOUT) ||
       !PeekNamedPipe(pipe, nullptr, 0, nullptr, nullptr, nullptr)) return;
-  if (!ready || !display.Create({int(request.width), int(request.height)}, privacy, &error,
+  if (!ready || !display.Create(settings, privacy, &error,
       [&](const std::wstring& instance) {
         if (instance.size() >= MAX_DEVICE_ID_LEN) return false;
         wcscpy_s(reply.instance, instance.c_str());
@@ -191,7 +201,7 @@ void RunVddBroker(HANDLE stop, bool privacy, DWORD owner) {
   } while (!owner && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT);
 }
 
-bool VddDisplay::AcquireRemote(VirtualDisplayMode mode, bool privacy, std::string* error,
+bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool privacy, std::string* error,
                                const std::atomic<bool>& cancelled) {
   Handle child, event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
   if (!event.value) return false;
@@ -225,11 +235,12 @@ bool VddDisplay::AcquireRemote(VirtualDisplayMode mode, bool privacy, std::strin
       return false;
     }
   }
-  Request request{DWORD(mode.width), DWORD(mode.height)};
+  Request request{DWORD(settings.mode.width), DWORD(settings.mode.height), settings.viewport_modes};
+  const DWORD request_size = request.viewport_modes[0].width ? sizeof(request) : kBasicRequestSize;
   Reply reply{};
   DWORD bytes = 0, code = 0;
-  if (!Transfer(pipe.value, event.value, true, &request, sizeof(request),
-                GetTickCount64() + 2000, &bytes, &code) || bytes != sizeof(request)) {
+  if (!Transfer(pipe.value, event.value, true, &request, request_size,
+                GetTickCount64() + 2000, &bytes, &code) || bytes != request_size) {
     *error = "vdd_broker_failed:" + std::to_string(code);
     return false;
   }
