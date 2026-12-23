@@ -186,17 +186,21 @@ struct DisplayResolutionState {
   }
 
   static DisplayResolution MatchControllerMode(const DisplayResolutionInfo &display,
-                                               DisplayResolution target) {
+                                               DisplayResolution target,
+                                               float controller_scale = 1.0f) {
     if (!ValidDisplayResolution(target)) return {};
+    // Compare logical desktop sizes without rounding fractional DPI ratios.
+    const double ratio = double(display.desktop_scale) / controller_scale;
+    const double width = target.width * ratio;
+    const double height = target.height * ratio;
     DisplayResolution best{};
     double best_cost = std::numeric_limits<double>::infinity();
     std::optional<double> current_cost;
     for (const auto &mode : display.modes) {
-      if (mode == target) return mode;
       if (!ValidDisplayResolution(mode)) continue;
 
-      const double x = double(mode.width) / target.width;
-      const double y = double(mode.height) / target.height;
+      const double x = mode.width / width;
+      const double y = mode.height / height;
       // After aspect-fit scaling, the longer relative axis fills the screen.
       // The other fills min(x, y) / max(x, y) of its available length.
       const double unused_area = 1.0 - std::min(x, y) / std::max(x, y);
@@ -212,12 +216,13 @@ struct DisplayResolutionState {
     return best;
   }
 
-  bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now) {
+  bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now,
+                      float controller_scale = 1.0f) {
     if (!IsCurrent(info)) return false;
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
       return false;
-    const auto closest = MatchControllerMode(info, target);
+    const auto closest = MatchControllerMode(info, target, controller_scale);
     if (!ValidDisplayResolution(closest)) return false;
     auto &follow = display.follow;
     if (follow && follow->mode == closest) {
@@ -260,6 +265,7 @@ struct DisplayResolutionState {
         if (info.display_key != response.display_key) continue;
         info.current = found->current;
         info.pixel_size = found->pixel_size;
+        info.desktop_scale = found->desktop_scale;
         if (!found->modes.empty()) info.modes = found->modes;
       }
     }

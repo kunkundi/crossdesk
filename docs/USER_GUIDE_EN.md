@@ -306,7 +306,9 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
 </p>
 
-On a desktop controller, select **Video settings → Resolution → Match local primary display** to match the desktop resolution of the controller’s primary display. Moving the session window to another screen leaves the remote resolution unchanged. CrossDesk updates the match when you switch the primary display or change its resolution. On macOS, it uses the scaled desktop size.
+On a desktop controller, select **Video settings → Resolution → Match local primary display** to fit about as much content on the remote desktop as on your primary display. CrossDesk updates the match when you switch the primary display or change its resolution or scaling. Moving the session window to another screen leaves the remote resolution unchanged.
+
+CrossDesk uses the scaled desktop size on macOS and accounts for each monitor’s display scaling on Windows. For example, a local desktop of 1536 × 960 matches a remote Windows resolution of 1920 × 1200 at 125% scaling if that mode is available. CrossDesk leaves system scaling settings unchanged and assumes 100% scaling when an older Windows host provides no scale information.
 
 When an exact match is unavailable, CrossDesk considers both the difference in screen dimensions and how much space black bars would take up after scaling the image to fit. It keeps the current mode when the alternatives offer little improvement. The menu shows the active remote resolution. CrossDesk remembers this choice per remote device and display. Select a fixed resolution to stop following the controller.
 

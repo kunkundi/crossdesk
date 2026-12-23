@@ -1069,14 +1069,25 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 #endif
 }
 
-DisplayResolution ControllerPrimaryDisplayResolution() {
+struct ControllerDesktop {
+  DisplayResolution mode;
+  float scale = 1.0f;
+};
+
+ControllerDesktop ControllerPrimaryDesktop() {
 #if defined(__APPLE__)
-  return MacPrimaryDesktopResolution();
+  return {MacPrimaryDesktopResolution()};
 #else
   const auto display = SDL_GetPrimaryDisplay();
   if (!display) return {};
   const auto* mode = SDL_GetCurrentDisplayMode(display);
-  return mode ? DisplayResolution{mode->w, mode->h} : DisplayResolution{};
+  if (!mode) return {};
+  ControllerDesktop desktop{{mode->w, mode->h}};
+#ifdef _WIN32
+  const float scale = SDL_GetDisplayContentScale(display);
+  if (ValidDesktopScale(scale)) desktop.scale = scale;
+#endif
+  return desktop;
 #endif
 }
 
@@ -7199,7 +7210,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           // of the requested display arrives. Avoid changing that old screen.
           const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
           const auto target = selection.current == id && selection.pending < 0
-                                  ? ControllerPrimaryDisplayResolution() : DisplayResolution{};
+                                  ? ControllerPrimaryDesktop() : ControllerDesktop{};
           lock.lock();
           // A topology update or a reply can arrive during the native query.
           info = state.Find(id);
@@ -7208,7 +7219,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
               props.capture_state_ != RemoteSession::CaptureState::Live ||
               props.connection_status_ != MiniRtcConnectionConnected) return;
           display = &state.StateFor(*info);
-          if (state.BeginFollowing(*info, target, now)) change = display->requested;
+          if (state.BeginFollowing(*info, target.mode, now, target.scale)) change = display->requested;
         }
       } else {
         view.next_controller_resolution_poll = 0;

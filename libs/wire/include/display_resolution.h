@@ -32,6 +32,10 @@ inline bool ValidDisplayResolution(const DisplayResolution &mode) {
          mode.height <= 32768;
 }
 
+inline bool ValidDesktopScale(double scale) {
+  return scale >= 1.0 && scale <= 5.0;
+}
+
 // Persist the native identity, never the display's position in a session.
 struct DisplayResolutionPreference {
   std::string display_key;
@@ -47,12 +51,17 @@ struct DisplayResolutionInfo {
   DisplayResolution current;
   std::vector<DisplayResolution> modes;
   std::optional<DisplayResolution> pixel_size;
+  // Mode units per logical desktop unit. macOS modes already use points.
+  // This is live monitor state and must stay out of fixed-mode preferences.
+  float desktop_scale = 1.0f;
+
   DisplayResolutionPreference CurrentPreference() const {
     return {display_key, current, pixel_size};
   }
   bool operator==(const DisplayResolutionInfo &other) const {
     return display_id == other.display_id && display_key == other.display_key &&
-           current == other.current && modes == other.modes && pixel_size == other.pixel_size;
+           current == other.current && modes == other.modes && pixel_size == other.pixel_size &&
+           desktop_scale == other.desktop_scale;
   }
 };
 

@@ -2,7 +2,6 @@
 #include <remote_action.h>
 
 #include <Windows.h>
-#include <shellscalingapi.h>
 #include "windows_thread_dpi.h"
 #include "service/interactive_desktop.h"
 #include <UIAutomation.h>
@@ -141,12 +140,7 @@ DesktopSnapshot WindowTree(HWND window, int limit, int depth) {
 bool SupportsTextFocus() { return true; }
 
 float TextFocusDisplayScale(int x, int y) {
-  ScopedWindowsPhysicalCoordinates physical;
-  const auto monitor = MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONULL);
-  UINT dpi_x = 0, dpi_y = 0;
-  if (monitor && SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y)) && dpi_x)
-    return float(dpi_x) / USER_DEFAULT_SCREEN_DPI;
-  return 1.0f;
+  return WindowsDisplayScaleAt({x, y});
 }
 
 TextFocusState QueryTextFocus(int x, int y) {

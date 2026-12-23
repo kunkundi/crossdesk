@@ -27,6 +27,8 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
       modes.push_back({{"width", mode.width}, {"height", mode.height}});
     auto value = DisplayResolutionPreferenceJson(display.CurrentPreference());
     value["display_id"] = display.display_id;
+    if (display.desktop_scale != 1.0f && ValidDesktopScale(display.desktop_scale))
+      value["desktop_scale"] = display.desktop_scale;
     value["modes"] = std::move(modes);
     result.push_back(std::move(value));
   }
@@ -93,6 +95,9 @@ bool ReadDisplayResolutions(const json& values,
     if (!ReadDisplayKey(value, display.display_id, display.display_key) ||
         !ReadResolution(value, display.current) ||
         !ReadDisplayPixelSize(value, display.pixel_size)) return false;
+    if (const auto scale = value.find("desktop_scale");
+        scale != value.end() && scale->is_number() && ValidDesktopScale(scale->get<double>()))
+      display.desktop_scale = scale->get<float>();
     if (std::any_of(result.begin(), result.end(), [&](const auto& existing) {
           return existing.display_id == display.display_id;
         })) return false;

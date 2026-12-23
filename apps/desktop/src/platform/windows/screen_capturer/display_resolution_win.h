@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "../windows_thread_dpi.h"
 #include "display_info.h"
 #include "display_label.h"
 #include "display_mode_record.h"
@@ -312,6 +313,11 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     info.current = {int(current.dmPelsWidth), int(current.dmPelsHeight)};
     if (!ValidDisplayResolution(info.current))
       continue;
+    // A mode switch can invalidate the capture handle. Use the current
+    // desktop position and verify the output before taking its DPI.
+    const float scale = WindowsDisplayScaleAt(
+        {current.dmPosition.x, current.dmPosition.y}, device.c_str());
+    if (ValidDesktopScale(scale)) info.desktop_scale = scale;
     for (const auto &mode : WindowsResolutionModes(device.c_str(), current))
       info.modes.push_back({int(mode.dmPelsWidth), int(mode.dmPelsHeight)});
     result.push_back(std::move(info));
