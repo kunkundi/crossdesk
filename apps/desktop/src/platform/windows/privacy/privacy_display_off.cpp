@@ -156,7 +156,8 @@ struct Layout {
   }
 };
 
-LONG ApplySinglePath(DISPLAYCONFIG_PATH_INFO path, DISPLAYCONFIG_MODE_INFO* source, UINT32 options) {
+LONG ApplySinglePath(DISPLAYCONFIG_PATH_INFO path, DISPLAYCONFIG_MODE_INFO* source,
+                     UINT32 options, HANDLE (&watched)[2]) {
   path.flags |= DISPLAYCONFIG_PATH_ACTIVE;
   if (path.flags & DISPLAYCONFIG_PATH_SUPPORT_VIRTUAL_MODE) {
     // With no supplied source Windows needs a valid group even for one path.
@@ -168,7 +169,24 @@ LONG ApplySinglePath(DISPLAYCONFIG_PATH_INFO path, DISPLAYCONFIG_MODE_INFO* sour
     path.sourceInfo.modeInfoIdx = source ? 0 : DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
     path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
   }
-  return SetDisplayConfig(1, &path, source ? 1 : 0, source, kSuppliedPaths | SDC_APPLY | options);
+  const auto apply = [&](UINT32 flags) -> LONG {
+    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+    return SetDisplayConfig(1, &path, source ? 1 : 0, source, kSuppliedPaths | SDC_APPLY | flags);
+  };
+  if (source) {
+    // Request size and timing together so Windows need not rebuild the
+    // isolated desktop a second time just to change its refresh rate.
+    path.targetInfo.refreshRate = {static_cast<UINT32>(VddTargetFrameRate()), 1};
+    path.targetInfo.scanLineOrdering = DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE;
+    const LONG result = apply(0);
+    if (result != ERROR_BAD_CONFIGURATION && result != ERROR_INVALID_PARAMETER &&
+        result != ERROR_GEN_FAILURE) return result;
+  }
+  // A custom VDD table may offer the size at other rates only. Let CCD
+  // pick a timing and match the closest supported rate after isolation.
+  path.targetInfo.refreshRate = {};
+  path.targetInfo.scanLineOrdering = DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED;
+  return apply(options);
 }
 
 // CCD can validate and apply a source mode even before a connected output
@@ -177,7 +195,6 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
                         VirtualDisplayMode size, HANDLE (&watched)[2]) {
   for (const auto& path : layout.paths) {
     if (!path.targetInfo.targetAvailable || !SameTarget(path.targetInfo, target)) continue;
-    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return false;
     DISPLAYCONFIG_MODE_INFO mode{};
     mode.infoType = DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE;
     mode.id = path.sourceInfo.id;
@@ -185,7 +202,9 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
     mode.sourceMode.width = size.width;
     mode.sourceMode.height = size.height;
     mode.sourceMode.pixelFormat = DISPLAYCONFIG_PIXELFORMAT_32BPP;
-    if (ApplySinglePath(path, &mode, 0) == ERROR_SUCCESS) return true;
+    const LONG result = ApplySinglePath(path, &mode, 0, watched);
+    if (result == ERROR_SUCCESS) return true;
+    if (result == ERROR_CANCELLED) return false;
   }
   return false;
 }
@@ -264,7 +283,10 @@ DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualD
     return ERROR_INVALID_STATE;
   }
   fullscreen.scale.Apply(settings.scale_percent, &target);
-  LOG_INFO("Privacy display: isolated target {} at {}x{}", target.id, expected.width, expected.height);
+  const auto rate = active.paths.front().targetInfo.refreshRate;
+  LOG_INFO("Privacy display: isolated target {} at {}x{}, refresh={}/{} Hz for {} fps",
+           target.id, expected.width, expected.height, rate.Numerator, rate.Denominator,
+           VddTargetFrameRate());
   if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
   while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT) {
     if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
@@ -360,8 +382,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     for (const auto& path : active.paths) {
       if (!path.targetInfo.targetAvailable || !SameTarget(path.targetInfo, selected.targetInfo))
         continue;
-      if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-      result = ApplySinglePath(path, nullptr, SDC_ALLOW_CHANGES);
+      result = ApplySinglePath(path, nullptr, SDC_ALLOW_CHANGES, watched);
+      if (result == ERROR_CANCELLED) return result;
       if (result == ERROR_SUCCESS) break;
     }
     if (result != ERROR_SUCCESS) {
@@ -401,9 +423,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   // With a single output the desktop starts at (0, 0). Supplying its source
   // mode stops Windows from substituting the IDD's preferred resolution.
   source.position = {0, 0};
-  if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-  if (ApplySinglePath(selected, &mode, SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
-    return ERROR_BAD_CONFIGURATION;
+  const LONG result = ApplySinglePath(selected, &mode, SDC_ALLOW_CHANGES, watched);
+  if (result != ERROR_SUCCESS) return result;
   layout_changed = true;
   settings.mode = {static_cast<int>(source.width), static_cast<int>(source.height)};
   return HoldIsolatedDisplay(selected.targetInfo, settings, watched, state, ready, fullscreen);

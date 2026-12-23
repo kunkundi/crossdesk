@@ -696,16 +696,45 @@ bool ApplyVddDisplayMode(VirtualDisplayMode requested, std::string* error) {
 
 namespace {
 
-// VDD reads the mode table at device arrival. Only supply a temporary
-// table for a nonstandard desktop size on an unconfigured installation.
-// Never open an existing settings file for writing or change VDDPATH.
+// The privacy guard can borrow a headless output. Both need the same modes
+// at device arrival, before the controller can match its desktop or change FPS.
+std::string BuildVddModeTable(VirtualDisplayMode requested) {
+  constexpr VirtualDisplayMode defaults[] = {
+      {800, 600}, {1280, 720}, {1366, 768}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
+  constexpr VirtualDisplayMode additional[] = {
+      {1536, 864},  {1600, 900},
+      {1280, 800},  {1440, 900},  {1536, 960},  {1680, 1050}, {1920, 1200},
+      {2240, 1400}, {2560, 1600}, {2880, 1800}, {3200, 2000},
+      {1620, 1080}, {2160, 1440}, {3000, 2000},
+      {2560, 1080}, {3440, 1440}, {3840, 1600}};
+  std::string table = "1\n";
+  const auto add = [&](VirtualDisplayMode mode, int hz) {
+    table += std::to_string(mode.width) + "," + std::to_string(mode.height) + "," +
+             std::to_string(hz) + "\n";
+  };
+  // VDD prefers the first entry. A broker starts at 60 Hz until the
+  // interactive desktop applies its own target rate.
+  const int preferred = VddTargetFrameRate();
+  add(requested, preferred);
+  for (int fps : kVideoFrameRates) {
+    if (fps != preferred) add(requested, fps);
+    for (auto mode : defaults) if (mode != requested) add(mode, fps);
+    for (auto mode : additional) if (mode != requested) add(mode, fps);
+  }
+  // Preserve the bundled driver's other timings for local fullscreen apps.
+  for (auto mode : defaults) {
+    for (int hz : {90, 165}) if (!IsVideoFrameRate(hz)) add(mode, hz);
+  }
+  if (!IsVideoFrameRate(130)) add({1280, 720}, 130);
+  return table;
+}
+
+// Supply a temporary table only on an unconfigured installation. Never
+// open an existing settings file for writing or change VDDPATH.
 class ScopedVddMode {
  public:
   explicit ScopedVddMode(VirtualDisplayMode mode) {
     if (!ValidDisplayMode(mode)) return;
-    constexpr VirtualDisplayMode defaults[] = {{800, 600}, {1280, 720}, {1366, 768},
-                                               {1920, 1080}, {2560, 1440}, {3840, 2160}};
-    if (std::find(std::begin(defaults), std::end(defaults), mode) != std::end(defaults)) return;
 
     DWORD size = 0;
     if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver",
@@ -719,14 +748,7 @@ class ScopedVddMode {
                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
                         FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (file_ == INVALID_HANDLE_VALUE) return;
-    // The first mode is preferred. Keep the standard sizes selectable.
-    std::string table = "1\n";
-    auto add = [&](VirtualDisplayMode m) {
-      const auto prefix = std::to_string(m.width) + "," + std::to_string(m.height) + ",";
-      for (int fps : kVideoFrameRates) table += prefix + std::to_string(fps) + "\n";
-    };
-    add(mode);
-    for (auto preset : defaults) add(preset);
+    const auto table = BuildVddModeTable(mode);
     DWORD written = 0;
     if (!WriteFile(file_, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
         written != table.size() || !FlushFileBuffers(file_)) {

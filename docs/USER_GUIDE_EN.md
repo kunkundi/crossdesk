@@ -278,6 +278,8 @@ After connecting, open **Video settings** (the sliders icon) to change quality (
 
 CrossDesk identifies its Windows virtual displays by purpose and output connector. When Windows assigns a new display number after reconnection, the controller can still apply the saved resolution to the same virtual display. Physical displays keep their own settings.
 
+When you enable **Turn off physical displays** on Windows, CrossDesk tries to match the host’s primary display resolution and scaling. In a headless session, it keeps the active virtual display’s resolution. Under **Video settings → Resolution**, you can choose modes such as 1920 × 1200, 2560 × 1600, 2160 × 1440, and 3440 × 1440. CrossDesk preserves existing VDD settings, so the available choices depend on the modes Windows reports.
+
 On Windows, a virtual display created by CrossDesk or isolated by **Turn off physical displays** follows the highest interactive frame rate requested by connected controllers. CrossDesk checks the refresh rate again when the resolution changes. If an exact match is unavailable, it selects the lowest supported rate at or above the target, or the highest available rate if all are lower. This adjustment leaves physical and cloned displays unchanged.
 
 The desktop controller remembers the quality, target frame rate, and adaptation preference confirmed by each host. For example, choosing 120 FPS requests that rate again after a reconnect or controller restart. A host that supports only 30 / 60 FPS receives a request for at most 60 FPS.
