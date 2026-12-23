@@ -23,11 +23,15 @@ class DirectConnection {
   ~DirectConnection();
   static std::string Endpoint(const std::string& input);
   static bool IsDomain(const std::string& input);
+  static bool ValidPassword(const std::string& password);
+  static bool ValidFingerprint(const std::string& fingerprint);
   using Notify =
       std::function<void(MiniRtcConnectionStatus, const std::string&)>;
+  // Native automation consumes the protocol reason before mobile localization.
+  using Closed = std::function<void(const std::string&)>;
   bool Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
              const std::string& password, const std::string& expected_key,
-             bool saved, Notify notify);
+             bool saved, Notify notify, Closed closed = {});
   bool Status(MiniRtcConnectionStatus status);
   std::string RemotePeerId() const;
   std::string UnlockChannelBinding() const;

@@ -12,6 +12,7 @@
 #include <first_frame_retry.h>
 #include <deque>
 #include <minirtc.h>
+#include <mobile_direct_connection.h>
 #include <mutex>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -74,6 +75,9 @@ public:
   ~ControllerSession();
   void Connect(SessionOptions options, std::string device,
                std::string password);
+  void ConnectLan(SessionOptions options, std::string endpoint,
+                  std::string password, const std::string &expected_key = {},
+                  bool saved_password = false);
   void Tick();
   void Disconnect();
   bool SelectDisplay(int index, bool preserve_input = false);
@@ -115,6 +119,8 @@ private:
     int kind, code;
     std::string data;
   };
+  void Start(SessionOptions options, std::string target, std::string password,
+             bool direct, const std::string &expected_key, bool saved_password);
   void Enqueue(Event event) noexcept;
   void Fail(const char *reason);
   void ClosePeers();
@@ -136,6 +142,9 @@ private:
                       const MiniRtcNetTrafficStats *, const char *, size_t,
                       void *);
   SessionOptions options_;
+  mobile_controller::DirectConnection direct_;
+  bool direct_mode_ = false;
+  std::string peer_fingerprint_;
   MiniRtcPeerPtr *peer_ = nullptr;
   std::string state_ = "idle", error_, device_, password_, client_id_;
   nlohmann::json remote_capabilities_ = nlohmann::json::object();

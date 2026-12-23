@@ -26,7 +26,9 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
+#ifndef CROSSDESK_LAN_CONTROLLER_ONLY
 #include "platform/windows/service/shared_identity.h"
+#endif
 // clang-format on
 #else
 #include <arpa/inet.h>
@@ -76,7 +78,7 @@ bool IsHex(const std::string& text, size_t size) {
            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
          });
 }
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
 std::string Read(const std::filesystem::path& path) {
   if (path.parent_path() == SharedHostIdentity::LanDirectory())
     return SharedHostIdentity::ReadLanFile(path);
@@ -528,7 +530,7 @@ bool Identity::ReadListenAll(const std::filesystem::path& directory) {
 }
 void Identity::Load() {
   DevicePassword::CheckSupport();
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
   if (directory_ == SharedHostIdentity::LanDirectory()) {
     // Provisioned explicitly by the elevated GUI. Never generate replacement
     // credentials or change the machine ACL from a background process.

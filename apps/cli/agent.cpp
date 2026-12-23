@@ -861,6 +861,7 @@ private:
           throw std::invalid_argument("VERSION_MISMATCH");
         hello_ = true;
         Reply(id, {{"protocol", "crossdesk-automation/1"},
+                   {"transports", {"id", "lan"}},
                    {"image_formats", {"image/png"}},
                    {"video_protocols", {"h264-annexb/1", "nv12/1"}},
                    {"video_decoders", {"auto", "software"}},
@@ -880,15 +881,30 @@ private:
       }
       if (!hello_)
         throw std::invalid_argument("HELLO_REQUIRED");
-      if (method == "connect") {
-        Fields(j, {"id", "method", "device", "display", "mode",
-                    "decode_path", "decoder"});
+      using mobile_controller::DirectConnection;
+      if (method == "parse_endpoint") {
+        Fields(j, {"id", "method", "endpoint"});
+        const auto endpoint = DirectConnection::Endpoint(String(j, "endpoint", 512));
+        if (endpoint.empty()) throw std::invalid_argument("INVALID_LAN_ENDPOINT");
+        Reply(id, {{"endpoint", endpoint}, {"domain", DirectConnection::IsDomain(endpoint)}});
+        return false;
+      }
+      if (method == "connect" || method == "connect_direct") {
+        const bool direct = method == "connect_direct";
+        if (direct)
+          Fields(j, {"id", "method", "endpoint", "expected_key", "saved_password",
+                      "display", "mode", "decode_path", "decoder"});
+        else
+          Fields(j, {"id", "method", "device", "display", "mode",
+                      "decode_path", "decoder"});
         if (connected_once_)
           throw std::invalid_argument("NEW_PROCESS_REQUIRED");
-        const auto device = String(j, "device", 9);
-        if (device.size() != 9 ||
-            device.find_first_not_of("0123456789") != std::string::npos)
+        const auto device = direct ? String(j, "endpoint", 512) : String(j, "device", 9);
+        if (!direct && (device.size() != 9 ||
+                       device.find_first_not_of("0123456789") != std::string::npos))
           throw std::invalid_argument("INVALID_DEVICE");
+        const auto expected_key = j.contains("expected_key") ? String(j, "expected_key", 64) : "";
+        const bool saved = Flag(j, "saved_password");
         const auto mode = j.contains("mode") ? String(j, "mode", 8) : "observe";
         if (mode != "observe" && mode != "control")
           throw std::invalid_argument("INVALID_MODE");
@@ -907,7 +923,10 @@ private:
         connected_once_ = true;
         paused_ = false;
         allowed_ = mode == "control";
-        session_.Connect(options_, device, std::move(password));
+        if (direct)
+          session_.ConnectLan(options_, device, std::move(password), expected_key, saved);
+        else
+          session_.Connect(options_, device, std::move(password));
         session_.SetControl(allowed_);
       } else if (method == "screenshot" || method == "preview") {
         CaptureFrame(j, id, method == "preview");

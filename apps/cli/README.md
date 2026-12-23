@@ -91,7 +91,9 @@ crossdesk-cli 123456789 --display 1
 
 ## 功能范围与更多帮助
 
-CLI 仅控制远程电脑，不提供音频播放、文件传输、剪贴板同步或 IP 直连，也不能连接开启可信设备限制的电脑。被控端需要有可用桌面，自托管服务器需支持 CLI 临时身份。
+终端视图和 `bridge` 使用设备 ID 连接，不提供音频播放、文件传输或剪贴板同步。被控端需要有可用桌面，自托管服务器需支持 CLI 临时身份。CLI 暂不支持需要可信设备配对的连接。
+
+原生 `agent` 和 [CrossDesk MCP](../mcp/README.md#用户连接流程) 还支持局域网或 VPN 内的 IP 直连。被控电脑开启 IP 直连后，使用其地址和独立的六位密码即可连接，无需信令服务器。集成方式见 [自动化协议](docs/automation-protocol.md#direct-ip)。
 
 - [终端使用指南](docs/terminal-client.md)：参数、显示、输入、Pi 扩展和故障排查。
 - [npm 安装与分发](docs/npm-distribution.md)：平台要求、旧版迁移、打包和发布。

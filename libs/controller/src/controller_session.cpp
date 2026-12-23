@@ -11,6 +11,34 @@
 
 namespace crossdesk {
 using nlohmann::json;
+namespace {
+constexpr int kLanStatus = 6;
+
+// Only expose stable error codes. LAN errors can include text from the peer
+// or an OS-specific socket message.
+const char *LanError(const std::string &reason, bool connected) {
+  if (reason == "RemoteClosed") return "remote_disconnected";
+  if (connected) return "connection_lost";
+  if (reason == "InvalidCredentials") return "incorrect_password";
+  if (reason == "AuthenticationRateLimited") return "lan_rate_limited";
+  if (reason == "Busy") return "lan_busy";
+  if (reason == "HostKeyChanged" || reason == "FingerprintMismatch")
+    return "lan_fingerprint_changed";
+  if (reason == "FingerprintMissing") return "lan_fingerprint_missing";
+  if (reason == "InvalidCertificate") return "lan_invalid_certificate";
+  if (reason == "IncompatibleProtocol") return "lan_incompatible_protocol";
+  if (reason == "DnsTimeout" || reason == "LocalNameTimeout") return "lan_dns_timeout";
+  if (reason == "DnsFailed" || reason == "DnsNoUsableAddress" ||
+      reason == "LocalNameFailed") return "lan_dns_failed";
+  if (reason == "IceConnectionTimeout") return "lan_ice_timeout";
+  if (reason == "UnsupportedNetworkPath") return "lan_unsupported_network_path";
+  if (reason == "Timeout") return "connection_timeout";
+  if (reason == "DirectPortUnreachable" || reason == "ConnectionFailed" ||
+      reason.rfind("ConnectionFailed:", 0) == 0) return "lan_direct_unreachable";
+  return "connection_failed";
+}
+} // namespace
+
 ControllerSession::~ControllerSession() { Disconnect(); }
 void ControllerSession::Enqueue(Event e) noexcept {
   try {
@@ -36,6 +64,9 @@ void ControllerSession::Signal(MiniRtcSignalStatus s, const char *id, size_t n,
 void ControllerSession::Connection(MiniRtcConnectionStatus s, const char *, size_t,
                                    void *p) {
   auto &session = *static_cast<ControllerSession *>(p);
+  // The LAN manager consumes raw RTC status. Only its authenticated callback
+  // can publish a connected session to the controller.
+  if (session.direct_.Status(s)) return;
   session.Enqueue({1, s, {}});
 }
 void ControllerSession::Data(const char *data, size_t n, const char *, size_t,
@@ -116,9 +147,28 @@ MiniRtcParams ControllerSession::Parameters() {
 }
 void ControllerSession::Connect(SessionOptions options, std::string device,
                                 std::string password) {
+  Start(std::move(options), std::move(device), std::move(password), false, {}, false);
+}
+void ControllerSession::ConnectLan(SessionOptions options, std::string endpoint,
+                                   std::string password, const std::string &expected_key,
+                                   bool saved_password) {
+  Start(std::move(options), std::move(endpoint), std::move(password), true,
+        expected_key, saved_password);
+}
+void ControllerSession::Start(SessionOptions options, std::string device,
+                              std::string password, bool direct,
+                              const std::string &expected_key, bool saved_password) {
   Disconnect();
-  if (device.size() != 9 ||
-      device.find_first_not_of("0123456789") != std::string::npos)
+  if (direct) {
+    device = direct_.Endpoint(device);
+    if (device.empty()) throw std::invalid_argument("INVALID_LAN_ENDPOINT");
+    if (!direct_.ValidPassword(password))
+      throw std::invalid_argument("INVALID_LAN_PASSWORD");
+    if ((!expected_key.empty() || (saved_password && direct_.IsDomain(device))) &&
+        !direct_.ValidFingerprint(expected_key))
+      throw std::invalid_argument("INVALID_LAN_FINGERPRINT");
+  } else if (device.size() != 9 ||
+             device.find_first_not_of("0123456789") != std::string::npos)
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
@@ -128,7 +178,9 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   options_ = std::move(options);
   device_ = std::move(device);
   password_ = std::move(password);
-  state_ = "registering";
+  direct_mode_ = direct;
+  peer_fingerprint_.clear();
+  state_ = direct ? "connecting" : "registering";
   error_.clear();
   remote_capabilities_ = json::object();
   remote_results_.clear();
@@ -161,15 +213,19 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   client_id_.clear();
   if (const char *reason = InitializeControllerDiagnostics(options_.log_directory))
     return Fail(reason);
-  WriteControllerDiagnostic("Session registering");
-  MiniRtcSignalServerAddress address{};
-  if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
-      options_.port < 1 || options_.port > 65535 ||
-      MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
-    return Fail("invalid_signaling_address");
-  if (options_.network_proxy.empty() &&
-      (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
-    return Fail("invalid_network_proxy");
+  if (direct) {
+    WriteControllerDiagnostic("LAN direct connecting");
+  } else {
+    WriteControllerDiagnostic("Session registering");
+    MiniRtcSignalServerAddress address{};
+    if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
+        options_.port < 1 || options_.port > 65535 ||
+        MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
+      return Fail("invalid_signaling_address");
+    if (options_.network_proxy.empty() &&
+        (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
+      return Fail("invalid_network_proxy");
+  }
 
   // Capture the synchronous result before cleanup. Do not log endpoints,
   // proxy credentials or exception text.
@@ -185,7 +241,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     }
   };
   auto p = Parameters();
-  if (options_.network_proxy.empty()) {
+  if (direct) p.turn_mode = MiniRtcTurnDisabled;
+  if (direct || options_.network_proxy.empty()) {
     peer_ = MiniRtcCreatePeer(&p);
   } else {
     MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, options_.network_proxy.c_str(),
@@ -205,6 +262,20 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
                       web_clipboard::kStream, kFileStream, kFileFeedbackStream})
     if (MiniRtcAddDataStream(peer_, stream, true) != 0)
       return fail_startup("register_streams");
+  if (direct) {
+    const bool started = direct_.Start(
+        peer_, device_, password_, expected_key, saved_password,
+        [this](MiniRtcConnectionStatus status, const std::string &fingerprint) {
+          Enqueue({kLanStatus, status, fingerprint});
+        },
+        [this](const std::string &reason) {
+          Enqueue({kLanStatus, MiniRtcConnectionFailed, reason});
+        });
+    std::fill(password_.begin(), password_.end(), '\0');
+    password_.clear();
+    if (!started) Fail("connection_failed");
+    return;
+  }
   if (MiniRtcInit(peer_) != 0)
     fail_startup("init_signaling");
 }
@@ -213,7 +284,18 @@ void ControllerSession::Tick() {
   bool overflow;
   {
     std::lock_guard lock(mutex_);
-    pending.swap(events_);
+    // The host can announce displays before the manager's next tick. Keep
+    // those packets in the bounded queue until admission, in arrival order.
+    if (direct_mode_ && state_ == "connecting") {
+      auto status = std::find_if(events_.begin(), events_.end(),
+                                 [](const Event &e) { return e.kind == kLanStatus; });
+      if (status != events_.end()) {
+        std::rotate(events_.begin(), status, status + 1);
+        pending.swap(events_);
+      }
+    } else {
+      pending.swap(events_);
+    }
     overflow = overflow_;
   }
   if (Finished() || state_ == "idle")
@@ -267,7 +349,14 @@ void ControllerSession::Tick() {
         std::fill(password_.begin(), password_.end(), '\0');
         password_.clear();
       }
-    } else if (e.kind == 1) {
+    } else if (e.kind == 1 || e.kind == kLanStatus) {
+      if (e.kind == kLanStatus) {
+        if (e.code != MiniRtcConnectionConnected) {
+          Fail(LanError(e.data, Connected()));
+          break;
+        }
+        peer_fingerprint_ = e.data;
+      }
       WriteControllerDiagnostic("Connection status: " + std::to_string(e.code) + " (session " + state_ + ")");
       if (e.code == MiniRtcConnectionConnected && !Connected()) {
         state_ = "connected";
@@ -381,7 +470,9 @@ void ControllerSession::Tick() {
     }
     if (first_frame_retry_.Due(waiting, std::chrono::steady_clock::now())) {
       const auto stream = MakeDisplayStreamId(options_.display);
-      MiniRtcRequestRemoteVideoKeyFrame(peer_, device_.data(), device_.size(), stream.c_str());
+      const auto remote = direct_mode_ ? direct_.RemotePeerId() : device_;
+      if (!remote.empty())
+        MiniRtcRequestRemoteVideoKeyFrame(peer_, remote.data(), remote.size(), stream.c_str());
     }
   }
   if (files_) files_->Tick();
@@ -403,7 +494,10 @@ void ControllerSession::ClosePeers() {
     frames_.Reset(generation_);
   }
   if (peer_) {
-    MiniRtcLeaveConnection(peer_, device_.c_str());
+    if (direct_mode_)
+      direct_.Stop();  // Drain callbacks and close the borrowed peer's direct session first.
+    else
+      MiniRtcLeaveConnection(peer_, device_.c_str());
     MiniRtcDestroyPeer(&peer_);
   }
   std::fill(password_.begin(), password_.end(), '\0');
@@ -583,6 +677,9 @@ json ControllerSession::Status() const {
                   {"right", displays_[i].right}, {"bottom", displays_[i].bottom}});
   std::lock_guard lock(mutex_);
   return {{"state", state_},
+          {"transport", direct_mode_ ? "lan" : "id"},
+          {"endpoint", direct_mode_ ? device_ : std::string{}},
+          {"peer_fingerprint", peer_fingerprint_},
           {"client_id", client_id_},
           {"error", error_},
           {"generation", generation_},

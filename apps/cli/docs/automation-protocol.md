@@ -4,7 +4,7 @@ Request, response, media, and input contracts for script and application integra
 
 `crossdesk-cli agent --stdio --password-fd 3 --video-ws` is the private native adapter used by CrossDesk MCP. It is separate from the existing terminal-oriented `bridge` protocol. This is **not MCP on stdin**: the TypeScript service owns the public MCP transport and tool schemas.
 
-Optional native arguments are `--server HOST`, `--port PORT`, `--quality PRESET` and `--log-dir DIRECTORY`. The caller creates the log directory. Diagnostic stdout is redirected to stderr; only protocol responses use the preserved output descriptor. Passwords travel over descriptor 3, terminated by newline or EOF, and never appear in JSON requests. `--video-ws` starts an authenticated, native loopback WebSocket listener on an ephemeral port. There is no video file descriptor. Agent mode selects the high-frame-rate preview tier at up to 1920 × 1080 by default; negotiated remote capabilities and network conditions determine the delivered rate. Each process accepts one connection attempt; retry authentication with a new process and credential pipe.
+Optional native arguments are `--server HOST`, `--port PORT`, `--quality PRESET` and `--log-dir DIRECTORY`. The caller creates the log directory. Diagnostic stdout is redirected to stderr; only protocol responses use the preserved output descriptor. Connection passwords travel over descriptor 3, terminated by newline or EOF, and never appear in JSON requests. `--video-ws` starts an authenticated, native loopback WebSocket listener on an ephemeral port. There is no video file descriptor. Agent mode selects the high-frame-rate preview tier at up to 1920 × 1080 by default; negotiated remote capabilities and network conditions determine the delivered rate. Each process accepts one connection attempt; retry authentication with a new process and credential pipe.
 
 ## Envelope
 
@@ -29,6 +29,8 @@ The output queue is bounded to 64 messages and 8 MiB; a blocked output pipe term
 | --- | --- |
 | `hello` | `protocol: "crossdesk-automation/1"` |
 | `connect` | `device` (9 digits), `mode: "observe" | "control"`, `display` (0–63), optional `decode_path: "browser" / "minirtc"`, `decoder: "auto" / "software"` |
+| `parse_endpoint` | `endpoint` (IP literal or DNS name with optional port). Returns the canonical `endpoint` and a boolean `domain` without connecting or reading the password. |
+| `connect_direct` | `endpoint`, the same mode, display and video options as `connect`, optional `expected_key` and `saved_password` |
 | `status` | none |
 | `screenshot` | optional `region: {x,y,width,height}`, `max_edge` (64–2048), `after_frame_id`, `generation`, `timeout_ms` (0–5000) |
 | `video_open` | `ticket`, `view`, `view_generation`, `session`, `origin`, `apps`; requires `--video-ws` and a connected session |
@@ -44,7 +46,22 @@ The output queue is bounded to 64 messages and 8 MiB; a blocked output pipe term
 | `cancel` | `request_id`; cancels queued/in-flight captures or input sequences |
 | `disconnect`, `exit` | none; `exit` also ends the process |
 
-`connect` returns immediately after initiating transport. Poll `status` until `state == "ready"`; this requires a frame from the current display generation. Status includes `transport_state`, `geometry_epoch`, `frame_age_ms`, `source_size`, `control_allowed`, `human_paused`, host platform, displays and transport diagnostics.
+Both connection methods return after starting the transport. Poll `status` until `state == "ready"`; this requires a frame from the current display generation. Status includes `transport_state`, `geometry_epoch`, `frame_age_ms`, `source_size`, `control_allowed`, `human_paused`, host platform, displays and transport diagnostics.
+
+### Direct IP
+
+Check that `hello.transports` includes `"lan"` before sending a direct connection password. Older agents without this field support ID connections only. This example uses the default port 52888. IPv6 with an explicit port uses brackets, as in `[2001:db8::20]:55001`.
+
+```json
+{"id":2,"method":"parse_endpoint","endpoint":"192.168.1.50"}
+{"id":3,"method":"connect_direct","endpoint":"192.168.1.50:52888","mode":"observe","display":0}
+```
+
+Supply the six case-sensitive ASCII letters or digits shown in the host's IP mode over the credential pipe. The LAN session uses the existing encrypted direct transport without signaling or TURN. Status includes `transport` (`id` or `lan`), the canonical LAN `endpoint`, and the remote public key fingerprint in `peer_fingerprint` after authentication.
+
+Set `saved_password` to `true` for stored credentials. For DNS names this requires `expected_key`, the 64 lowercase hexadecimal SHA-256 fingerprint from the previously authorized session. The TLS handshake checks the pin before sending credentials. A changed fingerprint reports `lan_fingerprint_changed`. Verify the host before authorizing a replacement. Other failures distinguish `incorrect_password`, `lan_rate_limited`, `lan_busy`, `lan_dns_failed`, `lan_dns_timeout`, `lan_direct_unreachable`, `lan_ice_timeout`, `lan_unsupported_network_path`, `lan_invalid_certificate` and `lan_incompatible_protocol`.
+
+### ID connections
 
 During initial `registering`, `MiniRtcSignalReconnecting` keeps the existing signaling peer and its backoff worker alive within the original 30-second connection deadline. Expiry in that phase reports `signaling_timeout`; expiry after submitting a device join reports `connection_timeout`. Certificate validation and login rejection terminate the attempt immediately. A signaling interruption after join submission also terminates the attempt. Explicit cancellation closes the peer and its retry worker. The MCP adapter forwards recognized status errors as an optional `error.reason` alongside its public error category.
 

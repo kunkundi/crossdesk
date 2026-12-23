@@ -130,7 +130,7 @@ npm install /absolute/path/chunkdash-crossdesk-cli-darwin-arm64-0.2.0.tgz
 ## 用户连接流程
 
 1. 对 Agent 说“打开 CrossDesk”。`crossdesk_open` 创建 `view_id`，返回面板选择和等待用户状态。
-2. 在面板选择已保存设备，或输入 9 位设备 ID；密码填写在面板里。可选择仅查看或允许 Agent 控制。
+2. 在面板选择已保存设备，或选择设备 ID 或 IP 直连并输入对应密码。可选择仅查看或允许 Agent 控制。
 3. “保存设备”“记住密码”“允许以后自动连接”分别控制设备簿、系统凭据库、持久权限。后两项要求保存设备，默认均关闭。保存密码不自动授予控制权限。
 4. 有待执行的远程任务时，Agent 在打开面板后立即调用 `crossdesk_get_session({view_id, wait_ms: 25000})` 等待连接。连接就绪后，工具直接返回会话 ID 和权限状态，Agent 继续任务；用户无需回到对话发送连接确认，也无需点击继续按钮。浏览器和 Apps 面板使用同一流程。
 5. Agent 获取独立截图，用截图的 `observation_id` 和图像坐标提交动作。面板预览不消耗模型截图序列。
@@ -264,7 +264,9 @@ crossdesk-mcp setup
 }
 ```
 
-授权范围和可用凭据缺一不可。模型不能提供任意 `device_id` 绕过面板确认；模型侧 `crossdesk_connect` 仅接受已授权设备别名。不要把密码发给 Agent，也不要把包含密码的命令行写进宿主配置。
+没有 `transport` 的旧设备按 ID 模式读取，凭据库账号保持不变。直连设备使用 `"transport": "lan"` 和 `"endpoint": "192.168.1.50:52888"`，省略 `device_id`、`server` 和 `port`。面板使用原生 `parse_endpoint` 的结果保存地址，同一地址共用连接锁。域名设备还需保存 `expected_key`，其值为已确认会话的 64 位小写十六进制公钥指纹。建议在面板完成首次授权。
+
+授权范围和可用凭据缺一不可。模型不能提供任意 `device_id` 或 `endpoint` 绕过面板确认；模型侧 `crossdesk_connect` 仅接受已授权设备别名。不要把密码发给 Agent，也不要把包含密码的命令行写进宿主配置。
 
 Apps 依赖宿主遵守 app-only 工具可见性和 `_meta` 的模型不可见约定；服务另检查每个视图的随机 UI 能力令牌和 generation。app-only 标记本身不是可信身份凭据。能够读取同用户进程/文件或执行任意本机代码的 Agent 不受此边界隔离。
 

@@ -5,7 +5,8 @@ import { promisify } from "node:util";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Writable } from "node:stream";
-import { Failure, type Data, type VideoOptions } from "./common.js";
+import type { LanDevice } from "./store.js";
+import { Failure, lanEndpoint, lanPassword, type Data, type VideoOptions } from "./common.js";
 
 export const NATIVE_VERSION = "1.7.13-4";
 const run = promisify(execFile);
@@ -112,7 +113,8 @@ export class NativeClient {
   private closed = false;
   private exited = false;
   private closing?: Promise<void>;
-  constructor(binary: string, server: string, port: number, logs: string,
+  private directEndpoint?: string;
+  constructor(binary: string, signaling: { address: string; port: number } | undefined, logs: string,
     readonly videoOptions: VideoOptions = { decode_path: "browser", decoder: "auto" }) {
     this.child = spawn(
       binary,
@@ -122,10 +124,7 @@ export class NativeClient {
         "--password-fd",
         "3",
         "--video-ws",
-        "--server",
-        server,
-        "--port",
-        String(port),
+        ...(signaling ? ["--server", signaling.address, "--port", String(signaling.port)] : []),
         "--log-dir",
         logs,
       ],
@@ -145,15 +144,7 @@ export class NativeClient {
     this.child.once("close", () => { this.exited = true; this.fail(); });
     this.child.stdout!.once("end", () => this.fail());
   }
-  async connect(
-    device: string,
-    password: string,
-    mode: string,
-    display: number,
-    signal?: AbortSignal,
-  ): Promise<Data> {
-    if (Buffer.byteLength(password) > 256 || /[\0\r\n]/.test(password))
-      throw new Failure("INVALID_CREDENTIAL");
+  private async greeting(signal?: AbortSignal): Promise<Data> {
     const hello = await this.request(
       "hello",
       { protocol: "crossdesk-automation/1" },
@@ -170,10 +161,58 @@ export class NativeClient {
         !hello.video_protocols?.includes(this.videoOptions.decode_path === "minirtc" ? "nv12/1" : "h264-annexb/1") ||
         !hello.video_decoders?.includes(this.videoOptions.decoder))
       throw new Failure("NATIVE_PROTOCOL_MISMATCH");
+    return hello;
+  }
+  private sendPassword(password: string) {
+    if (Buffer.byteLength(password) > 256 || /[\0\r\n]/.test(password))
+      throw new Failure("INVALID_CREDENTIAL");
     const secret = Buffer.from(password + "\n");
     password = "";
     (this.child.stdio[3] as Writable).end(secret, () => secret.fill(0));
+  }
+  async connect(
+    device: string,
+    password: string,
+    mode: string,
+    display: number,
+    signal?: AbortSignal,
+  ): Promise<Data> {
+    await this.greeting(signal);
+    this.sendPassword(password);
     return this.request("connect", { device, mode, display, ...this.videoOptions }, 7000, signal);
+  }
+  async prepareDirect(endpoint: string, signal?: AbortSignal): Promise<{ endpoint: string; domain: boolean }> {
+    const hello = await this.greeting(signal);
+    if (!Array.isArray(hello.transports) || !hello.transports.includes("lan"))
+      throw new Failure("NATIVE_PROTOCOL_MISMATCH", false, false, "lan_direct_unsupported");
+    try {
+      const parsed = await this.request("parse_endpoint", { endpoint }, 5000, signal);
+      if (!lanEndpoint.safeParse(parsed.endpoint).success || typeof parsed.domain !== "boolean")
+        throw new Failure("NATIVE_PROTOCOL_MISMATCH");
+      this.directEndpoint = parsed.endpoint;
+      return { endpoint: parsed.endpoint, domain: parsed.domain };
+    } catch (error) {
+      if (error instanceof Failure && error.code === "UNSUPPORTED_METHOD")
+        throw new Failure("NATIVE_PROTOCOL_MISMATCH", false, false, "lan_direct_unsupported");
+      if (error instanceof Failure && error.code === "INVALID_LAN_ENDPOINT")
+        throw new Failure("INVALID_ARGUMENT", false, false, "invalid_lan_endpoint");
+      throw error;
+    }
+  }
+  async connectDirect(
+    target: LanDevice, password: string, saved: boolean, mode: string, display: number,
+    signal?: AbortSignal,
+  ): Promise<Data> {
+    // Release the password only for the target validated by this child.
+    if (target.endpoint !== this.directEndpoint)
+      throw new Failure("NATIVE_PROTOCOL_MISMATCH", false, false, "lan_direct_unsupported");
+    if (!lanPassword.safeParse(password).success)
+      throw new Failure("INVALID_ARGUMENT", false, false, "invalid_lan_password");
+    this.sendPassword(password);
+    return this.request("connect_direct", {
+      endpoint: target.endpoint, expected_key: target.expected_key, saved_password: saved,
+      mode, display, ...this.videoOptions,
+    }, 7000, signal);
   }
   request(
     method: string,

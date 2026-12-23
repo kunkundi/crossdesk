@@ -4,15 +4,29 @@ local terminal_dir = path.join(source_dir, "libs/terminal")
 local minirtc_dir = path.join(source_dir, "deps/submodules/minirtc")
 
 add_requires("spdlog 1.14.1", {system = false})
-add_requires("asio 1.32.0", "websocketpp 0.8.2", {system = false})
+add_requires("asio 1.32.0", "websocketpp 0.8.2", "openssl3 3.3.2", {system = false})
 add_requires("libpng v1.6.59", {system = false, configs = {shared = false}})
 if is_plat("windows") then
     add_requires("zlib 1.3.1", {system = false, configs = {shared = false}})
 end
 
+includes(path.join(controller_dir, "mobile_direct.lua"))
+target("crossdesk_lan_controller")
+    set_kind("static")
+    set_languages("c++20")
+    add_deps("minirtc", "crossdesk_wire")
+    add_includedirs(path.join(controller_dir, "include"))
+    add_controller_direct_connection(source_dir)
+    if is_plat("windows") then
+        -- The outgoing controller never opens the host's machine profile.
+        add_defines("CROSSDESK_LAN_CONTROLLER_ONLY", "NOMINMAX", "WIN32_LEAN_AND_MEAN")
+        add_syslinks("iphlpapi", "ws2_32", "advapi32", "crypt32", {public = true})
+    end
+target_end()
+
 target("crossdesk_controller")
     set_kind("static")
-    add_deps("minirtc", "crossdesk_wire", "crossdesk_file_browser")
+    add_deps("minirtc", "crossdesk_wire", "crossdesk_file_browser", "crossdesk_lan_controller")
     add_packages("spdlog", "libpng", "libyuv")
     add_includedirs(path.join(controller_dir, "include"),
         path.join(minirtc_dir, "src/api"), {public = true})

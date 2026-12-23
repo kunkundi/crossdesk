@@ -20,7 +20,11 @@ type Invoke = (name: string, args?: Data) => Promise<Data>;
 const locale = resolveLocale(navigator.languages?.length ? navigator.languages : [navigator.language || ""]);
 document.documentElement.lang = locale;
 const t = { en, ja, ru, tr, vi, "zh-CN": zhCN }[locale];
-const messages: Record<string, string> = t.errors;
+const messages: Record<string, string> = {
+  ...t.errors,
+  lan_dns_timeout: t.errors.lan_dns_failed,
+  lan_unsupported_network_path: t.errors.lan_ice_timeout,
+};
 const unlockStates: Record<string, string> = t.unlockStates;
 const icons = {
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/>',
@@ -51,7 +55,13 @@ root.innerHTML = `
       <fieldset id="connection-fields">
         <label for="device">${t.device}</label><select id="device"><option value="">${t.newDevice}</option></select>
         <div id="new-device">
-          <label for="device-id">${t.deviceId}</label><input id="device-id" inputmode="numeric" autocomplete="off" placeholder="${t.deviceIdHint}" maxlength="11">
+          <label for="transport">${t.transport}</label><select id="transport"><option value="id">${t.transportId}</option><option value="lan">${t.transportLan}</option></select>
+          <div id="id-fields">
+            <label for="device-id">${t.deviceId}</label><input id="device-id" inputmode="numeric" autocomplete="off" placeholder="${t.deviceIdHint}" maxlength="11">
+          </div>
+          <div id="lan-fields" hidden>
+            <label for="lan-endpoint">${t.lanEndpoint}</label><input id="lan-endpoint" autocomplete="off" maxlength="512" placeholder="${t.lanEndpointHint}">
+          </div>
         </div>
         <label for="password">${t.accessPassword}</label><div class="password-field"><input id="password" type="password" autocomplete="off" maxlength="256" placeholder="${t.passwordHint}" aria-describedby="password-description"><button type="button" id="password-toggle" aria-label="${t.showPassword}" aria-pressed="false">${t.show}</button></div>
         <p class="field-hint" id="password-description"></p>
@@ -68,8 +78,8 @@ root.innerHTML = `
           <div id="saved-unlock-field" hidden><label for="saved-unlock-password">${t.systemPassword}</label><input id="saved-unlock-password" type="password" autocomplete="off" maxlength="256"></div>
         </details>
         <details id="advanced"><summary>${t.advanced}</summary>
-          <label for="server">${t.server}</label><input id="server" value="api.crossdesk.cn" autocomplete="off">
-          <div class="row"><div><label for="port">${t.port}</label><input id="port" type="number" min="1" max="65535" value="9099"></div><div><label for="display">${t.displayIndex}</label><input id="display" type="number" min="0" max="63" value="0"></div></div>
+          <div id="server-field"><label for="server">${t.server}</label><input id="server" value="api.crossdesk.cn" autocomplete="off"></div>
+          <div class="row"><div id="port-field"><label for="port">${t.port}</label><input id="port" type="number" min="1" max="65535" value="9099"></div><div><label for="display">${t.displayIndex}</label><input id="display" type="number" min="0" max="63" value="0"></div></div>
         </details>
       </fieldset>
       <button id="connect" type="button" class="primary" disabled><span id="connect-label">${t.connect}</span>${icon("arrow")}</button>
@@ -77,7 +87,9 @@ root.innerHTML = `
     </div>
     <div id="session-card" hidden>
       <div class="device-card"><div class="device-icon">${icon("monitor")}</div><div class="device-identity"><strong id="session-device">${t.remoteComputer}</strong><span id="session-platform">${t.connected}</span></div></div>
-      <dl class="session-details"><div id="session-device-id-row" hidden><dt>${t.deviceId}</dt><dd id="session-device-id"></dd></div><div><dt>${t.access}</dt><dd id="session-access"></dd></div><div><dt>${t.display}</dt><dd id="session-display"></dd></div><div><dt>${t.agentStatus}</dt><dd id="session-agent"></dd></div><div><dt>${t.lockPassword}</dt><dd id="session-unlock-credential"></dd></div><div id="session-unlock-row" hidden><dt>${t.unlockStatus}</dt><dd class="session-unlock-details"><span id="session-unlock-state"></span></dd></div></dl>
+      <dl class="session-details"><div id="session-device-id-row" hidden><dt>${t.deviceId}</dt><dd id="session-device-id"></dd></div>
+        <div id="session-key-row" hidden><dt>${t.lanFingerprint}</dt><dd id="session-key"></dd></div>
+        <div><dt>${t.access}</dt><dd id="session-access"></dd></div><div><dt>${t.display}</dt><dd id="session-display"></dd></div><div><dt>${t.agentStatus}</dt><dd id="session-agent"></dd></div><div><dt>${t.lockPassword}</dt><dd id="session-unlock-credential"></dd></div><div id="session-unlock-row" hidden><dt>${t.unlockStatus}</dt><dd class="session-unlock-details"><span id="session-unlock-state"></span></dd></div></dl>
       <label class="check"><input id="recovery" type="checkbox"><span>${t.autoReconnect}</span></label>
       <p class="session-note">${t.sessionNote}</p>
     </div>
@@ -280,7 +292,9 @@ async function devices() {
   savedDevices = result.devices ?? [];
   for (const d of savedDevices)
     select("device").add(
-      new Option(`${d.device_alias} · ${d.device_id}`, d.device_alias),
+      new Option(d.transport === "lan"
+        ? `${d.device_alias} · IP ${d.endpoint}`
+        : `${d.device_alias} · ${d.device_id}`, d.device_alias),
     );
   select("device").value = [...select("device").options].some(
     (o) => o.value === chosen,
@@ -290,14 +304,24 @@ async function devices() {
   deviceChanged();
 }
 function deviceChanged() {
-  const saved = !!select("device").value;
-  element("new-device").hidden = saved;
-  element("new-device-label").hidden = saved;
-  input("server").disabled = input("port").disabled = saved;
-  input("password").placeholder = saved ? "" : t.passwordHint;
-  text("password-description", saved ? t.savedPasswordHint : "");
+  const saved = select("device").value;
+  const lan = saved ? savedDevices.find(d => d.device_alias === saved)?.transport === "lan"
+                    : select("transport").value === "lan";
+  element("new-device").hidden = !!saved;
+  element("new-device-label").hidden = !!saved;
+  element("id-fields").hidden = lan;
+  element("lan-fields").hidden = !lan;
+  element("server-field").hidden = element("port-field").hidden = lan;
+  input("server").disabled = input("port").disabled = !!saved || lan;
+  input("password").placeholder = saved ? "" : lan ? t.lanPasswordHint : t.passwordHint;
+  text("password-description", [saved && t.savedPasswordHint, lan && t.lanPasswordNote].filter(Boolean).join(" "));
 }
-select("device").onchange = deviceChanged;
+select("device").onchange = select("transport").onchange = () => {
+  input("password").value = "";
+  input("saved-unlock-password").value = "";
+  hidePassword();
+  deviceChanged();
+};
 input("save").onchange = () => {
   for (const name of ["remember", "remember-unlock", "authorize"]) {
     input(name).disabled = !input("save").checked;
@@ -470,8 +494,13 @@ function renderStatus(s: Data) {
   text("session-device", s.device_alias || t.remoteComputer);
   text("session-platform", platform);
   const device = savedDevices.find((d) => d.device_alias === s.device_alias);
-  element("session-device-id-row").hidden = !device;
-  text("session-device-id", device ? String(device.device_id).replace(/(\d{3})(?=\d)/g, "$1 ") : "");
+  const endpoint = s.transport === "lan" ? s.endpoint : undefined;
+  element("session-device-id-row").hidden = !endpoint && !device?.device_id;
+  const caption = element("session-device-id-row").querySelector("dt");
+  if (caption) caption.textContent = endpoint ? t.lanEndpoint : t.deviceId;
+  text("session-device-id", endpoint || String(device?.device_id ?? "").replace(/(\d{3})(?=\d)/g, "$1 "));
+  element("session-key-row").hidden = !endpoint || !s.peer_fingerprint;
+  text("session-key", s.peer_fingerprint ?? "");
   text("session-access", s.control_allowed ? t.viewControl : t.viewOnly);
   text("session-display", display);
   text("session-agent", agentLabel);
@@ -523,12 +552,18 @@ async function connect() {
     persistent_authorization: input("authorize").checked,
     ...(saved
       ? { device_alias: saved }
-      : {
-          device_id: input("device-id").value.replace(/\s/g, ""),
-          server: input("server").value,
-          port: Number(input("port").value),
-          ...(input("label").value ? { label: input("label").value } : {}),
-        }),
+      : select("transport").value === "lan"
+        ? {
+            transport: "lan",
+            endpoint: input("lan-endpoint").value.trim(),
+            ...(input("label").value ? { label: input("label").value } : {}),
+          }
+        : {
+            device_id: input("device-id").value.replace(/\s/g, ""),
+            server: input("server").value,
+            port: Number(input("port").value),
+            ...(input("label").value ? { label: input("label").value } : {}),
+          }),
   };
   if (!saved || input("password").value)
     args.password = input("password").value;
