@@ -98,21 +98,25 @@ struct Layout {
     return selected;
   }
 
+  bool SameDesktop(const DISPLAYCONFIG_PATH_INFO& path, const Layout& actual,
+                   const DISPLAYCONFIG_PATH_INFO& found) const {
+    const auto* source = SourceMode(path);
+    const auto* current = actual.SourceMode(found);
+    return source && current && path.targetInfo.rotation == found.targetInfo.rotation &&
+           source->sourceMode.width == current->sourceMode.width &&
+           source->sourceMode.height == current->sourceMode.height &&
+           source->sourceMode.position.x == current->sourceMode.position.x &&
+           source->sourceMode.position.y == current->sourceMode.position.y;
+  }
+
   // CCD may reorder paths and mode tables. Compare the desktop and output
   // geometry for each connector, independently of those temporary indices.
   bool Matches(const Layout& actual) const {
     if (paths.size() != actual.paths.size()) return false;
     for (const auto& path : paths) {
       const auto* found = actual.ConnectedPathTo(path.targetInfo);
-      if (!found || path.targetInfo.rotation != found->targetInfo.rotation ||
+      if (!found || !SameDesktop(path, actual, *found) ||
           path.targetInfo.scaling != found->targetInfo.scaling) return false;
-
-      const auto* source = SourceMode(path);
-      const auto* current = actual.SourceMode(*found);
-      if (!source || !current || source->sourceMode.width != current->sourceMode.width ||
-          source->sourceMode.height != current->sourceMode.height ||
-          source->sourceMode.position.x != current->sourceMode.position.x ||
-          source->sourceMode.position.y != current->sourceMode.position.y) return false;
 
       const auto* target = TargetMode(path);
       const auto* output = actual.TargetMode(*found);
@@ -153,6 +157,34 @@ struct Layout {
       if (result == ERROR_ACCESS_DENIED) break;
     }
     return false;
+  }
+
+  void RecheckRestoredOutput() {
+    if (paths.size() != 1 || IsVddDisplayTarget(paths.front().targetInfo)) return;
+    const auto& path = paths.front();
+    const auto* saved = TargetMode(path);
+    if (!saved) return;
+    const auto& before = saved->targetMode.targetVideoSignalInfo.activeSize;
+    DISPLAYCONFIG_TARGET_PREFERRED_MODE preferred{};
+    preferred.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE,
+                        sizeof(preferred), path.targetInfo.adapterId, path.targetInfo.id};
+    if (DisplayConfigGetDeviceInfo(&preferred.header) != ERROR_SUCCESS ||
+        (before.cx == preferred.width && before.cy == preferred.height)) return;
+
+    // After unplug, the driver can switch back to its preferred signal
+    // several hundred milliseconds after CCD confirmed the saved timing.
+    // Only retry on the same connector with the same desktop geometry.
+    Sleep(500);
+    Layout actual;
+    if (!actual.Read() || !actual.Isolated(path.targetInfo) ||
+        !SameDesktop(path, actual, actual.paths.front())) return;
+    const auto* current = actual.TargetMode(actual.paths.front());
+    if (!current) return;
+    const auto& after = current->targetMode.targetVideoSignalInfo.activeSize;
+    if (after.cx != preferred.width || after.cy != preferred.height) return;
+    LOG_WARN("Privacy display: output changed to {}x{} after restore, retrying {}x{}",
+             after.cx, after.cy, before.cx, before.cy);
+    if (!Apply()) LOG_WARN("Privacy display: could not restore the original signal timing");
   }
 };
 
@@ -506,10 +538,17 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   maximized.BeforeRestore(/*leaving_virtual_display=*/true);
   // Restore the database after any lock hold, while the IDD is still connected.
   fullscreen.Restore();
-  // Release an owned IDD while the driver can still enumerate it as attached.
-  // Its removal may change the default monitor. Reapply the saved topology last.
+  // DWM can veto ejection while it still presents to the IDD. Take an
+  // owned output off the desktop first so duplication and the driver's
+  // swap chain can drain. Borrowed outputs stay in the original layout.
+  const bool deactivated = display.active() && original.Apply();
+  if (deactivated) Sleep(500);  // One DXGI topology polling interval.
   display.Release();
-  bool restored = original.Apply();
+  // Unplug can select a different database entry even after a successful
+  // handoff. Check the actual paths before issuing another mode change.
+  Layout current;
+  bool restored = (deactivated && current.Read() && original.Matches(current)) ||
+                  original.Apply();
   for (int attempt = 0; !restored && attempt < 10; ++attempt) {
     Sleep(100);
     restored = original.Apply();
@@ -528,6 +567,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (restored) {
     LOG_INFO("Privacy display: verified {} restored paths, window candidates={} retained={}",
              original.paths.size(), captured_windows, maximized.size());
+    original.RecheckRestoredOutput();
     // Capture and the next activation need the verified outputs, not Explorer's
     // work area. Retain ownership if the provisioner still has an unplug to retry.
     if (!display.NeedsRelease()) {

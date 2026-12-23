@@ -699,14 +699,12 @@ namespace {
 // The privacy guard can borrow a headless output. Both need the same modes
 // at device arrival, before the controller can match its desktop or change FPS.
 std::string BuildVddModeTable(VirtualDisplayMode requested) {
-  constexpr VirtualDisplayMode defaults[] = {
-      {800, 600}, {1280, 720}, {1366, 768}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
-  constexpr VirtualDisplayMode additional[] = {
-      {1536, 864},  {1600, 900},
-      {1280, 800},  {1440, 900},  {1536, 960},  {1680, 1050}, {1920, 1200},
-      {2240, 1400}, {2560, 1600}, {2880, 1800}, {3200, 2000},
-      {1620, 1080}, {2160, 1440}, {3000, 2000},
-      {2560, 1080}, {3440, 1440}, {3840, 1600}};
+  // The 26.12.3 driver failed to attach with 105 timings. Stay within
+  // the size of its built-in table, including a custom desktop size.
+  constexpr size_t max_timings = 36;
+  constexpr VirtualDisplayMode presets[] = {
+      {1280, 720},  {1920, 1080}, {2560, 1440}, {3840, 2160}, {1920, 1200},
+      {2560, 1600}, {3440, 1440}, {1366, 768},  {800, 600}};
   std::string table = "1\n";
   const auto add = [&](VirtualDisplayMode mode, int hz) {
     table += std::to_string(mode.width) + "," + std::to_string(mode.height) + "," +
@@ -716,16 +714,14 @@ std::string BuildVddModeTable(VirtualDisplayMode requested) {
   // interactive desktop applies its own target rate.
   const int preferred = VddTargetFrameRate();
   add(requested, preferred);
-  for (int fps : kVideoFrameRates) {
-    if (fps != preferred) add(requested, fps);
-    for (auto mode : defaults) if (mode != requested) add(mode, fps);
-    for (auto mode : additional) if (mode != requested) add(mode, fps);
+  for (int fps : kVideoFrameRates) if (fps != preferred) add(requested, fps);
+  size_t timings = kVideoFrameRates.size();
+  for (auto mode : presets) {
+    if (mode == requested) continue;
+    if (timings + kVideoFrameRates.size() > max_timings) break;
+    for (int fps : kVideoFrameRates) add(mode, fps);
+    timings += kVideoFrameRates.size();
   }
-  // Preserve the bundled driver's other timings for local fullscreen apps.
-  for (auto mode : defaults) {
-    for (int hz : {90, 165}) if (!IsVideoFrameRate(hz)) add(mode, hz);
-  }
-  if (!IsVideoFrameRate(130)) add({1280, 720}, 130);
   return table;
 }
 

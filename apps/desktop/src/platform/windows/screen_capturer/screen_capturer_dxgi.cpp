@@ -353,15 +353,6 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
       SUCCEEDED(outputs_[monitor_index]->GetDesc(&output_desc));
   software_cursor_output_ =
       has_output_desc && IsVddDisplayDevice(output_desc.DeviceName);
-  // NVIDIA can fault in a D3D11 fence wait after the first successful
-  // duplication of the isolated IDD. WGC uses the OS frame pool and CPU
-  // readback rather than duplication or cross-device shared textures.
-  if (software_cursor_output_ && adapter_desc.VendorId == 0x10de &&
-      GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated) {
-    LOG_INFO("DXGI: requesting WGC for the NVIDIA privacy display");
-    requested_fallback_ = ScreenCaptureMethod::Wgc;
-    return false;
-  }
 
   UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 #ifdef _DEBUG
