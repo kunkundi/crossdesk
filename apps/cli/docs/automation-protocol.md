@@ -46,7 +46,9 @@ The output queue is bounded to 64 messages and 8 MiB; a blocked output pipe term
 | `cancel` | `request_id`; cancels queued/in-flight captures or input sequences |
 | `disconnect`, `exit` | none; `exit` also ends the process |
 
-Both connection methods return after starting the transport. Poll `status` until `state == "ready"`; this requires a frame from the current display generation. Status includes `transport_state`, `geometry_epoch`, `frame_age_ms`, `source_size`, `control_allowed`, `human_paused`, host platform, displays and transport diagnostics.
+Both connection methods return after starting the transport. Poll `status` until `state == "ready"`. The current display generation must have a frame at most two seconds old. A stall returns the agent to `waiting_frame` until a fresh frame arrives. Status includes `transport_state`, `geometry_epoch`, `frame_age_ms`, `source_size`, `control_allowed`, `human_paused`, host platform, displays and transport diagnostics.
+
+On an X11 login connection, `capture_epoch` identifies the capture session. It is zero during handoff and null for hosts without this signal. A transition invalidates old observations and pending actions even if the screen size stays the same. Wait for `ready` and take a new screenshot before sending input. When `fixed_display` is set, the host selects the shared screen. The controller follows it automatically.
 
 ### Direct IP
 

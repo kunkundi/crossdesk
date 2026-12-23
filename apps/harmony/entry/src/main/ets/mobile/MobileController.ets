@@ -46,7 +46,8 @@ interface NativeEvent {
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
 interface WakeCommand extends WakeProfile { action: string; id: string; token: number; online: boolean; }
 interface WakeResult extends WakeProfile { token: number; saved: boolean; ready: boolean; busy: boolean; status: string; }
-interface HostInfo { supports_text_focus?: boolean; wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { supports_text_focus?: boolean; fixed_display?: number; active_display?: number; capture_epoch?: number;
+  wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; capture_method?: string; }
@@ -151,6 +152,7 @@ export class MobileState {
   hasFrame: boolean = false;
   displays: RemoteDisplay[] = [];
   selectedDisplay: number = 0;
+  displayFixed: boolean = false;
   viewportReset: number = 0;
   platform: string = '';
   hostName: string = '';
@@ -523,7 +525,8 @@ export class MobileController {
     this.state.transfers = new MobileTransfers();
     this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
-    this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false; this.wakeOffer = undefined;
+    this.state.selectedDisplay = 0; this.state.displayFixed = false; this.captureEpoch = -1;
+    this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false; this.wakeOffer = undefined;
     this.serviceAvailable = this.checkedRemote = false;
     this.previewEligible = this.state.previews; this.historySaved = false; this.previewSaved = this.previewPending = false; this.previewAttempts = 0;
     this.network = new NetworkStatistics();
@@ -747,10 +750,21 @@ export class MobileController {
   }
   setRelative(value: boolean): void { this.release(); this.state.relative = value; this.saveSetting('relative', value); }
   mute(): void { this.state.muted = !this.state.muted; this.platform.setMuted(this.state.muted); this.send({ op: 'mute', muted: this.state.muted }); }
+  private captureEpoch: number = -1;
+  canSelectDisplay(index: number): boolean {
+    if (this.state.displayFixed || index < 0 || index >= this.state.displays.length) return false;
+    const d = this.state.displays[index];
+    return this.state.platform !== 'linux' ||
+      ((d.right ?? 0) > (d.left ?? 0) && (d.bottom ?? 0) > (d.top ?? 0));
+  }
   selectDisplay(index: number): void {
-    if (index < 0 || index >= this.state.displays.length) return;
+    if (!this.canSelectDisplay(index)) return;
+    this.applyDisplay(index, false);
+    this.state.modal = '';
+  }
+  private applyDisplay(index: number, follow: boolean): void {
     this.release(); this.state.selectedDisplay = index; this.state.viewportReset++; this.state.hasFrame = false; this.network.reset();
-    this.send({ op: 'display', index: index }); this.state.modal = ''; this.syncResolutions();
+    this.send({ op: follow ? 'followDisplay' : 'display', index: index }); this.syncResolutions();
   }
   selectProfile(id: string): VideoSettings {
     const custom = id ? this.store.recent(this.scope()).find((d: RecentDevice) => d.id === id)?.sessionPreferences : undefined;
@@ -1361,7 +1375,16 @@ export class MobileController {
       this.waylandPointer = info.uses_wayland_pointer === true;
       this.state.platform = info.platform; this.loadKeyboardMapping(); this.state.hostName = info.host_name;
       this.restoreMicrophoneIfReady();
-      this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
+      this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 32) : [];
+      const fixed = info.fixed_display ?? -1;
+      this.state.displayFixed = fixed >= 0 && fixed < this.state.displays.length;
+      const actual = this.state.displayFixed ? fixed : (info.active_display ?? -1);
+      const epoch = info.capture_epoch ?? -1;
+      if (actual >= 0 && actual < this.state.displays.length &&
+          (actual !== this.state.selectedDisplay || (this.captureEpoch >= 0 && epoch !== this.captureEpoch))) {
+        this.applyDisplay(actual, true);
+      }
+      this.captureEpoch = epoch;
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);
       const supported = this.video.supported; this.video.support(info.supports_video_settings === true, info.supports_high_frame_rate === true); this.syncVideo();

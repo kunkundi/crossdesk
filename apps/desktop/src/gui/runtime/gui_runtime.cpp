@@ -144,6 +144,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
+    if (props->capture_state_ != RemoteSession::CaptureState::Live) continue;
     if (!relay_target.empty()) {
       // A commit already resolved by the first controller can arrive after
       // requesting physical keys. Only the original Windows host may receive it.
@@ -489,6 +490,10 @@ bool GuiRuntime::UpdateNetworkTime() {
 }
 
 int GuiRuntime::CreateConnectionPeer() {
+#if defined(__linux__) && !defined(__OHOS__)
+  // The service still owns this device ID until the login viewers leave.
+  if (x11_desktop_) return 0;
+#endif
   if (!managed_host_frontend_ && server_switching_) return 0;
   // A managed GUI uses the service registration for its cloud endpoint.
   if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
@@ -692,7 +697,7 @@ int GuiRuntime::CreateConnectionPeer() {
     // An incoming connection snapshots the stream names as soon as signaling
     // starts. Register them before Init can deliver the first join.
     devices_.EnsureCaptureReady();
-    RegisterStreams(peer_, std::max<size_t>(1, devices_.display_info_list().size()));
+    RegisterStreams(peer_, std::max<size_t>(1, devices_.DisplayStreamCount()));
     MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
     MiniRtcSetDiagnosticDirectory(peer_, DiagnosticDirectory().c_str());
     const auto announcement_cache = path_manager_->GetCachePath() / "announcement_catalog";

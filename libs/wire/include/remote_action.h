@@ -361,6 +361,14 @@ struct RemoteAction {
   // Only hosts supporting a one-time lock advertise their disconnect policy.
   std::optional<bool> lock_on_disconnect;
   bool other_controllers_connected = false;
+  // A single shared capture can temporarily pin every viewer to one stream.
+  // Absent for hosts that let the viewer choose its own output.
+  std::optional<int> fixed_display;
+  // Single-capture hosts report the actual stream even when switching is
+  // allowed. Changing the capture epoch invalidates previous observations.
+  // Zero means that no session is attached during the handoff.
+  std::optional<int> active_display;
+  std::optional<uint32_t> capture_epoch;
   uint32_t lock_request_id = 0;
   bool lock_accepted = false;
 

@@ -1,5 +1,6 @@
 [Unit]
-Description=CrossDesk X11 login profile
+Description=CrossDesk X11 connection host
+PartOf=crossdesk-x11-profile.socket
 ConditionPathExists=/etc/systemd/system/crossdesk-x11-profile@.service.d/owner.conf
 
 [Service]
@@ -9,11 +10,12 @@ ExecStart=/usr/bin/crossdesk --x11-login-profile
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
-RuntimeMaxSec=10
+RuntimeDirectory=crossdesk-x11-host-%i
+RuntimeDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=full
 PrivateDevices=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 CapabilityBoundingSet=
 LimitCORE=0

@@ -1572,8 +1572,37 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         session.chord(code, addedModifiers, !physicalKeyboard.isHeld(code));
     }
     private void shortcut(int code){sendKeyChord(code, hostPlatform.equals("macos") ? 0x5B : 0x11);}
-    private void selectDisplay(){
-        if(!ready)return;int count=Math.min(displays.length(),8);if(count==0){toast(L10n.tr("等待远端屏幕信息"));return;}String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->{if(session!=null){session.cancelTextFocus();if(w!=selectedDisplay&&video!=null)video.resetViewport();selectedDisplay=w;session.control(4,w);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(controls!=null)controls.resetVideoStatistics();}}).show();
+    private void selectDisplay() {
+        if (!ready || session == null || session.displayFixed) return;
+        NativeSession current = session;
+        JSONArray outputs = displays;
+        java.util.List<Integer> slots = new java.util.ArrayList<>();
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        for (int i = 0; i < Math.min(outputs.length(), 32); ++i) {
+            JSONObject output = outputs.optJSONObject(i);
+            if (output == null) continue;
+            if ("linux".equals(hostPlatform) && (output.optInt("right") <= output.optInt("left")
+                    || output.optInt("bottom") <= output.optInt("top"))) continue;
+            slots.add(i);
+            labels.add((i + 1) + " · " + output.optString("name", L10n.tr("显示器")));
+        }
+        if (slots.isEmpty()) { toast(L10n.tr("等待远端屏幕信息")); return; }
+        new AlertDialog.Builder(this).setTitle(L10n.tr("显示器"))
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (session != current || current.displayFixed || displays != outputs) return;
+                    int slot = slots.get(which);
+                    current.control(4, slot);
+                    showDisplay(slot);
+                }).show();
+    }
+    private void showDisplay(int slot) {
+        if (slot != selectedDisplay && video != null) video.resetViewport();
+        if (session != null) session.cancelTextFocus();
+        selectedDisplay = slot;
+        if (controls != null) {
+            controls.displayResolutions(displayResolutions, slot);
+            controls.resetVideoStatistics();
+        }
     }
     private void secureAttention(){
         if(!ready||session==null||!hostPlatform.equals("windows"))return;
@@ -1904,6 +1933,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(message.optInt("type",-1)==12){if(!ready)return;videoSettings.receive(message);if(!videoSettings.pending)cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);return;}
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
+            if (selectedDisplay != session.selectedDisplay) showDisplay(session.selectedDisplay);
             hostPlatform=info.optString("platform","");loadKeyboardMapping();JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
             wakeOffer = info.optJSONObject("wake_on_lan");
             if (ready) history.wakeProfile(serverKey(), connectedRemote, wakeOffer, true);

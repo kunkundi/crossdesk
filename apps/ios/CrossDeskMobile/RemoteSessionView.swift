@@ -2037,10 +2037,12 @@ private struct FloatingSessionMenu: View {
                                     Text(name)
                                 }
                             }
+                            .disabled(!session.canSelectDisplay(index))
                         }
                     } label: {
                         FloatingControlLabel(title: NSLocalizedString("显示器", comment: ""), icon: Image(systemName: "display"))
                     }
+                    .disabled(session.displayFixed)
                     .buttonStyle(.plain)
 
                     FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {

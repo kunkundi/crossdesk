@@ -1295,8 +1295,14 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   [self sendMessage:action.to_json() reliable:YES stream:kKeyboardStream];
 }
 
+- (void)followDisplay:(NSInteger)displayIndex {
+  if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
+  [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
+  [self requestKeyFrame];
+}
+
 - (void)switchToDisplay:(NSInteger)displayIndex {
-  if (displayIndex < 0 || displayIndex >= 8) return;
+  if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
   [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
   RemoteAction action{};
   action.type = ControlType::display_id;
@@ -2366,6 +2372,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const auto wake = crossdesk::mobile_controller::MobileWake::Offer(std::string_view(data, size));
     NSData *wakeOffer = wake.empty() ? nil : [NSData dataWithBytes:wake.data() length:wake.size()];
     const BOOL supports_video_settings = action.i.supports_video_settings;
+    const NSInteger activeDisplay = action.fixed_display.value_or(action.active_display.value_or(-1));
+    const BOOL displayFixed = action.fixed_display.has_value();
+    const NSInteger captureEpoch = action.capture_epoch ? NSInteger(*action.capture_epoch) : -1;
     const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
     const BOOL supports_focus = action.i.supports_text_focus;
@@ -2422,7 +2431,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         [delegate rtcBridge:self didReceiveWakeOffer:wakeOffer];
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:
+                                  displaySizes:activeDisplay:displayFixed:captureEpoch:
+                                  supportsVideoSettings:supportsHighFrameRate:
                                   supportsTextInput:prefersImeKeys:supportsRelativeMouse:
                                   supportsPreciseWheel:supportsNativeTouch:supportsNativePen:supportsMicrophone:
                                   lockOnDisconnect:otherControllersConnected:)]) {
@@ -2432,6 +2442,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                       platform:platform
                   displayNames:display_names
                   displaySizes:display_sizes
+                 activeDisplay:activeDisplay
+                  displayFixed:displayFixed
+                  captureEpoch:captureEpoch
          supportsVideoSettings:supports_video_settings
          supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input

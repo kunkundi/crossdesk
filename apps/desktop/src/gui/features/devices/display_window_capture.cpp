@@ -143,7 +143,7 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
   std::erase_if(requested, [&](const auto& request) {
     const int slot = request.first.slot;
     return slot < 0 || size_t(slot) >= displays.size() ||
-           size_t(slot) >= registered_display_stream_count_.load() ||
+           size_t(slot) >= DisplayStreamCount() ||
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
   // The last viewer of the primary output may have disconnected or closed

@@ -48,7 +48,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
   }
   bool WaylandWorkerExited() const;
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;
-  void SetVideoWanted(bool wanted);
+  virtual void SetVideoWanted(bool wanted);
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 

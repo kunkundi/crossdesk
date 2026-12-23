@@ -51,6 +51,9 @@
 #ifdef __linux__
 #include <unistd.h>
 
+#include <chrono>
+#include <thread>
+
 #include "SimpleIni.h"
 #include "platform/linux/headless/headless_console.h"
 #include "platform/linux/headless/headless_session.h"
@@ -258,9 +261,24 @@ static bool HasArgument(int argc, char* argv[], const char* argument) {
 
 static crossdesk::platform::InstanceResult AcquireInstance(
     crossdesk::platform::SingleInstanceGuard& guard,
-    crossdesk::platform::InstanceRole role) {
+    crossdesk::platform::InstanceRole role, bool login_launch = false) {
   std::string error;
-  const auto result = guard.TryAcquire(role, error);
+  auto result = guard.TryAcquire(role, error);
+#ifdef __linux__
+  // We already own the launcher lock. The X11 login service can still
+  // briefly own the client lock while it snapshots this user's settings.
+  if (login_launch && role == crossdesk::platform::InstanceRole::kClient) {
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (result == crossdesk::platform::InstanceResult::kAlreadyRunning &&
+           std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(50ms);
+      result = guard.TryAcquire(role, error);
+    }
+  }
+#else
+  (void)login_launch;
+#endif
   if (result == crossdesk::platform::InstanceResult::kAlreadyRunning) {
     std::cerr << "CrossDesk is already running for this user.\n";
   } else if (result == crossdesk::platform::InstanceResult::kError) {
@@ -567,7 +585,7 @@ int main(int argc, char* argv[]) {
     if (result != InstanceResult::kAcquired)
       return ExitForExistingInstance(result, !login_launch);
   }
-  const auto result = AcquireInstance(client_instance, InstanceRole::kClient);
+  const auto result = AcquireInstance(client_instance, InstanceRole::kClient, login_launch && !child);
   if (result != InstanceResult::kAcquired)
     return ExitForExistingInstance(result, !child && !login_launch);
 

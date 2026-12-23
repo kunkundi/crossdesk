@@ -362,7 +362,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Network proxy | In Network settings, select **Use fixed system proxy** or **Manual setup**. For manual setup, enter an HTTP or SOCKS5 endpoint and any required credentials separately. **Test proxy** checks the current settings against the ID signaling service. **Save** applies them to incoming and outgoing ID sessions on this computer. Saving **No proxy** clears saved manual proxy settings. |
 | Signaling server | Choose Manage to add servers. Select one and save. |
 | Keep computer awake | Under **General → Startup & background**, choose **Disabled** (default), **Only when plugged in**, or **Always**. While enabled, CrossDesk requests that the system stay awake when idle even without a remote connection. The display can still turn off. Quitting CrossDesk releases the request. This setting cannot wake a computer that is already asleep. |
-| Auto Start | Linux DEB installations support the [X11 sign-in screen](#linux-x11-login). Reconnect with the same ID after sign-in. Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
+| Auto Start | Linux DEB installations can keep the [X11 sign-in screen](#linux-x11-login) connection open when the bound user signs in to an X11 desktop. Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
 | Enable Daemon | On Windows / macOS / Linux desktops, saving immediately enables or disables restart after an abnormal exit. Normal exit or logoff does not relaunch the app; headless console mode does not use the built-in daemon |
 | File Save Path | Choose where received files are saved |
 
@@ -585,7 +585,7 @@ Both Linux DEB packages support this feature. On the host, enable **Settings →
 
 1. Check that CrossDesk has a device ID. Note the ID and connection password.
 2. After reboot or logout, connect with those credentials and sign in to Linux on the remote screen.
-3. Signing in or switching sessions ends the connection. Wait for CrossDesk to start on the desktop, then reconnect with the same ID.
+3. Sign in to the bound account's X11 desktop. The picture pauses briefly. Video, keyboard and mouse control resume on the same connection when CrossDesk starts on the desktop. Input during the transition is discarded.
 
 Upgrades automatically bind the one local user who has Auto Start enabled for the installed app. Accounts with Auto Start off remain unchanged. If several users have it enabled, turn it off and save, then turn it back on and authorize the desired account. Another user cannot replace a binding. To switch accounts, disable Auto Start in the original account first.
 
@@ -593,7 +593,12 @@ Upgrades automatically bind the one local user who has Auto Start enabled for th
 
 - The local `seat0` must have an X11 greeter with XTEST, valid X11 authorization for its own account and systemd-logind. The installer recognizes LightDM, GDM and SDDM. Choosing an X11 user desktop does not change the greeter's display protocol.
 - The host uses the current server, device ID, connection password and trusted-device restrictions. Sign-in supports ID connections, video, keyboard and mouse. Files, clipboard, audio, privacy screen and IP-only mode are unavailable. An unconfirmed password change, an authenticated proxy or a profile unavailable at boot (for example an encrypted home directory) prevents access.
-- The service runs as the display manager account. It obtains the current connection settings over a restricted local socket only while the greeter is active. Each time the host signs in to the server, the enrolled desktop account signs the login challenge with the original device key. The service receives the signature and never receives the private key. Its temporary profile in `/run` is removed when the service stops. CrossDesk does not save the Linux sign-in password for this feature.
+- The service waits up to 30 seconds after the greeter closes. Signing in to a different account or Wayland, a timeout, signing out or another session switch ends the connection. Wait for CrossDesk to come online before connecting again.
+- Connections carried over from sign-in support video, keyboard and mouse control. The desktop user can disconnect one or all controllers from the controller list. While the service owns the ID, this computer can receive ID connections but cannot start outgoing ID connections. IP direct connections remain available if enabled. When all ID connections to the service end, the desktop app comes online with the same ID and full desktop features.
+- The sign-in screen has no lock option. After sign-in, **Lock screen on disconnect** requests a desktop lock when the last controller leaves. If the setting is off, a sole controller can select **Lock remote device** before disconnecting. A failed lock request leaves the connection open.
+- When the desktop takes over, CrossDesk refreshes the display list and uses the XRandR output name to keep the selected screen when possible. You can select monitors that were connected at sign-in but enabled only after sign-in. If the selected screen disconnects, CrossDesk switches to the first available screen. Video and input pause if all screens become unavailable and resume when a screen returns. Monitors plugged in during the connection may require a reconnect.
+- At the login screen and during the handoff, all ID controllers share one screen. You can switch screens again when only one ID controller remains.
+- The background service runs as the bound user and keeps the device identity and connection. The greeter and desktop each handle capture and input for their own session. The display manager account never receives the device key or connection password. The temporary profile in `/run` is removed when the service exits. CrossDesk does not save the Linux sign-in password.
 
 **Troubleshooting**
 
@@ -602,7 +607,7 @@ If the host stays offline, check over SSH while the sign-in screen is visible. R
 ```bash
 loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" \
   -p Name -p Class -p Type -p Active -p Remote -p Display
-sudo journalctl -u crossdesk-x11-login@lightdm.service -b
+sudo journalctl -u crossdesk-x11-login@lightdm.service -u 'crossdesk-x11-profile@*.service' -b
 ```
 
 Expect `Class=greeter`, `Type=x11`, `Active=yes`, `Remote=no` and a local `Display` such as `:0`. Missing display numbers, inaccessible dynamic authorization paths, Wayland greeters and pre-boot disk decryption are unsupported.

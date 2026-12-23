@@ -18,7 +18,7 @@ namespace crossdesk {
 
 bool GuiRuntime::CanQueryTextFocus() const {
 #ifdef __linux__
-  if (greeter_) return false;
+  if (greeter_ || x11_host_) return false;
 #endif
   return UserSessionFeaturesAvailable() && SupportsTextFocus();
 }

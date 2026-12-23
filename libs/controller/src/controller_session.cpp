@@ -14,6 +14,10 @@ using nlohmann::json;
 namespace {
 constexpr int kLanStatus = 6;
 
+bool AvailableDisplay(const HostDisplay &display) {
+  return display.right > display.left && display.bottom > display.top;
+}
+
 // Only expose stable error codes. LAN errors can include text from the peer
 // or an OS-specific socket message.
 const char *LanError(const std::string &reason, bool connected) {
@@ -93,15 +97,19 @@ void ControllerSession::Data(const char *data, size_t n, const char *, size_t,
   } catch (...) {
   }
 }
+bool ControllerSession::AcceptsVideoLocked(const char *stream, size_t size) const {
+  return !stopping_ && stream && size && size == video_stream_.size() &&
+         std::string_view(stream, size) == video_stream_;
+}
 void ControllerSession::Video(const MiniRtcVideoFrame *f, const char *, size_t,
                               const char *stream, size_t n, void *p) {
   auto &s = *static_cast<ControllerSession *>(p);
   try {
     std::lock_guard lock(s.mutex_);
-    if (!s.stopping_ && f && stream && n < 64 &&
-        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_) &&
-        s.frames_.Submit(*f, s.callback_generation_))
-      s.first_frame_received_ = true;
+    if (f && s.AcceptsVideoLocked(stream, n) &&
+        (!f->received_timestamp || f->received_timestamp >= s.capture_since_us_) &&
+        s.frames_.Submit(*f, s.generation_))
+      s.last_frame_received_ = std::chrono::steady_clock::now();
   } catch (...) {
   }
 }
@@ -189,6 +197,8 @@ void ControllerSession::Start(SessionOptions options, std::string device,
   clipboard_ready_ = false;
   clipboard_assembler_ = {};
   displays_.clear();
+  fixed_display_.reset();
+  capture_epoch_.reset();
   host_platform_ = HostPlatform::Unknown;
   preview_supported_ = resolution_ = high_frame_rate_ = fps15_ = bandwidth_ = text_supported_ =
       false;
@@ -202,11 +212,7 @@ void ControllerSession::Start(SessionOptions options, std::string device,
     events_.clear();
     network_ = MiniRtcEmptyNetTrafficStats();
     traversal_ = MiniRtcTraversalUnknown;
-    callback_generation_ = ++generation_;
-    callback_display_ = options_.display;
-    first_frame_received_ = false;
-    first_frame_retry_ = {};
-    frames_.Reset(generation_);
+    ResetVideoLocked(options_.display);
   }
   // The server assigns a temporary controller identity on this connection.
   // Never register a desktop identity or persist local credentials.
@@ -444,31 +450,35 @@ void ControllerSession::Tick() {
         continue;
       if (a.type == host_infomation) {
         host_platform_ = a.i.platform;
-        displays_.clear();
-        for (size_t i = 0; i < std::min(a.i.display_num, size_t(64)); ++i)
-          displays_.push_back({SafeText(a.i.display_list[i]), a.i.left[i],
-                               a.i.top[i], a.i.right[i], a.i.bottom[i]});
+        const bool preview_changed = preview_supported_ != a.i.supports_deskhub_preview ||
+            resolution_ != a.i.supports_deskhub_resolution || fps15_ != a.i.supports_deskhub_fps15 ||
+            high_frame_rate_ != a.i.supports_high_frame_rate || bandwidth_ != a.i.supports_deskhub_bandwidth;
         preview_supported_ = a.i.supports_deskhub_preview;
         resolution_ = a.i.supports_deskhub_resolution;
         fps15_ = a.i.supports_deskhub_fps15;
         high_frame_rate_ = a.i.supports_high_frame_rate;
         bandwidth_ = a.i.supports_deskhub_bandwidth;
         text_supported_ = a.i.supports_text_input;
-        if (!SelectDisplay(options_.display))
+        if (!UpdateDisplays(a))
           Fail("display_not_available");
-        else
+        else if (preview_changed)
           Preview();
       }
       FreeRemoteAction(a);
     }
   }
-  if (Connected() && options_.fps > 0) {
+  if (Connected() && options_.fps > 0 && (displays_.empty() || CanSelectDisplay(options_.display))) {
+    const auto now = std::chrono::steady_clock::now();
     bool waiting;
     {
       std::lock_guard lock(mutex_);
-      waiting = !first_frame_received_ || (video_output_ && video_wait_key_);
+      // Reuse the bounded first-frame backoff for stalls after a successful
+      // decode. Keep paused previews and unavailable outputs idle.
+      waiting = last_frame_received_ == std::chrono::steady_clock::time_point{} ||
+                now - last_frame_received_ > std::chrono::seconds(2) ||
+                (video_output_ && video_wait_key_);
     }
-    if (first_frame_retry_.Due(waiting, std::chrono::steady_clock::now())) {
+    if (first_frame_retry_.Due(waiting, now)) {
       const auto stream = MakeDisplayStreamId(options_.display);
       const auto remote = direct_mode_ ? direct_.RemotePeerId() : device_;
       if (!remote.empty())
@@ -490,8 +500,7 @@ void ControllerSession::ClosePeers() {
     audio_enabled_ = false;
     audio_frames_.clear();
     audio_bytes_ = 0;
-    callback_generation_ = ++generation_;
-    frames_.Reset(generation_);
+    ResetVideoLocked(-1);
   }
   if (peer_) {
     if (direct_mode_)
@@ -523,23 +532,86 @@ void ControllerSession::Disconnect() {
   buttons_.clear();
   state_ = "closed";
 }
-bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
-  if (!Connected() || index < 0 || size_t(index) >= displays_.size())
-    return false;
-  if (!preserve_input) ReleaseInput();
-  options_.display = index;
-  {
-    std::lock_guard lock(mutex_);
-    callback_display_ = index;
-    first_frame_received_ = false;
-    first_frame_retry_ = {};
-    callback_generation_ = ++generation_;
-    frames_.Reset(generation_);
+bool ControllerSession::UpdateDisplays(const RemoteAction &host) {
+  std::vector<HostDisplay> displays;
+  const auto &info = host.i;
+  for (size_t i = 0; i < std::min(info.display_num, size_t(64)); ++i)
+    displays.push_back({SafeText(info.display_list[i]), info.left[i], info.top[i],
+                        info.right[i], info.bottom[i]});
+  const size_t selected = options_.display;
+  const bool initial = displays_.empty();
+  if (displays.empty() || (initial && !host.fixed_display && selected >= displays.size())) return false;
+  fixed_display_ = host.fixed_display;
+  if (fixed_display_ && size_t(*fixed_display_) >= displays.size()) return false;
+  if (host.active_display && size_t(*host.active_display) >= displays.size()) return false;
+  const bool new_capture = !initial && host.capture_epoch != capture_epoch_;
+  capture_epoch_ = host.capture_epoch;
+
+  // Honor the initial choice for a solo viewer. Subsequent single-capture
+  // announcements confirm the host's actual output, including rejected
+  // switches. Following an announcement must never echo a selection back.
+  const auto follow = fixed_display_ ? fixed_display_ : (initial ? std::nullopt : host.active_display);
+  size_t target = follow.value_or(options_.display);
+  if (!follow && (target >= displays.size() || !AvailableDisplay(displays[target]))) {
+    auto first = std::find_if(displays.begin(), displays.end(), AvailableDisplay);
+    target = first == displays.end() ? std::min(selected, displays.size() - 1)
+                                     : size_t(first - displays.begin());
   }
+  const bool unchanged = !initial && !new_capture && target == selected && selected < displays_.size() &&
+      displays_[selected].name == displays[target].name &&
+      displays_[selected].left == displays[target].left && displays_[selected].top == displays[target].top &&
+      displays_[selected].right == displays[target].right && displays_[selected].bottom == displays[target].bottom;
+  displays_.swap(displays);
+  // Policy updates must not release input or clear a frame mid-drag.
+  if (unchanged) return true;
+  if (new_capture || follow || capture_epoch_ == 0 || !AvailableDisplay(displays_[target])) {
+    if (new_capture) {
+      // The old agent releases its own input. Never replay old releases
+      // against the new X server.
+      keys_.clear();
+      buttons_.clear();
+      action_keys_.clear();
+      action_buttons_.clear();
+    } else {
+      ReleaseInput();
+    }
+    FollowDisplay(static_cast<int>(target));
+    return true;
+  }
+  return SelectDisplay(static_cast<int>(target));
+}
+void ControllerSession::FollowDisplay(int index) {
+  options_.display = index;
+  // X11 reuses the same stream across login. A pre-login frame can finish
+  // decoding after the new desktop has already submitted its first frame.
+  const bool active = capture_epoch_ != 0 && AvailableDisplay(displays_[index]);
+  const auto now = active && capture_epoch_ && peer_ ? MiniRtcGetSystemTimeMicros(peer_) : 0;
+  std::lock_guard lock(mutex_);
+  ResetVideoLocked(active ? index : -1, now > 0 ? now : 0);
+}
+void ControllerSession::ResetVideoLocked(int display, uint64_t since_us) {
+  video_stream_ = display < 0 ? std::string{} : MakeDisplayStreamId(display);
+  capture_since_us_ = since_us;
+  last_frame_received_ = {};
+  first_frame_retry_ = {};
+  frames_.Reset(++generation_);
+  video_sps_.clear();
+  video_pps_.clear();
+  ClearEncodedVideoLocked();
+}
+bool ControllerSession::CanSelectDisplay(int index) const {
+  return Connected() && capture_epoch_ != 0 && index >= 0 && size_t(index) < displays_.size() &&
+         AvailableDisplay(displays_[index]) && (!fixed_display_ || *fixed_display_ == index);
+}
+bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
+  if (!CanSelectDisplay(index)) return false;
+  if (!preserve_input) ReleaseInput();
   RemoteAction a{};
   a.type = display_id;
   a.d = index;
-  return Send(kControlStream, a.to_json());
+  if (!Send(kControlStream, a.to_json())) return false;
+  FollowDisplay(index);
+  return true;
 }
 void ControllerSession::SetPreview(int fps, int w, int h, int quality,
                                    int bitrate) {
@@ -557,7 +629,7 @@ void ControllerSession::SetPreview(int fps, int w, int h, int quality,
     return;
   if (options_.fps == 0 && fps > 0) {
     std::lock_guard lock(mutex_);
-    first_frame_received_ = false;
+    last_frame_received_ = {};
     first_frame_retry_ = {};
   }
   options_.fps = fps;
@@ -687,6 +759,8 @@ json ControllerSession::Status() const {
           {"held_key_codes", keys_},
           {"held_mouse_flags", buttons_},
           {"displays", ds},
+          {"fixed_display", fixed_display_ ? json(*fixed_display_) : json(nullptr)},
+          {"capture_epoch", capture_epoch_ ? json(*capture_epoch_) : json(nullptr)},
           {"platform", HostPlatformName(host_platform_)},
           {"display", options_.display},
           {"text_input", text_supported_},

@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <deque>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -65,6 +66,8 @@ namespace crossdesk {
 class DeviceRegistration;
 #elif defined(__linux__) && !defined(__OHOS__)
 class X11Greeter;
+class X11SessionHost;
+class X11DesktopAgent;
 #endif
 
 // Shared GUI runtime. It owns subsystem controllers and cross-cutting session
@@ -387,6 +390,16 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool unattended_host_ = false;
 #if defined(__linux__) && !defined(__OHOS__)
   const X11Greeter* greeter_ = nullptr;
+  X11SessionHost* x11_host_ = nullptr;
+  std::shared_ptr<X11DesktopAgent> x11_desktop_;
+  // Guarded by host_information_mutex_. Retry only the current connection.
+  struct X11HostInfoRetry {
+    uint64_t connection = 0;
+    std::chrono::milliseconds delay{250};
+    std::chrono::steady_clock::time_point due{};
+  };
+  std::map<std::string, X11HostInfoRetry> x11_host_info_retries_;
+  void RetryX11HostInformation();
 #endif
 #if CROSSDESK_HAS_DEVICE_CLI
   bool UpdateMaintenanceActive() const;
@@ -438,8 +451,9 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::vector<DisplayResolutionPreference>& preferences = {},
       const std::vector<DisplayResolutionInfo>* resolutions = nullptr);
   void RefreshHostCapabilities();
-  void AnnounceHostCapabilities(const std::string& id);
-  void SendHostInformation(const std::string& id, nlohmann::json information);
+  void AnnounceHostCapabilities(const std::string& id, uint64_t retry_connection = 0);
+  void SendHostInformation(const std::string& id, nlohmann::json information,
+                           uint64_t retry_connection = 0);
   std::mutex host_information_mutex_;
 #ifdef __APPLE__
   void SyncMacKeyboardInput(const std::vector<std::string>& controllers);

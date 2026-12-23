@@ -775,11 +775,12 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nText)(JNIEnv* env, jclass, jlong h
   s->Send(kKeyboardStream, action.to_json());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
-    JNIEnv*, jclass, jlong handle, jint type, jint value) {
+    JNIEnv*, jclass, jlong handle, jint type, jint value, jboolean follow) {
   auto* s = From(handle); if (!s) return;
   RemoteAction action{};
-  if (type == display_id && value >= 0 && value < 8) {
+  if (type == display_id && value >= 0 && value < kMaxResolutionDisplays) {
     { std::lock_guard<std::mutex> lock(s->render_mutex); s->display = value; ++s->video_generation; s->renderer.Clear(); s->DetachDecoderSurface(); s->width = s->height = 0; }
+    if (follow) return;
     action.type = display_id; action.d = value;
   } else if (type == audio_capture) {
     action.type = audio_capture; action.a = value != 0;

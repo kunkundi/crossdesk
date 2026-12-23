@@ -80,6 +80,7 @@ public:
                   bool saved_password = false);
   void Tick();
   void Disconnect();
+  bool CanSelectDisplay(int index) const;
   bool SelectDisplay(int index, bool preserve_input = false);
   void SetVideoOutput(bool enabled, bool request_keyframe = false);
   std::optional<EncodedVideoFrame> TakeEncodedVideo();
@@ -113,6 +114,7 @@ public:
   bool SupportsPreviewFps15() const { return fps15_; }
   bool Finished() const { return state_ == "failed" || state_ == "closed"; }
   uint64_t Generation() const { return generation_; }
+  std::optional<uint32_t> CaptureEpoch() const { return capture_epoch_; }
 
 private:
   struct Event {
@@ -127,6 +129,11 @@ private:
   MiniRtcParams Parameters();
   bool Send(const char *stream, const std::string &payload);
   bool SendInput(const char *stream, const RemoteAction &action);
+  bool UpdateDisplays(const RemoteAction &host);
+  void FollowDisplay(int index);
+  void ResetVideoLocked(int display, uint64_t since_us = 0);
+  void ClearEncodedVideoLocked();
+  bool AcceptsVideoLocked(const char *stream, size_t size) const;
   void Preview();
   static void Signal(MiniRtcSignalStatus, const char *, size_t, void *);
   static void Connection(MiniRtcConnectionStatus, const char *, size_t, void *);
@@ -157,13 +164,14 @@ private:
   bool clipboard_ready_ = false;
   web_clipboard::Assembler clipboard_assembler_;
   std::unique_ptr<ControllerFiles> files_;
-  uint64_t generation_ = 0;
   uint32_t preview_request_ = 0, preview_ack_ = 0;
   bool control_ = false, preview_supported_ = false, resolution_ = false;
   bool high_frame_rate_ = false, fps15_ = false, bandwidth_ = false, text_supported_ = false;
   bool preview_accepted_ = false;
   HostPlatform host_platform_ = HostPlatform::Unknown;
   std::vector<HostDisplay> displays_;
+  std::optional<int> fixed_display_;
+  std::optional<uint32_t> capture_epoch_;
   std::set<int> keys_, buttons_;
   std::set<int> action_keys_, action_buttons_;
   float pointer_x_ = .5f, pointer_y_ = .5f;
@@ -171,9 +179,10 @@ private:
   mutable std::mutex mutex_;
   std::deque<Event> events_;
   bool stopping_ = true, overflow_ = false;
-  uint64_t callback_generation_ = 0;
-  int callback_display_ = 0;
-  bool first_frame_received_ = false;
+  // The owner thread changes the generation under mutex_ with the callback queues.
+  uint64_t generation_ = 0, capture_since_us_ = 0;
+  std::string video_stream_;
+  std::chrono::steady_clock::time_point last_frame_received_{};
   FirstFrameRetry first_frame_retry_;
   MiniRtcNetTrafficStats network_ = MiniRtcEmptyNetTrafficStats();
   MiniRtcTraversalMode traversal_ = MiniRtcTraversalUnknown;
@@ -182,9 +191,9 @@ private:
   size_t audio_bytes_ = 0;
   uint64_t audio_sequence_ = 0, audio_dropped_ = 0;
   std::deque<AudioFrame> audio_frames_;
-  bool video_output_ = false, video_wait_key_ = true, video_request_key_ = false;
+  bool video_output_ = false, video_wait_key_ = true;
   size_t video_bytes_ = 0;
-  uint64_t video_generation_ = 0, video_sequence_ = 0;
+  uint64_t video_sequence_ = 0;
   std::deque<EncodedVideoFrame> video_frames_;
   std::vector<uint8_t> video_sps_, video_pps_;
   std::chrono::steady_clock::time_point video_key_requested_{};

@@ -100,6 +100,9 @@ typedef struct {
               platform:(NSString *)platform
           displayNames:(NSArray<NSString *> *)displayNames
           displaySizes:(NSArray<NSValue *> *)displaySizes
+         activeDisplay:(NSInteger)activeDisplay
+          displayFixed:(BOOL)displayFixed
+          captureEpoch:(NSInteger)captureEpoch
  supportsVideoSettings:(BOOL)supportsVideoSettings
  supportsHighFrameRate:(BOOL)supportsHighFrameRate
      supportsTextInput:(BOOL)supportsTextInput
@@ -263,6 +266,7 @@ typedef struct {
 - (void)sendText:(NSString *)text;
 - (void)sendCommittedText:(NSString *)text;
 - (void)switchToDisplay:(NSInteger)displayIndex;
+- (void)followDisplay:(NSInteger)displayIndex NS_SWIFT_NAME(followDisplay(_:));
 + (BOOL)activatePlaybackAudio;
 - (void)setMicrophoneRequest:(uint32_t)request windows:(BOOL)windows;
 - (void)setAudioEnabled:(BOOL)enabled;

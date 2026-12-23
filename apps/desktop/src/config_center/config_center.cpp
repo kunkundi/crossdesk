@@ -1031,8 +1031,13 @@ bool LegacyAutostartEnabled(const CSimpleIniA& ini) {
 }
 
 bool MigrateLoginEntry(bool restore_missing) {
+#if defined(__linux__) && !defined(__OHOS__)
+  platform::AutostartEntry entry;
+  return entry.Read("CrossDesk") && entry.Migrate("CrossDesk", restore_missing);
+#else
   return platform::MigrateLegacyAutostart("CrossDesk") &&
          (!restore_missing || IsAutostartEnabled("CrossDesk") || EnableAutostart("CrossDesk"));
+#endif
 }
 }  // namespace
 
@@ -1089,12 +1094,24 @@ int ConfigCenter::SetAutostart(bool enabled) {
   std::string error;
   return SetAutostart(enabled, error);
 #else
-  const bool previous = IsAutostartEnabled("CrossDesk");
   const auto configure = [](bool value) {
     return value ? EnableAutostart("CrossDesk") : DisableAutostart("CrossDesk");
   };
+#if defined(__linux__) && !defined(__OHOS__)
+  platform::AutostartEntry entry;
+  if (!entry.Read("CrossDesk")) return -1;
+  const bool previous = entry.Enabled();
+  const auto restore = [&] { return entry.Restore("CrossDesk"); };
+  const auto migrate = [&] { return entry.Migrate("CrossDesk"); };
+#else
+  const bool previous = IsAutostartEnabled("CrossDesk");
+  const auto restore = [&] { return configure(previous); };
+#ifdef __APPLE__
+  const auto migrate = [] { return platform::MigrateLegacyAutostart("CrossDesk"); };
+#endif
+#endif
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  if (enabled && previous && !platform::MigrateLegacyAutostart("CrossDesk")) {
+  if (enabled && previous && !migrate()) {
     LOG_ERROR("Failed to migrate the existing autostart entry");
     return -1;
   }
@@ -1105,14 +1122,14 @@ int ConfigCenter::SetAutostart(bool enabled) {
   }
   if (StoreValues({{"enable_autostart", enabled ? "true" : "false"},
                    {"autostart_tray_migrated", "true"}}) != 0) {
-    if (enabled != previous && !configure(previous))
+    if (enabled != previous && !restore())
       LOG_ERROR("Cannot restore autostart");
     return -1;
   }
 #if defined(__linux__) && !defined(__OHOS__)
   if (enabled != previous && !platform::SetX11LoginAutostart(enabled)) {
     LOG_ERROR("Could not configure X11 login access");
-    if (!configure(previous) ||
+    if (!restore() ||
         StoreValues({{"enable_autostart", previous ? "true" : "false"}}) != 0)
       LOG_ERROR("Cannot restore autostart after login service setup failed");
     return -1;

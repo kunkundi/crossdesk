@@ -712,6 +712,7 @@ export component MainWindow inherits Window {
     }
     in property <bool> ip-direct-enabled: true;
     in property <bool> id-connections-blocked;
+    in property <string> id-outgoing-unavailable;
     in property <int> network-mode-saved: 2;
     in property <bool> network-mode-editable: true;
     private property <bool> ip-only-saved: root.network-mode-saved == 1;
@@ -791,6 +792,7 @@ export component MainWindow inherits Window {
     }
     function submit-connection() {
         if root.connection-pending || root.lan-connecting { return; }
+        if !root.lan-mode && root.id-outgoing-unavailable != "" { return; }
         if root.lan-mode {
             root.request-lan-connection(root.remote-id-input, "", false, root.connect-view-only);
         } else { root.connect-requested(root.remote-id-input); }
@@ -2070,14 +2072,15 @@ export component MainWindow inherits Window {
                 Text {
                     x: 16px; y: 133px; width: parent.width - 32px; height: 24px;
                     text: root.connection-input-error != "" ? root.connection-input-error
-                        : root.lan-mode ? GalleryStrings.texts[87] : "";
+                        : root.lan-mode ? GalleryStrings.texts[87] : root.id-outgoing-unavailable;
                     font-size: 11px; color: root.connection-input-error != "" ? UiTheme.error-text(#be3d42) : WorkbenchStyle.muted-text; wrap: word-wrap;
                 }
                 WorkbenchButton {
                     x: 16px; y: 158px; width: parent.width - 32px; height: 36px;
                     primary: true;
                     text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56] : UiStrings.connect;
-                    enabled: !root.connection-pending && !root.lan-connecting;
+                    enabled: !root.connection-pending && !root.lan-connecting
+                        && (root.lan-mode || root.id-outgoing-unavailable == "");
                     clicked => { root.submit-connection(); }
                 }
             }
@@ -2639,7 +2642,7 @@ export component MainWindow inherits Window {
                     horizontal-stretch: 0;
                     font-size: 11px; color: WorkbenchStyle.muted-text; vertical-alignment: center;
                 }
-                if !root.lan-mode && !status-bar.online: WorkbenchButton {
+                if !root.lan-mode && !status-bar.online && root.id-outgoing-unavailable == "": WorkbenchButton {
                     width: max(64px, reconnect-label-metrics.preferred-width + 22px);
                     height: 22px;
                     text: UiStrings.signal-reconnect;

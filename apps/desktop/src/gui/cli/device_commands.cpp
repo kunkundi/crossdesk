@@ -14,6 +14,7 @@
 #include "unattended_config.h"
 #else
 #include "platform/linux/headless/headless_console.h"
+#include "platform/linux/x11_session.h"
 #endif
 
 namespace crossdesk {
@@ -148,16 +149,20 @@ void GuiApplication::StartDeviceCommand(const Command& command) {
 #ifndef _WIN32
     if (!device_cli_only_ && HeadlessConsole::Instance().active()) mode = "headless";
 #endif
+    bool online = signal_connected_.load();
+#if defined(__linux__) && !defined(__OHOS__)
+    if (x11_desktop_) online = x11_desktop_->Online();
+#endif
     device_result_ = DeviceStatus(id, config_center_->ActiveServer(),
                                   static_cast<int>(config_center_->GetTurnMode()),
-                                  !IdConnectionsAllowed(), signal_connected_.load(),
+                                  !IdConnectionsAllowed(), online,
                                   settings_.HasPendingPasswordChange(), mode, SharedDevice());
     return;
   }
 
 #if defined(__linux__) && !defined(__OHOS__)
-  // Provision the greeter offline. Its live CLI is status-only.
-  if (greeter_) {
+  // Do not change the registration while the login host owns it.
+  if (greeter_ || x11_desktop_) {
     device_result_ = Result{Code::Busy};
     return;
   }

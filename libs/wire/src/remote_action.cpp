@@ -527,6 +527,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_cursor_image", action.i.supports_cursor_image}};
       if (action.prefers_ime_keys.has_value())
         object["host_info"]["prefers_ime_keys"] = *action.prefers_ime_keys;
+      if (action.fixed_display && static_cast<size_t>(*action.fixed_display) < action.i.display_num)
+        object["host_info"]["fixed_display"] = *action.fixed_display;
+      if (action.active_display && static_cast<size_t>(*action.active_display) < action.i.display_num)
+        object["host_info"]["active_display"] = *action.active_display;
+      if (action.capture_epoch) object["host_info"]["capture_epoch"] = *action.capture_epoch;
       if (action.lock_on_disconnect.has_value()) {
         object["host_info"]["lock_on_disconnect"] = *action.lock_on_disconnect;
         if (action.other_controllers_connected) object["host_info"]["other_controllers_connected"] = true;
@@ -999,6 +1004,18 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.display_num =
             host_info_object.at("display_num").get<std::size_t>();
         if (output.i.display_num != displays.size()) return false;
+        const auto slot = [&](const char* field) -> std::optional<int> {
+          auto it = host_info_object.find(field);
+          if (it == host_info_object.end() || !it->is_number_unsigned() ||
+              it->get<uint64_t>() >= output.i.display_num) return {};
+          return it->get<int>();
+        };
+        output.fixed_display = slot("fixed_display");
+        output.active_display = slot("active_display");
+        output.capture_epoch.reset();
+        if (auto it = host_info_object.find("capture_epoch"); it != host_info_object.end() &&
+            it->is_number_unsigned() && it->get<uint64_t>() <= UINT32_MAX)
+          output.capture_epoch = it->get<uint32_t>();
         if (!AllocateHostDisplays(output.i, output.i.display_num)) {
           FreeRemoteAction(output);
           return false;

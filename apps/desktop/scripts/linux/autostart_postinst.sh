@@ -3,6 +3,7 @@
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     if [ -n "${2:-}" ]; then
+        systemctl stop 'crossdesk-x11-profile@*.service'
         systemctl try-restart 'crossdesk-x11-login@*.service'
     fi
 fi

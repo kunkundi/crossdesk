@@ -324,6 +324,9 @@ final class NativeSession implements AutoCloseable {
     RemoteCursorBitmap cursorBitmap;
     int cursorDisplay = -1;
     int frameDisplay = -1;
+    int selectedDisplay;
+    boolean displayFixed;
+    private long captureEpoch = -1;
     float cursorX, cursorY;
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
@@ -569,7 +572,7 @@ final class NativeSession implements AutoCloseable {
                         nReady(handle,BuildConfig.VERSION_NAME,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
                         scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
-                        nControl(handle, 2, 1);
+                        nControl(handle, 2, 1, false);
                         pumpFiles();
                         ui(() -> { listener.connected(); if (!closed) statisticsTick.run(); });
                     } else if (status == 0 || status == 2) ui(() -> listener.status(L10n.tr("正在建立安全连接…")));
@@ -611,7 +614,7 @@ final class NativeSession implements AutoCloseable {
                         networkStatistics.receiveHost(platform, nValidAppVersion(version) ? version : "");
                         // The first audio request can arrive before the host admits this controller.
                         AudioPlayer player = audio;
-                        if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
+                        if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0, false);
                         supportsFileBrowser = info.optBoolean("supports_file_browser");
                         if (!supportsFileBrowser) nFileBrowser(handle, null, false, false);
                         // Older Macs accept text but cannot report an active input method.
@@ -632,6 +635,7 @@ final class NativeSession implements AutoCloseable {
                     }
                     ui(() -> {
                         if (info != null) {
+                            updateCapture(info);
                             Object policy = info.opt("lock_on_disconnect");
                             lockOnDisconnect = policy instanceof Boolean ? (Boolean)policy : null;
                             otherControllersConnected = info.optBoolean("other_controllers_connected");
@@ -659,6 +663,7 @@ final class NativeSession implements AutoCloseable {
                     int width = event.getInt("width"), height = event.getInt("height");
                     int display = event.getInt("display");
                     ui(() -> {
+                        if (display != selectedDisplay) return;
                         frameDisplay = display;
                         listener.videoSize(width, height);
                     });
@@ -828,13 +833,32 @@ final class NativeSession implements AutoCloseable {
         });
         return true;
     }
+    private void updateCapture(JSONObject info) {
+        JSONArray outputs = info.optJSONArray("displays");
+        int count = outputs == null ? 0 : Math.min(32, outputs.length());
+        int fixed = info.optInt("fixed_display", -1);
+        displayFixed = fixed >= 0 && fixed < count;
+        int actual = displayFixed ? fixed : info.optInt("active_display", -1);
+        long epoch = info.optLong("capture_epoch", -1);
+        if (actual >= 0 && actual < count &&
+                (actual != selectedDisplay || (captureEpoch >= 0 && epoch != captureEpoch)))
+            control(4, actual, true);
+        captureEpoch = epoch;
+    }
     void control(int type, int value) {
-        if (type == 4 && frameDisplay != value) frameDisplay = -1;
+        if (type == 4 && displayFixed) return;
+        control(type, value, false);
+    }
+    private void control(int type, int value, boolean follow) {
+        if (type == 4) {
+            selectedDisplay = value;
+            frameDisplay = -1;
+        }
         AudioPlayer player = audio;
         if (type == 2 && player != null) player.setEnabled(value != 0);
         execute(() -> {
             if (!connected) return;
-            nControl(handle, type, value);
+            nControl(handle, type, value, follow);
             if (type == 4) {
                 touchDisplay = value;
                 scheduleFirstFrameRetry(1);
@@ -936,7 +960,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nText(long handle,byte[] text);
     private static native void nMicrophone(long handle, long request, boolean windows);
     private static native int nTickMicrophone(long handle);
-    private static native void nControl(long handle, int type, int value);
+    private static native void nControl(long handle, int type, int value, boolean follow);
     private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);

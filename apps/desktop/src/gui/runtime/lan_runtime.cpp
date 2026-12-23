@@ -128,7 +128,7 @@ void GuiRuntime::InitializeLan() {
     if (session->incoming) {
       if (devices_.EnsureCaptureReady() != 0)
         throw std::runtime_error("Capture initialization failed");
-      displays = devices_.display_info_list().size();
+      displays = devices_.DisplayStreamCount();
     } else {
       params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);

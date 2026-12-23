@@ -50,7 +50,8 @@ class RemoteInputDispatcher {
   void Connect(const std::string& id);
   Result Push(const std::string& id, const RemoteAction& action,
               Completion completion = {});
-  void Disconnect(const std::string& id);
+  // A desktop handoff retires input but keeps the same viewer and video stream.
+  void Disconnect(const std::string& id, bool reset_display = true);
   // Called by the worker between characters of an in-flight text commit.
   bool CanContinueInput(const std::string& id);
 

@@ -619,11 +619,13 @@ class MobileSession {
         for (const int modifier : ordered) stroke(modifier,true);
         stroke(key,true); stroke(key,false);
         for (auto it=ordered.rbegin();it!=ordered.rend();++it) stroke(*it,false);
-      } else if (op=="display") {
+      } else if (op=="display" || op=="followDisplay") {
         const int index=v.at("index").get<int>(); if(index<0||index>=32)return;
         Release(); display_=index; renderer_.Clear(++video_generation_);
         first_frame_retry_ = {};
-        RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
+        if (op=="display") {
+          RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
+        }
       } else if (op=="visible") {
         suspended_=!v.at("visible").get<bool>();
         if (suspended_) {

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <controller_diagnostics.h>
 #include <deque>
 #include <frame_image.h>
 #include <future>
@@ -225,7 +226,8 @@ private:
         frame_ ? json{{"width", frame_->width}, {"height", frame_->height}}
                : json(nullptr);
     if (session_.Connected())
-      result["state"] = frame_ && frame_->generation == session_.Generation()
+      result["state"] = frame_ && frame_->generation == session_.Generation() &&
+                                Age(frame_->queued) <= 2000
                             ? "ready"
                             : "waiting_frame";
     return result;
@@ -406,7 +408,14 @@ private:
     preview_ = json();
   }
   void Tick() {
+    const auto capture = session_.CaptureEpoch();
     session_.Tick();
+    if (capture && capture != session_.CaptureEpoch()) {
+      Stop("SESSION_CHANGED");
+      frame_.reset();
+      ++epoch_;
+      cursor_visible_ = false;
+    }
     PumpAudio();
     if (!action_ && session_.HasPressedInput() && Clock::now() >= input_lease_)
       session_.ReleaseInput();
@@ -531,9 +540,19 @@ private:
           if (!frame_ || job->epoch != epoch_ ||
               job->frame->generation != session_.Generation())
             Error(job->capture.id, "STALE_OBSERVATION");
-          else if (Age(job->frame->queued) > 2000)
-            Error(job->capture.id, "FRAME_TIMEOUT");
-          else {
+          else if (Age(job->frame->queued) > 2000) {
+            // A frame admitted close to the freshness limit can expire
+            // during PNG encoding. Wait for a newer frame in the original
+            // request budget, without crossing a display change.
+            if (Clock::now() < job->capture.deadline && captures_.size() < 16) {
+              job->capture.request["generation"] = job->frame->generation;
+              job->capture.request["after_frame_id"] = job->frame->frame_id;
+              if (job->capture.preview) captures_.push_back(std::move(job->capture));
+              else captures_.push_front(std::move(job->capture));
+            } else {
+              FrameTimeout(job->capture.id, "encoding", Age(job->frame->queued));
+            }
+          } else {
             const auto &f = *job->frame;
             json meta = {
                 {"generation", f.generation},
@@ -582,7 +601,9 @@ private:
         Error(it->id, "STALE_OBSERVATION");
         it = captures_.erase(it);
       } else if (Clock::now() > it->deadline || session_.Finished()) {
-        Error(it->id, session_.Finished() ? "NOT_READY" : "FRAME_TIMEOUT");
+        if (session_.Finished()) Error(it->id, "NOT_READY");
+        else FrameTimeout(it->id, encoding_ ? "encoder busy" : "waiting for video",
+                          frame_ ? Age(frame_->queued) : -1);
         it = captures_.erase(it);
       } else
         ++it;
@@ -605,6 +626,12 @@ private:
         }
       }
     }
+  }
+  void FrameTimeout(const json &id, const char *stage, int64_t age) {
+    WriteControllerDiagnostic(std::string("Frame timeout: ") + stage +
+        ", generation=" + std::to_string(session_.Generation()) +
+        ", frame_age_ms=" + std::to_string(age));
+    Error(id, "FRAME_TIMEOUT");
   }
   void Encode(Capture capture) {
     ImageRegion region;
@@ -1171,8 +1198,7 @@ private:
         Fields(j, {"id", "method", "index", "preserve_input"});
         if (human_control_) throw std::invalid_argument("HUMAN_CONTROL_ACTIVE");
         const int index = Number(j, "index", 0, 63, -1);
-        if (!session_.Connected() || index < 0 ||
-            size_t(index) >= session_.Status()["displays"].size())
+        if (!session_.CanSelectDisplay(index))
           throw std::invalid_argument("DISPLAY_UNAVAILABLE");
         Stop("SESSION_CHANGED");
         if (!session_.SelectDisplay(index, Flag(j, "preserve_input")))

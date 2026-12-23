@@ -543,6 +543,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             int[] controlOrder = {12, 0, 1, PIN_POINTER, FOLLOW_POINTER, INVERT_WHEEL, KEYBOARD_MAPPING, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
             for (int index : controlOrder) {
+                if (index == 3 && gameSession != null && gameSession.displayFixed) continue;
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if ((index == PIN_POINTER || index == FOLLOW_POINTER) && (gameActive || gameVideo == null)) continue;
                 if (index == INVERT_WHEEL && gameVideo == null) continue;
