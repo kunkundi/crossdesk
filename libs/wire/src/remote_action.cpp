@@ -27,6 +27,8 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
       modes.push_back({{"width", mode.width}, {"height", mode.height}});
     auto value = DisplayResolutionPreferenceJson(display.CurrentPreference());
     value["display_id"] = display.display_id;
+    if (display.supports_virtual_follow) value["supports_virtual_follow"] = true;
+    if (display.virtual_follow) value["virtual_follow"] = true;
     if (display.desktop_scale != 1.0f && ValidDesktopScale(display.desktop_scale))
       value["desktop_scale"] = display.desktop_scale;
     value["modes"] = std::move(modes);
@@ -95,6 +97,8 @@ bool ReadDisplayResolutions(const json& values,
     if (!ReadDisplayKey(value, display.display_id, display.display_key) ||
         !ReadResolution(value, display.current) ||
         !ReadDisplayPixelSize(value, display.pixel_size)) return false;
+    display.supports_virtual_follow = value.value("supports_virtual_follow", json{}) == true;
+    display.virtual_follow = value.value("virtual_follow", json{}) == true;
     if (const auto scale = value.find("desktop_scale");
         scale != value.end() && scale->is_number() && ValidDesktopScale(scale->get<double>()))
       display.desktop_scale = scale->get<float>();
@@ -423,6 +427,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"display_id", change.display_id}, {"display_key", change.display_key},
           {"width", change.resolution.width}, {"height", change.resolution.height},
           {"request_id", change.request_id}, {"accepted", change.accepted}};
+      if (change.virtual_follow) {
+        if (!ValidVirtualFollowResolution(change.resolution)) return {};
+        object["display_resolution"]["virtual_follow"] = true;
+      }
       if (action.type == ControlType::display_resolution_status)
         object["display_resolutions"] = DisplayResolutionsJson(action.display_resolutions);
       break;
@@ -597,6 +605,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
             !ReadInteger(value, "request_id", 1, UINT32_MAX, request_id)) return false;
         change.request_id = uint32_t(request_id);
         change.accepted = false;
+        change.virtual_follow = value.value("virtual_follow", json{}) == true;
+        if (change.virtual_follow && !ValidVirtualFollowResolution(change.resolution)) return false;
         if (output.type == ControlType::display_resolution_status) {
           change.accepted = value.at("accepted").get<bool>();
           if (!ReadDisplayResolutions(object.at("display_resolutions"),

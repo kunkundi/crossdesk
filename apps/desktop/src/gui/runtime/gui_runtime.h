@@ -57,6 +57,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/input/locked_mouse_motion.h"
 #include "platform/windows/privacy/maximized_window_recovery.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
@@ -544,10 +545,31 @@ class GuiRuntime : protected gui_detail::GuiState {
 #ifdef _WIN32
     uint64_t verify_until = 0;
     DisplayResolutionRestoration::Restore rollback;
+    bool virtual_started = false;
 #endif
   };
 #ifdef _WIN32
   bool VerifyWindowsDisplayResolution(PendingDisplayResolution& command, RemoteAction& reply);
+  bool PrepareVirtualFollow(PendingDisplayResolution& command);
+  bool CanFollowDisplay(const std::string& owner, int slot);
+  void PollVirtualFollow();
+  void StopVirtualFollow();
+  // The application thread owns the guard. Native queries on transport
+  // threads also read the slot snapshot under windows_display_mode_mutex.
+  struct VirtualFollow {
+    enum class Phase { inactive, starting, live, restoring };
+    std::atomic<Phase> phase{Phase::inactive};
+    bool Transitioning() const {
+      const auto current = phase.load();
+      return current == Phase::starting || current == Phase::restoring;
+    }
+    WindowsPrivacyDisplayOff guard;
+    std::optional<DisplayResolutionInfo> source;
+    std::string owner;
+    DisplayResolution target;
+    uint64_t previous_frame = 0;
+    uint64_t deadline = 0;
+  } virtual_follow_;
 #endif
   static constexpr size_t kMaxDisplayResolutionCommands = 32;
   std::mutex display_resolution_commands_mutex_;

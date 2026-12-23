@@ -609,13 +609,16 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
-DisplayResolution MacPrimaryDesktopResolution() {
+DisplayResolution MacPrimaryDesktopResolution(float& scale) {
   @autoreleasepool {
     // AppKit lists the primary display first. mainScreen follows the key window.
     NSScreen *primary = NSScreen.screens.firstObject;
     if (!primary) return {};
+    // Preserve points for DPI matching via the scale, while a virtual
+    // display can use the fullscreen window's actual backing pixel size.
+    scale = static_cast<float>(primary.backingScaleFactor);
     const NSSize size = primary.frame.size;
-    return {int(size.width), int(size.height)};
+    return {int(std::lround(size.width * scale)), int(std::lround(size.height * scale))};
   }
 }
 

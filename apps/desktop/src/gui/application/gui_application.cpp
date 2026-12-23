@@ -1076,7 +1076,9 @@ struct ControllerDesktop {
 
 ControllerDesktop ControllerPrimaryDesktop() {
 #if defined(__APPLE__)
-  return {MacPrimaryDesktopResolution()};
+  ControllerDesktop desktop;
+  desktop.mode = MacPrimaryDesktopResolution(desktop.scale);
+  return desktop;
 #else
   const auto display = SDL_GetPrimaryDisplay();
   if (!display) return {};
@@ -3929,7 +3931,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       auto& display = state.StateFor(*info);
       if (display.pending) return;
       const bool follow = index == 0;
-      if (follow || info->current == view.resolution_choices.modes[index - 1]) {
+      if (follow || (!info->virtual_follow &&
+                     info->current == view.resolution_choices.modes[index - 1])) {
         const bool saved = remote_display_settings_.RememberResolution(
             props->device_preference_key_, info->CurrentPreference(), follow);
         if (!saved) LOG_WARN("Could not save remote display resolution");

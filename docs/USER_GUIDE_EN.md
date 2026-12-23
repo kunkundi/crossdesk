@@ -10,7 +10,7 @@ Start with [download and installation](../README.md#download). This guide covers
 
 ## Installation details and permissions
 
-Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. CrossDesk attaches a virtual monitor when a headless session or privacy mode needs one. VDD requires x64 or ARM64 Windows. The portable edition prepares the drivers on first use.
+Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. CrossDesk can attach a virtual monitor for headless sessions, privacy mode, or primary display matching. VDD requires x64 or ARM64 Windows. The portable edition prepares the drivers on first use.
 
 Windows may switch the default output to the virtual cable when installing VB-CABLE. CrossDesk tries to restore your previous output. If the driver requires a restart, open CrossDesk under the same account after restarting Windows to complete the check. If you ran the installer with a different administrator account, check the output for your usual account manually.
 
@@ -318,7 +318,9 @@ Automatic matching fits about as much content on the remote desktop as on your p
 
 CrossDesk uses the scaled desktop size on macOS and accounts for each monitor’s display scaling on Windows. For example, a local desktop of 1536 × 960 matches a remote Windows resolution of 1920 × 1200 at 125% scaling if that mode is available. CrossDesk leaves system scaling settings unchanged and assumes 100% scaling when an older Windows host provides no scale information.
 
-When an exact match is unavailable, CrossDesk considers both the difference in screen dimensions and how much space black bars would take up after scaling the image to fit. It keeps the current mode when the alternatives offer little improvement. The menu shows the active remote resolution.
+**The Windows host’s physical displays may go dark temporarily.** If the primary displays have different aspect ratios and the host’s primary display cannot match the controller’s pixel resolution, CrossDesk tries to create a VDD virtual display at that resolution. For example, a 2880 × 1800 laptop can show the full desktop of a 2560 × 1440 PC without black bars in fullscreen on the laptop’s primary display. The host’s windows move to the virtual display and local keyboard and mouse input remain available. Selecting a fixed resolution or disconnecting restores the physical displays and their layout.
+
+Both peers must support this feature. CrossDesk switches automatically only when one controller is using the host’s primary display with no other remote displays open in separate windows. A second controller joining restores the physical displays. If the driver cannot provide the requested size or capture fails, CrossDesk returns to the physical display and chooses an available mode based on the difference in dimensions and the area of black bars. Some black bars may remain. The menu shows the active remote resolution.
 
 Desktop and native mobile controllers remember each fixed resolution you select and successfully apply per remote device and display. On reconnection, CrossDesk requests that mode again if the display still supports it. On desktop, select **Match local primary display** again to clear the fixed resolution for that display.
 

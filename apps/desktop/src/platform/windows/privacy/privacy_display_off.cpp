@@ -341,7 +341,8 @@ HANDLE ParseHandle(const char* arg) {
 // Keep the borrowed connector plugged. Its original active/inactive state is
 // restored by the guard's topology snapshot, including on cancellation.
 DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
-                     VirtualDisplayProvisioner& display, bool& layout_changed, FullscreenLayout& fullscreen) {
+                     VirtualDisplayProvisioner& display, bool& layout_changed, FullscreenLayout& fullscreen,
+                     DisplayResolution follow) {
   Layout active;
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.VddPath(kVddHeadlessInstance);  // Only borrow our own headless output.
@@ -349,6 +350,11 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   VirtualDisplaySettings settings;
   settings.mode = QueryAttachedPhysicalDisplayMode(nullptr, &settings.scale_percent);
   const bool have_physical = settings.mode.width > 0;
+  if (follow.width) {
+    // Never borrow or resize a headless session for automatic matching.
+    if (!have_physical || target) return ERROR_INVALID_STATE;
+    settings.mode = {follow.width, follow.height};
+  }
   const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
   if (choose_resolution && !have_physical) settings = ResolveVirtualDisplaySettings(false);
   const auto requested = settings.mode;
@@ -401,7 +407,9 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     if (!target) return ERROR_NOT_FOUND;
     if (acquired) {
       const DWORD result = isolate_exact();
-      if (result != ERROR_BAD_CONFIGURATION) return result;
+      // A different size defeats the purpose of blanking the physical
+      // monitors. Restore them and let the controller use a native mode.
+      if (follow.width || result != ERROR_BAD_CONFIGURATION) return result;
     }
   }
 
@@ -490,22 +498,37 @@ bool RenewWindowsPrivacyDisplayRestoreHold() {
 }
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
-  if (argc != 6 && argc != 7) return ERROR_INVALID_PARAMETER;
-  if (argc == 7) {
+  if (argc != 6 && argc != 7 && argc != 9) return ERROR_INVALID_PARAMETER;
+  const auto read_number = [](const char* arg, int& value) {
+    const auto end = arg + std::strlen(arg);
+    const auto parsed = std::from_chars(arg, end, value);
+    return parsed.ec == std::errc{} && parsed.ptr == end;
+  };
+  if (argc >= 7) {
     int fps = 0;
-    const auto end = argv[6] + std::strlen(argv[6]);
-    const auto parsed = std::from_chars(argv[6], end, fps);
-    if (parsed.ec != std::errc{} || parsed.ptr != end || !IsVideoFrameRate(fps))
+    if (!read_number(argv[6], fps) || !IsVideoFrameRate(fps))
       return ERROR_INVALID_PARAMETER;
     SetVddTargetFrameRate(fps);
   }
+  DisplayResolution follow;
+  if (argc == 9 && (!read_number(argv[7], follow.width) || !read_number(argv[8], follow.height) ||
+                    !ValidVirtualFollowResolution(follow))) return ERROR_INVALID_PARAMETER;
   HANDLE watched[] = {ParseHandle(argv[2]), ParseHandle(argv[3])};
   HANDLE ready = ParseHandle(argv[4]);
   HANDLE restored_event = ParseHandle(argv[5]);
   if (!ready || !restored_event || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
     return ERROR_INVALID_HANDLE;
-  Handle owner{CreateMutexW(nullptr, TRUE, L"Local\\CrossDesk.PrivacyDisplayOff")};
-  if (!owner.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
+  // An explicit privacy request makes the capture owner release its follow
+  // guard. Allow the physical layout to settle before taking our snapshot.
+  Handle owner;
+  const auto until = GetTickCount64() + 5000;
+  for (;;) {
+    owner.value = CreateMutexW(nullptr, TRUE, L"Local\\CrossDesk.PrivacyDisplayOff");
+    if (owner.value && GetLastError() != ERROR_ALREADY_EXISTS) break;
+    owner.Close();
+    if (follow.width || GetTickCount64() >= until) return ERROR_BUSY;
+    if (WaitForMultipleObjects(2, watched, FALSE, 50) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+  }
   Layout original;
   if (!original.Read()) return ERROR_BAD_CONFIGURATION;
   Handle state{CreateEventW(nullptr, TRUE, FALSE, kIsolationEvent)};
@@ -519,7 +542,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   VirtualDisplayProvisioner display;
   bool layout_changed = false;
   FullscreenLayout fullscreen;
-  const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed, fullscreen);
+  const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed, fullscreen, follow);
   if (!layout_changed && !display.NeedsRelease()) return result;
   ResetEvent(state.value);
   SetEvent(watched[1]);
@@ -600,7 +623,11 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
   }
 }
 
-bool WindowsPrivacyDisplayOff::Start(std::string& error) {
+bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow) {
+  if (active() || (follow.width && !ValidVirtualFollowResolution(follow))) {
+    error = "Invalid display guard request";
+    return false;
+  }
   Handle parent, stop, ready, restored;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
   stop.value = CreateEventW(&security, TRUE, FALSE, nullptr);
@@ -629,6 +656,8 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error) {
   std::wstring command = L"\"" + std::wstring(path.data()) + L"\" --windows-privacy-display-guard";
   for (auto handle : inherited) command += L" " + std::to_wstring(reinterpret_cast<uintptr_t>(handle));
   command += L" " + std::to_wstring(VddTargetFrameRate());
+  if (follow.width)
+    command += L" " + std::to_wstring(follow.width) + L" " + std::to_wstring(follow.height);
   PROCESS_INFORMATION child{};
   bool fallback = false;
   bool ok = UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
@@ -654,11 +683,11 @@ PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
   return {{}, false, WaitForSingleObject(ready_, 0) == WAIT_OBJECT_0};
 }
 
-void WindowsPrivacyDisplayOff::Stop() {
+void WindowsPrivacyDisplayOff::Stop(DWORD wait_ms) {
   if (!process_) return;
   SetEvent(stop_);
   HANDLE finished[] = {process_, restored_};
-  const DWORD wait = WaitForMultipleObjects(2, finished, FALSE, 100);
+  const DWORD wait = WaitForMultipleObjects(2, finished, FALSE, wait_ms);
   if (wait != WAIT_OBJECT_0 && wait != WAIT_OBJECT_0 + 1) return;
   CloseHandle(process_); process_ = nullptr;
   CloseHandle(stop_); stop_ = nullptr;

@@ -366,6 +366,9 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     info.current = {int(current.dmPelsWidth), int(current.dmPelsHeight)};
     if (!ValidDisplayResolution(info.current))
       continue;
+    info.supports_virtual_follow = current.dmPosition.x == 0 && current.dmPosition.y == 0 &&
+        !GetSystemMetrics(SM_REMOTESESSION) && !IsManagedVddKey(info.display_key) &&
+        !IsVddDisplayDevice(device);
     // A mode switch can invalidate the capture handle. Use the current
     // desktop position and verify the output before taking its DPI.
     const float scale = WindowsDisplayScaleAt(

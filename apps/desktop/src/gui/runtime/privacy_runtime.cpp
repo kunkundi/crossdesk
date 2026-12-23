@@ -60,6 +60,7 @@ void GuiRuntime::ApplyPrivacyAdmission(bool automatic_enable) {
 
 #ifdef _WIN32
 bool GuiRuntime::WaitingForPrivacyDisplay() {
+  if (virtual_follow_.Transitioning()) return true;
   if (unattended_host_) {
     if (!local_gui_ready_) return false;
     // The frontend owns the guard. Allow its mirrored admission to catch up

@@ -8,6 +8,7 @@
 #define _PRIVACY_DISPLAY_OFF_H_
 
 #include <Windows.h>
+#include <display_resolution.h>
 
 #include "privacy_backend.h"
 
@@ -16,9 +17,11 @@ namespace crossdesk {
 class WindowsPrivacyDisplayOff {
  public:
   ~WindowsPrivacyDisplayOff();
-  bool Start(std::string& error);
+  // A follow request uses only the output guard, without the privacy
+  // overlay, cursor changes, or input blocking.
+  bool Start(std::string& error, DisplayResolution follow = {});
   PrivacyHealth Poll() const;
-  void Stop();
+  void Stop(DWORD wait_ms = 100);
   bool active() const { return process_ != nullptr; }
 
  private:

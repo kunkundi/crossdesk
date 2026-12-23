@@ -479,6 +479,9 @@ void GuiRuntime::QueueDisconnectLock(const std::string& id, PeerEventHandler* so
 
 bool GuiRuntime::PrivacyDisplaysOff() const {
 #ifdef _WIN32
+  // Automatic matching shares the output guard, but must not schedule a
+  // privacy restore hold or a display sleep on an ordinary disconnect.
+  if (virtual_follow_.phase != VirtualFollow::Phase::inactive) return false;
   // The GUI owns the privacy guard even when the persistent host owns the connection.
   if (unattended_host_)
     return local_gui_ready_ && GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated;
