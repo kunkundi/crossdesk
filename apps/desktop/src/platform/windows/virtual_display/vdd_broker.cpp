@@ -26,9 +26,12 @@ using pipe_deadline_detail::Transfer;
 // nor PnP IDs come from a client. Keep one connection for the device lifetime.
 struct Request {
   DWORD width, height;
-  std::array<VirtualDisplayMode, 2> viewport_modes{};
+  VddViewportModes viewport_modes{};
+  VddViewportModes recent_modes{};
 };
 constexpr DWORD kBasicRequestSize = sizeof(DWORD) * 2;
+constexpr DWORD kTwoViewportRequestSize = kBasicRequestSize + 2 * sizeof(VirtualDisplayMode);
+constexpr DWORD kViewportRequestSize = kBasicRequestSize + sizeof(VddViewportModes);
 struct Reply {
   wchar_t instance[MAX_DEVICE_ID_LEN]{};
   char error[128]{};
@@ -81,16 +84,20 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner) {
   DWORD bytes = 0, code = 0;
   if (!TrustedClient(pipe, owner, client) ||
       !Transfer(pipe, event, false, &request, sizeof(request), GetTickCount64() + 2000,
-                &bytes, &code) || (bytes != kBasicRequestSize && bytes != sizeof(request)) ||
+                &bytes, &code) || (bytes != kBasicRequestSize && bytes != kTwoViewportRequestSize &&
+                                    bytes != kViewportRequestSize && bytes != sizeof(request)) ||
       !request.width || !request.height ||
       request.width > 16384 || request.height > 16384) return;
   VirtualDisplaySettings settings{{int(request.width), int(request.height)}};
-  for (auto mode : request.viewport_modes) {
-    if (!mode.width && !mode.height) continue;
-    if (!privacy || mode.width <= 0 || mode.height <= 0 || mode.width > 16384 ||
-        mode.height > 16384 || mode.width % 2 || mode.height % 2) return;
+  for (const auto* group : {&request.viewport_modes, &request.recent_modes}) {
+    for (auto mode : *group) {
+      if (!mode.width && !mode.height) continue;
+      if (!privacy || mode.width <= 0 || mode.height <= 0 || mode.width > 16384 ||
+          mode.height > 16384 || mode.width % 2 || mode.height % 2) return;
+    }
   }
   settings.viewport_modes = request.viewport_modes;
+  settings.recent_modes = request.recent_modes;
 
   Reply reply;
   auto send = [&] {
@@ -235,8 +242,11 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
       return false;
     }
   }
-  Request request{DWORD(settings.mode.width), DWORD(settings.mode.height), settings.viewport_modes};
-  const DWORD request_size = request.viewport_modes[0].width ? sizeof(request) : kBasicRequestSize;
+  Request request{DWORD(settings.mode.width), DWORD(settings.mode.height),
+                  settings.viewport_modes, settings.recent_modes};
+  const DWORD request_size = request.recent_modes.front().width ? sizeof(request) :
+      request.viewport_modes.back().width ? kViewportRequestSize :
+      request.viewport_modes.front().width ? kTwoViewportRequestSize : kBasicRequestSize;
   Reply reply{};
   DWORD bytes = 0, code = 0;
   if (!Transfer(pipe.value, event.value, true, &request, request_size,

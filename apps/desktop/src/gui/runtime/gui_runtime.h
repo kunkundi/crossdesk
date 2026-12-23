@@ -551,20 +551,22 @@ class GuiRuntime : protected gui_detail::GuiState {
 #ifdef _WIN32
   bool VerifyWindowsDisplayResolution(PendingDisplayResolution& command, RemoteAction& reply);
   bool PrepareVirtualFollow(PendingDisplayResolution& command);
+  bool StartVirtualFollow(const PendingDisplayResolution& command, const DisplayResolutionInfo& source);
   bool CanFollowDisplay(const std::string& owner, int slot);
   void PollVirtualFollow();
   void StopVirtualFollow();
   // The application thread owns the guard. Native queries on transport
   // threads also read the slot snapshot under windows_display_mode_mutex.
   struct VirtualFollow {
-    enum class Phase { inactive, starting, live, restoring };
+    enum class Phase { inactive, starting, live, replacing, restoring };
     std::atomic<Phase> phase{Phase::inactive};
     bool Transitioning() const {
       const auto current = phase.load();
-      return current == Phase::starting || current == Phase::restoring;
+      return current == Phase::starting || current == Phase::replacing || current == Phase::restoring;
     }
     WindowsPrivacyDisplayOff guard;
     std::optional<DisplayResolutionInfo> source;
+    std::optional<PendingDisplayResolution> replacement;
     std::string owner;
     DisplayResolution target;
     uint64_t previous_frame = 0;

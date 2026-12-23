@@ -8640,6 +8640,22 @@
       "vi": "Đang cài đặt dịch vụ...",
       "ar": "جارٍ تثبيت الخدمة..."
     },
+    "屏幕尺寸自适应调整中": {
+      "zh-Hans": "屏幕尺寸自适应调整中",
+      "en": "Adjusting screen size",
+      "ru": "Настройка размера экрана",
+      "zh-Hant": "正在自動調整螢幕尺寸",
+      "ja": "画面サイズを自動調整中",
+      "ko": "화면 크기 자동 조정 중",
+      "de": "Bildschirmgröße wird angepasst",
+      "fr": "Ajustement de la taille de l’écran",
+      "es": "Ajustando el tamaño de la pantalla",
+      "pt-BR": "Ajustando o tamanho da tela",
+      "tr": "Ekran boyutu ayarlanıyor",
+      "he": "גודל המסך מותאם כעת",
+      "vi": "Đang điều chỉnh kích thước màn hình",
+      "ar": "جارٍ ضبط حجم الشاشة"
+    },
     "正在应用…": {
       "zh-Hans": "正在应用…",
       "en": "Applying…",
@@ -23394,6 +23410,7 @@
     "remote_update_title": "建议升级被控端",
     "remote_update": "新版本包含功能改进和性能优化，建议将被控端升级至最新版本。",
     "remote_update_dismiss": "知道了",
+    "screen_size_adjusting": "屏幕尺寸自适应调整中",
     "video_settings_pending": "正在应用…",
     "video_settings_failed": "调整失败，请重试。",
     "video_settings_unavailable": "连接建立后可调整，需被控端支持。",
@@ -24351,6 +24368,7 @@
       "正在加载…",
       "正在取消",
       "正在安装服务...",
+      "屏幕尺寸自适应调整中",
       "正在应用…",
       "正在建立对等连接...",
       "正在接收",

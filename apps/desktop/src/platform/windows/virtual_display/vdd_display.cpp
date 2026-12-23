@@ -126,12 +126,14 @@ std::vector<std::wstring> VddSources(const wchar_t* expected = nullptr) {
 // Waits until |predicate| holds or the deadline passes.
 template <typename Predicate>
 bool WaitUntil(DWORD timeout_ms, Predicate predicate) {
-  const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+  const ULONGLONG start = GetTickCount64();
+  const ULONGLONG deadline = start + timeout_ms;
   while (true) {
     if (predicate()) return true;
     const ULONGLONG now = GetTickCount64();
     if (now >= deadline) return false;
-    Sleep(static_cast<DWORD>((std::min)(150ULL, deadline - now)));
+    const ULONGLONG interval = now - start < 500 ? 25 : 150;
+    Sleep(static_cast<DWORD>((std::min)(interval, deadline - now)));
   }
 }
 
@@ -709,7 +711,8 @@ namespace {
 // The privacy guard can borrow a headless output. Both need the same modes
 // at device arrival, before the controller can match its desktop or change FPS.
 std::string BuildVddModeTable(VirtualDisplayMode requested,
-                              const std::array<VirtualDisplayMode, 2>& viewports = {}) {
+                              const VddViewportModes& viewports = {},
+                              const VddViewportModes& recent = {}) {
   // The 26.12.3 driver failed to attach with 105 timings. Stay within
   // the size of its built-in table, including a custom desktop size.
   constexpr size_t max_timings = 36;
@@ -730,6 +733,7 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
       sizes.push_back(mode);
   };
   for (auto mode : viewports) include(mode);
+  for (auto mode : recent) include(mode);
   for (auto mode : presets) include(mode);
   // Reserve one timing per size. Spend the remaining entries on the
   // requested and anticipated viewports before less common presets.
@@ -764,7 +768,7 @@ class ScopedVddMode {
                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
                         FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (file_ == INVALID_HANDLE_VALUE) return;
-    const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes);
+    const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes, settings.recent_modes);
     DWORD written = 0;
     if (!WriteFile(file_, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
         written != table.size() || !FlushFileBuffers(file_)) {
@@ -909,7 +913,14 @@ bool VddDisplay::Release(std::string* error) {
         CM_Locate_DevNodeW(&node, instance_.data(), CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS) {
       wchar_t veto_name[MAX_PATH]{};
       PNP_VETO_TYPE veto{};
-      const auto result = CM_Request_Device_EjectW(node, &veto, veto_name, MAX_PATH, 0);
+      auto result = CM_Request_Device_EjectW(node, &veto, veto_name, MAX_PATH, 0);
+      // A fast replacement deactivates the IDD first. If DWM still has
+      // the output open, give it the normal drain interval and try once
+      // more, without imposing that delay on an already idle output.
+      if (result == CR_REMOVE_VETOED && !_wcsicmp(instance_.c_str(), kVddPrivacyInstance)) {
+        Sleep(500);
+        result = CM_Request_Device_EjectW(node, &veto, veto_name, MAX_PATH, 0);
+      }
       if (result != CR_SUCCESS)
         LOG_DEBUG("VDD: device eject declined (result={}, veto={}), closing handle",
                   result, static_cast<int>(veto));

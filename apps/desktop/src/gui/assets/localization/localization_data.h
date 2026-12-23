@@ -318,6 +318,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"正在加载…", {"正在加载…", "Loading…", "Загрузка…", "正在載入…", "読み込み中…", "로드 중…", "Laden…", "Chargement…", "Cargando…", "Carregando…", "Yükleniyor…", "טוען…", "Đang tải…", "جارٍ التحميل…"}},
   {"正在取消", {"正在取消", "Cancelling", "Отмена…", "正在取消", "キャンセルする", "취소 중", "Abbrechen", "Annulation", "Cancelando", "Cancelando", "İptal ediliyor", "מבטל", "Đang hủy", "جارٍ الإلغاء"}},
   {"正在安装服务...", {"正在安装服务...", "Installing service...", "Установка службы...", "正在安裝服務...", "サービスをインストール中…", "서비스 설치 중...", "Dienst wird installiert...", "Installation du service...", "Instalando servicio...", "Instalando serviço...", "Hizmet kuruluyor…", "מתקין את השירות...", "Đang cài đặt dịch vụ...", "جارٍ تثبيت الخدمة..."}},
+  {"屏幕尺寸自适应调整中", {"屏幕尺寸自适应调整中", "Adjusting screen size", "Настройка размера экрана", "正在自動調整螢幕尺寸", "画面サイズを自動調整中", "화면 크기 자동 조정 중", "Bildschirmgröße wird angepasst", "Ajustement de la taille de l’écran", "Ajustando el tamaño de la pantalla", "Ajustando o tamanho da tela", "Ekran boyutu ayarlanıyor", "גודל המסך מותאם כעת", "Đang điều chỉnh kích thước màn hình", "جارٍ ضبط حجم الشاشة"}},
   {"正在应用…", {"正在应用…", "Applying…", "Применение…", "正在應用…", "申請中…", "신청 중…", "Bewerbung…", "Candidature…", "Aplicando...", "Aplicando…", "Uygulanıyor…", "מחיל…", "Đang áp dụng…", "جارٍ التطبيق…"}},
   {"正在建立对等连接...", {"正在建立对等连接...", "P2P Connecting ...", "Подключение P2P...", "正在建立對等連線...", "P2P接続中...", "P2P 연결중...", "P2P-Verbindung ...", "Connexion P2P...", "Conexión P2P...", "Conexão P2P...", "P2P bağlantısı kuruluyor…", "יוצר חיבור P2P ...", "Đang kết nối P2P ...", "جارٍ إنشاء اتصال P2P..."}},
   {"正在接收", {"正在接收", "Receiving", "Получение", "正在接收", "受信中", "수신", "Empfangen", "Réception", "Recepción", "Recebendo", "Alınıyor", "מקבל", "Đang nhận", "جارٍ الاستلام"}},
@@ -1079,6 +1080,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"remote_update_title", "建议升级被控端"},
   {"remote_update", "新版本包含功能改进和性能优化，建议将被控端升级至最新版本。"},
   {"remote_update_dismiss", "知道了"},
+  {"screen_size_adjusting", "屏幕尺寸自适应调整中"},
   {"video_settings_pending", "正在应用…"},
   {"video_settings_failed", "调整失败，请重试。"},
   {"video_settings_unavailable", "连接建立后可调整，需被控端支持。"},
@@ -1876,6 +1878,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(remote_update_title) \
   X(remote_update) \
   X(remote_update_dismiss) \
+  X(screen_size_adjusting) \
   X(video_settings_pending) \
   X(video_settings_failed) \
   X(video_settings_unavailable) \

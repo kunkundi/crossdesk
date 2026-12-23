@@ -7194,6 +7194,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
                       props.capture_state_ == RemoteSession::CaptureState::Live;
   const int id = props.selected_display_;
   std::optional<DisplayResolutionChange> change;
+  bool adjusting = false;
   bool enabled = false, failed = false, save_failed = false;
   bool rebuild = false;
   {
@@ -7223,13 +7224,14 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           auto target = selection.current == id && selection.pending < 0
                             ? ControllerDisplayTarget(*view.window, supports_vdd) : ControllerDesktop{};
 #if defined(__APPLE__)
+          if (supports_vdd) view.next_controller_resolution_poll = now + 100;
           // Send the first size before privacy admission. Coalesce subsequent
           // zoom, tab and backing-scale changes across two stable samples.
           if (supports_vdd && target.mode.width && !(view.last_viewport == target.mode)) {
             const auto previous = std::exchange(view.last_viewport, target.mode);
             if (previous.width) {
-              view.next_controller_resolution_poll = now + 300;
-              return;
+              view.next_controller_resolution_poll = now + 150;
+              target = {};
             }
           }
 #endif
@@ -7253,6 +7255,10 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
         view.next_controller_resolution_poll = 0;
       }
       enabled = state.desktop_available && !props.view_only_ && !display->pending;
+      // Keep fast in-place switches quiet. Use the pending request's
+      // lifetime so rejection, timeout and disconnect all clear the notice.
+      adjusting = display->pending && display->automatic && display->requested.display_id == id &&
+                  now >= display->request_tick && now - display->request_tick >= 400;
       failed = display->ShowFailure();
       save_failed = display->save_failed;
       const bool follow = display->follow_enabled.value_or(false);
@@ -7298,6 +7304,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
     view.window->set_remote_resolution_index(selected);
   }
   view.window->set_remote_resolution_enabled(enabled);
+  view.window->set_resizing_text(UiText(adjusting
+      ? localization::screen_size_adjusting[localization_language_index_] : ""));
   view.window->set_remote_resolution_feedback(UiText(
       failed ? localization::video_settings_failed[localization_language_index_] :
       save_failed ? localization::Literal("保存失败，请重试", localization_language_index_) : ""));

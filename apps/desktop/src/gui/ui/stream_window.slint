@@ -3,7 +3,7 @@ import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
-import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
+import { ScrollView, Slider, CheckBox, Spinner } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
 import { SettingsSelect, SettingsButton } from "settings_controls.slint";
 import { KeyboardMappingDialog, MappingStrings } from "keyboard_mapping.slint";
@@ -132,15 +132,23 @@ component StreamControlSurface inherits FlatSurface {
 component StreamNotice inherits FlatSurface {
     in property <string> text;
     in property <length> text-size: ImGuiFontStyle.base;
-    preferred-width: message.preferred-width + 24px;
+    in property <bool> busy: false;
+    private property <length> spinner-space: root.busy ? 24px : 0px;
+    preferred-width: message.preferred-width + 24px + root.spinner-space;
     height: message.preferred-height + 20px;
     background: UiTheme.warning-fill(#fff4d6);
     outline-color: UiTheme.pick(#e8c56a, #a27e42);
     border-radius: UiRadius.surface;
     message := Text {
-        x: 12px; y: 10px; width: parent.width - 24px;
+        x: 12px; y: 10px;
+        width: parent.width - 24px - root.spinner-space;
         text: root.text; color: UiTheme.warning-text(#805b12);
         font-size: root.text-size; wrap: word-wrap;
+    }
+    if root.busy: Spinner {
+        x: message.x + message.width + 8px;
+        y: (parent.height - self.height) / 2;
+        width: 16px; height: 16px; indeterminate: true;
     }
 }
 
@@ -1058,6 +1066,7 @@ export component StreamWindow inherits Window {
     in property <bool> recovery-retry;
     callback retry-connection();
     in property <string> receiving-text: "";
+    in property <string> resizing-text: "";
     // A disconnect can arrive while a minimized window still holds its last frame.
     private property <bool> show-frame: root.has-frame && root.status-text == "";
     in property <string> service-warning: "";
@@ -1230,6 +1239,9 @@ export component StreamWindow inherits Window {
         : root.input-warning != "" ? root.input-warning
         : microphone-hint-timer.running ? root.microphone-tooltip
         : !root.service-warning-expired ? root.service-warning : "";
+    private property <bool> show-resizing-notice: root.resizing-text != "" && root.status-text == ""
+        && root.warning-text == "" && !root.modal-visible && !root.control-menu-open
+        && !root.fullscreen-transitioning;
     in property <bool> video-settings-enabled: false;
     in property <string> video-settings-feedback: "";
     in-out property <int> video-quality-index: 2;
@@ -1957,7 +1969,7 @@ export component StreamWindow inherits Window {
             }
 
             Text {
-                visible: !root.show-frame && self.text != "";
+                visible: !root.show-frame && self.text != "" && !root.show-resizing-notice;
                 text: root.status-text != "" ? root.status-text : root.receiving-text;
                 color: root.status-text != "" ? white : #ffffffea;
                 font-size: root.status-text != "" ? ImGuiFontStyle.prominent : 14px;
@@ -3040,11 +3052,13 @@ export component StreamWindow inherits Window {
                 command(op, i) => { root.mapping-command(op, i); }
                 close => { root.mapping-open = false; }
             }
-            if root.warning-text != "" && !root.modal-visible: StreamNotice {
+            if (root.warning-text != "" || root.show-resizing-notice) && !root.modal-visible: StreamNotice {
                 x: (parent.width - self.width) / 2;
                 y: 12px;
-                width: min(root.disconnect-lock-pending ? self.preferred-width : 600px, parent.width - 32px);
-                text: root.warning-text;
+                width: min(root.disconnect-lock-pending || root.show-resizing-notice
+                    ? self.preferred-width : 600px, parent.width - 32px);
+                busy: root.show-resizing-notice;
+                text: root.show-resizing-notice ? root.resizing-text : root.warning-text;
                 z: 12;
                 Timer {
                     running: root.service-warning != "" && !root.service-warning-expired;

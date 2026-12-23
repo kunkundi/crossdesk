@@ -27,10 +27,14 @@ DWORD UninstallVddDriver(std::string* error);
 
 bool IsVddDriverStaged();
 
+// Two controller hints plus the size used before a local replacement.
+using VddViewportModes = std::array<VirtualDisplayMode, 3>;
+
 struct VirtualDisplaySettings {
   VirtualDisplayMode mode;
   int scale_percent = 0;  // Unknown on older records or unsupported desktops.
-  std::array<VirtualDisplayMode, 2> viewport_modes{};
+  VddViewportModes viewport_modes{};
+  VddViewportModes recent_modes{};  // Session-local, never persisted.
 };
 
 // Remember the physical display's pixel mode and scale for GUI/SYSTEM startup.

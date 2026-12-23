@@ -1580,7 +1580,13 @@ int ScreenCapturerWin::RestorePrivacyStreamMapping() {
 void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
   // DXGI stops following outputs during isolation, so the guard may be
   // the only notification that the replacement is ready or has gone away.
-  const auto isolation = GetWindowsPrivacyOutputState();
+  auto isolation = GetWindowsPrivacyOutputState();
+  // During a viewport replacement the old guard restores the physical
+  // layout briefly. Keep the logical slot and avoid starting a physical
+  // capture backend that would be discarded immediately.
+  if (isolation == PrivacyOutputState::inactive && pre_privacy_monitor_ >= 0 &&
+      waiting_for_vdd_ && waiting_for_vdd_())
+    isolation = PrivacyOutputState::transitioning;
   // Topology events accelerate the next probe, but driver rebuild callbacks
   // must not flood QueryDisplayConfig. Polling also covers WGC/GDI and unplug
   // events that NVIDIA does not expose as a changed DXGI output.
@@ -1589,6 +1595,8 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       (elapsed < 250 || (elapsed < 1000 &&
        !display_probe_requested_.load(std::memory_order_relaxed)))) return;
   last_display_probe_tick_ = now;
+  if (isolation == PrivacyOutputState::isolated && last_privacy_output_ != isolation)
+    last_virtual_adoption_tick_ = 0;
   last_privacy_output_ = isolation;
   const bool topology_changed =
       display_probe_requested_.exchange(false, std::memory_order_relaxed);

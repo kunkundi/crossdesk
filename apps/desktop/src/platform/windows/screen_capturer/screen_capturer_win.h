@@ -53,6 +53,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::optional<int> TryStop();
   bool Running() const { return running_.load(); }
   void SetCaptureNeeded(std::function<bool()> needed) { capture_needed_ = std::move(needed); }
+  void SetWaitingForVdd(std::function<bool()> waiting) { waiting_for_vdd_ = std::move(waiting); }
   void SetCaptureFrameRate(int fps) override;
   const char* CaptureMethod() const override { return delivered_method_.load(); }
   // Desktop controllers draw their local pointer. Prepare a separate image for
@@ -131,6 +132,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::atomic<bool> native_output_error_logged_{false};
   std::atomic<bool> running_{false};
   std::function<bool()> capture_needed_;  // Set before Start.
+  std::function<bool()> waiting_for_vdd_;
   std::atomic<ULONGLONG> last_capture_progress_tick_{0};
   std::atomic<ULONGLONG> last_backend_delivery_tick_{0};
   std::atomic<bool> backend_reset_pending_{false};

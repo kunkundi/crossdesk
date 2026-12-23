@@ -291,6 +291,11 @@ int SessionDeviceManager::InitializeScreenCapturer() {
   if (auto windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
     windows->EnableWebCursorFrames();
     windows->SetCaptureNeeded([demand = capture_demand_] { return demand->Needed(true); });
+    windows->SetWaitingForVdd([this] {
+      const auto phase = owner_.virtual_follow_.phase.load();
+      return phase == GuiRuntime::VirtualFollow::Phase::replacing ||
+             phase == GuiRuntime::VirtualFollow::Phase::starting;
+    });
     windows->SetUnattendedHost(owner_.unattended_host_);
     windows->SetNativeCursorPolicy(owner_.host_cursor_default_, owner_.host_cursor_preference_);
   }
