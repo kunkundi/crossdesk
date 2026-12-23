@@ -49,7 +49,7 @@ bool MatchesDisplay(CGDirectDisplayID id, uint32_t serial) {
          CGDisplaySerialNumber(id) == serial;
 }
 
-CDVirtualDisplay* CreateDisplay(unsigned serial) {
+CDVirtualDisplay* CreateDisplay(unsigned serial, const MacViewportConfig& config = {}) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class mode_class = NSClassFromString(@"CGVirtualDisplayMode");
   Class settings_class = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -63,6 +63,18 @@ CDVirtualDisplay* CreateDisplay(unsigned serial) {
     descriptor.maxPixelsWide = kMaxDisplayWidth;
     descriptor.maxPixelsHigh = kMaxDisplayWidth * 9 / 16;
     descriptor.sizeInMillimeters = CGSizeMake(509, 286);
+    if (config.scale) {
+      if (!ValidMacViewport(config.modes.front(), config.scale)) return nil;
+      descriptor.maxPixelsWide = descriptor.maxPixelsHigh = 0;
+      for (size_t i = 0; i < config.modes.size(); ++i) {
+        if (!IncludeMacViewport(config, i)) continue;
+        const auto& mode = config.modes[i];
+        descriptor.maxPixelsWide = std::max(descriptor.maxPixelsWide, uint32_t(mode.width * config.scale));
+        descriptor.maxPixelsHigh = std::max(descriptor.maxPixelsHigh, uint32_t(mode.height * config.scale));
+      }
+      descriptor.sizeInMillimeters = CGSizeMake(config.modes[0].width * 0.26,
+                                                config.modes[0].height * 0.26);
+    }
     // Stable identity, distinct from standalone Snug screens.
     descriptor.vendorID = kVendor;
     descriptor.productID = kProduct;
@@ -72,23 +84,28 @@ CDVirtualDisplay* CreateDisplay(unsigned serial) {
         initWithDescriptor:descriptor];
     if (!screen) return nil;
     CDVirtualDisplaySettings* settings = [[settings_class alloc] init];
-    settings.hiDPI = NO;
+    settings.hiDPI = config.scale == 2;
     NSMutableArray* modes = [NSMutableArray array];
-    NSMutableArray* standardModes = [NSMutableArray array];
-    // Keep 1080p60 first as the preferred mode.
-    for (NSUInteger width : {1920u, kMaxDisplayWidth, 2560u, 1600u, 1280u}) {
-      for (int refresh : {60, 120, 144}) {
-        CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
-            initWithWidth:width height:width * 9 / 16 refreshRate:refresh];
-        if (mode) {
-          [modes addObject:mode];
-          if (refresh == 60) [standardModes addObject:mode];
-        }
+    const auto add = [&](int width, int height, int hz) {
+      CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
+          initWithWidth:width height:height refreshRate:hz];
+      if (mode) [modes addObject:mode];
+    };
+    if (config.scale) {
+      // Install one bounded, deduplicated table at creation. Replacing a
+      // live table can abort WindowServer during mode-list generation.
+      const int hz = config.refresh == 120 || config.refresh == 144 ? config.refresh : 60;
+      for (size_t i = 0; i < config.modes.size(); ++i) {
+        if (!IncludeMacViewport(config, i)) continue;
+        add(config.modes[i].width, config.modes[i].height, hz);
       }
+    } else {
+      // Keep 1080p60 first as the preferred mode.
+      for (int width : {1920, int(kMaxDisplayWidth), 2560, 1600, 1280})
+        for (int refresh : {60, 120, 144}) add(width, width * 9 / 16, refresh);
     }
+    if (!modes.count) return nil;
     settings.modes = modes;
-    if ([screen applySettings:settings]) return screen;
-    settings.modes = standardModes;
     return [screen applySettings:settings] ? screen : nil;
   } @catch (NSException* exception) {
     LOG_WARN("macOS virtual display API failed: {}", exception.name.UTF8String);
@@ -105,8 +122,33 @@ bool IsSystemPlaceholder(CGDirectDisplayID id) {
 
 }  // namespace
 
-CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id) {
-  auto* screen = CreateDisplay(kPrivacySerial);
+bool CanCreateMacVirtualDisplay() {
+  return NSClassFromString(@"CGVirtualDisplayDescriptor") &&
+         NSClassFromString(@"CGVirtualDisplayMode") &&
+         NSClassFromString(@"CGVirtualDisplaySettings") &&
+         [NSClassFromString(@"CGVirtualDisplay") instancesRespondToSelector:@selector(applySettings:)];
+}
+
+bool SetMacViewportMode(CGDirectDisplayID id, DisplayResolution size, int scale) {
+  if (!ValidMacViewport(size, scale) || !MacHeadlessDisplay::IsPrivacyDisplay(id)) return false;
+  MacResolutionModes available(id);
+  const DisplayResolution pixels{size.width * scale, size.height * scale};
+  const auto matches = [&](CGDisplayModeRef mode) {
+    return MacDisplayResolution(mode) == size && MacDisplayPixelSize(mode) == pixels;
+  };
+  if (matches(available.current)) return true;
+  for (auto mode : available.Choices(pixels)) {
+    if (!matches(mode) || CGDisplaySetDisplayMode(id, mode, nullptr) != kCGErrorSuccess) continue;
+    MacResolutionModes after(id);
+    if (matches(after.current)) return true;
+    if (available.current) CGDisplaySetDisplayMode(id, available.current, nullptr);
+    return false;
+  }
+  return false;
+}
+
+CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id, const MacViewportConfig& config) {
+  auto* screen = CreateDisplay(kPrivacySerial, config);
   if (!screen) return nullptr;
   id = screen.displayID;
   return CFBridgingRetain(screen);

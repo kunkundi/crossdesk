@@ -23248,21 +23248,21 @@
       "vi": "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows.",
       "ar": "إذا كان التشغيل عند بدء النظام مفعّلًا والخدمة تعمل، يمكن التحكم أيضًا قبل تسجيل الدخول إلى Windows."
     },
-    "跟随控制端主屏": {
-      "zh-Hans": "跟随控制端主屏",
-      "en": "Match local primary display",
-      "ru": "Как на основном экране ПК",
-      "zh-Hant": "跟隨控制端主螢幕",
-      "ja": "操作端のメイン画面に合わせる",
-      "ko": "제어 기기의 주 화면에 맞춤",
-      "de": "Wie lokaler Hauptbildschirm",
-      "fr": "Comme l’écran principal local",
-      "es": "Igualar pantalla principal local",
-      "pt-BR": "Usar tela principal local",
-      "tr": "Yerel ana ekranla eşleştir",
-      "he": "התאמה למסך הראשי המקומי",
-      "vi": "Khớp màn hình chính cục bộ",
-      "ar": "مطابقة الشاشة الرئيسية المحلية"
+    "跟随控制窗口": {
+      "zh-Hans": "跟随控制窗口",
+      "en": "Match window",
+      "ru": "По размеру окна",
+      "zh-Hant": "跟隨控制視窗",
+      "ja": "ウインドウに合わせる",
+      "ko": "창 크기에 맞춤",
+      "de": "An Fenster anpassen",
+      "fr": "Adapter à la fenêtre",
+      "es": "Ajustar a la ventana",
+      "pt-BR": "Ajustar à janela",
+      "tr": "Pencereye sığdır",
+      "he": "התאמה לחלון",
+      "vi": "Khớp cửa sổ",
+      "ar": "مطابقة النافذة"
     }
   },
   "desktop": {
@@ -23700,7 +23700,7 @@
     "server_tls": "服务器证书无效或已过期",
     "server_recovery": "请先在原服务器完成密码修改。",
     "invert_wheel": "翻转滚轮方向",
-    "follow_controller_resolution": "跟随控制端主屏"
+    "follow_controller_resolution": "跟随控制窗口"
   },
   "slint": [
     "此端口已被占用，",
@@ -24981,7 +24981,7 @@
       "已跳过",
       "正在等待",
       "启用开机自启且服务运行时，登录 Windows 前也可操作。",
-      "跟随控制端主屏"
+      "跟随控制窗口"
     ],
     "android": [
       "主题模式",

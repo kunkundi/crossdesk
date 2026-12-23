@@ -973,6 +973,8 @@ void GuiRuntime::RefreshHostCapabilities() {
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id, uint64_t retry_connection) {
 #ifdef _WIN32
   if (DeferDisplayPublication()) return;
+#elif defined(__APPLE__)
+  if (mac_follow_.pending) return;
 #endif
   auto message = BuildHostInformation();
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))

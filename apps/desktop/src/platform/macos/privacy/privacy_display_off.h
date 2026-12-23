@@ -16,21 +16,24 @@
 
 namespace crossdesk {
 
+struct MacViewportConfig;
+
 struct MacPrivacyOutput {
   CGDirectDisplayID id;
   bool built_in;
   bool was_asleep;
+  CGPoint origin;
 };
 
 class MacPrivacyDisplayOff {
  public:
   ~MacPrivacyDisplayOff();
-  bool Start(std::string& error);
+  bool Start(std::string& error, const MacViewportConfig& config);
   bool PollStart();
   bool Healthy() const;
-  void Stop();
+  void Stop(bool wait = true);
   bool running() const { return socket_ >= 0; }
-  bool recovered() const { return !running() && previous_displays_.empty(); }
+  bool recovered() const { return !running() && child_ < 0 && previous_displays_.empty(); }
   CGDirectDisplayID target() const { return target_; }
 
  private:
@@ -40,9 +43,34 @@ class MacPrivacyDisplayOff {
   CGDirectDisplayID guard_target_ = 0;
   size_t target_bytes_ = 0;
   std::chrono::steady_clock::time_point start_deadline_{};
+  std::chrono::steady_clock::time_point stop_deadline_{};
   std::chrono::steady_clock::time_point recovery_started_{};
   std::chrono::steady_clock::time_point next_restore_{};
   std::vector<MacPrivacyOutput> previous_displays_;
+};
+
+// Privacy and ordinary window matching may share one isolated desktop.
+// Only the privacy backend owns the local input tap.
+class MacDisplayLease {
+ public:
+  MacDisplayLease() = default;
+  MacDisplayLease(const MacDisplayLease&) = delete;
+  MacDisplayLease& operator=(const MacDisplayLease&) = delete;
+  ~MacDisplayLease();
+  bool Start(std::string& error, const MacViewportConfig* follow = nullptr);
+  bool PollStart();
+  bool Healthy() const;
+  void Stop(bool wait = true);
+  bool running() const { return acquired_; }
+  bool recovered() const;
+  CGDirectDisplayID target() const { return target_; }
+  static bool PrivacyActive();
+  static bool Supported();
+
+ private:
+  CGDirectDisplayID target_ = 0;
+  bool acquired_ = false;
+  bool follow_ = false;
 };
 
 int RunMacPrivacyDisplayGuard();

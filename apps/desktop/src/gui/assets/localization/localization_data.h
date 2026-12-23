@@ -931,7 +931,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"已跳过", {"已跳过", "Skipped", "Пропущено", "已略過", "スキップ", "건너뜀", "Übersprungen", "Ignoré", "Omitido", "Ignorado", "Atlandı", "דילוג", "Đã bỏ qua", "تم التخطي"}},
   {"正在等待", {"正在等待", "Waiting", "Ожидание", "正在等待", "待機中", "대기 중", "Warten", "En attente", "En espera", "Aguardando", "Bekleniyor", "בהמתנה", "Đang chờ", "قيد الانتظار"}},
   {"启用开机自启且服务运行时，登录 Windows 前也可操作。", {"启用开机自启且服务运行时，登录 Windows 前也可操作。", "With autostart on and the service running, this also works before Windows sign-in.", "При включённом автозапуске и работающей службе функция доступна до входа в Windows.", "啟用開機自動啟動且服務執行時，登入 Windows 前也可操作。", "自動起動が有効でサービスが実行中なら、Windows へのサインイン前も操作できます。", "자동 시작이 켜져 있고 서비스가 실행 중이면 Windows 로그인 전에도 사용할 수 있습니다.", "Bei aktiviertem Autostart und laufendem Dienst auch vor der Windows-Anmeldung verfügbar.", "Si le démarrage automatique est activé et le service en cours d’exécution, cette fonction est disponible avant la connexion à Windows.", "Con el inicio automático activado y el servicio en ejecución, también funciona antes de iniciar sesión en Windows.", "Com o início automático ativado e o serviço em execução, também funciona antes do login no Windows.", "Otomatik başlatma açıkken ve hizmet çalışırken Windows oturumu açılmadan önce de kullanılabilir.", "כשהפעלה אוטומטית פעילה והשירות פועל, התכונה זמינה גם לפני הכניסה ל-Windows.", "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows.", "إذا كان التشغيل عند بدء النظام مفعّلًا والخدمة تعمل، يمكن التحكم أيضًا قبل تسجيل الدخول إلى Windows."}},
-  {"跟随控制端主屏", {"跟随控制端主屏", "Match local primary display", "Как на основном экране ПК", "跟隨控制端主螢幕", "操作端のメイン画面に合わせる", "제어 기기의 주 화면에 맞춤", "Wie lokaler Hauptbildschirm", "Comme l’écran principal local", "Igualar pantalla principal local", "Usar tela principal local", "Yerel ana ekranla eşleştir", "התאמה למסך הראשי המקומי", "Khớp màn hình chính cục bộ", "مطابقة الشاشة الرئيسية المحلية"}},
+  {"跟随控制窗口", {"跟随控制窗口", "Match window", "По размеру окна", "跟隨控制視窗", "ウインドウに合わせる", "창 크기에 맞춤", "An Fenster anpassen", "Adapter à la fenêtre", "Ajustar a la ventana", "Ajustar à janela", "Pencereye sığdır", "התאמה לחלון", "Khớp cửa sổ", "مطابقة النافذة"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1370,7 +1370,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"server_tls", "服务器证书无效或已过期"},
   {"server_recovery", "请先在原服务器完成密码修改。"},
   {"invert_wheel", "翻转滚轮方向"},
-  {"follow_controller_resolution", "跟随控制端主屏"},
+  {"follow_controller_resolution", "跟随控制窗口"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",

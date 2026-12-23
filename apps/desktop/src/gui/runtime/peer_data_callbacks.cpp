@@ -825,6 +825,11 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   if (greeter_ && !greeter_->Active()) return InputOutcome::ignored;
 #endif
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+#ifdef __APPLE__
+  if (mac_follow_.pending && (remote_action.type == ControlType::mouse ||
+                              remote_action.type == ControlType::touch_frame))
+    return InputOutcome::ignored;
+#endif
   if (remote_action.type == ControlType::mouse && remote_action.m.relative &&
       !HostSupportsRelativeMouse())
     return InputOutcome::ignored;

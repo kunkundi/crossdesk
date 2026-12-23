@@ -57,6 +57,10 @@ struct DisplayResolutionPreference {
   std::optional<DisplayResolution> pixel_size;
 };
 
+// Window targets are logical desktop units. An isolated output can temporarily
+// disable local panels, so controllers offer it separately from mode matching.
+enum class ViewportFollow { none, modes, headless, isolate };
+
 struct DisplayResolutionInfo {
   int display_id = 0;
   // Opaque native identity: reject requests for a replaced/hot-unplugged
@@ -73,6 +77,8 @@ struct DisplayResolutionInfo {
   bool supports_virtual_follow = false;
   bool virtual_follow = false;
 
+  ViewportFollow viewport_follow = ViewportFollow::none;
+
   DisplayResolutionPreference CurrentPreference() const {
     return {display_key, current, pixel_size};
   }
@@ -81,7 +87,7 @@ struct DisplayResolutionInfo {
            current == other.current && modes == other.modes && pixel_size == other.pixel_size &&
            desktop_scale == other.desktop_scale &&
            supports_virtual_follow == other.supports_virtual_follow &&
-           virtual_follow == other.virtual_follow;
+           virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow;
   }
 };
 
@@ -95,6 +101,9 @@ struct DisplayResolutionChange {
   // Optional window sizes to advertise when provisioning a temporary VDD.
   // The driver reads its mode table only once, at device creation.
   std::vector<DisplayResolution> viewport_modes;
+  // Nonzero only with negotiated logical viewport matching. The requested
+  // density is a hint. The reply's pixel_size reports the actual backing.
+  int viewport_scale = 0;
 };
 
 // JSON-free boundary for native bridges that do not expose the JSON library.

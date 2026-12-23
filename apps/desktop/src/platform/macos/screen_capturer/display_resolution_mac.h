@@ -16,6 +16,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <tuple>
 
 #include "display_info.h"
@@ -24,6 +25,8 @@
 #include <display_resolution.h>
 
 namespace crossdesk {
+
+inline std::mutex mac_display_mode_mutex;
 
 inline DisplayResolution MacDisplayResolution(CGDisplayModeRef mode) {
   if (!mode)
@@ -179,8 +182,16 @@ QueryMacDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     MacResolutionModes modes(id);
     info.current = MacDisplayResolution(modes.current);
     info.pixel_size = MacDisplayPixelSize(modes.current);
-    if (!ValidDisplayResolution(info.current))
-      continue;
+    if (!ValidDisplayResolution(info.current)) {
+      // Newly registered headless displays can already be capturable
+      // while CoreGraphics still withholds their mode list.
+      if (!MacHeadlessDisplay::NameFor(id)) continue;
+      const auto bounds = CGDisplayBounds(id);
+      if (CGRectIsEmpty(bounds)) continue;
+      info.current = {int(bounds.size.width), int(bounds.size.height)};
+      if (!ValidDisplayResolution(info.current)) continue;
+      info.modes.push_back(info.current);
+    }
     for (auto mode : modes.Choices())
       info.modes.push_back(MacDisplayResolution(mode));
     result.push_back(std::move(info));
@@ -255,18 +266,19 @@ CaptureMacDisplayResolution(const std::vector<DisplayInfo> &displays,
   if (!original)
     return {};
   const bool headless = MacHeadlessDisplay::NameFor(id) != nullptr;
-  return [display, key, original, headless] {
+  const bool temporary = MacHeadlessDisplay::IsPrivacyDisplay(id);
+  return [display, key, original, headless, temporary] {
     CGDirectDisplayID id = 0;
     std::string current_key;
     if (!ResolveMacResolutionDisplay(display, id, current_key)) {
       // A retired virtual screen has no mode left to restore. Keep retrying
       // for physical panels, sleep, privacy isolation and uncertain topology.
       std::vector<CGDirectDisplayID> online;
-      return headless && GetMacOnlineDisplays(online) &&
+      return (headless || temporary) && GetMacOnlineDisplays(online) &&
              std::find(online.begin(), online.end(), id) == online.end() &&
              std::none_of(online.begin(), online.end(), MacHeadlessDisplay::IsPrivacyDisplay);
     }
-    if (current_key != key) return headless;
+    if (current_key != key) return headless || temporary;
     CGDisplayModeRef current = CGDisplayCopyDisplayMode(id);
     const bool unchanged = SameMacResolutionMode(current, original.get());
     if (current)

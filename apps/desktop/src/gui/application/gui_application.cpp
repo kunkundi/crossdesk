@@ -1069,29 +1069,59 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 #endif
 }
 
+bool UsesLogicalViewport(const DisplayResolutionInfo& info) {
+#if defined(__APPLE__) || defined(_WIN32)
+  return info.viewport_follow != ViewportFollow::none;
+#else
+  return false;
+#endif
+}
+
 struct ControllerDesktop {
   DisplayResolution mode;
   float scale = 1.0f;
   std::vector<DisplayResolution> viewport_modes;
+  int viewport_scale = 0;
 };
 
 ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindow& stream,
-                                          [[maybe_unused]] bool supports_vdd) {
-#if defined(__APPLE__)
+                                          [[maybe_unused]] bool supports_vdd,
+                                          [[maybe_unused]] bool logical_window) {
   ControllerDesktop desktop;
-  if (supports_vdd) {
+#if defined(__APPLE__) || defined(_WIN32)
+  if (logical_window || supports_vdd) {
     const auto& native = stream.window();
+    const float scale = native.scale_factor();
+    if (!ValidDesktopScale(scale) || stream.get_fullscreen_transitioning()) return {};
+#ifdef __APPLE__
     if (!MacStreamViewportModes(native.appkit_view(), stream.get_windowed_titlebar_height(),
-                                desktop.viewport_modes)) return {};
-    desktop.scale = native.scale_factor();
-    if (!ValidDesktopScale(desktop.scale)) return {};
-    const auto pixels = [&](float points) {
+                                logical_window, desktop.viewport_modes)) return {};
+#else
+    const auto hwnd = native.win32_hwnd();
+    if (!hwnd || IsIconic(hwnd)) return {};
+    MONITORINFO monitor{sizeof(MONITORINFO)};
+    if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+      const auto add = [&](RECT area, float title) {
+        DisplayResolution mode{int(std::lround((area.right - area.left) / scale)) & ~1,
+                               int(std::lround((area.bottom - area.top) / scale - title)) & ~1};
+        if (ValidVirtualFollowResolution(mode)) desktop.viewport_modes.push_back(mode);
+      };
+      add(monitor.rcMonitor, 0);
+      add(monitor.rcWork, stream.get_windowed_titlebar_height());
+    }
+#endif
+    // Slint supplies logical lengths. Only Windows VDD expects backing pixels.
+    desktop.scale = logical_window ? 1.0f : scale;
+    desktop.viewport_scale = logical_window ? (scale >= 1.5f ? 2 : 1) : 0;
+    const auto size = [&](float points) {
       return int(std::lround(points * desktop.scale)) & ~1;
     };
-    desktop.mode = {pixels(stream.get_video_area_width()), pixels(stream.get_video_area_height())};
+    desktop.mode = {size(stream.get_video_area_width()), size(stream.get_video_area_height())};
     if (!ValidVirtualFollowResolution(desktop.mode)) return {};
     return desktop;
   }
+#endif
+#if defined(__APPLE__)
   desktop.mode = MacPrimaryDesktopResolution(desktop.scale);
   return desktop;
 #else
@@ -1099,7 +1129,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
   if (!display) return {};
   const auto* mode = SDL_GetCurrentDisplayMode(display);
   if (!mode) return {};
-  ControllerDesktop desktop{{mode->w, mode->h}};
+  desktop.mode = {mode->w, mode->h};
 #ifdef _WIN32
   const float scale = SDL_GetDisplayContentScale(display);
   if (ValidDesktopScale(scale)) desktop.scale = scale;
@@ -1336,9 +1366,8 @@ struct GuiApplication::StreamView {
   int resolution_language = -1;
   bool resolution_follow = false;
   uint64_t next_controller_resolution_poll = 0;
-#if defined(__APPLE__)
   DisplayResolution last_viewport;
-#endif
+  int last_viewport_scale = 0;
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
         : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
@@ -3955,6 +3984,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
             props->device_preference_key_, info->CurrentPreference(), follow);
         if (!saved) LOG_WARN("Could not save remote display resolution");
         display.SetPreference(follow, saved);
+        view.last_viewport = {};
+        view.last_viewport_scale = 0;
         view.next_controller_resolution_poll = 0;
         return;
       }
@@ -7216,25 +7247,32 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
         if (!display->pending && now >= view.next_controller_resolution_poll) {
           view.next_controller_resolution_poll = now + 500;
           const auto key = info->display_key;
+          const bool logical_window = UsesLogicalViewport(*info);
+#if defined(__APPLE__)
           const bool supports_vdd = info->supports_virtual_follow;
+#else
+          const bool supports_vdd = false;
+#endif
           lock.unlock();
           // During recovery the old slot stays selected until the first frame
           // of the requested display arrives. Avoid changing that old screen.
           const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
           auto target = selection.current == id && selection.pending < 0
-                            ? ControllerDisplayTarget(*view.window, supports_vdd) : ControllerDesktop{};
-#if defined(__APPLE__)
-          if (supports_vdd) view.next_controller_resolution_poll = now + 100;
+                            ? ControllerDisplayTarget(*view.window, supports_vdd, logical_window)
+                            : ControllerDesktop{};
+          const bool viewport = supports_vdd || logical_window;
+          if (viewport) view.next_controller_resolution_poll = now + 100;
           // Send the first size before privacy admission. Coalesce subsequent
           // zoom, tab and backing-scale changes across two stable samples.
-          if (supports_vdd && target.mode.width && !(view.last_viewport == target.mode)) {
+          if (viewport && target.mode.width &&
+              (view.last_viewport != target.mode || view.last_viewport_scale != target.viewport_scale)) {
+            view.last_viewport_scale = target.viewport_scale;
             const auto previous = std::exchange(view.last_viewport, target.mode);
             if (previous.width) {
               view.next_controller_resolution_poll = now + 150;
               target = {};
             }
           }
-#endif
           lock.lock();
           // A topology update or a reply can arrive during the native query.
           info = state.Find(id);
@@ -7243,7 +7281,9 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
               props.capture_state_ != RemoteSession::CaptureState::Live ||
               props.connection_status_ != MiniRtcConnectionConnected) return;
           display = &state.StateFor(*info);
-          if (state.BeginFollowing(*info, target.mode, now, target.scale, !target.viewport_modes.empty())) {
+          if (logical_window != UsesLogicalViewport(*info)) return;
+          if (state.BeginFollowing(*info, target.mode, now, target.scale,
+                                   logical_window || !target.viewport_modes.empty(), target.viewport_scale)) {
             change = display->requested;
             if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
             LOG_INFO("Display resolution: following {}x{} scale={} requested={}x{} virtual={}",

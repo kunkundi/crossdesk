@@ -74,6 +74,12 @@ public:
   // The X11 desktop can have fewer active outputs than the greeter negotiated.
   size_t DisplayStreamCount() const { return registered_display_stream_count_.load(); }
   int StartScreenCapturer();
+#ifdef __APPLE__
+  void CommitMacViewport() {
+    SyncDisplayInfo();
+    capture_restart_pending_ = true;
+  }
+#endif
   int StopScreenCapturer();
   bool ReleaseRemoteMouseButtons();
   bool ReleaseRemoteMouseButtons(const std::string& remote_id,

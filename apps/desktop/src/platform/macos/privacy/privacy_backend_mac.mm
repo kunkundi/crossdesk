@@ -9,6 +9,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <mach/mach_time.h>
 #include <utility>
 #include <unistd.h>
 
@@ -53,6 +54,13 @@ void RequireNewFilterLocked() {
   capture_state.filter_deadline = Clock::now() + kFilterTimeout;
 }
 
+void NotifyCaptureChanged() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [NSNotificationCenter.defaultCenter postNotificationName:@"CrossDeskPrivacyCoversChanged"
+                                                     object:nil];
+  });
+}
+
 void PublishCovers(std::vector<uint32_t> windows, uint32_t cursor_window = 0, uint32_t target = 0) {
   {
     std::lock_guard lock(capture_mutex);
@@ -61,10 +69,7 @@ void PublishCovers(std::vector<uint32_t> windows, uint32_t cursor_window = 0, ui
     capture_state.display_off_target = target;
     RequireNewFilterLocked();
   }
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [NSNotificationCenter.defaultCenter postNotificationName:@"CrossDeskPrivacyCoversChanged"
-                                                     object:nil];
-  });
+  NotifyCaptureChanged();
 }
 
 struct Monitor {
@@ -534,7 +539,7 @@ class MacPrivacyBackend final : public PrivacyBackend {
     }
     return self->block_input_ ? nullptr : event;
   }
-  MacPrivacyDisplayOff display_off_;
+  MacDisplayLease display_off_;
   Clock::time_point last_verified_{};
   Clock::time_point next_isolation_check_{};
   std::shared_ptr<WindowState> state_;
@@ -591,12 +596,33 @@ std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged) {
   std::lock_guard lock(capture_mutex);
   // Display-off privacy exposes only the isolated virtual desktop. Physical
   // display streams can coexist with privacy once the main cover filter is ready.
-  if (capture_state.display_off_target ||
+  if (capture_state.IsolatedTarget() ||
       (privacy_engaged && (capture_state.excluded_windows.empty() ||
                            capture_state.applied_revision != capture_state.revision)))
     return std::nullopt;
   return capture_state.revision;
 }
+uint64_t RequestMacViewportCapture(uint32_t follow_target, uint32_t expected_display) {
+  std::lock_guard lock(capture_mutex);
+  capture_state.follow_target = follow_target;
+  capture_state.expected_display = expected_display;
+  capture_state.requested_at = mach_absolute_time();
+  capture_state.frame_revision = 0;
+  RequireNewFilterLocked();
+  NotifyCaptureChanged();
+  return capture_state.revision;
+}
+
+void NoteMacViewportFrame(uint64_t revision, uint32_t display, uint64_t display_time) {
+  std::lock_guard lock(capture_mutex);
+  if (display && display == capture_state.expected_display &&
+      revision == capture_state.revision && revision == capture_state.applied_revision &&
+      display_time >= capture_state.requested_at) {
+    capture_state.frame_revision = revision;
+    capture_state.expected_display = 0;
+  }
+}
+
 void InvalidateMacPrivacyCaptureFilter() {
   std::lock_guard lock(capture_mutex);
   RequireNewFilterLocked();

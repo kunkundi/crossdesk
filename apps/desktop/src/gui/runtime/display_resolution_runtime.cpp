@@ -11,6 +11,7 @@
 #include "platform/windows/screen_capturer/display_resolution_win.h"
 #elif defined(__APPLE__)
 #include "platform/macos/screen_capturer/display_resolution_mac.h"
+#include "platform/macos/privacy/privacy_capture_state.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/display_resolution_linux.h"
 #include "platform/linux/screen_capturer/screen_capturer_x11.h"
@@ -22,6 +23,8 @@ namespace {
 // application thread (EnumDisplaySettings also caches its enumeration).
 #ifdef _WIN32
 auto& native_display_resolution_mutex = windows_display_mode_mutex;
+#elif defined(__APPLE__)
+auto& native_display_resolution_mutex = mac_display_mode_mutex;
 #else
 std::mutex native_display_resolution_mutex;
 #endif
@@ -47,7 +50,31 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
   return displays;
 #elif defined(__APPLE__)
   std::lock_guard lock(native_display_resolution_mutex);
-  return QueryMacDisplayResolutions(devices_.display_info_list());
+  const auto native = devices_.display_info_list();
+  auto displays = QueryMacDisplayResolutions(native);
+  const auto& source = mac_follow_.source;
+  const auto target = GetMacPrivacyCaptureState().follow_target;
+  for (auto& display : displays) {
+    const auto id = static_cast<CGDirectDisplayID>(
+        reinterpret_cast<uintptr_t>(native[display.display_id].handle));
+    if (source && display.display_id == source->display_id && target && id == target) {
+      // Retain the physical menu and preference key while reporting the
+      // temporary output's real point size and Retina backing dimensions.
+      const auto current = display.current;
+      const auto pixels = display.pixel_size;
+      display = *source;
+      display.current = current;
+      display.pixel_size = pixels;
+      display.virtual_follow = true;
+    } else if (CGDisplayIsMain(id) == 1 && CGDisplayIsInMirrorSet(id) == 0) {
+      display.viewport_follow = ViewportFollow::modes;
+      if (MacDisplayLease::Supported() && !MacHeadlessDisplay::IsPrivacyDisplay(id)) {
+        display.viewport_follow = MacHeadlessDisplay::NameFor(id)
+            ? ViewportFollow::headless : ViewportFollow::isolate;
+      }
+    }
+  }
+  return displays;
 #elif defined(__linux__) && !defined(__OHOS__)
   if (greeter_) return {};
   std::lock_guard lock(native_display_resolution_mutex);
@@ -189,7 +216,7 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
 #elif defined(__APPLE__)
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureMacDisplayResolution(displays, change); },
-      [&] { return ApplyMacDisplayResolution(displays, change, pixel_size); });
+      [&] { return ApplyMacDisplayResolution(displays, change, pixel_size); }, rollback);
 #elif defined(__linux__) && !defined(__OHOS__)
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureLinuxDisplayResolution(displays, change); },
@@ -202,6 +229,12 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
 void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
+#ifdef __APPLE__
+  if ((disconnected || force) && (!mac_follow_.owner.empty() || mac_follow_.restoring)) {
+    StopMacFollow(force);
+    if (mac_follow_.pending) return;
+  }
+#endif
 #ifdef _WIN32
   if ((disconnected || force) &&
       (virtual_follow_.guard.active() || virtual_follow_.replacement)) {
@@ -241,7 +274,7 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   next_display_resolution_poll_ = 0;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
   if (selected_display_.load() != slot) return false;
   std::shared_lock lock(connection_status_mutex_);
@@ -250,7 +283,9 @@ bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
          viewer != controller_displays_.end() && viewer->second.main_slot == slot &&
          viewer->second.windows.empty();
 }
+#endif
 
+#ifdef _WIN32
 void GuiRuntime::StopVirtualFollow() {
   auto &session = virtual_follow_;
   session.replacement.reset();
@@ -516,6 +551,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   }
 #endif
   RestoreHostDisplayResolutions(startup_recovery);
+#ifdef __APPLE__
+  if (!PollMacFollow()) return;
+#endif
 #ifdef _WIN32
   PollVirtualFollow();
   if (virtual_follow_.Transitioning()) return;
@@ -640,8 +678,13 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     reply.type = ControlType::display_resolution_status;
     auto &change = reply.resolution_change;
     change = command.change;
+#if defined(_WIN32) || defined(__APPLE__)
 #ifdef _WIN32
-    if (!PrepareVirtualFollow(command)) {
+    const bool ready = PrepareVirtualFollow(command);
+#else
+    const bool ready = PrepareMacFollow(command, change.accepted);
+#endif
+    if (!ready) {
       std::lock_guard lock(display_resolution_commands_mutex_);
       display_resolution_commands_.push_front(std::move(command));
       return;
@@ -662,7 +705,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
         change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &command.rollback);
         if (change.accepted) command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
       }
-#else
+#elif !defined(__APPLE__)
       change.accepted = ApplyHostDisplayResolution(change);
 #endif
       if (change.accepted) {

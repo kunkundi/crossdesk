@@ -36,6 +36,7 @@ struct DisplayResolutionState {
     std::size_t retries = 0;
     std::optional<uint64_t> retry_at;
     bool virtual_follow = false;
+    int viewport_scale = 0;
   };
 
   struct Display {
@@ -50,6 +51,7 @@ struct DisplayResolutionState {
     std::optional<FollowTarget> follow;
     DisplayResolution physical_mode;
     DisplayResolution declined_virtual_mode;
+    int declined_viewport_scale = 0;
 
     bool ShowFailure() const { return failed && !(follow && follow->retry_at); }
 
@@ -70,6 +72,7 @@ struct DisplayResolutionState {
         // A driver failure or declined elevation should not repeatedly
         // interrupt the session. Try the best physical mode instead.
         declined_virtual_mode = requested.resolution;
+        declined_viewport_scale = requested.viewport_scale;
         failed = false;
         follow.reset();
         return;
@@ -95,6 +98,7 @@ struct DisplayResolutionState {
         // The host can retire the guard when a second viewer joins or
         // the output disappears. Do not immediately ask to isolate it again.
         declined_virtual_mode = follow->mode;
+        declined_viewport_scale = follow->viewport_scale;
         follow.reset();
       }
       if (moved || (!previous && automatic && pending)) {
@@ -113,6 +117,9 @@ struct DisplayResolutionState {
           failed = false;
         }
       }
+      // A viewport change also waits for a fresh captured frame. A native
+      // snapshot alone may still represent the previous backing density.
+      if (pending && requested.viewport_scale) return;
       if (!automatic || !follow || (!pending && !failed)) return;
       if ((actual.current == follow->mode && actual.virtual_follow == follow->virtual_follow) ||
           (!follow->virtual_follow && !(actual.current == follow->original))) {
@@ -190,20 +197,27 @@ struct DisplayResolutionState {
   }
 
   bool Begin(const DisplayResolutionInfo &info, DisplayResolution mode, uint64_t now,
-             bool automatic = false, bool virtual_follow = false) {
+             bool automatic = false, bool virtual_follow = false, int viewport_scale = 0) {
     if (!IsCurrent(info)) return false;
     auto &display = StateFor(info);
+    if (viewport_scale < 0 || viewport_scale > 2 || !ValidDisplayResolution(mode)) return false;
+    const bool change_density = virtual_follow && viewport_scale && info.pixel_size &&
+        *info.pixel_size != DisplayResolution{mode.width * viewport_scale, mode.height * viewport_scale};
     if (!desktop_available || display.pending ||
-        (info.current == mode && info.virtual_follow == virtual_follow))
+        (info.current == mode && info.virtual_follow == virtual_follow && !change_density))
       return false;
     if (virtual_follow) {
-      if (!automatic || !info.supports_virtual_follow || !ValidVirtualFollowResolution(mode))
+      const bool can_create = viewport_scale
+          ? info.viewport_follow == ViewportFollow::headless || info.viewport_follow == ViewportFollow::isolate
+          : info.supports_virtual_follow;
+      if (!automatic || !can_create || !ValidVirtualFollowResolution(mode))
         return false;
     } else if (std::find(info.modes.begin(), info.modes.end(), mode) == info.modes.end()) {
       return false;
     }
     if (++next_request_id == 0) ++next_request_id;
     display.requested = {info.display_id, info.display_key, mode, next_request_id, false, virtual_follow};
+    display.requested.viewport_scale = viewport_scale;
     if (display.follow) display.follow->retry_at.reset();
     display.automatic = automatic;
     display.pending = true;
@@ -244,7 +258,7 @@ struct DisplayResolutionState {
   }
 
   bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now,
-                      float controller_scale = 1.0f, bool match_viewport = false) {
+                      float controller_scale = 1.0f, bool match_viewport = false, int viewport_scale = 0) {
     if (!IsCurrent(info)) return false;
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
@@ -252,7 +266,28 @@ struct DisplayResolutionState {
     auto closest = MatchControllerMode(info, target, controller_scale);
     if (!ValidDisplayResolution(closest)) return false;
     bool use_virtual = false;
-    if (info.supports_virtual_follow) {
+    if (viewport_scale) {
+      if (info.viewport_follow == ViewportFollow::none) return false;
+      const bool headless = info.viewport_follow == ViewportFollow::headless;
+      const bool can_isolate = info.viewport_follow == ViewportFollow::isolate;
+      // Reuse a headless screen's native 1x modes. A different backing
+      // density or a nonstandard aspect needs a temporary output.
+      const bool native = std::find(info.modes.begin(), info.modes.end(), target) != info.modes.end();
+      const bool needs_output = (headless && (info.virtual_follow || !native || viewport_scale == 2)) ||
+          (can_isolate && (info.virtual_follow || (!native && !SameDisplayAspect(closest, target) &&
+                                                  !SameDisplayAspect(display.physical_mode, target))));
+      if (native && !needs_output) closest = target;
+      if (needs_output && ValidVirtualFollowResolution(target)) {
+        if (display.declined_virtual_mode == target &&
+            display.declined_viewport_scale == viewport_scale) {
+          if (info.virtual_follow) return false;  // Keep an isolated privacy desktop.
+        } else {
+          display.declined_virtual_mode = {};
+          closest = target;
+          use_virtual = true;
+        }
+      }
+    } else if (info.supports_virtual_follow) {
       // Compare with the physical desktop even while the virtual output
       // fills the stream. Comparing with the latter would undo the switch.
       const bool mismatch = !SameDisplayAspect(display.physical_mode, target);
@@ -281,17 +316,18 @@ struct DisplayResolutionState {
       }
     }
     auto &follow = display.follow;
-    if (follow && follow->mode == closest && follow->virtual_follow == use_virtual) {
+    if (follow && follow->mode == closest && follow->virtual_follow == use_virtual &&
+        follow->viewport_scale == viewport_scale) {
       if (!follow->retry_at || now < *follow->retry_at) return false;
       if (!(info.current == follow->original)) {
         follow->retry_at.reset();
         return false;
       }
     } else {
-      follow = FollowTarget{closest, info.current, 0, std::nullopt, use_virtual};
+      follow = FollowTarget{closest, info.current, 0, std::nullopt, use_virtual, viewport_scale};
       display.failed = false;
     }
-    return Begin(info, closest, now, true, use_virtual);
+    return Begin(info, closest, now, true, use_virtual, viewport_scale);
   }
 
   Display *RequestedDisplay(const DisplayResolutionChange &change) {
@@ -302,7 +338,8 @@ struct DisplayResolutionState {
     auto &display = it->second;
     const auto &request = display.requested;
     if ((!display.pending && !(display.automatic && display.failed)) || !request.request_id ||
-        request.request_id != change.request_id || request.virtual_follow != change.virtual_follow ||
+        request.request_id != change.request_id || request.viewport_scale != change.viewport_scale ||
+        request.virtual_follow != change.virtual_follow ||
         request.display_id != change.display_id || !(request.resolution == change.resolution))
       return nullptr;
     return &display;
@@ -314,7 +351,8 @@ struct DisplayResolutionState {
     auto *display = RequestedDisplay(response);
     if (!display) return std::nullopt;
     const auto *found = FindResolutionDisplay(actual, response);
-    const bool matched = found && found->current == response.resolution &&
+    const bool matched = found && (!response.viewport_scale || response.accepted) &&
+                         found->current == response.resolution &&
                          found->virtual_follow == response.virtual_follow;
     if (found && (display->pending || matched)) {
       if (!found->virtual_follow) display->physical_mode = found->current;
@@ -326,6 +364,7 @@ struct DisplayResolutionState {
         info.desktop_scale = found->desktop_scale;
         info.supports_virtual_follow = found->supports_virtual_follow;
         info.virtual_follow = found->virtual_follow;
+        info.viewport_follow = found->viewport_follow;
         if (!found->modes.empty()) info.modes = found->modes;
       }
     }

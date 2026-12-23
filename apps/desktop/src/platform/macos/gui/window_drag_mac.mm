@@ -657,7 +657,7 @@ DisplayResolution MacPrimaryDesktopResolution(float& scale) {
   }
 }
 
-bool MacStreamViewportModes(void* stream_view, float windowed_titlebar_height,
+bool MacStreamViewportModes(void* stream_view, float windowed_titlebar_height, bool logical,
                             std::vector<DisplayResolution>& modes) {
   @autoreleasepool {
     NSView* view = (__bridge NSView*)stream_view;
@@ -671,7 +671,7 @@ bool MacStreamViewportModes(void* stream_view, float windowed_titlebar_height,
     // These are only extra timings for the driver. The actual request uses
     // the video rectangle shared by the renderer and pointer mapping.
     const auto add = [&](NSSize size, CGFloat top) {
-      const CGFloat scale = window.backingScaleFactor;
+      const CGFloat scale = logical ? 1 : window.backingScaleFactor;
       const DisplayResolution mode{int(std::lround(size.width * scale)) & ~1,
                                    int(std::lround((size.height - top) * scale)) & ~1};
       if (ValidVirtualFollowResolution(mode) && (modes.empty() || !(modes.back() == mode)))

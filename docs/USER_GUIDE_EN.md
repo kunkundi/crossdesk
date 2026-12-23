@@ -10,7 +10,7 @@ Start with [download and installation](../README.md#download). This guide covers
 
 ## Installation details and permissions
 
-Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. CrossDesk can attach a virtual monitor for headless sessions, privacy mode, or primary display matching. VDD requires x64 or ARM64 Windows. The portable edition prepares the drivers on first use.
+Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. CrossDesk can attach a virtual monitor for headless sessions, privacy mode, or window matching. VDD requires x64 or ARM64 Windows. The portable edition prepares the drivers on first use.
 
 Windows may switch the default output to the virtual cable when installing VB-CABLE. CrossDesk tries to restore your previous output. If the driver requires a restart, open CrossDesk under the same account after restarting Windows to complete the check. If you ran the installer with a different administrator account, check the output for your usual account manually.
 
@@ -278,7 +278,7 @@ After connecting, open **Video settings** (the sliders icon) to change quality (
 
 CrossDesk identifies its Windows virtual displays by purpose and output connector. When Windows assigns a new display number after reconnection, the controller can still apply the saved resolution to the same virtual display. Physical displays keep their own settings.
 
-If CrossDesk is already using a virtual display to match the controller’s primary display, enabling **Turn off physical displays** on Windows reuses that display at the same resolution. Privacy stays off if CrossDesk cannot verify that only the virtual display will remain active when an app exits fullscreen. Turning privacy off keeps the virtual display while automatic matching remains active. To restore the physical displays, turn privacy off and select a fixed resolution, or disconnect the last controller.
+If CrossDesk is already using a virtual display for automatic resolution matching, enabling **Turn off physical displays** on Windows reuses that display at the same resolution. Privacy stays off if CrossDesk cannot verify that only the virtual display will remain active when an app exits fullscreen. Turning privacy off keeps the virtual display while automatic matching remains active. To restore the physical displays, turn privacy off and select a fixed resolution, or disconnect the last controller.
 
 When **Turn off physical displays** starts on its own, CrossDesk tries to match the host’s primary display resolution and scaling. In a headless session, it keeps the active virtual display’s resolution. Under **Video settings → Resolution**, you can choose modes such as 1920 × 1200, 2560 × 1600, and 3440 × 1440. CrossDesk preserves existing VDD settings, so the available choices depend on the modes Windows reports.
 
@@ -314,13 +314,19 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
 </p>
 
-Desktop controllers default to **Video settings → Resolution → Match local primary display**. When you upgrade to a version that enables matching by default, all remote displays start in automatic mode. Fixed resolutions saved before that upgrade no longer apply.
+Desktop controllers default to **Video settings → Resolution → Match window**. If you have saved a fixed resolution for a remote display, that setting takes precedence.
+
+When you control a Mac’s primary display from macOS or Windows and both devices support window matching, CrossDesk matches the remote desktop to the video area in logical points. After you resize, maximize, switch to fullscreen, or move the window between monitors, CrossDesk waits for the video area to settle before updating the resolution. A 1440 × 900 point viewport can use a 2880 × 1800 capture surface on a Retina display. Video quality, codec limits, and bandwidth still affect the stream.
+
+**The remote Mac’s physical displays may temporarily turn off.** CrossDesk first tries an existing mode. On macOS 14 or later, if the aspect ratio does not fit, it can move the desktop to a temporary virtual display. Local input remains available. Headless Macs can use an existing virtual mode or a temporary display for custom sizes. Window matching requires a single controller with no detached display windows. On macOS 13 or if virtual display creation fails, CrossDesk matches the closest available mode. Black bars may remain.
+
+Select a fixed resolution or disconnect to exit window matching. When privacy mode shares the virtual display, resizing can only switch between existing modes. Other sizes keep the current mode. To restore the physical displays, turn off privacy mode before leaving window matching, or disconnect the last controller.
 
 When a Mac controls the primary display of a Windows host that supports virtual display matching, CrossDesk matches the video area inside the session window. After you resize, maximize, or enter fullscreen, CrossDesk waits for the video area to settle before requesting a new size. The video area excludes space occupied by the menu bar, Dock, and title bar.
 
 When creating the virtual display, CrossDesk tries to include the regular, maximized, and fullscreen window sizes. This lets you return to the original window size even when the session opens in fullscreen. While privacy is on, CrossDesk can only switch to sizes the virtual display already supports. If you resize the window to an unsupported size, the current resolution stays in use and black bars may appear. Turn privacy off and resize the window again to request a new match. With privacy off, a new custom size may require recreating the virtual display.
 
-In other cases, automatic matching fits about as much content on the remote desktop as on your primary display. CrossDesk updates the match when you switch the primary display or change its resolution or scaling. Moving the session window to another screen leaves the remote resolution unchanged.
+If the connection does not support window matching, CrossDesk uses the resolution and scaling of your primary display to fit about as much content on the remote desktop. CrossDesk updates the match when you switch the primary display or change its resolution or scaling. Moving the session window to another screen leaves the remote resolution unchanged.
 
 CrossDesk uses the scaled desktop size on macOS. If the Mac controller’s primary display has a camera notch, CrossDesk matches the fullscreen safe area, which can be shorter than the panel’s pixel height. On Windows, CrossDesk accounts for each monitor’s display scaling. For example, a local desktop of 1536 × 960 matches a remote Windows resolution of 1920 × 1200 at 125% scaling if that mode is available. CrossDesk leaves system scaling settings unchanged and assumes 100% scaling when an older Windows host provides no scale information.
 
@@ -328,7 +334,7 @@ CrossDesk uses the scaled desktop size on macOS. If the Mac controller’s prima
 
 Both peers must support this feature. CrossDesk switches automatically only when one controller is using the host’s primary display with no other remote displays open in separate windows. A second controller joining restores the physical displays unless privacy is using the matched virtual display. After switching to the virtual display or restoring the physical displays, CrossDesk tries to bring fully offscreen application windows back into the visible work area. If the driver cannot provide the requested size or capture fails, CrossDesk returns to the physical display and chooses an available mode based on the difference in dimensions and the area of black bars. Some black bars may remain. The menu shows the active remote resolution.
 
-Desktop and native mobile controllers remember each fixed resolution you select and successfully apply per remote device and display. On reconnection, CrossDesk requests that mode again if the display still supports it. On desktop, select **Match local primary display** again to clear the fixed resolution for that display.
+Desktop and native mobile controllers remember each fixed resolution you select and successfully apply per remote device and display. On reconnection, CrossDesk requests that mode again if the display still supports it. On desktop, select **Match window** again to clear the fixed resolution for that display.
 
 #### Desktop streaming bitrates
 

@@ -350,6 +350,8 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         // Backend progress, including the isolated-frame acknowledgement,
         // must continue while we withhold transitional desktop frames.
         if (!from_secure_desktop && owner_.DeferDisplayPublication()) return;
+#elif defined(__APPLE__)
+        if (owner_.mac_follow_.pending) return;
 #endif
 
         if (stream_id.empty()) {

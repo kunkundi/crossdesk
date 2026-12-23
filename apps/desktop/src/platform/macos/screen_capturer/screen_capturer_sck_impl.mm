@@ -261,7 +261,7 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
   void CaptureStopped(SCStream* source, NSError* error);
   void CaptureSuspended(SCStream* source);
   // Called by SckHelper to notify of a newly captured frame. May run on an arbitrary thread.
-  void OnNewCVPixelBuffer(SCStream* source, CVPixelBufferRef pixelBuffer);
+  void OnNewCVPixelBuffer(SCStream* source, CVPixelBufferRef pixelBuffer, uint64_t display_time);
 
  private:
   // Called when starting the capturer or the configuration has changed (either from a
@@ -711,7 +711,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
       logical_index = 0;
     }
 
-    const auto privacy_display = GetMacPrivacyCaptureState().display_off_target;
+    const auto privacy_display = GetMacPrivacyCaptureState().IsolatedTarget();
     if (capturing_privacy_display_ && !privacy_display)
       current_display_ = display_id_map_[logical_index];
     capturing_privacy_display_ = privacy_display != 0;
@@ -1156,7 +1156,7 @@ void ScreenCapturerSckImpl::CaptureSuspended(SCStream* source) {
 }
 
 void ScreenCapturerSckImpl::OnNewCVPixelBuffer(SCStream* source,
-                                              CVPixelBufferRef pixelBuffer) {
+                                              CVPixelBufferRef pixelBuffer, uint64_t display_time) {
   if (!pixelBuffer) {
     return;
   }
@@ -1205,6 +1205,10 @@ void ScreenCapturerSckImpl::OnNewCVPixelBuffer(SCStream* source,
     invalid_stream_id_logged_ = false;
     restarted = !received_frame_ || suspended_since_ != Clock::time_point{};
     received_frame_ = true;
+    if (privacy_ && !configuration_in_flight_ && applied_configuration_ &&
+        width == applied_configuration_.width && height == applied_configuration_.height) {
+      NoteMacViewportFrame(applied_filter_revision_, current_display_, display_time);
+    }
     if (capturing_privacy_display_ && privacy_) {
       const auto state = GetMacPrivacyCaptureState();
       if (state.display_off_target == current_display_ && current_display_ &&
@@ -1369,7 +1373,10 @@ void ScreenCapturerSckImpl::StartOrReconfigureCapturer() {
       return;
   }
   // The sample buffer owns its image for the duration of this callback.
-  _capturer->OnNewCVPixelBuffer(stream, CMSampleBufferGetImageBuffer(sampleBuffer));
+  NSNumber* display_time = (__bridge NSNumber*)CFDictionaryGetValue(
+      attachment, (__bridge CFStringRef)SCStreamFrameInfoDisplayTime);
+  _capturer->OnNewCVPixelBuffer(stream, CMSampleBufferGetImageBuffer(sampleBuffer),
+                                display_time.unsignedLongLongValue);
 }
 
 - (void)releaseCapturer {
