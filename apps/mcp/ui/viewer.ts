@@ -530,8 +530,8 @@ function renderStatus(s: Data) {
     element("empty").hidden = false;
   }
   if (!imageAt && !videoFailed && !videoRetryCount) {
-    text("empty-title", connecting || connected ? t.establishing : lost ? t.ended : t.noDevice);
-    text("empty-description", connecting || connected ? t.waitingForScreen : lost ? t.reconnectHint : t.chooseDevice);
+    text("empty-title", connected ? t.waitingForFirstFrame : connecting ? t.establishing : lost ? t.ended : t.noDevice);
+    text("empty-description", connected ? "" : connecting ? t.waitingForScreen : lost ? t.reconnectHint : t.chooseDevice);
     text("video-state", connecting || connected ? t.waitingForVideo : t.idle);
     element("video-state").dataset.state = "idle";
   }
@@ -769,7 +769,7 @@ async function startPreview() {
     const video = new VideoPlayer(element<HTMLCanvasElement>("frame"), presented,
       failed, element<HTMLCanvasElement>("agent-cursor"), (bytes) => audioPlayer.accept(bytes));
     player = video;
-    video.start(grant.url, grant.ticket, grant.protocol, grant.decoder);
+    video.start(grant.url, grant.ticket, grant.protocol, grant.decoder, videoRetryCount);
   } catch (error) {
     failed(error instanceof Error ? error : new Error("VIDEO_UNAVAILABLE"));
   } finally {

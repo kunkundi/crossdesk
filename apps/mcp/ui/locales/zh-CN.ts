@@ -137,6 +137,7 @@ export const zhCN: typeof en = {
   viewControl: "查看与操作",
   viewOnly: "仅查看",
   establishing: "正在建立远程连接",
+  waitingForFirstFrame: "已连接，正在等待首帧",
   ended: "会话已结束",
   waitingForScreen: "正在等待远端画面，请稍候。",
   reconnectHint: "请重新连接设备。",

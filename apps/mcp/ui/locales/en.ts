@@ -135,6 +135,7 @@ export const en = {
   viewControl: "View and control",
   viewOnly: "View only",
   establishing: "Connecting to remote computer",
+  waitingForFirstFrame: "Connected. Waiting for the first frame…",
   ended: "Session ended",
   waitingForScreen: "Waiting for the remote screen…",
   reconnectHint: "Reconnect to the device.",

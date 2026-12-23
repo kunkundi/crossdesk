@@ -137,6 +137,7 @@ export const vi: typeof en = {
   viewControl: "Xem và điều khiển",
   viewOnly: "Chỉ xem",
   establishing: "Đang kết nối với máy tính từ xa",
+  waitingForFirstFrame: "Đã kết nối. Đang chờ khung hình đầu tiên…",
   ended: "Phiên đã kết thúc",
   waitingForScreen: "Đang chờ hình ảnh từ máy từ xa…",
   reconnectHint: "Hãy kết nối lại với thiết bị.",

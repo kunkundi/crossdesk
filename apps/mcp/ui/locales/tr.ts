@@ -137,6 +137,7 @@ export const tr: typeof en = {
   viewControl: "Görüntüleme ve denetim",
   viewOnly: "Yalnızca görüntüleme",
   establishing: "Uzak bilgisayara bağlanılıyor",
+  waitingForFirstFrame: "Bağlandı. İlk kare bekleniyor…",
   ended: "Oturum sona erdi",
   waitingForScreen: "Uzak ekran bekleniyor…",
   reconnectHint: "Cihaza yeniden bağlanın.",

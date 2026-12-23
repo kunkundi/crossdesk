@@ -137,6 +137,7 @@ export const ru: typeof en = {
   viewControl: "Просмотр и управление",
   viewOnly: "Только просмотр",
   establishing: "Подключение к удалённому компьютеру",
+  waitingForFirstFrame: "Подключено. Ожидание первого кадра…",
   ended: "Сеанс завершён",
   waitingForScreen: "Ожидание изображения с удалённого экрана…",
   reconnectHint: "Подключитесь к устройству заново.",

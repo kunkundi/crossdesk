@@ -137,6 +137,7 @@ export const ja: typeof en = {
   viewControl: "表示と操作",
   viewOnly: "表示のみ",
   establishing: "リモートコンピューターに接続中",
+  waitingForFirstFrame: "接続済みです。最初のフレームを待っています…",
   ended: "セッションが終了しました",
   waitingForScreen: "リモート画面の表示を待っています…",
   reconnectHint: "デバイスに再接続してください。",

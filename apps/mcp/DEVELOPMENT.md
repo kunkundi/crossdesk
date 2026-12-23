@@ -460,6 +460,10 @@ macOS 使用 AX，需要系统辅助功能权限。Windows 使用 UI Automation�
 
 `video.decoder` 默认 `auto`：优先使用可用硬件解码器，不支持时使用软件。`software` 禁用本程序的硬件选择与硬件回退。浏览器路径使用 WebCodecs 的 `prefer-hardware` / `prefer-software`；这些值是浏览器 API 的偏好，浏览器可以忽略，不能据此宣称已确认物理硬件或软件后端。原生路径由 MiniRTC 的解码器工厂选择，本机 macOS 使用 VideoToolbox 或 OpenH264；其他平台使用 MiniRTC 已支持的后端。状态中的 `native_video_decoder` 返回 MiniRTC 报告的后端名称（统计可用前为空），不代表浏览器后端。
 
+浏览器面板订阅视频后，若 10 秒内没有绘制首帧，会保留远端会话，分别等待至少 1 秒和 2 秒后重新订阅，最多重试两次。`browser` 路径下的 `auto` 在重试时先请求 `prefer-software`，浏览器不支持该配置或解码报错时再尝试 `prefer-hardware`。手动重新加载画面或切换会话、显示器代际后，重新按原配置启动。显式选择的 `software` 和 `minirtc` 路径的解码设置保持不变。
+
+在浏览器控制台启用调试级别日志，筛选 `CrossDesk first frame` 可查看每次订阅首次绘制或超时的记录。`attempt` 从 1 开始，`preference` 表示浏览器解码偏好。`keyframeMs`、`decoderOutputMs`、`drawMs` 分别记录从开始连接视频 WebSocket 到收到可用关键帧、WebCodecs 首次输出、画布首次绘制的毫秒数。未到达或不适用的阶段显示 `null`，例如 NV12 路径只记录绘制耗时。
+
 在 `~/.config/crossdesk/mcp/devices.json` 的根对象中加入：
 
 ```json
