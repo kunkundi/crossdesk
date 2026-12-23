@@ -71,6 +71,8 @@ public:
 
   int InitializeScreenCapturer();
   int EnsureCaptureReady();
+  // The X11 desktop can have fewer active outputs than the greeter negotiated.
+  size_t DisplayStreamCount() const { return registered_display_stream_count_.load(); }
   int StartScreenCapturer();
   int StopScreenCapturer();
   bool ReleaseRemoteMouseButtons();
@@ -188,7 +190,7 @@ private:
   bool ShouldSendCapturedFrame(std::chrono::steady_clock::time_point now,
                                int fps);
   bool ShouldCaptureCursor() const;
-  bool SyncDisplayInfo();
+  std::vector<DisplayInfo> SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers);
   std::vector<std::string> DisplayViewers(int slot, std::optional<bool> separate_cursor = {}) const;

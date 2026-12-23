@@ -29,6 +29,7 @@
 #include "../../../../libs/controller/include/mobile_game_layout.h"
 #include "../../../../libs/controller/include/mobile_keyboard_mapping.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
+#include "../../../../libs/controller/include/mobile_focus_tap.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_wake.h"
 #include "../../../../libs/controller/include/mobile_windows_unlock.h"
@@ -574,6 +575,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }  // namespace
 
 @implementation CrossDeskRTCBridge {
+  crossdesk::mobile_controller::MobileFocusTap _focusTap;  // Main thread.
   std::unique_ptr<RTCState> _state;
   dispatch_queue_t _rtcQueue;
   dispatch_queue_t _audioQueue;
@@ -1084,6 +1086,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)disconnect {
+  _supportsTextFocus = NO;
+  _focusTap.Reset();
   _controllerGenerationCounter.fetch_add(1);
   _activeControllerGeneration.store(0);
   dispatch_async(_rtcQueue, ^{
@@ -1148,7 +1152,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display {
+- (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display
+             focusRequest:(uint32_t)request {
   if (self.viewOnly) return;
   RemoteAction frame{};
   frame.type = ControlType::touch_frame;
@@ -1161,14 +1166,20 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       contact.pen = crossdesk::PenSample{point[4].floatValue, point[5].intValue, point[6].intValue, point[7].intValue};
     frame.contacts.push_back(contact);
   }
+  _focusTap.Observe(frame, request);
   [self sendMessage:frame.to_json() reliable:YES stream:kMouseStream];
 }
 
 - (void)sendPointerAtX:(float)x
                      y:(float)y
-                action:(CrossDeskPointerAction)action {
+                action:(CrossDeskPointerAction)action
+          focusRequest:(uint32_t)request {
   if (self.viewOnly) return;
-  const std::string message = MouseJSON(x, y, 0, static_cast<MouseFlag>(action));
+  RemoteAction pointer{};
+  pointer.type = ControlType::mouse;
+  pointer.m = {std::clamp(x, 0.0f, 1.0f), std::clamp(y, 0.0f, 1.0f), 0, static_cast<MouseFlag>(action)};
+  _focusTap.Observe(pointer, request);
+  const std::string message = pointer.to_json();
   // Keep movement, button transitions, and scrolling ordered on the reliable
   // mouse stream.
 #if DEBUG
@@ -1284,8 +1295,14 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   [self sendMessage:action.to_json() reliable:YES stream:kKeyboardStream];
 }
 
+- (void)followDisplay:(NSInteger)displayIndex {
+  if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
+  [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
+  [self requestKeyFrame];
+}
+
 - (void)switchToDisplay:(NSInteger)displayIndex {
-  if (displayIndex < 0 || displayIndex >= 8) return;
+  if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
   [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
   RemoteAction action{};
   action.type = ControlType::display_id;
@@ -2305,6 +2322,20 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       });
       return;
     }
+    if (action.type == ControlType::text_focus) {
+      const auto state = action.focus_state;
+      if (state != crossdesk::TextFocusState::editable && state != crossdesk::TextFocusState::not_editable) return;
+      const auto request = action.focus_request;
+      const auto display = action.focus_display;
+      DispatchMain(^{
+        if (![self isControllerGenerationActive:generation] || self.viewOnly) return;
+        id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+        if ([delegate respondsToSelector:@selector(rtcBridge:textFocusRequest:display:editable:)])
+          [delegate rtcBridge:self textFocusRequest:request display:display
+                     editable:state == crossdesk::TextFocusState::editable];
+      });
+      return;
+    }
     if (action.type == ControlType::disconnect_lock_result) {
       [self notifyDisconnectLockResult:action.lock_request_id accepted:action.lock_accepted generation:generation];
       return;
@@ -2341,8 +2372,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const auto wake = crossdesk::mobile_controller::MobileWake::Offer(std::string_view(data, size));
     NSData *wakeOffer = wake.empty() ? nil : [NSData dataWithBytes:wake.data() length:wake.size()];
     const BOOL supports_video_settings = action.i.supports_video_settings;
+    const NSInteger activeDisplay = action.fixed_display.value_or(action.active_display.value_or(-1));
+    const BOOL displayFixed = action.fixed_display.has_value();
+    const NSInteger captureEpoch = action.capture_epoch ? NSInteger(*action.capture_epoch) : -1;
     const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
+    const BOOL supports_focus = action.i.supports_text_focus;
     NSNumber *ime_keys = action.prefers_ime_keys ? @(*action.prefers_ime_keys) : nil;
     const BOOL supports_microphone = action.i.supports_microphone;
     const BOOL supports_pen = action.i.supports_native_pen;
@@ -2391,11 +2426,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     DispatchMain(^{
       if (![self isControllerGenerationActive:generation]) return;
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+      self->_supportsTextFocus = supports_focus;
       if (wakeOffer && [delegate respondsToSelector:@selector(rtcBridge:didReceiveWakeOffer:)])
         [delegate rtcBridge:self didReceiveWakeOffer:wakeOffer];
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:
+                                  displaySizes:activeDisplay:displayFixed:captureEpoch:
+                                  supportsVideoSettings:supportsHighFrameRate:
                                   supportsTextInput:prefersImeKeys:supportsRelativeMouse:
                                   supportsPreciseWheel:supportsNativeTouch:supportsNativePen:supportsMicrophone:
                                   lockOnDisconnect:otherControllersConnected:)]) {
@@ -2405,6 +2442,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                       platform:platform
                   displayNames:display_names
                   displaySizes:display_sizes
+                 activeDisplay:activeDisplay
+                  displayFixed:displayFixed
+                  captureEpoch:captureEpoch
          supportsVideoSettings:supports_video_settings
          supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input

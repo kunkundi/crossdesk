@@ -646,6 +646,14 @@ void ScreenCapturerDxgi::CaptureLoop() {
     retrying = false;
     return true;
   };
+  const auto queue_cached_desktop = [&](bool cursor_refresh) {
+    if (!QueueReadback(gpu_frames_->CleanDesktop(), cached_cursor.already_embedded,
+                       cursor_refresh))
+      return false;
+    cached_gpu.Reset();
+    cached_frame_valid = false;
+    return true;
+  };
   auto cursor_revision = SharedDxgiCursorState().CursorVisibilityRevision();
   while (running_) {
     ApplyMonitorSwitch();
@@ -739,6 +747,22 @@ void ScreenCapturerDxgi::CaptureLoop() {
               ? ReadHdrWhiteScale(outputs_[selected].Get()) : 0;
       const bool was_hdr = lost_output ? lost_output->hdr : hdr_white_scale_ > 0;
       const bool hdr_changed = was_hdr != (white_scale > 0);
+      // A static desktop may never present again after DuplicateOutput.
+      // On a healthy, unchanged output keep the pending/valid CPU frame or
+      // queue the last clean BGRA image before retiring the NV12 pool.
+      const bool same_desktop = duplication_ && !changed && !refresh &&
+                                white_scale == hdr_white_scale_;
+      if (recover_frames && SUCCEEDED(device_status) && same_desktop &&
+          (pending_readbacks_ || (cached_frame_valid && cached_monitor == selected)) &&
+          (!cached_gpu || queue_cached_desktop(false))) {
+        cpu_readback_monitors_.insert(selected);
+        gpu_frames_.reset();
+        wmf_demand_.Reset();
+        final_refresh_pending = true;
+        LOG_WARN("DXGI: switching output {} to CPU readback without rebuilding", selected);
+        if (callback_) callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
+        continue;
+      }
       if (changed || refresh || hdr_changed || recover_frames ||
           (!duplication_ && RequestedFallback() == ScreenCaptureMethod::Auto)) {
         cached_frame_valid = false;
@@ -862,11 +886,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       if (!redraw && !refresh_pointer && !need_cpu && std::chrono::steady_clock::now() - last_delivery < interval)
         return false;
       if (cached_gpu && ((redraw && cursor.draw) || need_cpu)) {
-        if (!QueueReadback(gpu_frames_->CleanDesktop(), cached_cursor.already_embedded,
-                           redraw || refresh_pointer)) return false;
-        cached_gpu.Reset();
-        cached_frame_valid = false;
-        return drain_readback();
+        return queue_cached_desktop(redraw || refresh_pointer) && drain_readback();
       }
       bool embedded = cached_cursor_embedded;
       if (!cached_gpu && (redraw || (cursor.draw && !embedded))) {

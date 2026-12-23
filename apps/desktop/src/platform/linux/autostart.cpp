@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string_view>
 
 namespace crossdesk::platform {
 namespace {
@@ -22,7 +23,7 @@ constexpr const char* kLoginOwner =
     "/etc/systemd/system/crossdesk-x11-profile@.service.d/owner.conf";
 
 std::string LoginCommand(const std::string& executable) {
-  std::string command = "Exec=\"";
+  std::string command = "\"";
   for (char c : executable) {
     // Desktop files unescape string values before parsing quoted Exec arguments.
     switch (c) {
@@ -93,7 +94,7 @@ bool EnableAutostart(const std::string& app_name,
 
   return WriteDesktopEntry(path,
       "[Desktop Entry]\n"
-      "Type=Application\n" + LoginCommand(executable_path) + "\n"
+      "Type=Application\nExec=" + LoginCommand(executable_path) + "\n"
       "Hidden=false\n"
       "NoDisplay=false\n"
       "X-GNOME-Autostart-enabled=true\n"
@@ -102,46 +103,76 @@ bool EnableAutostart(const std::string& app_name,
       "Name=" + app_name + "\n");
 }
 
-bool MigrateLegacyAutostart(const std::string& app_name) {
-  const auto launcher = GetAutostartExecutablePath();
-  if (launcher.empty()) return false;
-  const std::filesystem::path path = AutostartPath(app_name);
+bool AutostartEntry::Read(const std::string& app_name) {
+  *this = {};
+  const auto path = AutostartPath(app_name);
   if (path.empty()) return false;
   std::error_code error;
-  const bool exists = std::filesystem::exists(path, error);
-  if (error) return false;
-  if (!exists) return true;
-  if (!std::filesystem::is_regular_file(path, error) || error) return false;
-
+  if (!std::filesystem::exists(path, error)) return !error;
+  if (!std::filesystem::is_regular_file(path, error)) return false;
   std::ifstream file(path);
-  if (!file.is_open()) return false;
-  std::string contents((std::istreambuf_iterator<char>(file)), {});
+  if (!file) return false;
+  contents_.emplace(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
   if (file.bad()) return false;
-  file.close();
 
-  bool desktop_entry = false;
-  for (size_t start = 0; start < contents.size();) {
-    const size_t newline = contents.find('\n', start);
-    const size_t end = newline == std::string::npos ? contents.size() : newline;
-    size_t line_end = end;
-    if (line_end > start && contents[line_end - 1] == '\r') --line_end;
-    const std::string line = contents.substr(start, line_end - start);
-    if (!line.empty() && line.front() == '[')
-      desktop_entry = line == "[Desktop Entry]";
-    if (desktop_entry && line.rfind("Exec=", 0) == 0) {
-      const std::string command = "Exec=" + launcher;
-      const std::string marked = LoginCommand(launcher);
-      if (line == marked) return true;
-      if (line == command ||
-          (launcher == kInstalledLauncher && line == std::string("Exec=") + kInstalledExecutable)) {
-        // Preserve Hidden, desktop restrictions and all other user settings.
-        contents.replace(start, line_end - start, marked);
-        return WriteDesktopEntry(path, contents);
-      }
+  // Parse once for the settings toggle, upgrade and login eligibility.
+  // Keep offsets into the original file to preserve comments and line endings.
+  const auto trim = [](std::string_view value) {
+    const auto start = value.find_first_not_of(" \t\r");
+    if (start == value.npos) return std::string_view{};
+    return value.substr(start, value.find_last_not_of(" \t\r") - start + 1);
+  };
+  bool section = false;
+  std::string_view rest = *contents_;
+  while (!rest.empty()) {
+    const auto end = rest.find('\n');
+    const auto line = trim(rest.substr(0, end));
+    rest.remove_prefix(end == rest.npos ? rest.size() : end + 1);
+    if (!line.empty() && line.front() == '[') section = line == "[Desktop Entry]";
+    if (!section) continue;
+    const auto equals = line.find('=');
+    if (equals == line.npos) continue;
+    const auto key = trim(line.substr(0, equals));
+    const auto value = trim(line.substr(equals + 1));
+    if ((key == "Hidden" && value == "true") ||
+        (key == "X-GNOME-Autostart-enabled" && value == "false")) disabled_ = true;
+    if (key != "Exec") continue;
+    if (exec_size_ || value.empty()) {
+      exec_size_ = 0;  // Never activate or rewrite an ambiguous entry.
+      return true;
     }
-    start = end == contents.size() ? end : end + 1;
+    exec_start_ = value.data() - contents_->data();
+    exec_size_ = value.size();
   }
-  return true;  // Leave custom commands and other installations alone.
+  return true;
+}
+
+bool AutostartEntry::Enabled(bool require_installed) const {
+  if (disabled_ || !exec_size_) return false;
+  return !require_installed ||
+         contents_->compare(exec_start_, exec_size_, LoginCommand(kInstalledLauncher)) == 0;
+}
+
+bool AutostartEntry::Restore(const std::string& app_name) const {
+  return contents_ ? WriteDesktopEntry(AutostartPath(app_name), *contents_)
+                   : DisableAutostart(app_name);
+}
+
+bool AutostartEntry::Migrate(const std::string& app_name, bool restore_missing) const {
+  const auto launcher = GetAutostartExecutablePath();
+  if (launcher.empty()) return false;
+  if (!contents_) return !restore_missing || EnableAutostart(app_name, launcher);
+  const auto command = std::string_view(*contents_).substr(exec_start_, exec_size_);
+  if (command != launcher && !(launcher == kInstalledLauncher && command == kInstalledExecutable))
+    return true;  // Keep custom commands and entries from other installations.
+  auto migrated = *contents_;
+  migrated.replace(exec_start_, exec_size_, LoginCommand(launcher));
+  return WriteDesktopEntry(AutostartPath(app_name), migrated);
+}
+
+bool MigrateLegacyAutostart(const std::string& app_name) {
+  AutostartEntry entry;
+  return entry.Read(app_name) && entry.Migrate(app_name);
 }
 
 bool DisableAutostart(const std::string& app_name) {
@@ -152,25 +183,14 @@ bool DisableAutostart(const std::string& app_name) {
 }
 
 bool IsAutostartEnabled(const std::string& app_name) {
-  const std::filesystem::path path = AutostartPath(app_name);
-  return !path.empty() && std::filesystem::is_regular_file(path);
+  AutostartEntry entry;
+  return entry.Read(app_name) && entry.Enabled();
 }
 
 bool InstalledLoginAutostart() {
-  if (GetAutostartExecutablePath() != kInstalledLauncher) return false;
-  std::ifstream file(AutostartPath("CrossDesk"));
-  bool section = false, found = false;
-  for (std::string line; std::getline(file, line);) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    if (!line.empty() && line.front() == '[') section = line == "[Desktop Entry]";
-    if (!section) continue;
-    if (line == "Hidden=true" || line == "X-GNOME-Autostart-enabled=false") return false;
-    if (line.rfind("Exec=", 0) == 0) {
-      if (found || line != LoginCommand(kInstalledLauncher)) return false;
-      found = true;
-    }
-  }
-  return found && !file.bad();
+  AutostartEntry entry;
+  return GetAutostartExecutablePath() == kInstalledLauncher && entry.Read("CrossDesk") &&
+         entry.Enabled(/*require_installed=*/true);
 }
 
 bool SupportsX11LoginAutostart() {

@@ -18,7 +18,7 @@ void ControllerSession::Audio(const char *data, size_t size, const char *, size_
     ++session.audio_dropped_;
   }
   AudioFrame frame;
-  frame.generation = session.callback_generation_;
+  frame.generation = session.generation_;
   frame.sequence = ++session.audio_sequence_;
   frame.pcm.assign(data, data + size);
   session.audio_bytes_ += size;

@@ -150,6 +150,8 @@ try {
   // Include the shared path resolver so CLI-only builds use the same cache.
   for (const entry of ['apps/cli', 'apps/desktop/xmake',
                        'apps/desktop/src/path_manager', 'apps/desktop/src/common/filesystem_utf8.h',
+                       'apps/desktop/src/common/private_file.h', 'apps/desktop/src/common/private_file.cpp',
+                       'apps/desktop/src/network/lan', 'libs/controller/mobile_direct.lua',
                        'apps/desktop/src/platform/path_backend.h',
                        ...['windows', 'macos', 'linux'].map(os => `apps/desktop/src/platform/${os}/path_backend.cpp`),
                        'libs/controller/include',

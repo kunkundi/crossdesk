@@ -143,7 +143,7 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
   std::erase_if(requested, [&](const auto& request) {
     const int slot = request.first.slot;
     return slot < 0 || size_t(slot) >= displays.size() ||
-           size_t(slot) >= registered_display_stream_count_.load() ||
+           size_t(slot) >= DisplayStreamCount() ||
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
   // The last viewer of the primary output may have disconnected or closed
@@ -269,6 +269,9 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
           !owner_.preview_subscriptions_.ShouldSend(id, std::chrono::steady_clock::now(), wire_stream))
         continue;
+#ifndef __OHOS__
+      owner_.OfferCaretFrame(id, key.slot, frame);
+#endif
       owner_.WithController(id, [&](MiniRtcPeerPtr* peer, const std::string& wire) {
         frame.captured_timestamp = MiniRtcGetSystemTimeMicros(peer);
         return PeerSendVideoFrameToPeer(peer, &frame, wire_stream.c_str(), wire.data(), wire.size());

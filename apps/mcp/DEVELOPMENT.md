@@ -130,7 +130,7 @@ npm install /absolute/path/chunkdash-crossdesk-cli-darwin-arm64-0.2.0.tgz
 ## 用户连接流程
 
 1. 对 Agent 说“打开 CrossDesk”。`crossdesk_open` 创建 `view_id`，返回面板选择和等待用户状态。
-2. 在面板选择已保存设备，或输入 9 位设备 ID；密码填写在面板里。可选择仅查看或允许 Agent 控制。
+2. 在面板选择已保存设备，或选择设备 ID 或 IP 直连并输入对应密码。可选择仅查看或允许 Agent 控制。
 3. “保存设备”“记住密码”“允许以后自动连接”分别控制设备簿、系统凭据库、持久权限。后两项要求保存设备，默认均关闭。保存密码不自动授予控制权限。
 4. 有待执行的远程任务时，Agent 在打开面板后立即调用 `crossdesk_get_session({view_id, wait_ms: 25000})` 等待连接。连接就绪后，工具直接返回会话 ID 和权限状态，Agent 继续任务；用户无需回到对话发送连接确认，也无需点击继续按钮。浏览器和 Apps 面板使用同一流程。
 5. Agent 获取独立截图，用截图的 `observation_id` 和图像坐标提交动作。面板预览不消耗模型截图序列。
@@ -264,7 +264,9 @@ crossdesk-mcp setup
 }
 ```
 
-授权范围和可用凭据缺一不可。模型不能提供任意 `device_id` 绕过面板确认；模型侧 `crossdesk_connect` 仅接受已授权设备别名。不要把密码发给 Agent，也不要把包含密码的命令行写进宿主配置。
+没有 `transport` 的旧设备按 ID 模式读取，凭据库账号保持不变。直连设备使用 `"transport": "lan"` 和 `"endpoint": "192.168.1.50:52888"`，省略 `device_id`、`server` 和 `port`。面板使用原生 `parse_endpoint` 的结果保存地址，同一地址共用连接锁。域名设备还需保存 `expected_key`，其值为已确认会话的 64 位小写十六进制公钥指纹。建议在面板完成首次授权。
+
+授权范围和可用凭据缺一不可。模型不能提供任意 `device_id` 或 `endpoint` 绕过面板确认；模型侧 `crossdesk_connect` 仅接受已授权设备别名。不要把密码发给 Agent，也不要把包含密码的命令行写进宿主配置。
 
 Apps 依赖宿主遵守 app-only 工具可见性和 `_meta` 的模型不可见约定；服务另检查每个视图的随机 UI 能力令牌和 generation。app-only 标记本身不是可信身份凭据。能够读取同用户进程/文件或执行任意本机代码的 Agent 不受此边界隔离。
 
@@ -457,6 +459,10 @@ macOS 使用 AX，需要系统辅助功能权限。Windows 使用 UI Automation�
 | `minirtc` | MiniRTC 解码 → 紧凑 NV12 原始帧 → 浏览器 VideoFrame / canvas；浏览器不再解码 H.264 |
 
 `video.decoder` 默认 `auto`：优先使用可用硬件解码器，不支持时使用软件。`software` 禁用本程序的硬件选择与硬件回退。浏览器路径使用 WebCodecs 的 `prefer-hardware` / `prefer-software`；这些值是浏览器 API 的偏好，浏览器可以忽略，不能据此宣称已确认物理硬件或软件后端。原生路径由 MiniRTC 的解码器工厂选择，本机 macOS 使用 VideoToolbox 或 OpenH264；其他平台使用 MiniRTC 已支持的后端。状态中的 `native_video_decoder` 返回 MiniRTC 报告的后端名称（统计可用前为空），不代表浏览器后端。
+
+浏览器面板订阅视频后，若 10 秒内没有绘制首帧，会保留远端会话，分别等待至少 1 秒和 2 秒后重新订阅，最多重试两次。`browser` 路径下的 `auto` 在重试时先请求 `prefer-software`，浏览器不支持该配置或解码报错时再尝试 `prefer-hardware`。手动重新加载画面或切换会话、显示器代际后，重新按原配置启动。显式选择的 `software` 和 `minirtc` 路径的解码设置保持不变。
+
+在浏览器控制台启用调试级别日志，筛选 `CrossDesk first frame` 可查看每次订阅首次绘制或超时的记录。`attempt` 从 1 开始，`preference` 表示浏览器解码偏好。`keyframeMs`、`decoderOutputMs`、`drawMs` 分别记录从开始连接视频 WebSocket 到收到可用关键帧、WebCodecs 首次输出、画布首次绘制的毫秒数。未到达或不适用的阶段显示 `null`，例如 NV12 路径只记录绘制耗时。
 
 在 `~/.config/crossdesk/mcp/devices.json` 的根对象中加入：
 

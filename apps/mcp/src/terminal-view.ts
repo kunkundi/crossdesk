@@ -33,7 +33,7 @@ async function connect(client: TerminalClient) {
     const status = await client.call("status");
     process.stdout.write(`CrossDesk MCP · ${t.viewer}\n`);
     for (const d of devices)
-      process.stdout.write(`${d.device_alias} (${d.device_id})\n`);
+      process.stdout.write(`${d.device_alias} (${d.transport === "lan" ? `IP ${d.endpoint}` : d.device_id})\n`);
     const selected = (await ask(t.device, status.device_alias ?? undefined)) || status.device_alias;
     const device = devices.find((d: Data) => d.device_alias === selected);
     const args: Data = device ? { device_alias: selected } : {

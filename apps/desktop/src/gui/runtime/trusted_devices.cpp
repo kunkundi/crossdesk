@@ -158,21 +158,11 @@ TrustedDevices::TrustedDevices(const std::filesystem::path& directory,
   }
 }
 
-TrustedDevices::TrustedDevices(std::string public_key, const std::vector<Device>& devices,
-                               LoginSigner signer)
-    : public_key_(std::move(public_key)), login_signer_(std::move(signer)),
-      devices_(CheckedDevices(devices)) {
-  Require(IsHex(public_key_, 32) && login_signer_);
-}
-
 std::string TrustedDevices::SignLogin(const std::string& device_id, const std::string& nonce) const {
   if (!IsHex(nonce, 32)) return {};
   const auto transcript = nlohmann::json::array(
       {"crossdesk.device-login.v1", device_id, public_key_, nonce}).dump();
-  if (!login_signer_) return Sign(transcript);
-  const auto signature = login_signer_(device_id, nonce);
-  if (!VerifySignature(public_key_, transcript, signature)) return {};
-  return signature;
+  return Sign(transcript);
 }
 
 std::string TrustedDevices::Fingerprint(const std::string& public_key) {

@@ -37,6 +37,10 @@ export class VideoPlayer {
   private pumping = false;
   private keyRequested = 0;
   private firstFrame?: ReturnType<typeof setTimeout>;
+  private startedAt = 0;
+  private attempt = 1;
+  private keyframeMs?: number;
+  private decoderOutputMs?: number;
   private keyRetry?: ReturnType<typeof setTimeout>;
   private latest?: VideoFrame;
   private drawing = 0;
@@ -45,8 +49,8 @@ export class VideoPlayer {
   private sampledAt = performance.now();
   private fps = 0;
   private raw = false;
-  private software = false;
-  private automatic = true;
+  private preference: HardwareAcceleration = "prefer-hardware";
+  private fallback?: HardwareAcceleration;
   private cursor?: Cursor;
   private cursorDrawn = "";
   private cursorHeading = -Math.PI * 3 / 4;
@@ -73,12 +77,18 @@ export class VideoPlayer {
     }
   }
 
-  start(url: string, ticket: string, protocol = "h264-annexb/1", decoder = "auto") {
+  start(url: string, ticket: string, protocol = "h264-annexb/1", decoder = "auto", firstFrameRetries = 0) {
     if (!["h264-annexb/1", "nv12/1"].includes(protocol) ||
         !["auto", "software"].includes(decoder)) throw new Error("VIDEO_INVALID");
     this.raw = protocol === "nv12/1";
-    this.automatic = decoder === "auto";
-    this.software = !this.automatic;
+    this.attempt = firstFrameRetries + 1;
+    if (!this.raw) {
+      // A supported decoder can accept frames without producing output.
+      // Retry with the opposite preference, allowing one fallback in auto mode.
+      if (decoder === "software" || firstFrameRetries > 0) this.preference = "prefer-software";
+      if (decoder === "auto")
+        this.fallback = this.preference === "prefer-hardware" ? "prefer-software" : "prefer-hardware";
+    }
     if (typeof VideoFrame === "undefined" || (!this.raw && typeof VideoDecoder === "undefined"))
       throw new Error("VIDEO_UNSUPPORTED");
     if (!/^ws:\/\/127\.0\.0\.1:\d+\/api\/video$/.test(url)) throw new Error("VIDEO_INVALID");
@@ -90,6 +100,7 @@ export class VideoPlayer {
     };
     document.addEventListener("securitypolicyviolation", this.policyListener);
     let socket: WebSocket;
+    this.startedAt = performance.now();
     try { socket = this.socket = new WebSocket(url); }
     catch (error) {
       this.fail(new Error(error instanceof DOMException && error.name === "SecurityError"
@@ -102,7 +113,10 @@ export class VideoPlayer {
     socket.onerror = socket.onclose = () => {
       if (!this.stopped) this.socketError ??= setTimeout(() => this.fail(new Error("VIDEO_UNAVAILABLE")), 0);
     };
-    this.firstFrame = setTimeout(() => this.fail(new Error("VIDEO_FIRST_FRAME_TIMEOUT")), 10000);
+    this.firstFrame = setTimeout(() => {
+      this.reportFirstFrame("timeout");
+      this.fail(new Error("VIDEO_FIRST_FRAME_TIMEOUT"));
+    }, 10000);
     if (!this.raw) {
       const retry = (delay: number) => {
         this.keyRetry = setTimeout(() => {
@@ -157,6 +171,22 @@ export class VideoPlayer {
       void this.pump();
     };
   }
+  private elapsedMs() { return Math.round(performance.now() - this.startedAt); }
+  private reportFirstFrame(result: "drawn" | "timeout") {
+    // Embedded browser logs may collapse object arguments to "Object".
+    console.debug("CrossDesk first frame", JSON.stringify({
+      attempt: this.attempt, result, protocol: this.raw ? "nv12/1" : "h264-annexb/1",
+      preference: this.raw ? null : this.preference,
+      keyframeMs: this.keyframeMs ?? null, decoderOutputMs: this.decoderOutputMs ?? null,
+      drawMs: result === "drawn" ? this.elapsedMs() : null,
+    }));
+  }
+  private useFallback() {
+    if (!this.fallback) return false;
+    this.preference = this.fallback;
+    this.fallback = undefined;
+    return true;
+  }
   private requestKey() {
     if (this.raw) return;
     if (Date.now() - this.keyRequested < 1000 || this.socket?.readyState !== WebSocket.OPEN) return;
@@ -205,13 +235,13 @@ export class VideoPlayer {
         if (key) {
           const { codec, signature } = parameters(data);
           if (!codec) { this.waitingKey = true; this.requestKey(); continue; }
+          this.keyframeMs ??= this.elapsedMs();
           if (!this.decoder || this.waitingKey || signature !== this.signature) {
             const config: VideoDecoderConfig = { codec, optimizeForLatency: true,
-              hardwareAcceleration: this.software ? "prefer-software" : "prefer-hardware" };
+              hardwareAcceleration: this.preference };
             if (!(await VideoDecoder.isConfigSupported(config)).supported) {
-              if (this.software) throw new Error("VIDEO_UNSUPPORTED");
-              this.software = true;
-              config.hardwareAcceleration = "prefer-software";
+              if (!this.useFallback()) throw new Error("VIDEO_UNSUPPORTED");
+              config.hardwareAcceleration = this.preference;
               if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error("VIDEO_UNSUPPORTED");
             }
             if (this.stopped) break;
@@ -219,16 +249,16 @@ export class VideoPlayer {
             const decoder = new VideoDecoder({
               output: (frame) => {
                 if (this.stopped || this.decoder !== decoder) { frame.close(); return; }
+                this.decoderOutputMs ??= this.elapsedMs();
                 this.present(frame);
               },
               error: () => {
                 if (this.stopped || this.decoder !== decoder) return;
                 this.decoder = undefined;
-                if (this.software || !this.automatic) {
+                if (!this.useFallback()) {
                   this.fail(new Error("VIDEO_UNAVAILABLE"));
                   return;
                 }
-                this.software = true;
                 this.waitingKey = true;
                 this.requestKey();
               },
@@ -270,7 +300,10 @@ export class VideoPlayer {
         this.canvas.height = height;
       }
       this.canvas.getContext("2d", { alpha: false })!.drawImage(frame, 0, 0);
-      clearTimeout(this.firstFrame);
+      if (!this.count) {
+        clearTimeout(this.firstFrame);
+        this.reportFirstFrame("drawn");
+      }
       this.count++;
       this.drawCursor();
       this.samples++;

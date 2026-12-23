@@ -9,6 +9,7 @@ import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
+  autoKeyboard?: boolean;
   swapMacCtrlCmd?: boolean;
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
   fixedPicture: boolean;

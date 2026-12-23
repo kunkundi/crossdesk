@@ -104,7 +104,7 @@ void GuiRuntime::PollVbCableSetup() {
     id = pending->controller;
     if (!source || ControllerEvents(id) != source || !IsAuthorizedController(id)) return;
     reply = {pending->request, MicrophoneState::unavailable};
-    if (vb_cable_state_ == VbCableSetup::ready && virtual_microphone_.Open()) {
+    if (vb_cable_state_ == VbCableSetup::ready && virtual_microphone_.Open(reply.request_id)) {
       incoming_microphone_controller_ = id;
       incoming_microphone_request_ = reply.request_id;
       reply.state = MicrophoneState::ready;
@@ -114,12 +114,29 @@ void GuiRuntime::PollVbCableSetup() {
 }
 #endif
 
+MicrophoneInputStatus GuiRuntime::UpdateMicrophoneDefaults() {
+  // The outgoing capture follows the system default. Never redirect it into
+  // our incoming stream (self-connect or a second, simultaneous session).
+  const bool enabled = !stopping_ && !microphone_target_ && config_center_ &&
+                       config_center_->AutoSwitchMicrophoneInput();
+#if defined(_WIN32) || defined(__APPLE__)
+  return session_microphone_defaults_.SetSharing(
+      enabled ? virtual_microphone_.ReceivingGeneration() : 0);
+#elif defined(__linux__) && !defined(__OHOS__)
+  return virtual_microphone_.UpdateDefaultInput(enabled);
+#else
+  return MicrophoneInputStatus::ready;
+#endif
+}
+
 void GuiRuntime::TickMicrophone() {
 #ifdef _WIN32
   PollVbCableSetup();
-  // Apply incoming audio changes on the UI thread, including on host-only sessions.
-  session_microphone_defaults_.SetSharing(virtual_microphone_.IsReceiving());
 #endif
+  // Host-only sessions have no microphone_target_.
+  const auto input = UpdateMicrophoneDefaults();
+  if (input == MicrophoneInputStatus::disconnected) HandleMicrophoneDeviceRemoved(0);
+  microphone_input_failed_ = input == MicrophoneInputStatus::failed;
   const auto session = microphone_target_;
   if (!session) return;
   using Ui = RemoteSession::MicrophoneUi;
@@ -129,6 +146,20 @@ void GuiRuntime::TickMicrophone() {
     return;
   }
 
+  if (!microphone_capture_started_) {
+    // Keep the ready reply until restoration or device cleanup finishes.
+    if (input == MicrophoneInputStatus::pending || input == MicrophoneInputStatus::disconnected) {
+      if (std::chrono::steady_clock::now() >= microphone_reply_deadline_)
+        StopMicrophone(Ui::local_error);
+      return;
+    }
+    // A failed restore can feed incoming audio back into the outgoing
+    // session. Once the incoming stream ends it must not block recording.
+    if (input == MicrophoneInputStatus::failed && virtual_microphone_.ReceivingGeneration()) {
+      StopMicrophone(Ui::local_error);
+      return;
+    }
+  }
   std::optional<MicrophoneState> reply;
   {
     std::lock_guard lock(session->microphone_reply_mutex_);
@@ -232,7 +263,7 @@ void GuiRuntime::HandleMicrophoneRequest(const std::string& id, PeerEventHandler
       }
       request.state = MicrophoneState::unavailable;
 #endif
-    } else if (virtual_microphone_.Open()) {
+    } else if (virtual_microphone_.Open(request.request_id)) {
       incoming_microphone_controller_ = id;
       incoming_microphone_request_ = request.request_id;
 #ifdef _WIN32

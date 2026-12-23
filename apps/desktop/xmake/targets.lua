@@ -131,7 +131,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_lock.cpp",
                 "apps/desktop/src/platform/windows/desktop_automation.cpp",
                 "apps/desktop/src/platform/windows/drop_directory.cpp")
-            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Uuid",
+            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Shcore", "Uuid",
                 "PowrProf", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/system_info.cpp",
@@ -855,6 +855,7 @@ function setup_targets()
             add_deps("headless_console")
             add_files("apps/desktop/src/platform/linux/linux_unlock.cpp",
                 "apps/desktop/src/platform/linux/x11_greeter.cpp",
+                "apps/desktop/src/platform/linux/x11_session.cpp",
                 "apps/desktop/src/platform/linux/gui/x11_login_application.cpp",
                 "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})

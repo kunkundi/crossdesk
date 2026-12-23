@@ -438,6 +438,7 @@
 "轻点选中，双指缩放，再点编辑" = "Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier";
 "调整大小" = "Redimensionner";
 "原生触控" = "Tactile natif";
+"点击输入框自动弹出键盘" = "Afficher le clavier en touchant un champ";
 "显示" = "Afficher";
 "隐藏" = "Masquer";
 "会话设置" = "Paramètres de session";

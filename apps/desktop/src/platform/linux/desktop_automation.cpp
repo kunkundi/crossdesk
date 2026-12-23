@@ -1,4 +1,5 @@
 #include "desktop_automation.h"
+#include <remote_action.h>
 #include "drop_directory.h"
 
 #include <xcb/xcb.h>
@@ -279,14 +280,51 @@ std::filesystem::path WindowDirectory(const std::string& bus, const std::string&
   return {};
 }
 
-bool Contains(AtspiAccessible* object, int x, int y) {
+bool Contains(AtspiAccessible* object, int x, int y, AtspiCoordType coords = ATSPI_COORD_TYPE_WINDOW) {
   auto component = Own(atspi_accessible_get_component_iface(object));
   if (!component) return false;
-  auto* rect = atspi_component_get_extents(component.get(), ATSPI_COORD_TYPE_WINDOW, nullptr);
+  auto* rect = atspi_component_get_extents(component.get(), coords, nullptr);
   const bool inside = rect && x >= rect->x && x - rect->x < rect->width &&
                       y >= rect->y && y - rect->y < rect->height;
   SystemGlib().free(rect);
   return inside;
+}
+
+TextFocusState ClassifyTextControl(AtspiAccessible* element, AtspiStateSet* state, int x, int y, bool wayland) {
+  const auto role = atspi_accessible_get_role(element, nullptr);
+  if (role == ATSPI_ROLE_PASSWORD_TEXT) return TextFocusState::secure;
+  if (role == ATSPI_ROLE_INVALID) return TextFocusState::unknown;
+  if (atspi_state_set_contains(state, ATSPI_STATE_READ_ONLY) ||
+      (!wayland && !Contains(element, x, y, ATSPI_COORD_TYPE_SCREEN))) return TextFocusState::not_editable;
+  if (atspi_state_set_contains(state, ATSPI_STATE_EDITABLE)) return TextFocusState::editable;
+  if (role == ATSPI_ROLE_CANVAS || role == ATSPI_ROLE_IMAGE || role == ATSPI_ROLE_PANEL ||
+      role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_DRAWING_AREA) return TextFocusState::unknown;
+  return TextFocusState::not_editable;
+}
+
+// A large list can exhaust the traversal budget before reaching the editor.
+// Follow the X11 hit path first, still requiring actual focus before opening.
+TextFocusState TextFocusAtPoint(Accessible hit, int x, int y, std::chrono::steady_clock::time_point deadline) {
+  auto result = TextFocusState::unknown;
+  for (int step = 0; step < 24 && std::chrono::steady_clock::now() < deadline; ++step) {
+    auto component = Own(atspi_accessible_get_component_iface(hit.get()));
+    if (!component) break;
+    auto child = Own(atspi_component_get_accessible_at_point(
+        component.get(), x, y, ATSPI_COORD_TYPE_SCREEN, nullptr));
+    if (!child || child == hit) break;
+    hit = std::move(child);
+    atspi_accessible_clear_cache(hit.get());
+    const auto state = Own(atspi_accessible_get_state_set(hit.get()));
+    if (!state || atspi_state_set_contains(state.get(), ATSPI_STATE_DEFUNCT)) break;
+    if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSED))
+      return ClassifyTextControl(hit.get(), state.get(), x, y, false);
+    // A read-only control can leave focus in the previous editor.
+    result = TextFocusState::unknown;
+    if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSABLE) &&
+        ClassifyTextControl(hit.get(), state.get(), x, y, false) == TextFocusState::not_editable)
+      result = TextFocusState::not_editable;
+  }
+  return result;
 }
 
 using Paths = std::vector<std::filesystem::path>;
@@ -428,6 +466,84 @@ bool SupportsFolderHitTesting() {
 #else
   return false;
 #endif
+}
+
+bool SupportsTextFocus() {
+#ifdef CROSSDESK_HAS_ATSPI
+  return true;
+#else
+  return false;
+#endif
+}
+
+float TextFocusDisplayScale(int, int) {
+  // X11 desktop coordinates are pixels. Xft.dpi describes UI scaling, unlike
+  // the monitor's physical millimetres (often synthetic on remote displays).
+  try {
+    XConnection display;
+    auto* connection = display.connection.get();
+    const auto cookie = xcb_get_property(connection, 0, display.root, XCB_ATOM_RESOURCE_MANAGER,
+                                         XCB_ATOM_STRING, 0, 16384);
+    std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)> reply(
+        xcb_get_property_reply(connection, cookie, nullptr), &std::free);
+    if (reply && reply->format == 8) {
+      const std::string resources(static_cast<const char*>(xcb_get_property_value(reply.get())),
+                                  xcb_get_property_value_length(reply.get()));
+      for (size_t pos = 0; pos < resources.size();) {
+        if (resources.compare(pos, 8, "Xft.dpi:") == 0) {
+          const float dpi = std::strtof(resources.c_str() + pos + 8, nullptr);
+          if (dpi >= 48 && dpi <= 768) return dpi / 96;
+        }
+        const auto end = resources.find('\n', pos);
+        if (end == std::string::npos) break;
+        pos = end + 1;
+      }
+    }
+  } catch (const std::runtime_error&) { /* The X server may no longer be available. */ }
+  if (const char* value = std::getenv("GDK_SCALE")) {
+    const float scale = std::strtof(value, nullptr);
+    if (scale >= 1 && scale <= 8) return scale;
+  }
+  return 1.0f;
+}
+
+TextFocusState QueryTextFocus(int x, int y) {
+#ifdef CROSSDESK_HAS_ATSPI
+  std::unique_lock lock(accessibility_mutex, std::try_to_lock);
+  if (!lock) return TextFocusState::unknown;
+  // Look for input focus only under the active window. Wayland does not
+  // guarantee usable global coordinates for accessibility clients.
+  const bool wayland = std::getenv("WAYLAND_DISPLAY") != nullptr;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+  struct Entry { Accessible element; int depth; };
+  std::deque<Entry> pending{{Desktop(), 0}};
+  for (int budget = 256; !pending.empty() && std::chrono::steady_clock::now() < deadline;) {
+    auto [element, depth] = std::move(pending.front());
+    pending.pop_front();
+    if (depth >= 2) {
+      atspi_accessible_clear_cache(element.get());
+      const auto state = Own(atspi_accessible_get_state_set(element.get()));
+      if (!state || atspi_state_set_contains(state.get(), ATSPI_STATE_DEFUNCT)) continue;
+      if (depth == 2 && !atspi_state_set_contains(state.get(), ATSPI_STATE_ACTIVE)) continue;
+      if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSED))
+        return ClassifyTextControl(element.get(), state.get(), x, y, wayland);
+      if (depth == 2 && !wayland) {
+        const auto hit = TextFocusAtPoint(element, x, y, deadline);
+        if (hit != TextFocusState::unknown) return hit;
+      }
+    }
+    const int count = std::min(budget, atspi_accessible_get_child_count(element.get(), nullptr));
+    for (int j = 0; j < count && std::chrono::steady_clock::now() < deadline; ++j) {
+      --budget;
+      if (auto child = Own(atspi_accessible_get_child_at_index(element.get(), j, nullptr)))
+        pending.push_back({std::move(child), depth + 1});
+    }
+  }
+#else
+  (void)x;
+  (void)y;
+#endif
+  return TextFocusState::unknown;
 }
 
 nlohmann::json DesktopCapabilities() {

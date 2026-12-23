@@ -193,29 +193,39 @@ int DxgiNv12Frame::Readback(void* owner, uint8_t* destination, size_t size) {
     const HRESULT hr = device->CreateTexture2D(&desc, nullptr, &slot.staging_);
     if (FAILED(hr)) return failed(hr);
   }
-  const auto remaining =
-      std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
-  if (remaining.count() < 0) return failed(DXGI_ERROR_WAS_STILL_DRAWING);
-  HRESULT hr = slot.key_->AcquireSync(0, static_cast<DWORD>(remaining.count()));
-  if (hr != S_OK) return failed(hr);
-  context->CopyResource(slot.staging_.Get(), slot.texture_.Get());
-  hr = slot.key_->ReleaseSync(0);
-  if (FAILED(hr)) return failed(hr);
+  // A retained frame is immutable. Retrying Map on the same copy lets a
+  // slow transfer finish even when every new copy would exceed the budget.
+  HRESULT hr;
+  if (!slot.staging_copy_submitted_) {
+    const auto remaining =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+    if (remaining.count() < 0) return failed(DXGI_ERROR_WAS_STILL_DRAWING);
+    hr = slot.key_->AcquireSync(0, static_cast<DWORD>(remaining.count()));
+    if (hr != S_OK) return failed(hr);
+    context->CopyResource(slot.staging_.Get(), slot.texture_.Get());
+    hr = slot.key_->ReleaseSync(0);
+    if (FAILED(hr)) return failed(hr);
+    slot.staging_copy_submitted_ = true;
+  }
   D3D11_MAPPED_SUBRESOURCE map{};
   for (bool flush = true;; flush = false) {
     hr = context->Map(slot.staging_.Get(), 0, D3D11_MAP_READ,
                       D3D11_MAP_FLAG_DO_NOT_WAIT, &map);
-    if (hr != DXGI_ERROR_WAS_STILL_DRAWING || Clock::now() >= deadline) break;
-    // A static desktop may never submit another batch.
-    if (flush) {
-      context->Flush();
-    } else {
+    if (hr != DXGI_ERROR_WAS_STILL_DRAWING) break;
+    // Submit the copy even if the first poll already exhausted the budget.
+    if (flush) context->Flush();
+    if (Clock::now() >= deadline) return failed(hr);
+    if (!flush) {
       // Sleep(1) can consume the entire budget at the default Windows tick.
       thread_local CaptureFramePacer poll;
       poll.WaitUntil((std::min)(deadline, Clock::now() + std::chrono::microseconds(500)));
     }
   }
-  if (FAILED(hr)) return failed(hr);
+  if (FAILED(hr)) {
+    slot.staging_copy_submitted_ = false;
+    slot.staging_.Reset();
+    return failed(hr);
+  }
   const auto* y = static_cast<const uint8_t*>(map.pData);
   const int result = libyuv::NV12Copy(
       y, map.RowPitch, y + size_t(map.RowPitch) * h, map.RowPitch, destination,
@@ -453,6 +463,8 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
                static_cast<unsigned>(acquired));
       return {};
     }
+    // The pool owns the slot exclusively until the new frame is published.
+    slot->staging_copy_submitted_ = false;
     const HRESULT blt = ProcessFrame(texture, *slot.Get());
     const HRESULT released = slot->output_key_->ReleaseSync(0);
     if (FAILED(blt) || FAILED(released)) {

@@ -40,7 +40,7 @@ class Transport {
   Listener Listen(const Identity& identity, const std::string& address,
                   unsigned port);
   void StopAccept(uint64_t listener);
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
   bool ClaimMachineListeners();
   void ReleaseMachineListeners();
 #endif

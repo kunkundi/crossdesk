@@ -1,8 +1,7 @@
 #include "application/gui_application.h"
 
 #include <SDL3/SDL.h>
-#include <sys/socket.h>
-#include <sys/un.h>
+#include <nlohmann/json.hpp>
 #include <sysexits.h>
 #include <unistd.h>
 
@@ -12,118 +11,146 @@
 #include <filesystem>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 #include "filesystem_utf8.h"
 #include "platform/autostart_backend.h"
 #include "platform/single_instance.h"
 #include "platform/linux/x11_greeter.h"
+#include "platform/linux/x11_session.h"
 #include "rd_log.h"
+#include "screen_lock.h"
 
 namespace crossdesk {
-namespace {
-constexpr size_t kMaxProfile = 128 * 1024;
-constexpr size_t kMaxRequest = 4096;
 
-nlohmann::json ReceivePacket(int fd, size_t limit) {
-  std::string packet(limit, '\0');
-  const auto n = recv(fd, packet.data(), packet.size(), MSG_TRUNC);
-  if (n <= 0 || static_cast<size_t>(n) > limit) return {};
-  packet.resize(n);
-  return nlohmann::json::parse(packet, nullptr, false);
-}
-
-bool SendPacket(int fd, const nlohmann::json& message, size_t limit) {
-  const auto packet = message.dump();
-  return packet.size() <= limit &&
-         send(fd, packet.data(), packet.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(packet.size());
-}
-
-// A separate socket activation per challenge lets the desktop take its
-// instance lease immediately after login, even if signaling is offline.
-nlohmann::json RequestDesktop(const X11Greeter& greeter, nlohmann::json request) {
-  if (!greeter.Active()) return {};
-  request["session"] = greeter.Session();
-  struct Socket {
-    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    ~Socket() { if (fd >= 0) close(fd); }
-  } channel;
-  sockaddr_un address{AF_UNIX, "/run/crossdesk-x11-profile.sock"};
-  timeval timeout{5, 0};
-  ucred peer{};
-  socklen_t size = sizeof(peer);
-  if (channel.fd < 0 ||
-      setsockopt(channel.fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) ||
-      setsockopt(channel.fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) ||
-      connect(channel.fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) ||
-      getsockopt(channel.fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) ||
-      size != sizeof(peer) || peer.uid != 0 || peer.pid != 1 ||
-      !SendPacket(channel.fd, request, kMaxRequest))
+// Compare the public identity and admission policy loaded by the two
+// processes. Neither a connection password nor a private key goes over IPC.
+std::string GuiApplication::X11LoginBinding() {
+  if (!trusted_devices_ || !IdConnectionsAllowed() || settings_.HasPendingPasswordChange() ||
+      !config_center_->GetProxySettings().credential.empty() ||
+      !platform::InstalledLoginAutostart())
     return {};
-  auto reply = ReceivePacket(channel.fd, kMaxProfile);
-  if (!greeter.Active() || !reply.is_object()) return {};
-  return reply;
+  const auto identity = settings_.ActiveIdentity();
+  if (!ServerIdentities::Valid(identity)) return {};
+  const bool restricted = config_center_->IsTrustedDevicesOnly();
+  auto binding = nlohmann::json::array({config_center_->ActiveServer().Key(), identity.substr(0, 9),
+                                        trusted_devices_->PublicKey(), restricted});
+  if (restricted) {
+    for (const auto& device : trusted_devices_->List()) binding.push_back(device.public_key);
+  }
+  return binding.dump();
 }
-}  // namespace
 
-// Socket-activated as the enrolled desktop account, never as root. Transfer
-// only the current host settings, active ID and public trust information.
-// The desktop key stays here and signs only its own device login challenges.
+void GuiApplication::SyncX11Desktop(bool stopping) {
+  if (!x11_desktop_) return;
+  const auto now = std::chrono::steady_clock::now();
+  stopping = stopping || !x11_desktop_->Running();
+  if (!stopping && now >= x11_binding_check_) {
+    x11_binding_check_ = now + std::chrono::seconds(1);
+    stopping = !x11_desktop_->Matches(X11LoginBinding());
+  }
+  if (!stopping && !x11_desktop_->Changed()) return;
+
+  // Only the GUI has the user's session bus. Count the service's viewers
+  // alongside LAN controllers for the normal last-disconnect lock policy.
+  // Join before reading the final list, including very short connections.
+  const bool lock_on_exit =
+      stopping && x11_desktop_->Stop() && config_center_->IsLockOnDisconnect();
+  auto ids = x11_desktop_->Controllers();
+  {
+    std::unique_lock lock(connection_status_mutex_);
+    for (const auto& id : ids) disconnect_lock_.Connected(id);
+    for (const auto& id : x11_controllers_) {
+      if (std::find(ids.begin(), ids.end(), id) == ids.end())
+        disconnect_lock_.Disconnected(id, false);
+    }
+    if (stopping) {
+      for (const auto& id : ids) disconnect_lock_.Disconnected(id, lock_on_exit);
+      ids.clear();
+    }
+  }
+  x11_controllers_ = std::move(ids);
+  if (stopping) {
+    x11_desktop_.reset();
+  } else if (auto request = x11_desktop_->TakeLockRequest()) {
+    // Recheck the current desktop and LAN controllers after the potentially
+    // blocking D-Bus query. Only this GUI owns the interactive session bus.
+    const bool locked = x11_desktop_->CanLock(*request) &&
+                        QueryScreenLock() == ScreenLockState::locked;
+    bool accepted = false;
+    {
+      std::unique_lock lock(connection_status_mutex_);
+      if (x11_controllers_.size() == 1 && disconnect_lock_.IsOnlyController(x11_controllers_[0]) &&
+          !config_center_->IsLockOnDisconnect() && x11_desktop_->CanLock(*request)) {
+        accepted = locked || LockScreen();
+      }
+    }
+    x11_desktop_->ReplyLock(*request, accepted);
+  }
+  incoming_controllers_changed_ = true;
+}
+
+// Socket activation starts the persistent network endpoint as the enrolled
+// account. The display manager gets a frame buffer and device commands only.
 int GuiApplication::ServeX11LoginProfile() {
   try {
-    const auto request = ReceivePacket(STDIN_FILENO, kMaxRequest);
-    if (!request.is_object()) return EX_PROTOCOL;
-    const auto session = request.at("session").get<std::string>();
-    if (session.empty() || !X11Greeter::AuthorizedPeer(STDIN_FILENO, session)) return EX_NOPERM;
-    const auto op = request.at("op").get<std::string>();
-    if (!((op == "profile" && request.size() == 2) ||
-          (op == "login" && request.size() == 6))) return EX_PROTOCOL;
+    const char* runtime = std::getenv("RUNTIME_DIRECTORY");
+    if (!runtime || !*runtime || !X11Greeter::AuthorizedPeer(STDIN_FILENO)) return EX_NOPERM;
     platform::SingleInstanceGuard lease;
     std::string error;
     if (lease.TryAcquire(platform::InstanceRole::kClient, error) !=
-        platform::InstanceResult::kAcquired) return EX_TEMPFAIL;
+        platform::InstanceResult::kAcquired)
+      return EX_TEMPFAIL;
     device_cli_only_ = true;
     path_manager_ = std::make_unique<PathManager>("CrossDesk");
     const auto cache = path_manager_->GetCachePath();
     cache_path_ = PathToUtf8(cache);
-    InitLogger(path_manager_->GetLogPath(), "crossdesk-x11-profile");
     if (!std::filesystem::is_regular_file(cache / "config.ini")) return EX_CONFIG;
-    config_center_ = std::make_unique<ConfigCenter>(cache / "config.ini",
-                                                   ConfigCenter::LoadMode::ReadOnly);
-    if (!platform::InstalledLoginAutostart() || !IdConnectionsAllowed() ||
-        !config_center_->GetProxySettings().credential.empty() ||
-        !settings_.LoadDeviceStatus() || settings_.HasPendingPasswordChange())
-      return EX_CONFIG;
+    config_center_ =
+        std::make_unique<ConfigCenter>(cache / "config.ini", ConfigCenter::LoadMode::ReadOnly);
+    if (!settings_.LoadDeviceStatus()) return EX_CONFIG;
     const auto identity = settings_.ActiveIdentity();
-    if (!ServerIdentities::Valid(identity)) return EX_CONFIG;
-    const TrustedDevices desktop(path_manager_->GetConfigPath() / "trusted-devices", cache,
-                                 /*require_existing=*/true);
-    nlohmann::json reply;
-    if (op == "login") {
-      // Derive all signing inputs except the nonce from the enrolled profile.
-      const auto id = identity.substr(0, 9);
-      if (request.at("id") != id || request.at("public_key") != desktop.PublicKey() ||
-          request.at("server") != config_center_->ActiveServer().Key()) return EX_NOPERM;
-      const auto signature = desktop.SignLogin(id, request.at("nonce").get<std::string>());
-      if (signature.empty()) return EX_PROTOCOL;
-      reply = {{"signature", signature}};
-    } else {
-      auto trusted = nlohmann::json::array();
-      if (config_center_->IsTrustedDevicesOnly()) {
-        for (const auto& device : desktop.List())
-          trusted.push_back({device.public_key, device.name, device.device_id});
-      }
-      reply = {{"config", config_center_->ExportSharedHostConfig(false, false)},
-               {"identity", identity}, {"public_key", desktop.PublicKey()}, {"trusted", trusted}};
-    }
-    if (!X11Greeter::AuthorizedPeer(STDIN_FILENO, session)) return EX_NOPERM;
-    return SendPacket(STDIN_FILENO, reply, kMaxProfile) ? 0 : EX_IOERR;
+    trusted_devices_ = std::make_unique<TrustedDevices>(
+        path_manager_->GetConfigPath() / "trusted-devices", cache, /*require_existing=*/true);
+    const auto binding = X11LoginBinding();
+    if (binding.empty()) return EX_CONFIG;
+    const auto profile = config_center_->ExportSharedHostConfig(false, false);
+    // Only the snapshot needs the desktop's lease. In particular, don't
+    // hold it while waiting for the greeter to open its X display.
+    lease.Release();
+
+    // Signaling may write credentials and history. Keep those updates in
+    // the service's private runtime directory, separate from the live GUI.
+    if (setenv("XDG_CACHE_HOME", runtime, 1) || setenv("XDG_CONFIG_HOME", runtime, 1))
+      return EX_CONFIG;
+    X11Greeter session;
+    X11SessionHost bridge(session);
+    if (!bridge.Open(binding)) return EX_TEMPFAIL;
+    auto host = std::make_unique<GuiApplication>();
+    host->x11_host_ = &bridge;
+    host->greeter_ = &session;
+    host->unattended_host_ = true;
+    host->path_manager_ = std::make_unique<PathManager>("CrossDesk");
+    host->exec_log_path_ = host->path_manager_->GetLogPath();
+    host->dll_log_path_ = PathToUtf8(host->exec_log_path_);
+    host->InitializeLogger();
+    const auto local = host->path_manager_->GetCachePath();
+    if (!host->path_manager_->CreateDirectories(local)) return EX_TEMPFAIL;
+    host->cache_path_ = PathToUtf8(local);
+    host->config_center_ = std::make_unique<ConfigCenter>(local / "config.ini");
+    host->trusted_devices_ = std::move(trusted_devices_);
+    if (host->config_center_->ApplySharedHostConfig(profile, nullptr, true) ||
+        host->config_center_->SetLockOnDisconnect(false) || !host->InitializeSettings() ||
+        !host->settings_.ApplyHostIdentity(identity, host->config_center_->IsSelfHosted()))
+      return EX_TEMPFAIL;
+    return host->RunX11Host(session);
   } catch (const std::exception&) {
+    std::cerr << "Cannot initialize the shared X11 login host.\n";
     return EX_CONFIG;
   }
 }
 
 int GuiApplication::RunX11Login(const X11Greeter& greeter) {
-  using namespace std::chrono_literals;
   unattended_host_ = true;
   greeter_ = &greeter;
   try {
@@ -131,86 +158,147 @@ int GuiApplication::RunX11Login(const X11Greeter& greeter) {
     exec_log_path_ = path_manager_->GetLogPath();
     dll_log_path_ = PathToUtf8(exec_log_path_);
     InitializeLogger();
+    if (std::getenv("CROSSDESK_X11_SHARED")) return RunX11GreeterAgent(greeter);
+    // A manually provisioned greeter has an independent identity. There
+    // is no enrolled desktop account to which it can transfer control.
     const auto cache = path_manager_->GetCachePath();
     cache_path_ = PathToUtf8(cache);
     const auto config = cache / "config.ini";
-    if (std::getenv("CROSSDESK_X11_SHARED")) {
-      auto profile = RequestDesktop(greeter, {{"op", "profile"}});
-      // The previous desktop may still own the instance lease during logout.
-      // Avoid restarting a service every few seconds for an offline profile.
-      if (!profile.is_object())
-        LOG_WARN("Waiting for the desktop's X11 login profile");
-      for (int delay = 2; !profile.is_object(); delay = std::min(60, 2 * delay)) {
-        for (int i = 0; i < delay; ++i) {
-          if (!greeter.Active()) return 0;
-          std::this_thread::sleep_for(1s);
-        }
-        if (!greeter.Active()) return 0;
-        profile = RequestDesktop(greeter, {{"op", "profile"}});
-      }
-      if (!greeter.Active()) return 0;
-      if (!path_manager_->CreateDirectories(cache)) return EX_TEMPFAIL;
-      config_center_ = std::make_unique<ConfigCenter>(config);
-      if (config_center_->ApplySharedHostConfig(profile.at("config"), nullptr, true) != 0 ||
-          !IdConnectionsAllowed() || config_center_->SetLockOnDisconnect(false) != 0)
-        return EX_TEMPFAIL;
-      std::vector<TrustedDevices::Device> trusted;
-      for (const auto& row : profile.at("trusted"))
-        trusted.push_back({row.at(0), row.at(1), row.at(2)});
-      const auto key = profile.at("public_key").get<std::string>();
-      trusted_devices_ = std::make_unique<TrustedDevices>(key, trusted,
-          [&greeter, key, server = config_center_->ActiveServer().Key()](
-              const std::string& id, const std::string& nonce) -> std::string {
-            const auto reply = RequestDesktop(greeter, {{"op", "login"}, {"id", id},
-                {"public_key", key}, {"server", server}, {"nonce", nonce}});
-            if (!reply.is_object()) {
-              LOG_WARN("X11 login proof unavailable from the desktop account");
-              return {};
-            }
-            return reply.at("signature").get<std::string>();
-          });
-      if (!InitializeSettings() ||
-          !settings_.ApplyHostIdentity(profile.at("identity"), config_center_->IsSelfHosted()))
-        return EX_TEMPFAIL;
-    } else if (!std::filesystem::is_regular_file(config)) {
+    if (!std::filesystem::is_regular_file(config)) {
       LOG_ERROR("Missing X11 login profile. Configure it with crossdesk-x11-login.");
       return EX_CONFIG;
-    } else {
-      config_center_ = std::make_unique<ConfigCenter>(config, ConfigCenter::LoadMode::ReadOnly);
-      if (!IdConnectionsAllowed() || config_center_->IsEnablePrivacyScreen() ||
-          config_center_->IsLockOnDisconnect() || !settings_.LoadDeviceStatus() ||
-          !ServerIdentities::Valid(settings_.ActiveIdentity()) ||
-          settings_.HasPendingPasswordChange()) {
-        LOG_ERROR("X11 login host requires a provisioned ID and confirmed password");
-        return EX_CONFIG;
-      }
-      InitializeTrustedDevices(path_manager_->GetConfigPath() / "trusted-devices");
-      if (!trusted_devices_ || !InitializeSettings()) return EX_CONFIG;
     }
+    config_center_ = std::make_unique<ConfigCenter>(config, ConfigCenter::LoadMode::ReadOnly);
+    if (!IdConnectionsAllowed() || config_center_->IsEnablePrivacyScreen() ||
+        config_center_->IsLockOnDisconnect() || !settings_.LoadDeviceStatus() ||
+        !ServerIdentities::Valid(settings_.ActiveIdentity()) ||
+        settings_.HasPendingPasswordChange()) {
+      LOG_ERROR("X11 login host requires a provisioned ID and confirmed password");
+      return EX_CONFIG;
+    }
+    InitializeTrustedDevices(path_manager_->GetConfigPath() / "trusted-devices");
+    if (!trusted_devices_ || !InitializeSettings()) return EX_CONFIG;
   } catch (const std::exception&) {
-    if (std::getenv("CROSSDESK_X11_SHARED")) {
-      std::cerr << "Cannot initialize the shared X11 login profile.\n";
-      return EX_TEMPFAIL;
-    }
     std::cerr << "Cannot load the X11 login profile. Configure it with crossdesk-x11-login.\n";
     return EX_CONFIG;
   }
-  if (!greeter.Active() || !SDL_Init(SDL_INIT_EVENTS)) return 1;
+  return RunX11Host(greeter);
+}
+
+int GuiApplication::RunX11Host(const X11Greeter& session) {
+  using namespace std::chrono_literals;
+  if (!session.Active() || !SDL_Init(SDL_INIT_EVENTS)) return 1;
   devices_.Initialize();
   const bool ready = devices_.EnsureCaptureReady() == 0;
   auto next_attempt = std::chrono::steady_clock::now();
-  while (ready && greeter.Active()) {
-    // SDL turns systemd's SIGTERM into a quit event. This host has no GUI
-    // event loop to consume it, so drive it here before starting more work.
+  auto deadline = std::chrono::steady_clock::time_point{};
+  enum class Phase { Greeter, Waiting, Desktop };
+  auto phase = Phase::Greeter;
+  std::optional<PendingDisconnectLock> forwarded_lock;
+  // Only viewers authorized on the greeter can keep the peer alive.
+  // An ID may reconnect while the desktop is still opening.
+  decltype(controller_connection_epochs_) greeter_viewers;
+  // Caller holds connection_status_mutex_.
+  const auto current = [this](const std::string& id, uint64_t epoch) {
+    const auto it = controller_connection_epochs_.find(id);
+    return it != controller_connection_epochs_.end() && it->second == epoch;
+  };
+  const auto sync_viewers = [&](Phase stage) {
+    std::erase_if(greeter_viewers, [this](const auto& viewer) {
+      return !IsAuthorizedController(viewer.first);
+    });
+    std::shared_lock lock(connection_status_mutex_);
+    std::erase_if(greeter_viewers, [&](const auto& viewer) {
+      return !current(viewer.first, viewer.second);
+    });
+    if (stage != Phase::Waiting) {
+      for (const auto& [id, epoch] : greeter_viewers) {
+        if (stage == Phase::Greeter) remote_input_.Disconnect(id, /*reset_display=*/false);
+        else remote_input_.Connect(id);
+      }
+    }
+    return !greeter_viewers.empty();
+  };
+  while (ready) {
     SDL_Event event;
     bool quit = false;
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_EVENT_QUIT) quit = true;
     }
     if (quit) break;
-    HandleSessionCleanup();
-    TickDeviceCli();
     const auto now = std::chrono::steady_clock::now();
+    if (!x11_host_) {
+      if (!session.Active()) break;
+      TickDeviceCli();
+    } else {
+      std::vector<std::string> disconnect;
+      if (phase != Phase::Waiting && !x11_host_->Pump(disconnect)) {
+        // Revoke both directions before accepting the new agent, including
+        // queued input and held key/button state. Keep the RTC peer alive.
+        x11_host_->Detach();
+        if (phase == Phase::Desktop) break;
+        {
+          std::shared_lock lock(connection_status_mutex_);
+          greeter_viewers = controller_connection_epochs_;
+        }
+        if (!sync_viewers(Phase::Greeter)) break;
+        remote_input_.WaitIdle();
+        deadline = now + X11SessionHost::kDesktopTimeout;
+        phase = Phase::Waiting;
+        RefreshHostCapabilities();
+        LOG_INFO("X11 login ended, waiting for the enrolled desktop");
+      }
+      for (const auto& id : disconnect) CloseServerController(id);
+      // Without an existing viewer the ordinary desktop takes registration
+      // back, including full clipboard, audio and file-transfer support.
+      if (phase == Phase::Waiting) {
+        if (!sync_viewers(Phase::Waiting)) break;
+        if (now >= deadline || !session.CanWaitForDesktop()) {
+          LOG_INFO("X11 desktop handoff cancelled: {}",
+                   now >= deadline ? "timeout" : "session changed");
+          break;
+        }
+        const auto result = x11_host_->AcceptDesktop();
+        if (result == X11SessionHost::DesktopResult::Rejected) {
+          LOG_WARN("X11 desktop handoff rejected: could not validate the desktop agent");
+          break;
+        }
+        if (result == X11SessionHost::DesktopResult::Attached) {
+          if (!sync_viewers(Phase::Desktop)) break;
+          phase = Phase::Desktop;
+          LOG_INFO("X11 desktop attached to the existing RTC connection");
+        }
+      }
+      if (phase == Phase::Desktop) {
+        auto ids = ConnectedControllers();
+        std::erase_if(ids, [this](const auto& id) { return !IsAuthorizedController(id); });
+        std::sort(ids.begin(), ids.end());
+        if (ids.empty() || !x11_host_->Publish(signal_connected_.load(), ids)) break;
+        // Keep pumping video and input while the GUI talks to its lock
+        // service. Never reply to a new connection reusing the same ID.
+        std::optional<PendingDisconnectLock> request;
+        auto result = x11_host_->TakeLockResult();
+        {
+          std::unique_lock lock(connection_status_mutex_);
+          request = std::exchange(pending_disconnect_lock_, std::nullopt);
+          if (request && !current(request->id, request->epoch)) request.reset();
+          if (forwarded_lock && !current(forwarded_lock->id, forwarded_lock->epoch))
+            forwarded_lock.reset();
+          if (forwarded_lock && now >= forwarded_lock->deadline + 5s) result = false;
+        }
+        if (forwarded_lock && result) {
+          SendDisconnectLockResult(forwarded_lock->id, forwarded_lock->request, *result);
+          forwarded_lock.reset();
+        }
+        if (request) {
+          if (!forwarded_lock && x11_host_->RequestLock(request->id, request->deadline))
+            forwarded_lock = std::move(request);
+          else
+            SendDisconnectLockResult(request->id, request->request, false);
+        }
+      }
+    }
+    HandleSessionCleanup();
     if (!HasRegistration() && now >= next_attempt) {
       next_attempt = now + 3s;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
@@ -218,12 +306,20 @@ int GuiApplication::RunX11Login(const X11Greeter& greeter) {
     TickSignalReconnect();
     TickControllerTrust();
     devices_.UpdateInteractions();
-    ShareLocalCursorState();
-    std::this_thread::sleep_for(16ms);
+    // SyncDisplayInfo runs in UpdateInteractions. Publish the new layout
+    // only after that snapshot is current, including equal-size rearrangements.
+    if (x11_host_ && phase != Phase::Waiting) {
+      // Before login there's no desktop to publish viewer changes to.
+      // Notify existing viewers when their shared display becomes fixed/free.
+      const bool viewers_changed = incoming_controllers_changed_.exchange(false);
+      if (x11_host_->TakeHostInfoChange() || viewers_changed) RefreshHostCapabilities();
+    }
+    if (x11_host_) RetryX11HostInformation();
+    if (!x11_host_) ShareLocalCursorState();
+    // An attached agent already waits for frames in Pump().
+    if (!x11_host_ || phase == Phase::Waiting) std::this_thread::sleep_for(16ms);
   }
 
-  // Let systemd start a fresh waiter. No connection, queued input, or X11
-  // handle should survive into a different session, even on the same VT.
   remote_input_.Stop();
   BeginShutdown();
   while (!ShutdownDrained()) std::this_thread::sleep_for(5ms);

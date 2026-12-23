@@ -1,8 +1,11 @@
 #include "desktop_automation.h"
+#include <remote_action.h>
 
 #import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
+#include <unistd.h>
 #include <deque>
+#include <future>
 #include <memory>
 #include <stdexcept>
 
@@ -99,7 +102,88 @@ DesktopSnapshot Tree(Element root, int limit, int depth) {
   result.truncated |= !queue.empty();
   return result;
 }
+
+TextFocusState ApplicationTextFocus(pid_t pid, int x, int y) {
+  auto app = Own(AXUIElementCreateApplication(pid));
+  if (!app) return TextFocusState::unknown;
+  AXUIElementSetMessagingTimeout(app.get(), .08f);
+  // Chromium starts exposing its accessibility tree when the application
+  // role is queried. The worker retries if focus is still unavailable.
+  if (auto app_role = Attribute(app.get(), kAXRoleAttribute)) CFRelease(app_role);
+  auto focus = Own(static_cast<AXUIElementRef>(Attribute(app.get(), kAXFocusedUIElementAttribute)));
+  if (!focus) return TextFocusState::unknown;
+  AXUIElementSetMessagingTimeout(focus.get(), .08f);
+  const auto role = Text(focus.get(), kAXRoleAttribute);
+  if (role.empty()) return TextFocusState::unknown;
+  if (Text(focus.get(), kAXSubroleAttribute) == "AXSecureTextField") return TextFocusState::secure;
+  // Canvas and custom views may take keyboard focus without a text role.
+  const bool custom = role == "AXImage" || role == "AXGroup" || role == "AXWebArea" || role == "AXUnknown";
+  if (role == "AXIncrementor") {
+    // Numeric text fields and standalone steppers share this role.
+    auto editor = Own(static_cast<AXUIElementRef>(Attribute(focus.get(), kAXEditableAncestorAttribute)));
+    if (!editor || !CFEqual(editor.get(), focus.get())) return TextFocusState::not_editable;
+  } else if (role != "AXTextField" && role != "AXTextArea" && role != "AXComboBox" &&
+             role != "AXSearchField" && !custom) {
+    return TextFocusState::not_editable;
+  }
+
+  CGPoint point{};
+  CGSize size{};
+  auto origin = Attribute(focus.get(), kAXPositionAttribute);
+  auto extent = Attribute(focus.get(), kAXSizeAttribute);
+  const bool valid = origin && extent && CFGetTypeID(origin) == AXValueGetTypeID() &&
+      CFGetTypeID(extent) == AXValueGetTypeID() &&
+      AXValueGetValue(static_cast<AXValueRef>(origin), kAXValueTypeCGPoint, &point) &&
+      AXValueGetValue(static_cast<AXValueRef>(extent), kAXValueTypeCGSize, &size);
+  if (origin) CFRelease(origin);
+  if (extent) CFRelease(extent);
+  if (!valid) return TextFocusState::unknown;
+  if (!CGRectContainsPoint(CGRect{point, size}, CGPointMake(x, y))) return TextFocusState::not_editable;
+  if (auto enabled = Attribute(focus.get(), kAXEnabledAttribute)) {
+    const bool disabled = CFEqual(enabled, kCFBooleanFalse);
+    CFRelease(enabled);
+    if (disabled) return TextFocusState::not_editable;
+  }
+  if (custom) return TextFocusState::unknown;
+  Boolean writable = false;
+  if (AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) != kAXErrorSuccess)
+    return TextFocusState::unknown;
+  return writable ? TextFocusState::editable : TextFocusState::not_editable;
+}
 } // namespace
+
+bool SupportsTextFocus() { return AXIsProcessTrusted(); }
+
+float TextFocusDisplayScale(int, int) {
+  // CGDisplayBounds already uses points. Frame size accounts for Retina.
+  return 1.0f;
+}
+
+TextFocusState QueryTextFocus(int x, int y) {
+  @autoreleasepool {
+    if (!AXIsProcessTrusted()) return TextFocusState::unknown;
+    // Even asking system-wide AX for the focused app can synchronously enter
+    // our own Slint accessibility tree on the caller's thread. Pin the PID first.
+    const pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    if (pid <= 0) return TextFocusState::unknown;
+    if (pid != getpid() || NSThread.isMainThread) return ApplicationTextFocus(pid, x, y);
+
+    // The main thread joins the focus worker at shutdown. Bound the wait and
+    // let a delayed block expire without touching the window or worker state.
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(80);
+    auto task = std::make_shared<std::packaged_task<TextFocusState()>>([=] {
+      if (Clock::now() >= deadline || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid)
+        return TextFocusState::unknown;
+      return ApplicationTextFocus(pid, x, y);
+    });
+    auto result = task->get_future();
+    dispatch_async(dispatch_get_main_queue(), ^{ (*task)(); });
+    if (result.wait_until(deadline) != std::future_status::ready) return TextFocusState::unknown;
+    return result.get();
+  }
+}
+
 nlohmann::json DesktopCapabilities() {
   return {{"available", true}, {"backend", "macos-ax"}, {"accessibility_permission", bool(AXIsProcessTrusted())},
     {"windows", bool(AXIsProcessTrusted())}, {"tree", bool(AXIsProcessTrusted())}, {"launch", true}, {"open_url", true}};

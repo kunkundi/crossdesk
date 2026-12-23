@@ -72,6 +72,7 @@ final class BackgroundSession implements NativeSession.Listener {
         }
         JSONObject info = message.optJSONObject("host_info");
         if (info != null) {
+            selectedDisplay = session.selectedDisplay;
             platform = info.optString("platform", "");
             JSONArray values = info.optJSONArray("displays"); if (values != null) displays = values;
             if (videoSettings != null) videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));

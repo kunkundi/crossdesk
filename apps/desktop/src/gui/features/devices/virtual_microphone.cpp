@@ -63,11 +63,12 @@ VirtualMicrophone::VirtualMicrophone() = default;
 
 VirtualMicrophone::~VirtualMicrophone() { Close(); }
 
-bool VirtualMicrophone::Open() {
+bool VirtualMicrophone::Open(std::uint32_t request) {
 #ifdef __OHOS__
   return false;
 #else
   std::lock_guard lock(mutex_);
+  BeginRequestLocked(request);
   if (stream_) return true;
   const auto device = FindVirtualCable();
   if (!device) {
@@ -110,9 +111,7 @@ bool VirtualMicrophone::Push(const void* pcm, std::size_t bytes) {
   bool writable = queued >= 0;
   if (queued > kMaxQueueBytes - length) writable = SDL_ClearAudioStream(stream_);
   if (writable && SDL_PutAudioStreamData(stream_, pcm, length)) {
-#ifdef _WIN32
-    receiving_.store(true, std::memory_order_relaxed);
-#endif
+    if (!receiving_.load()) receiving_ = generation_;
     return true;
   }
   LOG_WARN("Cannot feed the virtual microphone: {}", SDL_GetError());
@@ -129,9 +128,8 @@ bool VirtualMicrophone::DeviceRemoved(std::uint32_t device) {
 }
 
 void VirtualMicrophone::CloseLocked() {
-#ifdef _WIN32
-  receiving_.store(false, std::memory_order_relaxed);
-#endif
+  receiving_ = 0;
+  request_ = 0;
 #ifndef __OHOS__
   if (stream_) SDL_DestroyAudioStream(stream_);
   stream_ = nullptr;

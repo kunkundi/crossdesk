@@ -128,7 +128,7 @@ void GuiRuntime::InitializeLan() {
     if (session->incoming) {
       if (devices_.EnsureCaptureReady() != 0)
         throw std::runtime_error("Capture initialization failed");
-      displays = devices_.display_info_list().size();
+      displays = devices_.DisplayStreamCount();
     } else {
       params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);
@@ -341,9 +341,7 @@ void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
   StopMicrophone();
-#ifdef _WIN32
-  session_microphone_defaults_.SetSharing(false);
-#endif
+  UpdateMicrophoneDefaults();
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();
@@ -353,7 +351,7 @@ void GuiRuntime::BeginShutdown() {
 bool GuiRuntime::ShutdownDrained() {
   TickLan();
   HandleSessionCleanup();
-  const bool drained =
+  const bool drained = UpdateMicrophoneDefaults() != MicrophoneInputStatus::pending &&
       (!lan_ || lan_->Quiescent()) && !connection_peer_cleanup_.valid() &&
       session_cleanup_tasks_.empty() && controller_cleanup_tasks_.empty();
   if (drained) {

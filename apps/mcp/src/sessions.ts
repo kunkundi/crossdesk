@@ -8,13 +8,15 @@ import {
   equal,
   parse,
   signalingAddress,
+  lanFingerprint,
+  lanPassword,
   uiConnect,
   unlockPassword,
   type Data,
   type Panel,
   type VideoOptions,
 } from "./common.js";
-import { DeviceStore, type Device } from "./store.js";
+import { DeviceStore, lanAlias, sameDeviceTarget, type Device } from "./store.js";
 import { nativeBinary, NativeClient } from "./native.js";
 import { displayEnvironment } from "./environment.js";
 
@@ -43,6 +45,17 @@ const connectionErrors = new Map<string, string>([
   ["resource_exhausted", "CONNECTION_FAILED"],
   ["media_initialization_failed", "CONNECTION_FAILED"],
   ["control_event_overflow", "CONNECTION_FAILED"],
+  ["lan_rate_limited", "CONNECTION_FAILED"],
+  ["lan_busy", "CONNECTION_FAILED"],
+  ["lan_fingerprint_changed", "CONNECTION_FAILED"],
+  ["lan_fingerprint_missing", "CONNECTION_FAILED"],
+  ["lan_invalid_certificate", "CONNECTION_FAILED"],
+  ["lan_incompatible_protocol", "CONNECTION_FAILED"],
+  ["lan_dns_timeout", "CONNECTION_TIMEOUT"],
+  ["lan_dns_failed", "CONNECTION_FAILED"],
+  ["lan_ice_timeout", "CONNECTION_TIMEOUT"],
+  ["lan_unsupported_network_path", "CONNECTION_FAILED"],
+  ["lan_direct_unreachable", "CONNECTION_FAILED"],
 ]);
 
 export interface View {
@@ -323,7 +336,7 @@ export class Sessions {
         await delay(Math.min(500 * 3 ** (attempt - 1), 5000), undefined, { signal });
         if (!s.recoveryEnabled || this.closing || signal.aborted) throw new Failure("CANCELLED");
         const device = await this.store.device(s.device.alias);
-        if (device.device_id !== s.device.device_id || device.server !== s.device.server || device.port !== s.device.port)
+        if (!sameDeviceTarget(device, s.device))
           throw new Failure("DEVICE_ALIAS_CONFLICT");
         const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
         const result = await this.connectSaved(s.device.alias, s.mode, display,
@@ -365,7 +378,8 @@ export class Sessions {
         s.status = { ...s.status, state: "failed", control: false, recovery_error: failure(error) };
         if (signal.aborted || this.closing || !s.recoveryEnabled ||
             ["AUTH_REQUIRED", "AUTH_FAILED", "DEVICE_ALIAS_CONFLICT", "CANCELLED"].includes(failure(error).code) ||
-            failure(error).reason === "tls_certificate_error") break;
+            ["tls_certificate_error", "lan_fingerprint_missing", "lan_fingerprint_changed",
+              "lan_invalid_certificate", "lan_rate_limited"].includes(failure(error).reason)) break;
       }
     }
     s.recoveryEnabled = false;
@@ -376,7 +390,7 @@ export class Sessions {
     if (enabled) {
       if (s.closing) throw new Failure("SESSION_CLOSED");
       const device = await this.store.device(s.device.alias);
-      if (device.device_id !== s.device.device_id || device.server !== s.device.server || device.port !== s.device.port)
+      if (!sameDeviceTarget(device, s.device))
         throw new Failure("DEVICE_ALIAS_CONFLICT");
       if (!device.authorization || (s.mode === "control" && device.authorization !== "control"))
         throw new Failure("AUTH_REQUIRED");
@@ -455,27 +469,39 @@ export class Sessions {
   }
   async connectUI(v: View, args: unknown, signal?: AbortSignal): Promise<Data> {
     const p = parse(uiConnect, args);
-    if (!!p.device_alias === !!p.device_id)
-      throw new Failure("SELECT_ONE_DEVICE");
-    const config = await this.store.config();
-    const d: Device = p.device_alias
-      ? { ...(await this.store.device(p.device_alias)) }
-      : {
-          alias: p.label ?? p.device_id!,
-          device_id: p.device_id!,
-          server: p.server ?? config.server,
-          port: p.port ?? config.port,
-        };
-    if (p.device_alias && (p.server || p.port || p.label))
-      throw new Failure("INVALID_ARGUMENT");
+    let d: Device;
+    if (p.device_alias) {
+      // Saved devices carry their own transport; only the alias selects them.
+      if (p.transport || p.device_id || p.endpoint || p.server || p.port || p.label)
+        throw new Failure("INVALID_ARGUMENT");
+      d = { ...(await this.store.device(p.device_alias)) };
+    } else if (p.transport === "lan") {
+      if (!p.endpoint || p.device_id || p.server || p.port)
+        throw new Failure("INVALID_ARGUMENT", false, false, "invalid_lan_endpoint");
+      d = { alias: p.label ?? "", transport: "lan", endpoint: p.endpoint };
+    } else {
+      if (!p.device_id || p.endpoint)
+        throw new Failure("INVALID_ARGUMENT", false, false, "invalid_device_id");
+      const config = await this.store.config();
+      d = {
+        alias: p.label ?? p.device_id,
+        transport: "id",
+        device_id: p.device_id,
+        server: p.server ?? config.server,
+        port: p.port ?? config.port,
+      };
+    }
     if ((p.remember_password || p.remember_unlock_password || p.persistent_authorization) && !p.save_device)
       throw new Failure("SAVE_DEVICE_REQUIRED");
     if (p.remember_unlock_password && !p.unlock_password)
       throw new Failure("UNLOCK_CREDENTIAL_REQUIRED");
     if (p.unlock_password && !p.remember_unlock_password)
       throw new Failure("SAVE_UNLOCK_REQUIRED");
+    const savedPassword = p.password === undefined;
     let password = p.password ?? (await this.store.password(d));
     p.password = undefined;
+    if (d.transport === "lan" && !lanPassword.safeParse(password).success)
+      throw new Failure("INVALID_ARGUMENT", false, false, "invalid_lan_password");
     // Persist only after successful authentication, avoiding poisoned saved passwords.
     const result = await this.connect(
       d,
@@ -484,6 +510,8 @@ export class Sessions {
       p.display_index,
       v,
       signal,
+      p.mode === "control",
+      savedPassword,
     );
     if (p.save_device) {
       d.authorization = p.persistent_authorization ? p.mode : undefined;
@@ -508,6 +536,7 @@ export class Sessions {
     view?: View,
     signal?: AbortSignal,
     initialControl = mode === "control",
+    savedPassword = true,
   ): Promise<Data> {
     if (this.closing) throw new Failure("SESSION_CLOSED");
     const established = [...this.active.values()].filter((s) => !s.connecting && !s.closing).length;
@@ -536,9 +565,13 @@ export class Sessions {
         view.disconnected = false;
         view.connectionError = undefined;
       }
-      const address = signalingAddress(d.server);
-      if (!address) throw new Failure("CONNECTION_FAILED", false, false, "invalid_signaling_address");
-      release = await this.store.lock(`device:${address}:${d.port}:${d.device_id}`);
+      let signaling: { address: string; port: number } | undefined;
+      if (d.transport === "id") {
+        const address = signalingAddress(d.server);
+        if (!address) throw new Failure("CONNECTION_FAILED", false, false, "invalid_signaling_address");
+        signaling = { address, port: d.port };
+        release = await this.store.lock(`device:${address}:${d.port}:${d.device_id}`);
+      }
       this.binary ??= nativeBinary(this.nativePath).catch((e) => {
         this.binary = undefined;
         throw e;
@@ -557,11 +590,21 @@ export class Sessions {
       }
       native = new NativeClient(
         binary,
-        address,
-        d.port,
+        signaling,
         logs,
         this.videoOptions ?? (await this.store.config()).video,
       );
+      let domain = false;
+      if (d.transport === "lan") {
+        const parsed = await native.prepareDirect(d.endpoint, signal);
+        domain = parsed.domain;
+        d.endpoint = parsed.endpoint;
+        d.alias ||= lanAlias(d.endpoint);
+        if (domain && savedPassword && !d.expected_key)
+          throw new Failure("AUTH_REQUIRED", false, false, "lan_fingerprint_missing");
+        release = await this.store.lock(`device:lan:${d.endpoint}`);
+      }
+      if (!release || this.closing || signal.aborted) throw new Failure("CANCELLED");
       const s: Session = session = {
         id: sessionId,
         device: d,
@@ -584,13 +627,9 @@ export class Sessions {
         view.alias = d.alias;
         view.disconnected = false;
       }
-      s.status = await native.connect(
-        d.device_id,
-        password,
-        mode,
-        display,
-        signal,
-      );
+      s.status = d.transport === "lan"
+        ? await native.connectDirect(d, password, savedPassword, mode, display, signal)
+        : await native.connect(d.device_id, password, mode, display, signal);
       password = "";
       if (mode === "control" && !initialControl)
         await native.request("control", { enabled: false }, 5000, signal);
@@ -600,6 +639,14 @@ export class Sessions {
         s.status = await native.request("status", {}, 5000, signal);
         if (this.active.get(s.id) !== s || signal.aborted) throw new Failure("CANCELLED");
         if (s.status.state === "ready" && typeof s.status.frame_age_ms === "number" && s.status.frame_age_ms <= 2000) {
+          if (d.transport === "lan" && (domain || d.expected_key)) {
+            const pin = s.status.peer_fingerprint;
+            if (!lanFingerprint.safeParse(pin).success)
+              throw new Failure("CONNECTION_FAILED", false, false, "lan_fingerprint_missing");
+            if (d.expected_key && pin !== d.expected_key)
+              throw new Failure("CONNECTION_FAILED", false, false, "lan_fingerprint_changed");
+            d.expected_key = pin;
+          }
           s.connecting = false;
           return { ...s.status, automation: this.automation(s), session_id: s.id, device_alias: s.device.alias };
         }
@@ -1063,7 +1110,7 @@ export class Sessions {
       if (p.use_saved) {
         try {
           const d = await this.store.device(s.device.alias);
-          if (d.device_id !== s.device.device_id || d.server !== s.device.server || d.port !== s.device.port)
+          if (!sameDeviceTarget(d, s.device))
             throw new Failure("DEVICE_ALIAS_CONFLICT");
           password = await this.store.password(d, "unlock");
         } catch (error) {

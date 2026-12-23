@@ -20,6 +20,9 @@ APP_NAME="CrossDesk"
 MAINTAINER="Junkun Di <junkun.di@hotmail.com>"
 DESCRIPTION="A simple cross-platform remote desktop client."
 ALSA_RUNTIME_DEP="libasound2 | libasound2t64"
+# Deepin's installer can loop on a required alternative when only FUSE 2 is
+# installed. Only clipboard file pasting needs a FUSE runtime and mount helper.
+FUSE_RUNTIME_RECOMMENDS="fuse3 (>= 3.2) | fuse (>= 2.9)"
 PORTAL_RUNTIME_RECOMMENDS="xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-kde | xdg-desktop-portal-wlr"
 TRAY_RUNTIME_RECOMMENDS="libayatana-appindicator3-1 | libappindicator3-1"
 # Only the virtual desktop package installs a desktop environment. Both packages
@@ -98,8 +101,7 @@ if readelf -d "$BUILD_BINARY" \
     exit 1
 fi
 
-# Resolve FUSE dynamically so either runtime can satisfy the package dependency.
-# A direct link would force one ABI even when the other is already installed.
+# Resolve FUSE dynamically so CrossDesk can start with either ABI or without FUSE.
 if readelf -d "$BUILD_BINARY" \
     | grep -E 'Shared library: \[libfuse' >/dev/null; then
     echo "CrossDesk must load FUSE 2 or 3 dynamically, not link to one ABI" >&2
@@ -171,7 +173,7 @@ for size in 16 24 32 48 64 96 128 256; do
         "$ICON_BASE_DIR/${size}x${size}/apps/${PKG_NAME}.png"
 done
 
-RECOMMENDS="$PORTAL_RUNTIME_RECOMMENDS, $TRAY_RUNTIME_RECOMMENDS, policykit-1"
+RECOMMENDS="$FUSE_RUNTIME_RECOMMENDS, $PORTAL_RUNTIME_RECOMMENDS, $TRAY_RUNTIME_RECOMMENDS, policykit-1"
 if [[ -n "$EXTRA_RECOMMENDATION" ]]; then
     RECOMMENDS="$RECOMMENDS, $EXTRA_RECOMMENDATION"
 fi
@@ -235,8 +237,7 @@ Depends: libc6 (>= 2.31), libstdc++6 (>= 10), libx11-6, libxext6,
  libxrender1, libxft2, libfribidi0, libxrandr2, libxfixes3, libxcursor1, libxi6, libxcb1, libxcb-randr0,
  libxcb-xtest0, libxcb-xinerama0, libxcb-shape0, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0,
  libxcb-xfixes0, libxv1, libxtst6, $ALSA_RUNTIME_DEP, libsndio7.0,
- libxcb-shm0, libpulse0, libdrm2, libdbus-1-3, libsystemd0 (>= 245), libgl1,
- fuse3 (>= 3.2) | fuse (>= 2.9)$extra_depends
+ libxcb-shm0, libpulse0, libdrm2, libdbus-1-3, libsystemd0 (>= 245), libgl1$extra_depends
 Recommends: $RECOMMENDS
 Conflicts: $other_package
 Replaces: $other_package

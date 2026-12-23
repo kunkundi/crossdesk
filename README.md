@@ -287,7 +287,7 @@ crossdesk-cli 123456789 --renderer ansi
 crossdesk-cli 123456789 --renderer kitty
 ```
 
-The CLI connects by device ID. Direct IP, audio playback, file transfer, clipboard synchronization, and hosts with trusted-device restrictions are not currently supported. The host needs CrossDesk and an available desktop session. Self-hosted servers must support CLI connections.
+The terminal viewer and bridge use device IDs. They do not support audio playback, file transfer, clipboard synchronization, or hosts requiring trusted-device pairing. The native [agent](apps/cli/docs/automation-protocol.md#direct-ip) and MCP also support direct IP over a LAN or VPN. The host needs CrossDesk and an available desktop session. Self-hosted servers must support CLI connections.
 
 [Complete CLI guide](apps/cli/README.md) · [Options, Pi extension, and source builds](apps/cli/docs/terminal-client.md) · [Installation troubleshooting](apps/cli/docs/npm-distribution.md) (Chinese)
 

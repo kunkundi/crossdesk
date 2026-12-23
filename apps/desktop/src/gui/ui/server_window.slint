@@ -7,6 +7,7 @@ import { ButtonStyle } from "common.slint";
 export struct ControllerEntry {
     remote-id: string,
     display-name: string,
+    input-only: bool,
 }
 
 export global ServerStrings {
@@ -105,7 +106,7 @@ export component ServerPanel inherits Rectangle {
     in property <string> current-file-name;
     in property <string> file-size-text;
     in-out property <bool> confirming-disconnect: false;
-    private property <length> footer-height: send-file.width + disconnect-all.width + 6px > 205px ? 62px : 28px;
+    private property <length> footer-height: send-file.visible && send-file.width + disconnect-all.width + 6px > 205px ? 62px : 28px;
     private property <length> confirmation-space: root.controllers.length > 1 ? 6px + confirmation.preferred-height : 0px;
     private property <string> hovered-name;
     private property <length> tooltip-y;
@@ -199,6 +200,9 @@ export component ServerPanel inherits Rectangle {
             footer := Rectangle {
                 x: 10px; y: list.y + list.height + 8px; width: parent.width - 20px; height: root.footer-height;
                 send-file := SessionButton {
+                    visible: root.confirming-disconnect || (root.selected-controller >= 0
+                        && root.selected-controller < root.controllers.length
+                        && !root.controllers[root.selected-controller].input-only);
                     x: root.footer-height > 28px ? parent.width - self.width : disconnect-all.x - self.width - 6px;
                     y: 0px;
                     text: ServerStrings.send-file;

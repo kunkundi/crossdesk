@@ -6,7 +6,6 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreGraphics/CoreGraphics.h>
-#include <CoreAudio/CoreAudio.h>
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #include <cstdlib>
@@ -26,18 +25,6 @@ NSURL* BundledMicrophoneInstaller() {
   NSURL* directory = [bundle.executableURL URLByDeletingLastPathComponent];
   NSURL* installer = [directory URLByAppendingPathComponent:@"CrossDeskMicrophone.pkg"];
   return [installer checkResourceIsReachableAndReturnError:nil] ? installer : nil;
-}
-
-bool HasCrossDeskMicrophone() {
-  AudioObjectPropertyAddress address{kAudioHardwarePropertyTranslateUIDToDevice,
-                                     kAudioObjectPropertyScopeGlobal,
-                                     kAudioObjectPropertyElementMain};
-  CFStringRef uid = CFSTR("cn.crossdesk.microphone.device");
-  AudioDeviceID device = kAudioObjectUnknown;
-  UInt32 size = sizeof(device);
-  return AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, sizeof(uid),
-                                    &uid, &size, &device) == noErr &&
-         device != kAudioObjectUnknown;
 }
 
 void OpenPrivacyPreferences(const char *pane) {
@@ -135,7 +122,7 @@ void GuiRuntime::RefreshMacPermissionStatus(bool force) {
   if (!mac_permission_status_initialized_ || show_request_permission_window_ ||
       mac_permission_dialog_requested_) {
     mac_microphone_installer_available_ = BundledMicrophoneInstaller() != nil;
-    if (HasCrossDeskMicrophone()) {
+    if (MacMicrophoneDefaults::HasCrossDeskMicrophone()) {
       mac_microphone_state_ = MacMicrophoneState::ready;
     } else {
       NSString* binary = @"/Library/Audio/Plug-Ins/HAL/CrossDeskMicrophone.driver/Contents/MacOS/CrossDeskMicrophone";

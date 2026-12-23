@@ -56,6 +56,7 @@ async function setup(store: DeviceStore, view?: string) {
     process.stdout.write(`CrossDesk MCP · ${t.setup}\n${t.storage}\n`);
     const name = await question(t.alias);
     const previous = config.devices.find((d) => d.alias === name);
+    if (previous?.transport === "lan") throw new Failure("DEVICE_ALIAS_CONFLICT");
     const device = previous?.device_id ?? (await question(t.deviceId));
     const server =
       previous?.server ??
@@ -77,6 +78,7 @@ async function setup(store: DeviceStore, view?: string) {
       }
     }
     parse(uiConnect, {
+      transport: "id",
       device_id: device,
       label: name,
       server,
@@ -85,6 +87,7 @@ async function setup(store: DeviceStore, view?: string) {
     });
     const d: Device = {
       alias: name,
+      transport: "id",
       device_id: device,
       server,
       port,

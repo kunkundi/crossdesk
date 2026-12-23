@@ -1,6 +1,6 @@
 import { image } from '@kit.ImageKit';
 import { accessibility } from '@kit.AccessibilityKit';
-import { KeyCode, pointer } from '@kit.InputKit';
+import { KeyCode, pointer, inputDevice } from '@kit.InputKit';
 import { RemoteShortcut, RemoteShortcuts } from './RemoteShortcuts';
 import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPanel';
 import { tr } from './Localization';
@@ -78,6 +78,9 @@ export struct MobileRemoteView {
   @State private shift: boolean = false;
   @State private modifiers: number[] = [];
   @State private systemKeyboard: boolean = false;
+  private hardwareKeyboard: boolean = false;
+  private deviceRevision: number = 0;
+  private devicesChanged: () => void = () => { this.refreshHardwareKeyboard(); };
   @State private gameActive: boolean = false;
   @State private editingGameControls: boolean = false;
   @State private gameReset: number = 0;
@@ -135,7 +138,21 @@ export struct MobileRemoteView {
       !this.state.viewOnly && !this.state.gameMode && !this.state.modal && !this.menu && !this.shortcutManager);
   }
 
+  private async refreshHardwareKeyboard(): Promise<void> {
+    const revision = ++this.deviceRevision;
+    try {
+      const ids = await inputDevice.getDeviceList();
+      if (revision !== this.deviceRevision) return;
+      this.hardwareKeyboard = ids.some((id: number) => {
+        try {
+          return inputDevice.getKeyboardTypeSync(id) === inputDevice.KeyboardType.ALPHABETIC_KEYBOARD &&
+            !inputDevice.getDeviceInfoSync(id).isVirtual;
+        } catch { return false; }
+      });
+    } catch { /* Keyboard enumeration is optional. */ }
+  }
   private keyboardVisibilityChanged(): void {
+    this.controller?.cancelTextFocus();
     this.stopDeleteRepeat();
     if (!this.keyboard) { this.layoutKeyboard.hide(); this.systemKeyboard = false; this.modifiers = []; this.shift = false; }
   }
@@ -166,6 +183,16 @@ export struct MobileRemoteView {
     }
     if (this.controller) {
       this.controller.releaseInput = () => this.release();
+      this.controller.canShowKeyboard = () => !this.keyboard && !this.hardwareKeyboard && !this.menu &&
+        !this.shortcutManager && !this.gameActive;
+      this.controller.showKeyboardForTextField = () => {
+        this.keyboard = true;
+        this.selectKeyboard(true);
+      };
+      if (this.state.autoKeyboard) {
+        this.refreshHardwareKeyboard();
+        try { inputDevice.on('change', this.devicesChanged); } catch {}
+      }
       this.controller.dismissSessionPanel = () => this.dismissPanelOnBack();
       this.shortcutStore = new RemoteShortcuts(this.controller.store);
     }
@@ -186,6 +213,13 @@ export struct MobileRemoteView {
     else if (this.keyboard) { this.keyboard = false; this.modifiers = []; }
   }
   aboutToDisappear(): void {
+    this.deviceRevision++;
+    try { inputDevice.off('change', this.devicesChanged); } catch {}
+    if (this.controller) {
+      this.controller.cancelTextFocus();
+      this.controller.canShowKeyboard = () => false;
+      this.controller.showKeyboardForTextField = () => {};
+    }
     clearTimeout(this.viewOnlyNoticeTimer);
     this.surfaceFocused = false; this.updateKeyboardFocus();
     this.hideSystemPointer(false);

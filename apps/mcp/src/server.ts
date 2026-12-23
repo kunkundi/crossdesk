@@ -216,7 +216,7 @@ export function createServer(
   add(
     "crossdesk_list_devices",
     z.strictObject({}),
-    "List the local saved device book and persistent authorization, without credentials. This is not online discovery.",
+    "List saved devices by ID or LAN endpoint and their persistent authorization, without credentials. No network discovery.",
     async () => output({ devices: await sessions.store.list() }),
     { readOnly: true },
   );
@@ -227,7 +227,7 @@ export function createServer(
       mode: mode.default("observe"),
       display_index: z.int().min(0).max(63).default(0),
     }),
-    "Connect only a saved, previously authorized device with available credentials. In Codex, defaults to browser_launch_url: immediately open it in the host sidebar even when the remote connection is already ready. DeepSeek Harness Desktop returns an HTTP launcher opened by the CrossDesk MCP plugin’s built-in sidebar integration. Do not fetch or read the launcher contents. AUTH_REQUIRED means the user must authorize through the panel or setup.",
+    "Connect a saved, previously authorized ID or LAN device by alias using local credentials. In Codex, defaults to browser_launch_url: immediately open it in the host sidebar even when the remote connection is already ready. DeepSeek Harness Desktop returns an HTTP launcher opened by the CrossDesk MCP plugin’s built-in sidebar integration. Do not fetch or read the launcher contents. AUTH_REQUIRED means the user must authorize through the panel or setup.",
     async (p, ctx) => {
       const selected = sessions.choose(supported(ctx), !!host(ctx));
       // Reserve panel capacity before starting a connection. Once connected,

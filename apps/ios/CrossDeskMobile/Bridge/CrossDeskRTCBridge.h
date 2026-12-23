@@ -73,6 +73,8 @@ typedef struct {
 
 @protocol CrossDeskRTCBridgeDelegate <NSObject>
 @optional
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge textFocusRequest:(uint32_t)request
+          display:(NSInteger)display editable:(BOOL)editable;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge didReceiveWakeOffer:(NSData *)offer;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didChangeSignalState:(CrossDeskSignalState)state;
@@ -98,6 +100,9 @@ typedef struct {
               platform:(NSString *)platform
           displayNames:(NSArray<NSString *> *)displayNames
           displaySizes:(NSArray<NSValue *> *)displaySizes
+         activeDisplay:(NSInteger)activeDisplay
+          displayFixed:(BOOL)displayFixed
+          captureEpoch:(NSInteger)captureEpoch
  supportsVideoSettings:(BOOL)supportsVideoSettings
  supportsHighFrameRate:(BOOL)supportsHighFrameRate
      supportsTextInput:(BOOL)supportsTextInput
@@ -182,6 +187,7 @@ typedef struct {
 - (instancetype)initWithAudioQueue:(dispatch_queue_t)queue
                       audioHandler:(void (^)(NSData *pcm, NSTimeInterval receivedAt))handler;
 @property(nonatomic) BOOL viewOnly;
+@property(nonatomic, readonly) BOOL supportsTextFocus;
 @property(atomic) BOOL windowsUnlockPending;
 + (NSString *)keyboardMapping:(NSString *)request NS_SWIFT_NAME(keyboardMapping(_:));
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
@@ -245,11 +251,13 @@ typedef struct {
            pointerX:(float)pointerX pointerY:(float)pointerY
     NS_SWIFT_NAME(gameControl(_:x:y:binding:pointerX:pointerY:));
 - (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display
-    NS_SWIFT_NAME(sendTouch(contacts:display:));
+             focusRequest:(uint32_t)request
+    NS_SWIFT_NAME(sendTouch(contacts:display:focusRequest:));
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action
-    NS_SWIFT_NAME(sendPointer(x:y:action:));
+          focusRequest:(uint32_t)request
+    NS_SWIFT_NAME(sendPointer(x:y:action:focusRequest:));
 - (void)sendScrollX:(float)x y:(float)y vertical:(BOOL)vertical
              amount:(NSInteger)amount precise:(BOOL)precise;
 - (void)sendWindowsKeyCode:(NSUInteger)keyCode isDown:(BOOL)isDown
@@ -258,6 +266,7 @@ typedef struct {
 - (void)sendText:(NSString *)text;
 - (void)sendCommittedText:(NSString *)text;
 - (void)switchToDisplay:(NSInteger)displayIndex;
+- (void)followDisplay:(NSInteger)displayIndex NS_SWIFT_NAME(followDisplay(_:));
 + (BOOL)activatePlaybackAudio;
 - (void)setMicrophoneRequest:(uint32_t)request windows:(BOOL)windows;
 - (void)setAudioEnabled:(BOOL)enabled;
