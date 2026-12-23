@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreImage
 import CoreVideo
 import Foundation
@@ -168,6 +169,11 @@ struct MobileSessionPreferences: Codable {
     var fixedPicture = false
     var gameMode = false
     var nativeTouch = false
+    private var storedAutoKeyboard: Bool?
+    var autoKeyboard: Bool {
+        get { storedAutoKeyboard ?? false }
+        set { storedAutoKeyboard = newValue }
+    }
     // Profiles saved while adaptation was automatic omit this key.
     private var videoAdaptationPolicy: VideoAdaptationPolicy?
     var videoPreference: VideoAdaptationPolicy {
@@ -202,6 +208,7 @@ struct MobileSessionPreferences: Codable {
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
+                    storedAutoKeyboard: defaults.bool(forKey: "crossdesk.mobile.auto-keyboard"),
                     videoAdaptationPolicy: .saved,
                     savedVideoQuality: defaults.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1,
                     savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30)
@@ -226,6 +233,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
+        defaults.set(autoKeyboard, forKey: "crossdesk.mobile.auto-keyboard")
         defaults.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality")
         defaults.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate")
     }
@@ -1163,6 +1171,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         networkStatistics = RemoteNetworkStatistics()
         displays = [NSLocalizedString("显示器 1", comment: "")]
         displaySizes = []
+        cancelTextFocus()
         selectedDisplay = 0
         connectionStatus = NSLocalizedString("未连接", comment: "")
         audioPlayer.endSession()
@@ -1737,6 +1746,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func selectDisplay(_ index: Int) {
         guard displays.indices.contains(index) else { return }
+        cancelTextFocus()
         selectedDisplay = index
         networkStatistics.resetVideo()
         setVideoFrame(nil)
@@ -1807,6 +1817,33 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
             self?.displayResolutions.expire(requestID: request.request_id)
         }
+    }
+
+    let editableFieldTapped = PassthroughSubject<Void, Never>()
+    private var focusSequence: UInt32 = 0
+    private var pendingFocus: UInt32 = 0
+    private var focusDeadline: TimeInterval = 0
+
+    func cancelTextFocus() { pendingFocus = 0 }
+
+    func focusRequest(release: Bool) -> UInt32 {
+        cancelTextFocus()
+        guard release, bridge.supportsTextFocus, preferences.autoKeyboard,
+              !preferences.gameMode, !viewOnly, isConnected else { return 0 }
+        focusSequence = focusSequence == .max ? 1 : focusSequence + 1
+        pendingFocus = focusSequence
+        focusDeadline = ProcessInfo.processInfo.systemUptime + 1.5
+        return pendingFocus
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, textFocusRequest request: UInt32,
+                   display: Int, editable: Bool) {
+        guard request != 0, request == pendingFocus else { return }
+        cancelTextFocus()
+        guard editable, display == selectedDisplay, bridge.supportsTextFocus, isConnected, !viewOnly,
+              preferences.autoKeyboard, !preferences.gameMode,
+              ProcessInfo.processInfo.systemUptime <= focusDeadline else { return }
+        editableFieldTapped.send(())
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveDisplayResolutions message: Data) {

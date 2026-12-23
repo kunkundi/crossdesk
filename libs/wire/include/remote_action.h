@@ -46,7 +46,10 @@ enum ControlType {
   display_windows = 21,
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
+  text_focus = 24,
 };
+
+enum class TextFocusState { unknown, editable, not_editable, secure };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
 struct MicrophoneControl {
@@ -245,6 +248,7 @@ struct HostInfo {
   bool supports_high_frame_rate;
   bool supports_video_codec_status;
   bool supports_text_input;
+  bool supports_text_focus;
   bool supports_relative_mouse;
   bool supports_precise_wheel;
   bool supports_side_buttons;
@@ -359,6 +363,11 @@ struct RemoteAction {
   bool other_controllers_connected = false;
   uint32_t lock_request_id = 0;
   bool lock_accepted = false;
+
+  // An opt-in query travels with the release, ordered after its matching press.
+  uint32_t focus_request = 0;
+  int focus_display = -1;
+  TextFocusState focus_state = TextFocusState::unknown;
 
   // Optional order of pointer events across the motion and reliable streams.
   uint64_t pointer_sequence = 0;

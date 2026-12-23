@@ -100,12 +100,36 @@ final class NativeSession implements AutoCloseable {
     private volatile boolean prefersImeKeys;
     private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
     RemoteMouseInput.WheelBackend wheelBackend() { return wheelBackend; }
+    private volatile boolean supportsTextFocus;
+    boolean autoKeyboard;
+    private int focusSequence, pendingFocus;
+    private long focusDeadline;
+
+    void cancelTextFocus() { pendingFocus = 0; }
+
+    private int focusRequest(boolean release) {
+        cancelTextFocus();
+        if (!release || !autoKeyboard || !supportsTextFocus || viewOnly) return 0;
+        focusSequence = focusSequence == Integer.MAX_VALUE ? 1 : focusSequence + 1;
+        focusDeadline = android.os.SystemClock.elapsedRealtime() + 1500;
+        return pendingFocus = focusSequence;
+    }
+
+    boolean consumeTextFocus(JSONObject focus, int display) {
+        if (pendingFocus == 0 || focus == null || focus.optInt("request_id") != pendingFocus) return false;
+        cancelTextFocus();
+        return autoKeyboard && supportsTextFocus && !viewOnly && "editable".equals(focus.optString("state")) &&
+                focus.optInt("display_id", -1) == display &&
+                android.os.SystemClock.elapsedRealtime() <= focusDeadline;
+    }
+
     // Checked on submission so releases queued before switching retain their RTC order.
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
     void setViewOnly(boolean value) {
         if (viewOnly == value) return;
         viewOnly = value;
+        cancelTextFocus();
         files.pauseSending(value);
         if (value) {
             clipboardSync.setEnabled(false);
@@ -594,6 +618,7 @@ final class NativeSession implements AutoCloseable {
                         prefersImeKeys = "windows".equals(platform) ||
                                 ("macos".equals(platform) && info.optBoolean("prefers_ime_keys", true));
                         supportsTextInput=info.optBoolean("supports_text_input",false);
+                        supportsTextFocus=info.optBoolean("supports_text_focus",false);
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
                         supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
@@ -738,7 +763,8 @@ final class NativeSession implements AutoCloseable {
     }
     void pointer(float x, float y, int flag, int wheel, boolean compatibilityClick) {
         if (viewOnly) return;
-        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel, compatibilityClick); });
+        int request = flag == 0 ? 0 : focusRequest(flag == 2);
+        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel, compatibilityClick, request); });
     }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         if (viewOnly) return;
@@ -754,9 +780,10 @@ final class NativeSession implements AutoCloseable {
     boolean supportsNativePen() { return supportsNativePen; }
     void touch(float[] points, boolean pen) {
         if (viewOnly) return;
+        int request = focusRequest(points.length == (pen ? 8 : 4) && points[1] == 2);
         execute(() -> {
             if (connected && (points.length == 0 || (pen ? supportsNativePen : supportsNativeTouch)))
-                nTouch(handle, touchDisplay, points, pen);
+                nTouch(handle, touchDisplay, points, pen, request);
         });
     }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
@@ -900,8 +927,8 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, boolean windowsUnlock);
     private static native boolean nWindowsUnlock(long handle, String target, byte[] password, boolean blank);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
-    private static native void nTouch(long handle, int display, float[] points, boolean pen);
-    private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick);
+    private static native void nTouch(long handle, int display, float[] points, boolean pen, int focusRequest);
+    private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick, int focusRequest);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nPhysicalKey(long handle, int code, boolean down, String profile, boolean swap);

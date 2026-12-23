@@ -14,7 +14,9 @@
 #include <deque>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
+#include <thread>
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
 namespace crossdesk::unlock { struct HostExchange; }
@@ -566,6 +568,28 @@ class GuiRuntime : protected gui_detail::GuiState {
   RemoteDisplaySettingsStore remote_display_settings_;
   KeyboardController keyboard_;
   RemoteInputDispatcher remote_input_;
+#ifndef __OHOS__
+  // A desktop has one input focus. A newer click from any peer invalidates
+  // an outstanding query, but only its originator can receive the reply.
+  struct FocusQuery {
+    std::string id;
+    uint64_t epoch;
+    uint32_t request;
+    int display;
+    float x, y;
+    std::chrono::steady_clock::time_point started;
+  };
+  std::mutex focus_mutex_;
+  std::condition_variable focus_changed_;
+  std::optional<FocusQuery> pending_focus_;
+  std::thread focus_worker_;
+  bool focus_stopping_ = false;
+  uint64_t focus_revision_ = 0;
+  bool CanQueryTextFocus() const;
+  void QueueTextFocus(const std::string& id, const RemoteAction& action);
+  void RunTextFocus();
+  void StopTextFocus();
+#endif
   std::shared_ptr<PeerEventHandler> peer_events_;
   // Wakes the UI thread so a decoded frame is presented immediately instead of
   // waiting for the next fallback timer tick. Set once by the application shell

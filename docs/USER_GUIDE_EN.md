@@ -495,6 +495,14 @@ On Android, iOS, iPadOS, and HarmonyOS phones and tablets, open **File transfers
 - Choose **Remote files** to browse the computer’s home folder or drives. Open a folder, select up to 256 files, and tap **Download**. Save each completed file from the transfer list. On Android, save before disconnecting. On iOS and iPadOS, you can also share files from `Documents/Received`.
 - View-only mode prevents browsing and starting transfers. If remote browsing is unavailable, open **Controlled** in the computer’s CrossDesk window, select your phone or tablet, and choose **Send file**.
 
+**Show the keyboard when you tap a text field**
+
+Under **Session settings → Keyboard**, turn on **Show keyboard when tapping a text field** for all sessions or for one computer. This option is off by default.
+
+Tap an editable field on the remote computer to open the system keyboard on your phone or tablet. Use the button above the keyboard to switch to the virtual keyboard. Your current keyboard stays open when you tap another field or a blank area. If you dismiss it, it stays closed until you tap a field again.
+
+This feature relies on accessibility information from the remote app on Windows, macOS or Linux. It skips password fields, view-only sessions, game mode and devices with an external keyboard attached. On older hosts or in apps where fields cannot be identified, open the keyboard from the floating menu.
+
 **Customize an external keyboard**
 
 On Android, iOS, iPadOS, and HarmonyOS, open **Key mapping** in the floating menu. Choose a layout or change individual modifiers, then tap **Save**. Mobile devices use the original keys by default. Changes apply only to external keyboards. The on-screen keyboard, shortcut bar and touch game controls keep their own settings.

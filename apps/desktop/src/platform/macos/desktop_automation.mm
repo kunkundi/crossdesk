@@ -1,4 +1,5 @@
 #include "desktop_automation.h"
+#include <remote_action.h>
 
 #import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
@@ -100,6 +101,52 @@ DesktopSnapshot Tree(Element root, int limit, int depth) {
   return result;
 }
 } // namespace
+bool SupportsTextFocus() { return AXIsProcessTrusted(); }
+
+TextFocusState QueryTextFocus(int x, int y) {
+  if (!AXIsProcessTrusted()) return TextFocusState::unknown;
+  auto system = Own(AXUIElementCreateSystemWide());
+  if (!system) return TextFocusState::unknown;
+  // Setting the timeout on the system-wide object would affect other AX clients in this process.
+  auto app = Own(static_cast<AXUIElementRef>(Attribute(system.get(), kAXFocusedApplicationAttribute)));
+  if (!app) return TextFocusState::unknown;
+  AXUIElementSetMessagingTimeout(app.get(), .08f);
+  // Chromium starts exposing its accessibility tree when the application
+  // role is queried. The worker retries if focus is still unavailable.
+  if (auto app_role = Attribute(app.get(), kAXRoleAttribute)) CFRelease(app_role);
+  auto focus = Own(static_cast<AXUIElementRef>(Attribute(app.get(), kAXFocusedUIElementAttribute)));
+  if (!focus) return TextFocusState::unknown;
+  AXUIElementSetMessagingTimeout(focus.get(), .08f);
+  const auto role = Text(focus.get(), kAXRoleAttribute);
+  if (role.empty()) return TextFocusState::unknown;
+  if (Text(focus.get(), kAXSubroleAttribute) == "AXSecureTextField") return TextFocusState::secure;
+  if (role == "AXIncrementor") {
+    // Numeric text fields and standalone steppers share this role.
+    auto editor = Own(static_cast<AXUIElementRef>(Attribute(focus.get(), kAXEditableAncestorAttribute)));
+    if (!editor || !CFEqual(editor.get(), focus.get())) return TextFocusState::not_editable;
+  } else if (role != "AXTextField" && role != "AXTextArea" && role != "AXComboBox" &&
+             role != "AXSearchField") {
+    return TextFocusState::not_editable;
+  }
+
+  CGPoint point{};
+  CGSize size{};
+  auto origin = Attribute(focus.get(), kAXPositionAttribute);
+  auto extent = Attribute(focus.get(), kAXSizeAttribute);
+  const bool valid = origin && extent && CFGetTypeID(origin) == AXValueGetTypeID() &&
+      CFGetTypeID(extent) == AXValueGetTypeID() &&
+      AXValueGetValue(static_cast<AXValueRef>(origin), kAXValueTypeCGPoint, &point) &&
+      AXValueGetValue(static_cast<AXValueRef>(extent), kAXValueTypeCGSize, &size);
+  if (origin) CFRelease(origin);
+  if (extent) CFRelease(extent);
+  if (!valid) return TextFocusState::unknown;
+  if (!CGRectContainsPoint(CGRect{point, size}, CGPointMake(x, y))) return TextFocusState::not_editable;
+  Boolean writable = false;
+  if (AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) != kAXErrorSuccess)
+    return TextFocusState::unknown;
+  return writable ? TextFocusState::editable : TextFocusState::not_editable;
+}
+
 nlohmann::json DesktopCapabilities() {
   return {{"available", true}, {"backend", "macos-ax"}, {"accessibility_permission", bool(AXIsProcessTrusted())},
     {"windows", bool(AXIsProcessTrusted())}, {"tree", bool(AXIsProcessTrusted())}, {"launch", true}, {"open_url", true}};

@@ -1,6 +1,8 @@
 #include "desktop_automation.h"
+#include <remote_action.h>
 
 #include <Windows.h>
+#include "service/interactive_desktop.h"
 #include <UIAutomation.h>
 #include <shellapi.h>
 #include <wrl/client.h>
@@ -30,12 +32,13 @@ std::wstring Wide(const std::string& value) {
   if (size) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), int(value.size()), text.data(), size);
   return text;
 }
-ComPtr<IUIAutomation> Automation() {
+ComPtr<IUIAutomation> Automation(DWORD apartment_type = COINIT_APARTMENTTHREADED) {
   struct Apartment {
-    HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    HRESULT result;
+    explicit Apartment(DWORD type) : result(CoInitializeEx(nullptr, type)) {}
     ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
   };
-  static thread_local Apartment apartment;
+  static thread_local Apartment apartment(apartment_type);
   ComPtr<IUIAutomation> automation;
   if (FAILED(CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation))) &&
       FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation))))
@@ -133,6 +136,54 @@ DesktopSnapshot WindowTree(HWND window, int limit, int depth) {
   return Tree(root, limit, depth);
 }
 } // namespace
+bool SupportsTextFocus() { return true; }
+
+TextFocusState QueryTextFocus(int x, int y) {
+  if (!IsCurrentSessionUserDesktopActive()) return TextFocusState::unknown;
+  const auto automation = Automation(COINIT_MULTITHREADED);
+  ComPtr<IUIAutomationElement> element;
+  if (FAILED(automation->GetFocusedElement(&element)) || !element) return TextFocusState::unknown;
+  BOOL password, enabled, focused;
+  CONTROLTYPEID type;
+  RECT bounds{};
+  if (FAILED(element->get_CurrentIsPassword(&password))) return TextFocusState::unknown;
+  if (password) return TextFocusState::secure;
+  if (FAILED(element->get_CurrentHasKeyboardFocus(&focused)) || !focused ||
+      FAILED(element->get_CurrentIsEnabled(&enabled)) ||
+      FAILED(element->get_CurrentControlType(&type)) ||
+      FAILED(element->get_CurrentBoundingRectangle(&bounds)) || IsRectEmpty(&bounds))
+    return TextFocusState::unknown;
+  // Clicking a toolbar can leave the previous editor focused.
+  if (!enabled || !PtInRect(&bounds, POINT{x, y})) return TextFocusState::not_editable;
+  // Chromium exposes contenteditable regions as groups and numeric fields as
+  // spinners. A stepper can have a writable value without accepting text.
+  const bool require_text = type == UIA_GroupControlTypeId || type == UIA_SpinnerControlTypeId;
+  if (type != UIA_EditControlTypeId && type != UIA_DocumentControlTypeId &&
+      type != UIA_ComboBoxControlTypeId && !require_text) return TextFocusState::not_editable;
+  ComPtr<IUIAutomationValuePattern> value;
+  BOOL read_only;
+  if (SUCCEEDED(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value &&
+      SUCCEEDED(value->get_CurrentIsReadOnly(&read_only))) {
+    if (read_only) return TextFocusState::not_editable;
+    if (!require_text) return TextFocusState::editable;
+  }
+
+  // Multiline editors may expose only TextPattern. TextPattern alone also
+  // exists on selectable, read-only documents.
+  ComPtr<IUIAutomationTextPattern> text;
+  ComPtr<IUIAutomationTextRange> range;
+  if (SUCCEEDED(element->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&text))) && text &&
+      SUCCEEDED(text->get_DocumentRange(&range)) && range) {
+    VARIANT attr{};
+    const auto result = range->GetAttributeValue(UIA_IsReadOnlyAttributeId, &attr);
+    const bool known = SUCCEEDED(result) && attr.vt == VT_BOOL;
+    const bool writable = known && !attr.boolVal;
+    VariantClear(&attr);
+    if (known) return writable ? TextFocusState::editable : TextFocusState::not_editable;
+  }
+  return TextFocusState::unknown;
+}
+
 nlohmann::json DesktopCapabilities() {
   return {{"available", true}, {"backend", "windows-uia"}, {"windows", true}, {"tree", true}, {"launch", true}, {"open_url", true}};
 }

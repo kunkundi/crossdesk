@@ -9,6 +9,7 @@
 #include <mobile_keyboard_mapping.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
+#include <mobile_focus_tap.h>
 #include <mobile_device_trust.h>
 #include <mobile_wake.h>
 #include <mobile_windows_unlock.h>
@@ -352,6 +353,7 @@ class MobileSession {
     });
   }
   void Release() {
+    focus_tap_.Reset();
     GameEvent(mobile_controller::GameControl::reset);
     for (int key : keys_) { RemoteAction a{}; a.type=keyboard; a.k={size_t(key),0,false,key_up}; Send(a,kKeyboardStream); }
     for (int i=0;i<3;i++) if (buttons_ & (1u<<i)) {
@@ -564,7 +566,10 @@ class MobileSession {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         RemoteAction frame{};
         const nlohmann::json message = {{"type", touch_frame}, {"display", v.at("displayId")}, {"contacts", v.at("contacts")}};
-        if (frame.from_json(message.dump()) && (!suspended_ || frame.contacts.empty())) Send(frame, kMouseStream);
+        if (frame.from_json(message.dump()) && (!suspended_ || frame.contacts.empty())) {
+          focus_tap_.Observe(frame, v.value("request", 0u));
+          Send(frame, kMouseStream);
+        }
       } else if (op=="pointer") {
         const int flag=v.at("flag").get<int>(); const float x=v.at("x").get<float>(),y=v.at("y").get<float>();
         if (flag<0||flag>8||!std::isfinite(x)||!std::isfinite(y)) return;
@@ -572,7 +577,9 @@ class MobileSession {
         PublishCursor();
         game_pointer_.x=std::clamp(x,0.f,1.f); game_pointer_.y=std::clamp(y,0.f,1.f);
         if (flag>=1&&flag<=6) { unsigned bit=1u<<((flag-1)/2); if (flag&1) buttons_|=bit; else buttons_&=~bit; }
-        RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
+        RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)};
+        focus_tap_.Observe(a, v.value("request", 0u));
+        Send(a,kMouseStream);
       } else if (op == "text") {
         if (suspended_ || v.at("connection").get<uint64_t>() != connection_) return;
         const auto& text = v.at("text").get_ref<const std::string&>();
@@ -777,6 +784,7 @@ class MobileSession {
     }
   }
   mobile_controller::GameInput game_;
+  mobile_controller::MobileFocusTap focus_tap_;
   mobile_controller::GamePointer game_pointer_;
   mobile_controller::MobileKeyboardMapping keyboard_mapping_;
   std::set<int> keys_;

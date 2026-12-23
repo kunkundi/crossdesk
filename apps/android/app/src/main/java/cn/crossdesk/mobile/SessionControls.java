@@ -40,6 +40,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private final LinearLayout waiting;
     private View shield;
     private LinearLayout menu;
+    static final String AUTO_KEYBOARD = "autoKeyboard";
     private final RemoteKeyboard keyboard;
     private final IntConsumer keyboardInsetChanged;
     private VirtualMouseBar mouseBar;
@@ -103,7 +104,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
         this.keyboardInsetChanged = keyboardInsetChanged;
-        keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
+        keyboard=new RemoteKeyboard(context,ui,actions,this::keyboardChanged);
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(sessionStatusBackground());
@@ -228,6 +229,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         gameVideo = video;
         video.desktopControls = this;
         inputDefaults = defaults;
+        updateAutoKeyboard();
         gameMouseVisible = defaults.getBoolean(VirtualMousePreference.GAME_KEY, false);
         if (!session.isViewOnly() && defaults.getBoolean("gameMode", false)) setGameActive(true);
         refreshTouchCapability();
@@ -285,6 +287,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private void setGameActive(boolean active) {
         if (active != gameActive) actions.releasePhysicalKeys();
         gameActive = active;
+        updateAutoKeyboard();
         gameVideo.setGameMode(gameActive);
         gameVideo.setMouseBarMode(active ? Mode.FOLLOW : new VirtualMousePreference(inputDefaults).mode());
         if (gamePad == null) {
@@ -446,6 +449,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         updateOrbIdleTimer();
     }
     private void openMenu(String page){
+        if (gameSession != null) gameSession.cancelTextFocus();
         cancelMouseInput();
         closeMenu(false);menuPage=page;
         shield=new View(getContext());
@@ -818,10 +822,35 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         orbPressed = false;
         updateOrbIdleTimer();
     }
+    private void updateAutoKeyboard() {
+        if (gameSession == null) return;
+        gameSession.cancelTextFocus();
+        gameSession.autoKeyboard = !gameActive && !keyboard.isOpen() && inputDefaults.getBoolean(AUTO_KEYBOARD, false);
+    }
+
+    private void keyboardChanged() {
+        updateAutoKeyboard();
+        requestLayout();
+        positionMouse();
+    }
+
+    void showKeyboardForTextField() {
+        if (keyboard.isOpen() || gameActive || pictureInPicture || menu != null || gameSession == null ||
+                gameSession.isViewOnly() || !gameSession.autoKeyboard) return;
+        android.content.res.Configuration config = getResources().getConfiguration();
+        if (config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY &&
+                config.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO) return;
+        keyboard.bringToFront();
+        keyboard.open();
+    }
+
     boolean closeKeyboard(){return keyboard.close();}
     void resetKeyboardContext(){keyboard.resetContext();}
     void keyboardInsets(int height,boolean visible,int navigation){keyboard.updateInsets(height,visible,navigation);}
-    private void toggleKeyboard(){keyboard.bringToFront();keyboard.toggle();}
+    private void toggleKeyboard() {
+        keyboard.bringToFront();
+        keyboard.toggle();
+    }
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Tap dispatches performClick; dragging is an additional action.
     private void drag(View handle,View target,Runnable tap){
         if (tap != null) handle.setOnClickListener(v -> tap.run());

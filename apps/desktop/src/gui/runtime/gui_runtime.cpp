@@ -41,7 +41,16 @@ GuiRuntime::GuiRuntime()
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
 #endif
-            return ApplyRemoteInput(id, action);
+            const auto result = ApplyRemoteInput(id, action);
+#ifndef __OHOS__
+            if (result == InputOutcome::applied &&
+                (action.focus_request || action.type == ControlType::display_id ||
+                 (action.type == ControlType::mouse && action.m.flag != MouseFlag::move) ||
+                 (action.type == ControlType::touch_frame && (action.contacts.empty() ||
+                   action.contacts.front().phase != TouchPhase::move))))
+              QueueTextFocus(id, action);
+#endif
+            return result;
           },
           [this](const std::string& id) {
 #ifdef _WIN32
@@ -80,6 +89,9 @@ GuiRuntime::~GuiRuntime() {
     automation_tasks_.clear();
   }
   remote_input_.Stop();
+#ifndef __OHOS__
+  StopTextFocus();
+#endif
 #if _WIN32
   windows_rdp_handoff_allowed_->store(false, std::memory_order_relaxed);
   windows_rdp_handoff_connected_->store(false, std::memory_order_relaxed);
