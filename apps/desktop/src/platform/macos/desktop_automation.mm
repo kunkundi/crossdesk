@@ -3,7 +3,9 @@
 
 #import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
+#include <unistd.h>
 #include <deque>
+#include <future>
 #include <memory>
 #include <stdexcept>
 
@@ -100,20 +102,9 @@ DesktopSnapshot Tree(Element root, int limit, int depth) {
   result.truncated |= !queue.empty();
   return result;
 }
-} // namespace
-bool SupportsTextFocus() { return AXIsProcessTrusted(); }
 
-float TextFocusDisplayScale(int, int) {
-  // CGDisplayBounds already uses points. Frame size accounts for Retina.
-  return 1.0f;
-}
-
-TextFocusState QueryTextFocus(int x, int y) {
-  if (!AXIsProcessTrusted()) return TextFocusState::unknown;
-  auto system = Own(AXUIElementCreateSystemWide());
-  if (!system) return TextFocusState::unknown;
-  // Setting the timeout on the system-wide object would affect other AX clients in this process.
-  auto app = Own(static_cast<AXUIElementRef>(Attribute(system.get(), kAXFocusedApplicationAttribute)));
+TextFocusState ApplicationTextFocus(pid_t pid, int x, int y) {
+  auto app = Own(AXUIElementCreateApplication(pid));
   if (!app) return TextFocusState::unknown;
   AXUIElementSetMessagingTimeout(app.get(), .08f);
   // Chromium starts exposing its accessibility tree when the application
@@ -158,6 +149,39 @@ TextFocusState QueryTextFocus(int x, int y) {
   if (AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) != kAXErrorSuccess)
     return TextFocusState::unknown;
   return writable ? TextFocusState::editable : TextFocusState::not_editable;
+}
+} // namespace
+
+bool SupportsTextFocus() { return AXIsProcessTrusted(); }
+
+float TextFocusDisplayScale(int, int) {
+  // CGDisplayBounds already uses points. Frame size accounts for Retina.
+  return 1.0f;
+}
+
+TextFocusState QueryTextFocus(int x, int y) {
+  @autoreleasepool {
+    if (!AXIsProcessTrusted()) return TextFocusState::unknown;
+    // Even asking system-wide AX for the focused app can synchronously enter
+    // our own Slint accessibility tree on the caller's thread. Pin the PID first.
+    const pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    if (pid <= 0) return TextFocusState::unknown;
+    if (pid != getpid() || NSThread.isMainThread) return ApplicationTextFocus(pid, x, y);
+
+    // The main thread joins the focus worker at shutdown. Bound the wait and
+    // let a delayed block expire without touching the window or worker state.
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(80);
+    auto task = std::make_shared<std::packaged_task<TextFocusState()>>([=] {
+      if (Clock::now() >= deadline || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid)
+        return TextFocusState::unknown;
+      return ApplicationTextFocus(pid, x, y);
+    });
+    auto result = task->get_future();
+    dispatch_async(dispatch_get_main_queue(), ^{ (*task)(); });
+    if (result.wait_until(deadline) != std::future_status::ready) return TextFocusState::unknown;
+    return result.get();
+  }
 }
 
 nlohmann::json DesktopCapabilities() {
