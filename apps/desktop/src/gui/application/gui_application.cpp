@@ -7249,21 +7249,23 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
   if (rebuild) {
     const auto& display = view.resolution_choices;
     int selected = -1;
+    std::string follow_resolution;
     std::vector<slint::SharedString> resolutions;
     if (!display.modes.empty()) {
       resolutions.reserve(display.modes.size() + 1);
-      auto label = localization::follow_controller_resolution[localization_language_index_];
+      resolutions.emplace_back(
+          UiText(localization::follow_controller_resolution[localization_language_index_]));
       if (view.resolution_follow) {
         selected = 0;
-        label += " · " + FormatResolution(display.current.width, display.current.height);
+        follow_resolution = FormatResolution(display.current.width, display.current.height);
       }
-      resolutions.emplace_back(UiText(label));
       for (const auto& mode : display.modes) {
         if (!view.resolution_follow && mode == display.current) selected = int(resolutions.size());
         resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
       }
     }
     view.window->set_remote_resolution_visible(!resolutions.empty());
+    view.window->set_follow_resolution(UiText(follow_resolution));
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     view.window->set_remote_resolution_index(selected);
   }
