@@ -14,10 +14,10 @@ namespace {
 using Json = nlohmann::json;
 constexpr std::uintmax_t kMaxStoreBytes = 8 * 1024 * 1024;
 
-// Older clients treat every entry in "devices" as a fixed startup mode and
-// discard unknown fields on save. Keep follow keys outside their file.
-std::filesystem::path FollowPath(std::filesystem::path path) {
-  return path.replace_extension(".follow.json");
+// Follow is the default. Only explicit fixed modes chosen since this change
+// override it. Older clients may rewrite both "devices" and .follow.json.
+std::filesystem::path FixedResolutionPath(std::filesystem::path path) {
+  return path.replace_extension(".fixed.json");
 }
 
 Json ReadStore(const std::filesystem::path &path) {
@@ -30,16 +30,6 @@ Json ReadStore(const std::filesystem::path &path) {
   if (json.at("version") != 1 || !json.at("devices").is_object())
     throw std::runtime_error("Invalid display settings");
   return json;
-}
-
-// Fixed startup modes are authoritative even if the optional file cannot
-// be read. Never replace an unreadable file with an empty set of keys.
-std::optional<Json> ReadFollowStore(const std::filesystem::path &path) {
-  try {
-    return ReadStore(FollowPath(path));
-  } catch (const std::exception &) {
-    return std::nullopt;
-  }
 }
 
 void WriteStore(const std::filesystem::path &path, const Json &json) {
@@ -72,51 +62,26 @@ bool SaveSetting(const std::filesystem::path &path, const char *section,
 }
 } // namespace
 
-void RemoteDisplaySettingsStore::DevicePreferences::ReadModes(const Json &values) {
-  std::vector<DisplayResolutionPreference> modes;
-  if (!ReadDisplayResolutionPreferences(values, modes)) return;
-  for (size_t i = 0; i < modes.size(); ++i) {
-    if (values[i].contains("follow_controller") && values[i]["follow_controller"] == true)
-      following.push_back(std::move(modes[i].display_key));
-    else
-      fixed.push_back(std::move(modes[i]));
-  }
-}
-
-bool RemoteDisplaySettingsStore::DevicePreferences::Follows(const std::string &key) const {
-  return std::find(following.begin(), following.end(), key) != following.end();
-}
-
-void RemoteDisplaySettingsStore::DevicePreferences::ReadFollowKeys(const Json &keys) {
-  if (!keys.is_array() || keys.size() > kMaxResolutionDisplays) return;
-  for (const auto &value : keys) {
-    if (fixed.size() + following.size() >= kMaxResolutionDisplays) break;
-    if (!value.is_string()) continue;
-    const auto &key = value.get_ref<const std::string &>();
-    if (key.empty() || key.size() > 1024 || key.find('\0') != std::string::npos || Follows(key))
-      continue;
-    // An explicit choice made in a client without follow support takes precedence.
-    if (std::none_of(fixed.begin(), fixed.end(),
-                     [&](const auto &mode) { return mode.display_key == key; }))
-      following.push_back(key);
-  }
-}
-
 bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
   std::lock_guard lock(mutex_);
   path_ = path;
-  resolutions_.clear();
+  fixed_resolutions_.clear();
   video_.clear();
   toolbars_.clear();
+  bool loaded = true;
   try {
-    auto shared = ReadStore(path_);
-    std::vector<std::string> migrate;
-    for (const auto &[device, values] : shared.at("devices").items()) {
-      if (device.empty()) continue;
-      auto &preferences = resolutions_[device];
-      preferences.ReadModes(values);
-      if (!preferences.following.empty()) migrate.push_back(device);
+    const auto fixed = ReadStore(FixedResolutionPath(path_));
+    for (const auto &[device, values] : fixed.at("devices").items()) {
+      std::vector<DisplayResolutionPreference> modes;
+      if (!device.empty() && ReadDisplayResolutionPreferences(values, modes) && !modes.empty())
+        fixed_resolutions_.emplace(device, std::move(modes));
     }
+  } catch (const std::exception &) {
+    // A damaged resolution file must not discard video or toolbar settings.
+    loaded = false;
+  }
+  try {
+    const auto shared = ReadStore(path_);
     const auto video = shared.find("video_settings");
     if (video != shared.end() && video->is_object()) {
       for (const auto &[device, value] : video->items()) {
@@ -145,23 +110,7 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
         read("lock_remote", saved.lock_remote);
       }
     }
-    auto follow = ReadFollowStore(path_);
-    if (!follow) return true;
-    for (const auto &[device, keys] : follow->at("devices").items()) {
-      if (!device.empty()) resolutions_[device].ReadFollowKeys(keys);
-    }
-    // Move legacy inline flags out of the startup modes. Install the keys
-    // first so an interrupted migration can safely run again on next launch.
-    if (!migrate.empty()) {
-      for (const auto &device : migrate) {
-        const auto &preferences = resolutions_.at(device);
-        ReplaceDevice(*follow, device, preferences.following);
-        ReplaceDevice(shared, device, DisplayResolutionPreferencesJson(preferences.fixed));
-      }
-      WriteStore(FollowPath(path_), *follow);
-      WriteStore(path_, shared);
-    }
-    return true;
+    return loaded;
   } catch (const std::exception &) {
     return false;
   }
@@ -170,16 +119,18 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
 std::vector<DisplayResolutionPreference>
 RemoteDisplaySettingsStore::GetResolutions(const std::string &device) const {
   std::lock_guard lock(mutex_);
-  const auto found = resolutions_.find(device);
-  if (found == resolutions_.end()) return {};
-  return found->second.fixed;
+  const auto found = fixed_resolutions_.find(device);
+  if (found == fixed_resolutions_.end()) return {};
+  return found->second;
 }
 
 bool RemoteDisplaySettingsStore::FollowsController(
     const std::string &device, const std::string &display_key) const {
   std::lock_guard lock(mutex_);
-  const auto found = resolutions_.find(device);
-  return found != resolutions_.end() && found->second.Follows(display_key);
+  const auto found = fixed_resolutions_.find(device);
+  return found == fixed_resolutions_.end() ||
+         std::none_of(found->second.begin(), found->second.end(),
+                      [&](const auto &mode) { return mode.display_key == display_key; });
 }
 
 bool RemoteDisplaySettingsStore::RememberResolution(
@@ -190,41 +141,22 @@ bool RemoteDisplaySettingsStore::RememberResolution(
   std::lock_guard lock(mutex_);
   if (path_.empty()) return false;
   try {
-    // Start with the latest on-disk settings, including changes made to
-    // other displays, video settings and toolbar preferences by older clients.
-    auto shared = ReadStore(path_);
-    auto follow = ReadFollowStore(path_);
-    if (!follow && follow_controller) return false;
-    DevicePreferences updated;
-    if (shared.at("devices").contains(device))
-      updated.ReadModes(shared.at("devices").at(device));
-    if (follow && follow->at("devices").contains(device))
-      updated.ReadFollowKeys(follow->at("devices").at(device));
-    auto &[fixed, following] = updated;
-    std::erase(following, preference.display_key);
+    const auto path = FixedResolutionPath(path_);
+    auto store = ReadStore(path);
+    const auto &devices = store.at("devices");
+    std::vector<DisplayResolutionPreference> fixed;
+    if (const auto it = devices.find(device);
+        it != devices.end() && !ReadDisplayResolutionPreferences(*it, fixed))
+      return false;
     std::erase_if(fixed, [&](const auto &mode) { return mode.display_key == preference.display_key; });
-    if (fixed.size() + following.size() >= kMaxResolutionDisplays) {
-      if (!fixed.empty()) fixed.erase(fixed.begin());
-      else following.erase(following.begin());
+    if (!follow_controller) {
+      if (fixed.size() >= kMaxResolutionDisplays) fixed.erase(fixed.begin());
+      fixed.push_back(preference);
     }
-    if (follow_controller) following.push_back(preference.display_key);
-    else fixed.push_back(preference);
-
-    auto modes = DisplayResolutionPreferencesJson(fixed);
-    if (!follow && !following.empty()) {
-      // Preserve other legacy inline flags until migration is possible.
-      for (const auto &entry : shared.at("devices").at(device))
-        if (updated.Follows(entry.at("display_key").get_ref<const std::string &>()))
-          modes.push_back(entry);
-    }
-    const bool write_fixed = ReplaceDevice(shared, device, std::move(modes));
-    const bool write_follow = follow && ReplaceDevice(*follow, device, following);
-    // Install the new choice before removing the previous one. A fixed
-    // entry wins if replacement is interrupted between the two writes.
-    if (write_follow && follow_controller) WriteStore(FollowPath(path_), *follow);
-    if (write_fixed) WriteStore(path_, shared);
-    if (write_follow && !follow_controller) WriteStore(FollowPath(path_), *follow);
-    resolutions_[device] = std::move(updated);
+    if (ReplaceDevice(store, device, DisplayResolutionPreferencesJson(fixed)))
+      WriteStore(path, store);
+    if (fixed.empty()) fixed_resolutions_.erase(device);
+    else fixed_resolutions_[device] = std::move(fixed);
     return true;
   } catch (const std::exception &) {
     return false;

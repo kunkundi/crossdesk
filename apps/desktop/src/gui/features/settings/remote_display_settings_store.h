@@ -12,7 +12,6 @@
 #include <mutex>
 #include <optional>
 
-#include <nlohmann/json_fwd.hpp>
 #include <remote_action.h>
 
 namespace crossdesk {
@@ -42,18 +41,9 @@ public:
                               bool ToolbarPreferences::*setting, bool enabled);
 
 private:
-  struct DevicePreferences {
-    std::vector<DisplayResolutionPreference> fixed;
-    std::vector<std::string> following;
-
-    void ReadModes(const nlohmann::json &values);
-    void ReadFollowKeys(const nlohmann::json &keys);
-    bool Follows(const std::string &key) const;
-  };
-
   mutable std::mutex mutex_;
   std::filesystem::path path_;
-  std::map<std::string, DevicePreferences> resolutions_;
+  std::map<std::string, std::vector<DisplayResolutionPreference>> fixed_resolutions_;
   std::map<std::string, VideoSettings> video_;
   std::map<std::string, ToolbarPreferences> toolbars_;
 };
