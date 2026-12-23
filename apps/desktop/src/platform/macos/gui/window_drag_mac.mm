@@ -109,7 +109,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 - (void)recordActivation:(NSNotification*)notification;
 - (void)updateFullscreenTiling:(NSWindow*)window;
 - (void)prepareForClose:(NSWindow*)window;
-- (void)resetFullscreenKey:(NSNotification*)notification;
+- (void)resetFullscreenInput:(NSNotification*)notification;
 - (void)installFullscreenShortcut:(std::function<bool()>)request forWindow:(NSWindow*)window;
 - (void)minimizeFullscreenWindow:(NSWindow*)window;
 - (CGFloat)videoInsetForContentSize:(NSSize)size inWindow:(NSWindow*)window;
@@ -132,6 +132,8 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   std::optional<bool> _immersiveForEntry;
   std::optional<NSWindowCollectionBehavior> _savedTiling;
   id _fullscreenKeyMonitor;
+  id _topEdgeMonitor;
+  BOOL _trackingTopEdgePress;
   crossdesk::MacFullscreenShortcut _fullscreenShortcut;
 }
 
@@ -150,18 +152,53 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
         const bool down = event.type == NSEventTypeKeyDown;
         return delegate->_fullscreenShortcut.Handle(event.keyCode, cgEvent, down, request) ? nil : event;
       }];
-  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resetFullscreenKey:)
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resetFullscreenInput:)
       name:NSWindowDidResignKeyNotification object:window];
 }
 
 - (BOOL)fullscreenKeyDown { return _fullscreenShortcut.InProgress(); }
-- (void)resetFullscreenKey:(NSNotification*)notification {
+- (void)resetFullscreenInput:(NSNotification*)notification {
   _fullscreenShortcut = {};
+  _trackingTopEdgePress = NO;
   NSWindow* window = notification.object;
   if (!_transitioning && (window.styleMask & NSWindowStyleMaskFullScreen)) {
     // Restore desktop presentation when the user swipes to another Space.
     ReconcilePresentation(window);
   }
+}
+
+- (void)monitorFullscreenTopEdge:(NSWindow*)window {
+  // AppKit can delay or swallow a click in the top point of a fullscreen
+  // window. Route the entire press to Winit, even if it leaves that strip.
+  __weak NSView* weakView = window.contentView;
+  __weak CrossDeskStreamTransitionDelegate* weakDelegate = self;
+  _topEdgeMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:
+      NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp
+      handler:^NSEvent*(NSEvent* event) {
+        auto* delegate = weakDelegate;
+        NSView* view = weakView;
+        NSWindow* target = view.window;
+        if (!delegate || !target.isKeyWindow || event.window != target) return event;
+        if (event.type == NSEventTypeLeftMouseDown) {
+          delegate->_trackingTopEdgePress = NO;
+          if (delegate.transitioning || !NSApp.isActive || !target.onActiveSpace) return event;
+          NSRect edge = view.bounds;
+          if (!view.isFlipped) edge.origin.y = NSMaxY(edge) - 1;
+          edge.size.height = 1;
+          const NSPoint point = [view convertPoint:event.locationInWindow fromView:nil];
+          if (!NSMouseInRect(point, edge, view.isFlipped)) return event;
+          delegate->_trackingTopEdgePress = YES;
+          [view mouseDown:event];
+        } else if (!delegate->_trackingTopEdgePress) {
+          return event;
+        } else if (event.type == NSEventTypeLeftMouseUp) {
+          delegate->_trackingTopEdgePress = NO;
+          [view mouseUp:event];
+        } else {
+          [view mouseDragged:event];
+        }
+        return nil;
+      }];
 }
 
 - (void)updateFullscreenTiling:(NSWindow*)window {
@@ -184,6 +221,11 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 }
 
 - (void)releaseFullscreenPresentation:(NSWindow*)window {
+  if (_topEdgeMonitor) {
+    [NSEvent removeMonitor:_topEdgeMonitor];
+    _topEdgeMonitor = nil;
+    _trackingTopEdgePress = NO;
+  }
   _immersiveForEntry.reset();
   [self updateFullscreenTiling:window];
   if (!_holdsFullscreenPresentation) return;
@@ -421,6 +463,10 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 - (void)didToggleFullscreen:(NSNotification*)notification {
   NSWindow* window = notification.object;
   [self finishTransition:window];
+  if ([notification.name isEqualToString:NSWindowDidEnterFullScreenNotification] &&
+      self.immersiveFullscreen && !_closing && !_topEdgeMonitor) {
+    [self monitorFullscreenTopEdge:window];
+  }
   if ([notification.name isEqualToString:NSWindowDidExitFullScreenNotification]) {
     _windowedFrame = NSZeroRect;
     _windowedTitle = nil;

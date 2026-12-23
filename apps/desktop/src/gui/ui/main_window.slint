@@ -246,6 +246,8 @@ export global UiStrings {
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> capture-all-audio-outputs: "Capture all audio outputs";
     in-out property <string> capture-all-audio-outputs-hint;
+    in-out property <string> auto-switch-microphone-input;
+    in-out property <string> auto-switch-microphone-input-hint;
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
     in-out property <string> lock-on-disconnect: "Lock screen on disconnect";
     in-out property <string> file-save-path: "File save path";
@@ -710,6 +712,7 @@ export component MainWindow inherits Window {
     }
     in property <bool> ip-direct-enabled: true;
     in property <bool> id-connections-blocked;
+    in property <string> id-outgoing-unavailable;
     in property <int> network-mode-saved: 2;
     in property <bool> network-mode-editable: true;
     private property <bool> ip-only-saved: root.network-mode-saved == 1;
@@ -789,6 +792,7 @@ export component MainWindow inherits Window {
     }
     function submit-connection() {
         if root.connection-pending || root.lan-connecting { return; }
+        if !root.lan-mode && root.id-outgoing-unavailable != "" { return; }
         if root.lan-mode {
             root.request-lan-connection(root.remote-id-input, "", false, root.connect-view-only);
         } else { root.connect-requested(root.remote-id-input); }
@@ -1099,6 +1103,8 @@ export component MainWindow inherits Window {
     in-out property <bool> mute-local-audio: false;
     in property <bool> capture-all-audio-outputs-available: false;
     in-out property <bool> capture-all-audio-outputs: false;
+    in property <bool> auto-switch-microphone-input-available: false;
+    in-out property <bool> auto-switch-microphone-input: true;
     in property <bool> privacy-setting-available: false;
     in-out property <bool> privacy-on-connect-enabled: false;
     in-out property <bool> privacy-local-unlock-allowed: true;
@@ -2066,14 +2072,15 @@ export component MainWindow inherits Window {
                 Text {
                     x: 16px; y: 133px; width: parent.width - 32px; height: 24px;
                     text: root.connection-input-error != "" ? root.connection-input-error
-                        : root.lan-mode ? GalleryStrings.texts[87] : "";
+                        : root.lan-mode ? GalleryStrings.texts[87] : root.id-outgoing-unavailable;
                     font-size: 11px; color: root.connection-input-error != "" ? UiTheme.error-text(#be3d42) : WorkbenchStyle.muted-text; wrap: word-wrap;
                 }
                 WorkbenchButton {
                     x: 16px; y: 158px; width: parent.width - 32px; height: 36px;
                     primary: true;
                     text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56] : UiStrings.connect;
-                    enabled: !root.connection-pending && !root.lan-connecting;
+                    enabled: !root.connection-pending && !root.lan-connecting
+                        && (root.lan-mode || root.id-outgoing-unavailable == "");
                     clicked => { root.submit-connection(); }
                 }
             }
@@ -2635,7 +2642,7 @@ export component MainWindow inherits Window {
                     horizontal-stretch: 0;
                     font-size: 11px; color: WorkbenchStyle.muted-text; vertical-alignment: center;
                 }
-                if !root.lan-mode && !status-bar.online: WorkbenchButton {
+                if !root.lan-mode && !status-bar.online && root.id-outgoing-unavailable == "": WorkbenchButton {
                     width: max(64px, reconnect-label-metrics.preferred-width + 22px);
                     height: 22px;
                     text: UiStrings.signal-reconnect;
@@ -4006,6 +4013,7 @@ export component MainWindow inherits Window {
                             title: GalleryStrings.texts[120];
                             rows: 6 + (WakeUi.available ? 1 : 0) + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
+                                + (root.auto-switch-microphone-input-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
@@ -4022,6 +4030,13 @@ export component MainWindow inherits Window {
                                 checked <=> root.capture-all-audio-outputs;
                                 hover-changed(show, px, py) => {
                                     root.update-toggle-hint(UiStrings.capture-all-audio-outputs-hint, show, px, py);
+                                }
+                            }
+                            if root.auto-switch-microphone-input-available: SettingsHintToggleRow {
+                                label: UiStrings.auto-switch-microphone-input;
+                                checked <=> root.auto-switch-microphone-input;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.auto-switch-microphone-input-hint, show, px, py);
                                 }
                             }
                             if root.vb-cable-setup-visible: SettingsRow {

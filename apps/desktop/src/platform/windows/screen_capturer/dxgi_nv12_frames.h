@@ -60,6 +60,7 @@ class DxgiNv12Frame {
   Microsoft::WRL::ComPtr<ID3D11VideoProcessorOutputView> output_;
   Microsoft::WRL::ComPtr<ID3D11RenderTargetView> y_target_, uv_target_;
   std::timed_mutex readback_mutex_;
+  bool staging_copy_submitted_ = false;
   Microsoft::WRL::ComPtr<minirtc::D3D11CaptureFeedback> feedback_;
   std::shared_ptr<std::atomic_uint> readback_failures_;
   std::shared_ptr<DxgiNv12Scaler> scaler_;

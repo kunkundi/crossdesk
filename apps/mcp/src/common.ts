@@ -34,6 +34,10 @@ export function parse<T extends z.ZodType>(
 ): z.output<T> {
   const result = schema.safeParse(value);
   if (!result.success) {
+    if (result.error.issues.some(({ path }) => path[0] === "endpoint"))
+      throw new Failure("INVALID_ARGUMENT", false, false, "invalid_lan_endpoint");
+    if (result.error.issues.some(({ path }) => path[0] === "device_id"))
+      throw new Failure("INVALID_ARGUMENT", false, false, "invalid_device_id");
     const addressError = result.error.issues.some(
       ({ path }) => path[0] === "server" || path[0] === "port",
     );
@@ -82,6 +86,12 @@ export const host = z
   .min(1)
   .max(253)
   .refine((value) => signalingAddress(value) !== undefined);
+
+// Only bound panel/config input here. The native LAN parser canonicalizes
+// IP literals, scope IDs, DNS names and ports before we lock or save a target.
+export const lanEndpoint = z.string().trim().min(1).max(512).regex(/^[a-zA-Z0-9._:%\[\]-]+$/);
+export const lanPassword = z.string().regex(/^[A-Za-z0-9]{6}$/);
+export const lanFingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 export const point = z.strictObject({
   x: z.number().finite().min(0).max(8192),
   y: z.number().finite().min(0).max(8192),
@@ -200,6 +210,8 @@ export const screenshot = z.strictObject({
 });
 export const uiConnect = z.strictObject({
   device_alias: alias.optional(),
+  transport: z.enum(["id", "lan"]).optional(),
+  endpoint: lanEndpoint.optional(),
   device_id: z
     .string()
     .regex(/^\d{9}$/)

@@ -18,7 +18,7 @@
 
 #include <minirtc.h>
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
 #include "platform/windows/service/shared_identity.h"
 #endif
 
@@ -877,7 +877,7 @@ struct Transport::Impl {
 };
 Transport::Transport() : impl_(std::make_unique<Impl>()) {}
 Transport::~Transport() { Shutdown(); }
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
 bool Transport::ClaimMachineListeners() {
   std::lock_guard lock(impl_->event_mutex);
   if (!impl_->machine_listener_lease)

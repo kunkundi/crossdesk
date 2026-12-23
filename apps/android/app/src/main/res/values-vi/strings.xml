@@ -9,6 +9,7 @@
     <string name="text_6d6d42a095b85441" formatted="false">"Gán lại phím vật lý"</string>
     <string name="text_176b1211c8266faa" formatted="false">"Ctrl phải → Win bên kia"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock → Alt+Tab bên kia"</string>
+    <string name="text_50d535f74dfbb0a6" formatted="false">"Nút Quay lại của chuột thành nhấp chuột phải từ xa"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"Chỉ gán lại các phím vật lý mà ứng dụng nhận được khi bạn đang điều khiển từ xa và ứng dụng đang mở trên màn hình. Ứng dụng không chặn các phím dành riêng cho hệ thống. Trạng thái Caps Lock trên máy này vẫn có thể thay đổi."</string>
     <string name="text_58b6df1059088699" formatted="false">" · Hoàn tất"</string>
     <string name="text_53af552fb3af7f6e" formatted="false">" Truyền thất bại"</string>
@@ -469,6 +470,7 @@
     <string name="text_ad676972388dd903" formatted="false">"Chạm để chọn, chụm hoặc tách hai ngón để đổi kích thước, chạm lại để sửa"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Đổi kích thước"</string>
     <string name="text_755651185711f539" formatted="false">"Cảm ứng trực tiếp"</string>
+    <string name="text_17995f1b5a0ccc59" formatted="false">"Hiện bàn phím khi chạm vào ô nhập"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"Hiện"</string>
     <string name="text_145219e726b87790" formatted="false">"Ẩn"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Chế độ điều khiển"</string>

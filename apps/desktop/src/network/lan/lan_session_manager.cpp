@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <thread>
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
 #include "platform/windows/service/shared_identity.h"
 #endif
 
@@ -104,7 +104,7 @@ SessionManager::SessionManager(std::filesystem::path path, Hooks hooks)
     : identity_(std::move(path)), hooks_(std::move(hooks)) {
   identity_.Load();
   access_password_ = identity_.ReadPassword();
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
   if (identity_.directory() == SharedHostIdentity::LanDirectory() &&
       (!Identity::CurrentVerifier(identity_.verifier()) || !ValidPassword(access_password_)))
     throw std::runtime_error("LAN password is not ready");
@@ -341,7 +341,7 @@ void SessionManager::SetAccepting(bool accepting) {
     listeners_.clear();
     listener_errors_.clear();
     listener_warnings_.clear();
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
     transport_.ReleaseMachineListeners();
 #endif
   }
@@ -350,7 +350,7 @@ void SessionManager::SetAccepting(bool accepting) {
 
 bool SessionManager::CanBindListeners() {
   if (!accepting_) return false;
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CROSSDESK_LAN_CONTROLLER_ONLY)
   if (identity_.directory() == SharedHostIdentity::LanDirectory())
     return transport_.ClaimMachineListeners();
 #endif

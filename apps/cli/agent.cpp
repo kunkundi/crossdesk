@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <controller_diagnostics.h>
 #include <deque>
 #include <frame_image.h>
 #include <future>
@@ -225,7 +226,8 @@ private:
         frame_ ? json{{"width", frame_->width}, {"height", frame_->height}}
                : json(nullptr);
     if (session_.Connected())
-      result["state"] = frame_ && frame_->generation == session_.Generation()
+      result["state"] = frame_ && frame_->generation == session_.Generation() &&
+                                Age(frame_->queued) <= 2000
                             ? "ready"
                             : "waiting_frame";
     return result;
@@ -406,7 +408,14 @@ private:
     preview_ = json();
   }
   void Tick() {
+    const auto capture = session_.CaptureEpoch();
     session_.Tick();
+    if (capture && capture != session_.CaptureEpoch()) {
+      Stop("SESSION_CHANGED");
+      frame_.reset();
+      ++epoch_;
+      cursor_visible_ = false;
+    }
     PumpAudio();
     if (!action_ && session_.HasPressedInput() && Clock::now() >= input_lease_)
       session_.ReleaseInput();
@@ -531,9 +540,19 @@ private:
           if (!frame_ || job->epoch != epoch_ ||
               job->frame->generation != session_.Generation())
             Error(job->capture.id, "STALE_OBSERVATION");
-          else if (Age(job->frame->queued) > 2000)
-            Error(job->capture.id, "FRAME_TIMEOUT");
-          else {
+          else if (Age(job->frame->queued) > 2000) {
+            // A frame admitted close to the freshness limit can expire
+            // during PNG encoding. Wait for a newer frame in the original
+            // request budget, without crossing a display change.
+            if (Clock::now() < job->capture.deadline && captures_.size() < 16) {
+              job->capture.request["generation"] = job->frame->generation;
+              job->capture.request["after_frame_id"] = job->frame->frame_id;
+              if (job->capture.preview) captures_.push_back(std::move(job->capture));
+              else captures_.push_front(std::move(job->capture));
+            } else {
+              FrameTimeout(job->capture.id, "encoding", Age(job->frame->queued));
+            }
+          } else {
             const auto &f = *job->frame;
             json meta = {
                 {"generation", f.generation},
@@ -582,7 +601,9 @@ private:
         Error(it->id, "STALE_OBSERVATION");
         it = captures_.erase(it);
       } else if (Clock::now() > it->deadline || session_.Finished()) {
-        Error(it->id, session_.Finished() ? "NOT_READY" : "FRAME_TIMEOUT");
+        if (session_.Finished()) Error(it->id, "NOT_READY");
+        else FrameTimeout(it->id, encoding_ ? "encoder busy" : "waiting for video",
+                          frame_ ? Age(frame_->queued) : -1);
         it = captures_.erase(it);
       } else
         ++it;
@@ -605,6 +626,12 @@ private:
         }
       }
     }
+  }
+  void FrameTimeout(const json &id, const char *stage, int64_t age) {
+    WriteControllerDiagnostic(std::string("Frame timeout: ") + stage +
+        ", generation=" + std::to_string(session_.Generation()) +
+        ", frame_age_ms=" + std::to_string(age));
+    Error(id, "FRAME_TIMEOUT");
   }
   void Encode(Capture capture) {
     ImageRegion region;
@@ -861,6 +888,7 @@ private:
           throw std::invalid_argument("VERSION_MISMATCH");
         hello_ = true;
         Reply(id, {{"protocol", "crossdesk-automation/1"},
+                   {"transports", {"id", "lan"}},
                    {"image_formats", {"image/png"}},
                    {"video_protocols", {"h264-annexb/1", "nv12/1"}},
                    {"video_decoders", {"auto", "software"}},
@@ -880,15 +908,30 @@ private:
       }
       if (!hello_)
         throw std::invalid_argument("HELLO_REQUIRED");
-      if (method == "connect") {
-        Fields(j, {"id", "method", "device", "display", "mode",
-                    "decode_path", "decoder"});
+      using mobile_controller::DirectConnection;
+      if (method == "parse_endpoint") {
+        Fields(j, {"id", "method", "endpoint"});
+        const auto endpoint = DirectConnection::Endpoint(String(j, "endpoint", 512));
+        if (endpoint.empty()) throw std::invalid_argument("INVALID_LAN_ENDPOINT");
+        Reply(id, {{"endpoint", endpoint}, {"domain", DirectConnection::IsDomain(endpoint)}});
+        return false;
+      }
+      if (method == "connect" || method == "connect_direct") {
+        const bool direct = method == "connect_direct";
+        if (direct)
+          Fields(j, {"id", "method", "endpoint", "expected_key", "saved_password",
+                      "display", "mode", "decode_path", "decoder"});
+        else
+          Fields(j, {"id", "method", "device", "display", "mode",
+                      "decode_path", "decoder"});
         if (connected_once_)
           throw std::invalid_argument("NEW_PROCESS_REQUIRED");
-        const auto device = String(j, "device", 9);
-        if (device.size() != 9 ||
-            device.find_first_not_of("0123456789") != std::string::npos)
+        const auto device = direct ? String(j, "endpoint", 512) : String(j, "device", 9);
+        if (!direct && (device.size() != 9 ||
+                       device.find_first_not_of("0123456789") != std::string::npos))
           throw std::invalid_argument("INVALID_DEVICE");
+        const auto expected_key = j.contains("expected_key") ? String(j, "expected_key", 64) : "";
+        const bool saved = Flag(j, "saved_password");
         const auto mode = j.contains("mode") ? String(j, "mode", 8) : "observe";
         if (mode != "observe" && mode != "control")
           throw std::invalid_argument("INVALID_MODE");
@@ -907,7 +950,10 @@ private:
         connected_once_ = true;
         paused_ = false;
         allowed_ = mode == "control";
-        session_.Connect(options_, device, std::move(password));
+        if (direct)
+          session_.ConnectLan(options_, device, std::move(password), expected_key, saved);
+        else
+          session_.Connect(options_, device, std::move(password));
         session_.SetControl(allowed_);
       } else if (method == "screenshot" || method == "preview") {
         CaptureFrame(j, id, method == "preview");
@@ -1152,8 +1198,7 @@ private:
         Fields(j, {"id", "method", "index", "preserve_input"});
         if (human_control_) throw std::invalid_argument("HUMAN_CONTROL_ACTIVE");
         const int index = Number(j, "index", 0, 63, -1);
-        if (!session_.Connected() || index < 0 ||
-            size_t(index) >= session_.Status()["displays"].size())
+        if (!session_.CanSelectDisplay(index))
           throw std::invalid_argument("DISPLAY_UNAVAILABLE");
         Stop("SESSION_CHANGED");
         if (!session_.SelectDisplay(index, Flag(j, "preserve_input")))

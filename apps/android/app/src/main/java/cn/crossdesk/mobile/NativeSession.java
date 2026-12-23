@@ -100,12 +100,36 @@ final class NativeSession implements AutoCloseable {
     private volatile boolean prefersImeKeys;
     private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
     RemoteMouseInput.WheelBackend wheelBackend() { return wheelBackend; }
+    private volatile boolean supportsTextFocus;
+    boolean autoKeyboard;
+    private int focusSequence, pendingFocus;
+    private long focusDeadline;
+
+    void cancelTextFocus() { pendingFocus = 0; }
+
+    private int focusRequest(boolean release) {
+        cancelTextFocus();
+        if (!release || !autoKeyboard || !supportsTextFocus || viewOnly) return 0;
+        focusSequence = focusSequence == Integer.MAX_VALUE ? 1 : focusSequence + 1;
+        focusDeadline = android.os.SystemClock.elapsedRealtime() + 2300;
+        return pendingFocus = focusSequence;
+    }
+
+    boolean consumeTextFocus(JSONObject focus, int display) {
+        if (pendingFocus == 0 || focus == null || focus.optInt("request_id") != pendingFocus) return false;
+        cancelTextFocus();
+        return autoKeyboard && supportsTextFocus && !viewOnly && "editable".equals(focus.optString("state")) &&
+                focus.optInt("display_id", -1) == display &&
+                android.os.SystemClock.elapsedRealtime() <= focusDeadline;
+    }
+
     // Checked on submission so releases queued before switching retain their RTC order.
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
     void setViewOnly(boolean value) {
         if (viewOnly == value) return;
         viewOnly = value;
+        cancelTextFocus();
         files.pauseSending(value);
         if (value) {
             clipboardSync.setEnabled(false);
@@ -300,6 +324,9 @@ final class NativeSession implements AutoCloseable {
     RemoteCursorBitmap cursorBitmap;
     int cursorDisplay = -1;
     int frameDisplay = -1;
+    int selectedDisplay;
+    boolean displayFixed;
+    private long captureEpoch = -1;
     float cursorX, cursorY;
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
@@ -545,7 +572,7 @@ final class NativeSession implements AutoCloseable {
                         nReady(handle,BuildConfig.VERSION_NAME,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
                         scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
-                        nControl(handle, 2, 1);
+                        nControl(handle, 2, 1, false);
                         pumpFiles();
                         ui(() -> { listener.connected(); if (!closed) statisticsTick.run(); });
                     } else if (status == 0 || status == 2) ui(() -> listener.status(L10n.tr("正在建立安全连接…")));
@@ -587,13 +614,14 @@ final class NativeSession implements AutoCloseable {
                         networkStatistics.receiveHost(platform, nValidAppVersion(version) ? version : "");
                         // The first audio request can arrive before the host admits this controller.
                         AudioPlayer player = audio;
-                        if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
+                        if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0, false);
                         supportsFileBrowser = info.optBoolean("supports_file_browser");
                         if (!supportsFileBrowser) nFileBrowser(handle, null, false, false);
                         // Older Macs accept text but cannot report an active input method.
                         prefersImeKeys = "windows".equals(platform) ||
                                 ("macos".equals(platform) && info.optBoolean("prefers_ime_keys", true));
                         supportsTextInput=info.optBoolean("supports_text_input",false);
+                        supportsTextFocus=info.optBoolean("supports_text_focus",false);
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
                         supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
@@ -607,6 +635,7 @@ final class NativeSession implements AutoCloseable {
                     }
                     ui(() -> {
                         if (info != null) {
+                            updateCapture(info);
                             Object policy = info.opt("lock_on_disconnect");
                             lockOnDisconnect = policy instanceof Boolean ? (Boolean)policy : null;
                             otherControllersConnected = info.optBoolean("other_controllers_connected");
@@ -634,6 +663,7 @@ final class NativeSession implements AutoCloseable {
                     int width = event.getInt("width"), height = event.getInt("height");
                     int display = event.getInt("display");
                     ui(() -> {
+                        if (display != selectedDisplay) return;
                         frameDisplay = display;
                         listener.videoSize(width, height);
                     });
@@ -738,7 +768,8 @@ final class NativeSession implements AutoCloseable {
     }
     void pointer(float x, float y, int flag, int wheel, boolean compatibilityClick) {
         if (viewOnly) return;
-        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel, compatibilityClick); });
+        int request = flag == 0 ? 0 : focusRequest(flag == 2);
+        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel, compatibilityClick, request); });
     }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         if (viewOnly) return;
@@ -754,9 +785,10 @@ final class NativeSession implements AutoCloseable {
     boolean supportsNativePen() { return supportsNativePen; }
     void touch(float[] points, boolean pen) {
         if (viewOnly) return;
+        int request = focusRequest(points.length == (pen ? 8 : 4) && points[1] == 2);
         execute(() -> {
             if (connected && (points.length == 0 || (pen ? supportsNativePen : supportsNativeTouch)))
-                nTouch(handle, touchDisplay, points, pen);
+                nTouch(handle, touchDisplay, points, pen, request);
         });
     }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
@@ -801,13 +833,32 @@ final class NativeSession implements AutoCloseable {
         });
         return true;
     }
+    private void updateCapture(JSONObject info) {
+        JSONArray outputs = info.optJSONArray("displays");
+        int count = outputs == null ? 0 : Math.min(32, outputs.length());
+        int fixed = info.optInt("fixed_display", -1);
+        displayFixed = fixed >= 0 && fixed < count;
+        int actual = displayFixed ? fixed : info.optInt("active_display", -1);
+        long epoch = info.optLong("capture_epoch", -1);
+        if (actual >= 0 && actual < count &&
+                (actual != selectedDisplay || (captureEpoch >= 0 && epoch != captureEpoch)))
+            control(4, actual, true);
+        captureEpoch = epoch;
+    }
     void control(int type, int value) {
-        if (type == 4 && frameDisplay != value) frameDisplay = -1;
+        if (type == 4 && displayFixed) return;
+        control(type, value, false);
+    }
+    private void control(int type, int value, boolean follow) {
+        if (type == 4) {
+            selectedDisplay = value;
+            frameDisplay = -1;
+        }
         AudioPlayer player = audio;
         if (type == 2 && player != null) player.setEnabled(value != 0);
         execute(() -> {
             if (!connected) return;
-            nControl(handle, type, value);
+            nControl(handle, type, value, follow);
             if (type == 4) {
                 touchDisplay = value;
                 scheduleFirstFrameRetry(1);
@@ -900,8 +951,8 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, boolean windowsUnlock);
     private static native boolean nWindowsUnlock(long handle, String target, byte[] password, boolean blank);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
-    private static native void nTouch(long handle, int display, float[] points, boolean pen);
-    private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick);
+    private static native void nTouch(long handle, int display, float[] points, boolean pen, int focusRequest);
+    private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick, int focusRequest);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nPhysicalKey(long handle, int code, boolean down, String profile, boolean swap);
@@ -909,7 +960,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nText(long handle,byte[] text);
     private static native void nMicrophone(long handle, long request, boolean windows);
     private static native int nTickMicrophone(long handle);
-    private static native void nControl(long handle, int type, int value);
+    private static native void nControl(long handle, int type, int value, boolean follow);
     private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);

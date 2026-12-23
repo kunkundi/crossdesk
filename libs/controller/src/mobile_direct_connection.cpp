@@ -38,10 +38,18 @@ bool DirectConnection::IsDomain(const std::string& input) {
   }
 }
 
+bool DirectConnection::ValidPassword(const std::string& password) {
+  return lan::ValidPassword(password);
+}
+
+bool DirectConnection::ValidFingerprint(const std::string& fingerprint) {
+  return lan::ValidFingerprint(fingerprint);
+}
+
 bool DirectConnection::Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
                              const std::string& password,
                              const std::string& expected_key, bool saved,
-                             Notify notify) {
+                             Notify notify, Closed closed) {
   if (!peer || impl_->worker.joinable() || !lan::ValidPassword(password)) return false;
   try {
     impl_->stopping = false;
@@ -50,9 +58,13 @@ bool DirectConnection::Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
     hooks.connected = [notify](const auto& session) {
       notify(MiniRtcConnectionConnected, session->channel->peer_fingerprint);
     };
-    hooks.closed = [this, notify](const auto& session) {
+    hooks.closed = [this, notify, closed](const auto& session) {
       if (impl_->stopping) return;
       const auto& reason = session->error;
+      if (closed) {
+        closed(reason);
+        return;
+      }
       auto status = MiniRtcConnectionFailed;
       if (reason == "InvalidCredentials") status = MiniRtcConnectionIncorrectPassword;
       if (reason == "AuthenticationRateLimited" || reason == "Busy")
@@ -112,7 +124,8 @@ bool DirectConnection::Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
 bool DirectConnection::Status(MiniRtcConnectionStatus status) {
   auto session = std::atomic_load(&impl_->session);
   if (!session) return false;
-  session->Status(status);
+  if (status != MiniRtcConnectionConnected || !session->authorized)
+    session->Status(status);
   return true;
 }
 

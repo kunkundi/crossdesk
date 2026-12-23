@@ -399,6 +399,28 @@ void SlintVideoPresenter<Window>::OnVisibilityChanged([[maybe_unused]] bool visi
 }
 
 template <typename Window>
+void SlintVideoPresenter<Window>::ClearFrame() {
+  impl_->renderer->DiscardStream(impl_->remote_id);
+  impl_->renderer->SetSelectedStream(impl_->remote_id);
+  impl_->seeded_frame_sequence = 0;
+#if !defined(__APPLE__) && !defined(__OHOS__)
+  {
+    std::lock_guard lock(impl_->gl_mutex);
+    impl_->gl_last_outcome = {};
+    impl_->gl_pending_sequence = 0;
+    impl_->gl_image_size = {};
+    impl_->gl_presented_since_sync = 0;
+    impl_->gl_redraw_pending = false;
+  }
+#endif
+  impl_->displayed_frame_sequence = 0;
+  if (impl_->stream) {
+    (*impl_->stream)->set_has_frame(false);
+    (*impl_->stream)->set_frame(slint::Image{});
+  }
+}
+
+template <typename Window>
 typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>::Present(
     const Frame& incoming_frame) {
 #if !defined(__APPLE__) && !defined(__OHOS__)

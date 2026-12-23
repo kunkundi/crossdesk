@@ -58,7 +58,8 @@ tccutil reset Accessibility cn.crossdesk.app
 ## 会话工具栏里没有麦克风，或被控电脑录不到声音
 
 - **没有麦克风图标。** 在控制端打开会话工具栏或移动端悬浮菜单，确认已关闭仅观看，且被控电脑和控制端的 CrossDesk 都支持麦克风透传。
-- **有图标，但录不到声音。** 在控制端开启麦克风共享，确认系统默认麦克风有输入，并允许 CrossDesk 访问它。然后在被控端的会议或录音应用中选对应的虚拟麦克风。[各系统的输入设备名称](USER_GUIDE.md#microphone-forwarding)
+- **有图标，但录不到声音。** 在控制端开启麦克风共享，检查默认麦克风的输入电平和录音权限。被控端收到音频后默认会切换系统输入。如果应用没有跟随切换，请手动选择[对应的虚拟麦克风](USER_GUIDE.md#microphone-forwarding)。
+- **只想让一个应用使用远端麦克风。** 在被控端的 **设置 → 常规 → 隐私保护** 关闭 **接收远端麦克风时切换系统默认输入** 并保存，然后在该应用中选择虚拟麦克风。
 - **被控 Mac 提示虚拟麦克风不可用。** 先到 macOS **系统设置 → 声音 → 输入** 查找 `CrossDesk Microphone`。如果缺少设备，按安装状态处理。[检查被控 Mac 的虚拟麦克风](USER_GUIDE.md#macos-virtual-microphone)
 
 ## Linux Wayland 无法捕获画面
@@ -139,7 +140,8 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Mac client shows the toolbar but the remote video is black | [Try software video rendering](#mac-client-video-rendering). |
 | Black screen / no input on a Mac host | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
 | Microphone icon missing | Open the session toolbar or the mobile floating menu and turn off view-only mode. Both the controller and the desktop host need a version that supports microphone forwarding. |
-| Host app receives no microphone audio | Enable microphone sharing on the controller and check its default input and microphone permission. Select the virtual microphone in the host app. [Device names by platform](USER_GUIDE_EN.md#microphone-forwarding) |
+| Host app receives no microphone audio | Check sharing, input level and microphone permission on the controller. The host normally switches the default input when audio arrives. If the app does not follow the change, [select the virtual microphone](USER_GUIDE_EN.md#microphone-forwarding) in the app. |
+| Use the remote microphone in one app only | On the host, turn off **Settings → General → Privacy → Use the remote microphone as default input** and save. Select the virtual microphone in that app. |
 | Virtual microphone unavailable on a Mac host | Look for `CrossDesk Microphone` in **System Settings → Sound → Input** on that Mac. [Check the Mac host’s virtual microphone](USER_GUIDE_EN.md#macos-virtual-microphone) |
 | No capture on Linux Wayland | Check the Wayland build option, host PipeWire 0.3, and desktop portal permission. Compare with an X11 session. See [Linux build instructions](BUILD_EN.md#linux). |
 | Linux host has no monitor or graphical session | Start CrossDesk normally to automatically discover and select your existing desktop, preserving its Dock and apps; no display number is needed. A bare Xvfb shows only CrossDesk on a black background; use an existing session or install Xfce and specify `--headless-session startxfce4`. See [Linux headless operation](HEADLESS_EN.md). |

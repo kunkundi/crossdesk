@@ -25,7 +25,7 @@ detect_greeter() {
 }
 
 # The eligibility check runs with exactly the same UID and paths as the
-# socket-activated reader. The privileged helper never parses desktop files.
+# socket-activated connection host. The privileged helper never parses desktop files.
 eligible() {
     runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
         /usr/bin/crossdesk --x11-login-eligible

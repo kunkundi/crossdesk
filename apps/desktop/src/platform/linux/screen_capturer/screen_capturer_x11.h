@@ -31,7 +31,9 @@ namespace crossdesk {
 
 class ScreenCapturerX11 : public ScreenCapturer {
  public:
-  ScreenCapturerX11();
+  // The login service negotiates its streams once, before the desktop
+  // enables all connected outputs. Other callers track active outputs only.
+  explicit ScreenCapturerX11(size_t reserve_outputs_up_to = 0);
   ~ScreenCapturerX11();
 
  public:
@@ -80,6 +82,7 @@ class ScreenCapturerX11 : public ScreenCapturer {
   std::atomic<bool> video_wanted_{true};
   std::atomic<int> monitor_index_{0};
   int initial_monitor_index_ = 0;
+  const size_t reserve_outputs_up_to_;
   std::atomic<bool> show_cursor_{true};
   std::atomic<int> fps_{60};
   cb_desktop_data callback_;

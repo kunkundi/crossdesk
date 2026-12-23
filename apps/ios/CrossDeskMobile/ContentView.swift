@@ -1478,6 +1478,9 @@ private struct ServerSettingsView: View {
     }
 
     @ViewBuilder private var sessionSettings: some View {
+        Section(NSLocalizedString("键盘", comment: "")) {
+            Toggle(NSLocalizedString("点击输入框自动弹出键盘", comment: ""), isOn: profile.autoKeyboard)
+        }
         Section(NSLocalizedString("鼠标控制", comment: "")) {
             Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
             Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)

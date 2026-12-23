@@ -11,6 +11,38 @@
 
 namespace crossdesk {
 using nlohmann::json;
+namespace {
+constexpr int kLanStatus = 6;
+
+bool AvailableDisplay(const HostDisplay &display) {
+  return display.right > display.left && display.bottom > display.top;
+}
+
+// Only expose stable error codes. LAN errors can include text from the peer
+// or an OS-specific socket message.
+const char *LanError(const std::string &reason, bool connected) {
+  if (reason == "RemoteClosed") return "remote_disconnected";
+  if (connected) return "connection_lost";
+  if (reason == "InvalidCredentials") return "incorrect_password";
+  if (reason == "AuthenticationRateLimited") return "lan_rate_limited";
+  if (reason == "Busy") return "lan_busy";
+  if (reason == "HostKeyChanged" || reason == "FingerprintMismatch")
+    return "lan_fingerprint_changed";
+  if (reason == "FingerprintMissing") return "lan_fingerprint_missing";
+  if (reason == "InvalidCertificate") return "lan_invalid_certificate";
+  if (reason == "IncompatibleProtocol") return "lan_incompatible_protocol";
+  if (reason == "DnsTimeout" || reason == "LocalNameTimeout") return "lan_dns_timeout";
+  if (reason == "DnsFailed" || reason == "DnsNoUsableAddress" ||
+      reason == "LocalNameFailed") return "lan_dns_failed";
+  if (reason == "IceConnectionTimeout") return "lan_ice_timeout";
+  if (reason == "UnsupportedNetworkPath") return "lan_unsupported_network_path";
+  if (reason == "Timeout") return "connection_timeout";
+  if (reason == "DirectPortUnreachable" || reason == "ConnectionFailed" ||
+      reason.rfind("ConnectionFailed:", 0) == 0) return "lan_direct_unreachable";
+  return "connection_failed";
+}
+} // namespace
+
 ControllerSession::~ControllerSession() { Disconnect(); }
 void ControllerSession::Enqueue(Event e) noexcept {
   try {
@@ -36,6 +68,9 @@ void ControllerSession::Signal(MiniRtcSignalStatus s, const char *id, size_t n,
 void ControllerSession::Connection(MiniRtcConnectionStatus s, const char *, size_t,
                                    void *p) {
   auto &session = *static_cast<ControllerSession *>(p);
+  // The LAN manager consumes raw RTC status. Only its authenticated callback
+  // can publish a connected session to the controller.
+  if (session.direct_.Status(s)) return;
   session.Enqueue({1, s, {}});
 }
 void ControllerSession::Data(const char *data, size_t n, const char *, size_t,
@@ -62,15 +97,19 @@ void ControllerSession::Data(const char *data, size_t n, const char *, size_t,
   } catch (...) {
   }
 }
+bool ControllerSession::AcceptsVideoLocked(const char *stream, size_t size) const {
+  return !stopping_ && stream && size && size == video_stream_.size() &&
+         std::string_view(stream, size) == video_stream_;
+}
 void ControllerSession::Video(const MiniRtcVideoFrame *f, const char *, size_t,
                               const char *stream, size_t n, void *p) {
   auto &s = *static_cast<ControllerSession *>(p);
   try {
     std::lock_guard lock(s.mutex_);
-    if (!s.stopping_ && f && stream && n < 64 &&
-        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_) &&
-        s.frames_.Submit(*f, s.callback_generation_))
-      s.first_frame_received_ = true;
+    if (f && s.AcceptsVideoLocked(stream, n) &&
+        (!f->received_timestamp || f->received_timestamp >= s.capture_since_us_) &&
+        s.frames_.Submit(*f, s.generation_))
+      s.last_frame_received_ = std::chrono::steady_clock::now();
   } catch (...) {
   }
 }
@@ -116,9 +155,28 @@ MiniRtcParams ControllerSession::Parameters() {
 }
 void ControllerSession::Connect(SessionOptions options, std::string device,
                                 std::string password) {
+  Start(std::move(options), std::move(device), std::move(password), false, {}, false);
+}
+void ControllerSession::ConnectLan(SessionOptions options, std::string endpoint,
+                                   std::string password, const std::string &expected_key,
+                                   bool saved_password) {
+  Start(std::move(options), std::move(endpoint), std::move(password), true,
+        expected_key, saved_password);
+}
+void ControllerSession::Start(SessionOptions options, std::string device,
+                              std::string password, bool direct,
+                              const std::string &expected_key, bool saved_password) {
   Disconnect();
-  if (device.size() != 9 ||
-      device.find_first_not_of("0123456789") != std::string::npos)
+  if (direct) {
+    device = direct_.Endpoint(device);
+    if (device.empty()) throw std::invalid_argument("INVALID_LAN_ENDPOINT");
+    if (!direct_.ValidPassword(password))
+      throw std::invalid_argument("INVALID_LAN_PASSWORD");
+    if ((!expected_key.empty() || (saved_password && direct_.IsDomain(device))) &&
+        !direct_.ValidFingerprint(expected_key))
+      throw std::invalid_argument("INVALID_LAN_FINGERPRINT");
+  } else if (device.size() != 9 ||
+             device.find_first_not_of("0123456789") != std::string::npos)
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
@@ -128,7 +186,9 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   options_ = std::move(options);
   device_ = std::move(device);
   password_ = std::move(password);
-  state_ = "registering";
+  direct_mode_ = direct;
+  peer_fingerprint_.clear();
+  state_ = direct ? "connecting" : "registering";
   error_.clear();
   remote_capabilities_ = json::object();
   remote_results_.clear();
@@ -137,6 +197,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   clipboard_ready_ = false;
   clipboard_assembler_ = {};
   displays_.clear();
+  fixed_display_.reset();
+  capture_epoch_.reset();
   host_platform_ = HostPlatform::Unknown;
   preview_supported_ = resolution_ = high_frame_rate_ = fps15_ = bandwidth_ = text_supported_ =
       false;
@@ -150,26 +212,26 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     events_.clear();
     network_ = MiniRtcEmptyNetTrafficStats();
     traversal_ = MiniRtcTraversalUnknown;
-    callback_generation_ = ++generation_;
-    callback_display_ = options_.display;
-    first_frame_received_ = false;
-    first_frame_retry_ = {};
-    frames_.Reset(generation_);
+    ResetVideoLocked(options_.display);
   }
   // The server assigns a temporary controller identity on this connection.
   // Never register a desktop identity or persist local credentials.
   client_id_.clear();
   if (const char *reason = InitializeControllerDiagnostics(options_.log_directory))
     return Fail(reason);
-  WriteControllerDiagnostic("Session registering");
-  MiniRtcSignalServerAddress address{};
-  if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
-      options_.port < 1 || options_.port > 65535 ||
-      MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
-    return Fail("invalid_signaling_address");
-  if (options_.network_proxy.empty() &&
-      (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
-    return Fail("invalid_network_proxy");
+  if (direct) {
+    WriteControllerDiagnostic("LAN direct connecting");
+  } else {
+    WriteControllerDiagnostic("Session registering");
+    MiniRtcSignalServerAddress address{};
+    if (options_.host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
+        options_.port < 1 || options_.port > 65535 ||
+        MiniRtcParseSignalServerAddress(options_.host.data(), options_.host.size(), &address) != 0)
+      return Fail("invalid_signaling_address");
+    if (options_.network_proxy.empty() &&
+        (!options_.proxy_username.empty() || !options_.proxy_password.empty()))
+      return Fail("invalid_network_proxy");
+  }
 
   // Capture the synchronous result before cleanup. Do not log endpoints,
   // proxy credentials or exception text.
@@ -185,7 +247,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     }
   };
   auto p = Parameters();
-  if (options_.network_proxy.empty()) {
+  if (direct) p.turn_mode = MiniRtcTurnDisabled;
+  if (direct || options_.network_proxy.empty()) {
     peer_ = MiniRtcCreatePeer(&p);
   } else {
     MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, options_.network_proxy.c_str(),
@@ -205,6 +268,20 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
                       web_clipboard::kStream, kFileStream, kFileFeedbackStream})
     if (MiniRtcAddDataStream(peer_, stream, true) != 0)
       return fail_startup("register_streams");
+  if (direct) {
+    const bool started = direct_.Start(
+        peer_, device_, password_, expected_key, saved_password,
+        [this](MiniRtcConnectionStatus status, const std::string &fingerprint) {
+          Enqueue({kLanStatus, status, fingerprint});
+        },
+        [this](const std::string &reason) {
+          Enqueue({kLanStatus, MiniRtcConnectionFailed, reason});
+        });
+    std::fill(password_.begin(), password_.end(), '\0');
+    password_.clear();
+    if (!started) Fail("connection_failed");
+    return;
+  }
   if (MiniRtcInit(peer_) != 0)
     fail_startup("init_signaling");
 }
@@ -213,7 +290,18 @@ void ControllerSession::Tick() {
   bool overflow;
   {
     std::lock_guard lock(mutex_);
-    pending.swap(events_);
+    // The host can announce displays before the manager's next tick. Keep
+    // those packets in the bounded queue until admission, in arrival order.
+    if (direct_mode_ && state_ == "connecting") {
+      auto status = std::find_if(events_.begin(), events_.end(),
+                                 [](const Event &e) { return e.kind == kLanStatus; });
+      if (status != events_.end()) {
+        std::rotate(events_.begin(), status, status + 1);
+        pending.swap(events_);
+      }
+    } else {
+      pending.swap(events_);
+    }
     overflow = overflow_;
   }
   if (Finished() || state_ == "idle")
@@ -267,7 +355,14 @@ void ControllerSession::Tick() {
         std::fill(password_.begin(), password_.end(), '\0');
         password_.clear();
       }
-    } else if (e.kind == 1) {
+    } else if (e.kind == 1 || e.kind == kLanStatus) {
+      if (e.kind == kLanStatus) {
+        if (e.code != MiniRtcConnectionConnected) {
+          Fail(LanError(e.data, Connected()));
+          break;
+        }
+        peer_fingerprint_ = e.data;
+      }
       WriteControllerDiagnostic("Connection status: " + std::to_string(e.code) + " (session " + state_ + ")");
       if (e.code == MiniRtcConnectionConnected && !Connected()) {
         state_ = "connected";
@@ -355,33 +450,39 @@ void ControllerSession::Tick() {
         continue;
       if (a.type == host_infomation) {
         host_platform_ = a.i.platform;
-        displays_.clear();
-        for (size_t i = 0; i < std::min(a.i.display_num, size_t(64)); ++i)
-          displays_.push_back({SafeText(a.i.display_list[i]), a.i.left[i],
-                               a.i.top[i], a.i.right[i], a.i.bottom[i]});
+        const bool preview_changed = preview_supported_ != a.i.supports_deskhub_preview ||
+            resolution_ != a.i.supports_deskhub_resolution || fps15_ != a.i.supports_deskhub_fps15 ||
+            high_frame_rate_ != a.i.supports_high_frame_rate || bandwidth_ != a.i.supports_deskhub_bandwidth;
         preview_supported_ = a.i.supports_deskhub_preview;
         resolution_ = a.i.supports_deskhub_resolution;
         fps15_ = a.i.supports_deskhub_fps15;
         high_frame_rate_ = a.i.supports_high_frame_rate;
         bandwidth_ = a.i.supports_deskhub_bandwidth;
         text_supported_ = a.i.supports_text_input;
-        if (!SelectDisplay(options_.display))
+        if (!UpdateDisplays(a))
           Fail("display_not_available");
-        else
+        else if (preview_changed)
           Preview();
       }
       FreeRemoteAction(a);
     }
   }
-  if (Connected() && options_.fps > 0) {
+  if (Connected() && options_.fps > 0 && (displays_.empty() || CanSelectDisplay(options_.display))) {
+    const auto now = std::chrono::steady_clock::now();
     bool waiting;
     {
       std::lock_guard lock(mutex_);
-      waiting = !first_frame_received_ || (video_output_ && video_wait_key_);
+      // Reuse the bounded first-frame backoff for stalls after a successful
+      // decode. Keep paused previews and unavailable outputs idle.
+      waiting = last_frame_received_ == std::chrono::steady_clock::time_point{} ||
+                now - last_frame_received_ > std::chrono::seconds(2) ||
+                (video_output_ && video_wait_key_);
     }
-    if (first_frame_retry_.Due(waiting, std::chrono::steady_clock::now())) {
+    if (first_frame_retry_.Due(waiting, now)) {
       const auto stream = MakeDisplayStreamId(options_.display);
-      MiniRtcRequestRemoteVideoKeyFrame(peer_, device_.data(), device_.size(), stream.c_str());
+      const auto remote = direct_mode_ ? direct_.RemotePeerId() : device_;
+      if (!remote.empty())
+        MiniRtcRequestRemoteVideoKeyFrame(peer_, remote.data(), remote.size(), stream.c_str());
     }
   }
   if (files_) files_->Tick();
@@ -399,11 +500,13 @@ void ControllerSession::ClosePeers() {
     audio_enabled_ = false;
     audio_frames_.clear();
     audio_bytes_ = 0;
-    callback_generation_ = ++generation_;
-    frames_.Reset(generation_);
+    ResetVideoLocked(-1);
   }
   if (peer_) {
-    MiniRtcLeaveConnection(peer_, device_.c_str());
+    if (direct_mode_)
+      direct_.Stop();  // Drain callbacks and close the borrowed peer's direct session first.
+    else
+      MiniRtcLeaveConnection(peer_, device_.c_str());
     MiniRtcDestroyPeer(&peer_);
   }
   std::fill(password_.begin(), password_.end(), '\0');
@@ -429,23 +532,86 @@ void ControllerSession::Disconnect() {
   buttons_.clear();
   state_ = "closed";
 }
-bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
-  if (!Connected() || index < 0 || size_t(index) >= displays_.size())
-    return false;
-  if (!preserve_input) ReleaseInput();
-  options_.display = index;
-  {
-    std::lock_guard lock(mutex_);
-    callback_display_ = index;
-    first_frame_received_ = false;
-    first_frame_retry_ = {};
-    callback_generation_ = ++generation_;
-    frames_.Reset(generation_);
+bool ControllerSession::UpdateDisplays(const RemoteAction &host) {
+  std::vector<HostDisplay> displays;
+  const auto &info = host.i;
+  for (size_t i = 0; i < std::min(info.display_num, size_t(64)); ++i)
+    displays.push_back({SafeText(info.display_list[i]), info.left[i], info.top[i],
+                        info.right[i], info.bottom[i]});
+  const size_t selected = options_.display;
+  const bool initial = displays_.empty();
+  if (displays.empty() || (initial && !host.fixed_display && selected >= displays.size())) return false;
+  fixed_display_ = host.fixed_display;
+  if (fixed_display_ && size_t(*fixed_display_) >= displays.size()) return false;
+  if (host.active_display && size_t(*host.active_display) >= displays.size()) return false;
+  const bool new_capture = !initial && host.capture_epoch != capture_epoch_;
+  capture_epoch_ = host.capture_epoch;
+
+  // Honor the initial choice for a solo viewer. Subsequent single-capture
+  // announcements confirm the host's actual output, including rejected
+  // switches. Following an announcement must never echo a selection back.
+  const auto follow = fixed_display_ ? fixed_display_ : (initial ? std::nullopt : host.active_display);
+  size_t target = follow.value_or(options_.display);
+  if (!follow && (target >= displays.size() || !AvailableDisplay(displays[target]))) {
+    auto first = std::find_if(displays.begin(), displays.end(), AvailableDisplay);
+    target = first == displays.end() ? std::min(selected, displays.size() - 1)
+                                     : size_t(first - displays.begin());
   }
+  const bool unchanged = !initial && !new_capture && target == selected && selected < displays_.size() &&
+      displays_[selected].name == displays[target].name &&
+      displays_[selected].left == displays[target].left && displays_[selected].top == displays[target].top &&
+      displays_[selected].right == displays[target].right && displays_[selected].bottom == displays[target].bottom;
+  displays_.swap(displays);
+  // Policy updates must not release input or clear a frame mid-drag.
+  if (unchanged) return true;
+  if (new_capture || follow || capture_epoch_ == 0 || !AvailableDisplay(displays_[target])) {
+    if (new_capture) {
+      // The old agent releases its own input. Never replay old releases
+      // against the new X server.
+      keys_.clear();
+      buttons_.clear();
+      action_keys_.clear();
+      action_buttons_.clear();
+    } else {
+      ReleaseInput();
+    }
+    FollowDisplay(static_cast<int>(target));
+    return true;
+  }
+  return SelectDisplay(static_cast<int>(target));
+}
+void ControllerSession::FollowDisplay(int index) {
+  options_.display = index;
+  // X11 reuses the same stream across login. A pre-login frame can finish
+  // decoding after the new desktop has already submitted its first frame.
+  const bool active = capture_epoch_ != 0 && AvailableDisplay(displays_[index]);
+  const auto now = active && capture_epoch_ && peer_ ? MiniRtcGetSystemTimeMicros(peer_) : 0;
+  std::lock_guard lock(mutex_);
+  ResetVideoLocked(active ? index : -1, now > 0 ? now : 0);
+}
+void ControllerSession::ResetVideoLocked(int display, uint64_t since_us) {
+  video_stream_ = display < 0 ? std::string{} : MakeDisplayStreamId(display);
+  capture_since_us_ = since_us;
+  last_frame_received_ = {};
+  first_frame_retry_ = {};
+  frames_.Reset(++generation_);
+  video_sps_.clear();
+  video_pps_.clear();
+  ClearEncodedVideoLocked();
+}
+bool ControllerSession::CanSelectDisplay(int index) const {
+  return Connected() && capture_epoch_ != 0 && index >= 0 && size_t(index) < displays_.size() &&
+         AvailableDisplay(displays_[index]) && (!fixed_display_ || *fixed_display_ == index);
+}
+bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
+  if (!CanSelectDisplay(index)) return false;
+  if (!preserve_input) ReleaseInput();
   RemoteAction a{};
   a.type = display_id;
   a.d = index;
-  return Send(kControlStream, a.to_json());
+  if (!Send(kControlStream, a.to_json())) return false;
+  FollowDisplay(index);
+  return true;
 }
 void ControllerSession::SetPreview(int fps, int w, int h, int quality,
                                    int bitrate) {
@@ -463,7 +629,7 @@ void ControllerSession::SetPreview(int fps, int w, int h, int quality,
     return;
   if (options_.fps == 0 && fps > 0) {
     std::lock_guard lock(mutex_);
-    first_frame_received_ = false;
+    last_frame_received_ = {};
     first_frame_retry_ = {};
   }
   options_.fps = fps;
@@ -583,6 +749,9 @@ json ControllerSession::Status() const {
                   {"right", displays_[i].right}, {"bottom", displays_[i].bottom}});
   std::lock_guard lock(mutex_);
   return {{"state", state_},
+          {"transport", direct_mode_ ? "lan" : "id"},
+          {"endpoint", direct_mode_ ? device_ : std::string{}},
+          {"peer_fingerprint", peer_fingerprint_},
           {"client_id", client_id_},
           {"error", error_},
           {"generation", generation_},
@@ -590,6 +759,8 @@ json ControllerSession::Status() const {
           {"held_key_codes", keys_},
           {"held_mouse_flags", buttons_},
           {"displays", ds},
+          {"fixed_display", fixed_display_ ? json(*fixed_display_) : json(nullptr)},
+          {"capture_epoch", capture_epoch_ ? json(*capture_epoch_) : json(nullptr)},
           {"platform", HostPlatformName(host_platform_)},
           {"display", options_.display},
           {"text_input", text_supported_},
