@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 
 #include <display_resolution_preferences.h>
@@ -29,6 +30,16 @@ Json ReadStore(const std::filesystem::path &path) {
   if (json.at("version") != 1 || !json.at("devices").is_object())
     throw std::runtime_error("Invalid display settings");
   return json;
+}
+
+// Fixed startup modes are authoritative even if the optional file cannot
+// be read. Never replace an unreadable file with an empty set of keys.
+std::optional<Json> ReadFollowStore(const std::filesystem::path &path) {
+  try {
+    return ReadStore(FollowPath(path));
+  } catch (const std::exception &) {
+    return std::nullopt;
+  }
 }
 
 void WriteStore(const std::filesystem::path &path, const Json &json) {
@@ -91,8 +102,9 @@ bool RemoteResolutionStore::Load(const std::filesystem::path &path) {
       preferences.ReadModes(values);
       if (!preferences.following.empty()) migrate.push_back(device);
     }
-    auto follow = ReadStore(FollowPath(path_));
-    for (const auto &[device, keys] : follow.at("devices").items()) {
+    auto follow = ReadFollowStore(path_);
+    if (!follow) return true;
+    for (const auto &[device, keys] : follow->at("devices").items()) {
       if (!device.empty()) devices_[device].ReadFollowKeys(keys);
     }
     // Move legacy inline flags out of the startup modes. Install the keys
@@ -100,10 +112,10 @@ bool RemoteResolutionStore::Load(const std::filesystem::path &path) {
     if (!migrate.empty()) {
       for (const auto &device : migrate) {
         const auto &preferences = devices_.at(device);
-        ReplaceDevice(follow, device, preferences.following);
+        ReplaceDevice(*follow, device, preferences.following);
         ReplaceDevice(shared, device, DisplayResolutionPreferencesJson(preferences.fixed));
       }
-      WriteStore(FollowPath(path_), follow);
+      WriteStore(FollowPath(path_), *follow);
       WriteStore(path_, shared);
     }
     return true;
@@ -138,12 +150,13 @@ bool RemoteResolutionStore::Remember(
     // Start with the latest on-disk settings, including changes made to
     // other displays, video settings and toolbar preferences by older clients.
     auto shared = ReadStore(path_);
-    auto follow = ReadStore(FollowPath(path_));
+    auto follow = ReadFollowStore(path_);
+    if (!follow && follow_controller) return false;
     DevicePreferences updated;
     if (shared.at("devices").contains(device))
       updated.ReadModes(shared.at("devices").at(device));
-    if (follow.at("devices").contains(device))
-      updated.ReadFollowKeys(follow.at("devices").at(device));
+    if (follow && follow->at("devices").contains(device))
+      updated.ReadFollowKeys(follow->at("devices").at(device));
     auto &[fixed, following] = updated;
     std::erase(following, preference.display_key);
     std::erase_if(fixed, [&](const auto &mode) { return mode.display_key == preference.display_key; });
@@ -154,13 +167,20 @@ bool RemoteResolutionStore::Remember(
     if (follow_controller) following.push_back(preference.display_key);
     else fixed.push_back(preference);
 
-    const bool write_fixed = ReplaceDevice(shared, device, DisplayResolutionPreferencesJson(fixed));
-    const bool write_follow = ReplaceDevice(follow, device, following);
+    auto modes = DisplayResolutionPreferencesJson(fixed);
+    if (!follow && !following.empty()) {
+      // Preserve other legacy inline flags until migration is possible.
+      for (const auto &entry : shared.at("devices").at(device))
+        if (updated.Follows(entry.at("display_key").get_ref<const std::string &>()))
+          modes.push_back(entry);
+    }
+    const bool write_fixed = ReplaceDevice(shared, device, std::move(modes));
+    const bool write_follow = follow && ReplaceDevice(*follow, device, following);
     // Install the new choice before removing the previous one. A fixed
     // entry wins if replacement is interrupted between the two writes.
-    if (write_follow && follow_controller) WriteStore(FollowPath(path_), follow);
+    if (write_follow && follow_controller) WriteStore(FollowPath(path_), *follow);
     if (write_fixed) WriteStore(path_, shared);
-    if (write_follow && !follow_controller) WriteStore(FollowPath(path_), follow);
+    if (write_follow && !follow_controller) WriteStore(FollowPath(path_), *follow);
     devices_[device] = std::move(updated);
     return true;
   } catch (const std::exception &) {

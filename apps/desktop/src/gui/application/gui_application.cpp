@@ -3238,19 +3238,21 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     {
       std::lock_guard lock(props->display_resolution_mutex_);
       auto& state = props->display_resolution_;
-      auto* display = state.Find(props->selected_display_);
-      if (!display || display->pending || !state.desktop_available ||
-          display->info.display_key != view.resolution_choices.display_key) return;
+      const auto* info = state.Find(props->selected_display_);
+      if (!info || !state.desktop_available ||
+          info->display_key != view.resolution_choices.display_key) return;
+      auto& display = state.StateFor(*info);
+      if (display.pending) return;
       const bool follow = index == 0;
-      if (follow || display->info.current == view.resolution_choices.modes[index - 1]) {
+      if (follow || info->current == view.resolution_choices.modes[index - 1]) {
         const bool saved = remote_resolutions_.Remember(props->device_preference_key_,
-                                                       display->info.CurrentPreference(), follow);
-        display->SetPreference(follow, saved);
+                                                       info->CurrentPreference(), follow);
+        display.SetPreference(follow, saved);
         view.next_controller_resolution_poll = 0;
         return;
       }
-      if (!state.Begin(*display, view.resolution_choices.modes[index - 1], SDL_GetTicks())) return;
-      change = display->requested;
+      if (!state.Begin(*info, view.resolution_choices.modes[index - 1], SDL_GetTicks())) return;
+      change = display.requested;
     }
     SendDisplayResolution(*props, change);
   });
@@ -5361,25 +5363,27 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
   {
     std::unique_lock lock(props.display_resolution_mutex_);
     auto& state = props.display_resolution_;
-    auto* display = connected ? state.Find(id) : nullptr;
-    if (display) {
+    const auto* info = connected ? state.Find(id) : nullptr;
+    if (info) {
+      auto* display = &state.StateFor(*info);
       display->Expire(now);
       if (!display->follow_enabled.has_value())
         display->follow_enabled = remote_resolutions_.FollowsController(
-            props.device_preference_key_, display->info.display_key);
+            props.device_preference_key_, info->display_key);
       if (*display->follow_enabled && state.desktop_available && !props.view_only_ && visible) {
         if (!display->pending && now >= view.next_controller_resolution_poll) {
           view.next_controller_resolution_poll = now + 500;
-          const auto key = display->info.display_key;
+          const auto key = info->display_key;
           lock.unlock();
           const auto target = ControllerPrimaryDisplayResolution();
           lock.lock();
           // A topology update or a reply can arrive during the native query.
-          display = state.Find(id);
-          if (!display || display->info.display_key != key || props.selected_display_ != id ||
+          info = state.Find(id);
+          if (!info || info->display_key != key || props.selected_display_ != id ||
               props.closing_ || props.view_only_ || !props.peer_ ||
               props.connection_status_ != MiniRtcConnectionConnected) return;
-          if (state.BeginFollowing(*display, target, now)) change = display->requested;
+          display = &state.StateFor(*info);
+          if (state.BeginFollowing(*info, target, now)) change = display->requested;
         }
       } else {
         view.next_controller_resolution_poll = 0;
@@ -5389,9 +5393,9 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
       save_failed = display->save_failed;
       const bool follow = display->follow_enabled.value_or(false);
       rebuild = view.resolution_language != localization_language_index_ ||
-                view.resolution_follow != follow || !(view.resolution_choices == display->info);
+                view.resolution_follow != follow || !(view.resolution_choices == *info);
       if (rebuild) {
-        view.resolution_choices = display->info;
+        view.resolution_choices = *info;
         view.resolution_follow = follow;
         view.resolution_language = localization_language_index_;
       }

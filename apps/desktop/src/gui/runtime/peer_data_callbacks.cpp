@@ -314,20 +314,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  const auto save_resolution = [&](auto& session, const DisplayResolutionPreference& preference) {
+    const bool saved = runtime->remote_resolutions_.Remember(session.device_preference_key_, preference);
+    session.display_resolution_.ConfirmFixed(preference, saved);
+    if (!saved) LOG_WARN("Could not save remote display resolution");
+  };
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ && !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       std::lock_guard lock(props->display_resolution_mutex_);
-      auto* confirmed = props->display_resolution_.Complete(
-          remote_action.resolution_change, std::move(remote_action.display_resolutions),
-          SDL_GetTicks());
-      if (confirmed) {
-        const bool saved = runtime->remote_resolutions_.Remember(
-            props->device_preference_key_, confirmed->info.CurrentPreference());
-        confirmed->SetPreference(false, saved);
-        if (!saved) LOG_WARN("Could not save remote display resolution");
-      }
+      if (const auto confirmed = props->display_resolution_.Complete(
+              remote_action.resolution_change, remote_action.display_resolutions, SDL_GetTicks()))
+        save_resolution(*props, *confirmed);
     }
     return;
   }
@@ -543,8 +542,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (is_client_mode) {
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->display_resolution_mutex_);
-        props->display_resolution_.UpdateDisplays(std::move(remote_action.display_resolutions),
-                                                  SDL_GetTicks());
+        for (const auto& confirmed : props->display_resolution_.UpdateDisplays(
+                 std::move(remote_action.display_resolutions), SDL_GetTicks()))
+          save_resolution(*props, confirmed);
       }
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);

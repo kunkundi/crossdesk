@@ -28,7 +28,6 @@ struct DisplayResolutionState {
   };
 
   struct Display {
-    DisplayResolutionInfo info;
     uint64_t last_seen = 0;
     std::optional<bool> follow_enabled;
     bool save_failed = false;
@@ -59,47 +58,80 @@ struct DisplayResolutionState {
         follow->retry_at = now + delays_ms[follow->retries++];
     }
 
-    void Expire(uint64_t now) {
-      if (pending && now - request_tick >= 10000) RetryableFailure(now);
+    bool Expire(uint64_t now) {
+      if (!pending || now - request_tick < 10000) return false;
+      RetryableFailure(now);
+      return true;
     }
 
-    void Update(DisplayResolutionInfo actual, uint64_t now) {
-      if (info.display_id != actual.display_id && requested.request_id != 0) {
-        // A hotplug can move this display to a new slot. Retire the old
-        // request without giving this target a fresh retry budget.
+    void Update(const DisplayResolutionInfo &actual, const DisplayResolutionInfo *previous,
+                bool moved, uint64_t now) {
+      Expire(now);
+      if (moved) {
+        // A reply for a retired slot must not confirm a new occupant.
         RetryableFailure(now);
         requested = {};
       }
-      if (automatic && follow && (pending || failed)) {
-        if (actual.current == follow->mode || !(actual.current == follow->original)) {
-          // A host announcement confirms the target or supersedes it with a
-          // different controller's choice. A late reply must not undo either.
-          pending = failed = false;
-          follow->retry_at.reset();
-        } else if (ShowFailure() && info.modes != actual.modes &&
-                   !std::is_permutation(info.modes.begin(), info.modes.end(),
-                                        actual.modes.begin(), actual.modes.end())) {
+      // Re-evaluate a settled target on reattachment, not on ordinary mode
+      // changes by the host or another controller. Keep in-flight backoff.
+      if ((!previous || moved) && !pending && follow) {
+        if (follow->retry_at) {
+          follow->original = actual.current;
+        } else {
           follow.reset();
           failed = false;
         }
       }
-      info = std::move(actual);
+      if (!automatic || !follow || (!pending && !failed)) return;
+      if (actual.current == follow->mode || !(actual.current == follow->original)) {
+        pending = failed = false;
+        follow->retry_at.reset();
+      } else if (ShowFailure() && previous && previous->modes != actual.modes &&
+                 !std::is_permutation(previous->modes.begin(), previous->modes.end(),
+                                      actual.modes.begin(), actual.modes.end())) {
+        follow.reset();
+        failed = false;
+      }
     }
   };
 
-  Display *Find(int id) {
-    for (auto &[_, display] : displays)
-      if (display.last_seen == generation && display.info.display_id == id) return &display;
-    return nullptr;
+  // X11 mirrors advertise several slots for one native display. Keep every
+  // slot addressable but serialize requests and preferences by native key.
+  const DisplayResolutionInfo *Find(int id) const {
+    const auto it = slots.find(id);
+    return it == slots.end() ? nullptr : &it->second;
   }
 
-  void UpdateDisplays(std::vector<DisplayResolutionInfo> actual, uint64_t now) {
+  Display &StateFor(const DisplayResolutionInfo &info) { return displays.at(info.display_key); }
+
+  std::vector<DisplayResolutionPreference> UpdateDisplays(
+      std::vector<DisplayResolutionInfo> actual, uint64_t now) {
+    std::vector<DisplayResolutionPreference> confirmed;
+    auto previous = std::exchange(slots, {});
+    for (auto &info : actual)
+      if (!info.modes.empty()) slots.emplace(info.display_id, std::move(info));
+
     ++generation;
-    for (auto &info : actual) {
-      if (info.modes.empty()) continue;
+    for (const auto &[id, info] : slots) {
       auto &display = displays[info.display_key];
+      if (display.last_seen == generation) continue;
       display.last_seen = generation;
-      display.Update(std::move(info), now);
+      const auto &request = display.requested;
+      const auto *requested = Find(request.display_id);
+      const bool matches = request.request_id && requested &&
+                           requested->display_key == info.display_key;
+      const auto &current = matches ? *requested : info;
+      const auto old = previous.find(current.display_id);
+      const auto *prior = old != previous.end() && old->second.display_key == info.display_key
+                              ? &old->second : nullptr;
+      display.Update(current, prior, request.request_id && !matches, now);
+      // An older host may acknowledge a manual request before its driver
+      // publishes the new mode. An unsolicited snapshot alone is insufficient.
+      if (matches && display.pending && !display.automatic && request.accepted &&
+          current.current == request.resolution) {
+        display.pending = false;
+        confirmed.push_back(current.CurrentPreference());
+      }
     }
     // Retain a previous topology through transient empty announcements, but
     // bound the number of retired identities kept across repeated hotplug.
@@ -108,6 +140,7 @@ struct DisplayResolutionState {
           [](const auto &a, const auto &b) { return a.second.last_seen < b.second.last_seen; });
       displays.erase(oldest);
     }
+    return confirmed;
   }
 
   void SetDesktopAvailable(bool available) {
@@ -124,10 +157,11 @@ struct DisplayResolutionState {
     }
   }
 
-  bool Begin(Display &display, DisplayResolution mode, uint64_t now, bool automatic = false) {
-    const auto &info = display.info;
-    if (!desktop_available || display.pending || display.last_seen != generation ||
-        info.current == mode ||
+  bool Begin(const DisplayResolutionInfo &info, DisplayResolution mode, uint64_t now,
+             bool automatic = false) {
+    if (!IsCurrent(info)) return false;
+    auto &display = StateFor(info);
+    if (!desktop_available || display.pending || info.current == mode ||
         std::find(info.modes.begin(), info.modes.end(), mode) == info.modes.end())
       return false;
     if (++next_request_id == 0) ++next_request_id;
@@ -167,66 +201,86 @@ struct DisplayResolutionState {
     return best;
   }
 
-  bool BeginFollowing(Display &display, DisplayResolution target, uint64_t now) {
+  bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now) {
+    if (!IsCurrent(info)) return false;
+    auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
       return false;
-    const auto closest = MatchControllerMode(display.info, target);
+    const auto closest = MatchControllerMode(info, target);
     if (!ValidDisplayResolution(closest)) return false;
     auto &follow = display.follow;
     if (follow && follow->mode == closest) {
       if (!follow->retry_at || now < *follow->retry_at) return false;
-      if (!(display.info.current == follow->original)) {
+      if (!(info.current == follow->original)) {
         follow->retry_at.reset();
         return false;
       }
     } else {
-      follow = FollowTarget{closest, display.info.current, 0, std::nullopt};
+      follow = FollowTarget{closest, info.current, 0, std::nullopt};
       display.failed = false;
     }
-    return Begin(display, closest, now, true);
+    return Begin(info, closest, now, true);
   }
 
   Display *RequestedDisplay(const DisplayResolutionChange &change) {
     const auto it = displays.find(change.display_key);
     if (it == displays.end()) return nullptr;
+    const auto *slot = Find(change.display_id);
+    if (slot && slot->display_key != change.display_key) return nullptr;
     auto &display = it->second;
     const auto &request = display.requested;
-    if ((!display.pending && !display.failed) || !request.request_id ||
+    if ((!display.pending && !(display.automatic && display.failed)) || !request.request_id ||
         request.request_id != change.request_id ||
         request.display_id != change.display_id || !(request.resolution == change.resolution))
       return nullptr;
     return &display;
   }
 
-  Display *Complete(
-      const DisplayResolutionChange &response, std::vector<DisplayResolutionInfo> actual,
+  std::optional<DisplayResolutionPreference> Complete(
+      const DisplayResolutionChange &response, const std::vector<DisplayResolutionInfo> &actual,
       uint64_t now) {
     auto *display = RequestedDisplay(response);
-    if (!display) return nullptr;
-    // Replies include every display. Only the requested display belongs to
-    // this transaction. Topology and other displays come from host info.
+    if (!display) return std::nullopt;
     const auto found = std::find_if(actual.begin(), actual.end(), [&](const auto &item) {
       return item.display_id == response.display_id && item.display_key == response.display_key;
     });
     const bool matched = found != actual.end() && found->current == response.resolution;
     if (found != actual.end() && (display->pending || matched)) {
-      if (found->modes.empty()) found->modes = std::move(display->info.modes);
-      display->info = std::move(*found);
+      // Only the requested native display belongs to this transaction.
+      for (auto &[id, info] : slots) {
+        if (info.display_key != response.display_key) continue;
+        info.current = found->current;
+        info.pixel_size = found->pixel_size;
+        if (!found->modes.empty()) info.modes = found->modes;
+      }
     }
-    if (display->automatic && response.accepted && !matched) {
+    if (display->automatic && !matched &&
+        (response.accepted || found == actual.end() || found->modes.empty())) {
       display->RetryableFailure(now);
-      return nullptr;
+      return std::nullopt;
     }
+    display->requested.accepted = response.accepted;
+    if (!display->automatic && response.accepted && !matched) return std::nullopt;
     display->pending = false;
     if (display->follow) display->follow->retry_at.reset();
     display->failed = !matched || (!display->automatic && !response.accepted);
-    // Only confirmed manual choices are persisted as fixed startup modes.
-    return display->failed || display->automatic ? nullptr : display;
+    if (display->failed || display->automatic) return std::nullopt;
+    return found->CurrentPreference();
+  }
+
+  void ConfirmFixed(const DisplayResolutionPreference &preference, bool saved) {
+    displays.at(preference.display_key).SetPreference(false, saved);
   }
 
   bool desktop_available = true;
 
 private:
+  bool IsCurrent(const DisplayResolutionInfo &info) const {
+    const auto *active = Find(info.display_id);
+    return active && (active == &info || *active == info);
+  }
+
+  std::map<int, DisplayResolutionInfo> slots;
   std::map<std::string, Display> displays;
   uint64_t generation = 0;
   uint32_t next_request_id = 0;
