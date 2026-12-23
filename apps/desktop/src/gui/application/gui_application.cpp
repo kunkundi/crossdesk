@@ -1575,6 +1575,7 @@ struct GuiApplication::SlintUi {
   struct Preview {
     std::weak_ptr<RemoteSession> session;
     uint64_t sequence = 0;
+    bool stale = true;
     slint::Image image;
     CursorTexture cursor;
 
@@ -12299,6 +12300,7 @@ void GuiApplication::SyncGallery() {
         tile.frame = cached.image;
         tile.has_frame = true;
         tile.stale = now - props->gallery_frame_at_ > 5s;
+        cached.stale = tile.stale;
         const int display = props->gallery_display_;
         lock.unlock();
         // Cursor feedback can move independently of the cached video frame.
@@ -12400,8 +12402,10 @@ void GuiApplication::SyncGallery() {
       const bool preview_visible = preview_ids.count(gallery_id);
       const bool primary_visible = stream_visible || preview_visible;
       const auto cached = ui_->gallery_previews.find(gallery_id);
+      // Keep the last thumbnail visible while retrying keyframes for a stalled preview.
       const bool primary_presented = (!stream_visible || view->window->get_has_frame()) &&
-          (!preview_visible || (cached != ui_->gallery_previews.end() && cached->second.session.lock() == props));
+          (!preview_visible || (cached != ui_->gallery_previews.end() && !cached->second.stale &&
+                                cached->second.session.lock() == props));
       if (!connected || !props->preview_subscription_supported_) {
         const int slot = PrimaryFrameRefreshTarget(*props, connected && primary_visible, primary_presented, now);
         if (slot >= 0) legacy_refreshes.emplace_back(props, slot);
