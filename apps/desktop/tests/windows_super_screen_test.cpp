@@ -385,5 +385,35 @@ int main() {
         "Solo Super Screen must bind DISPLAY26 into slot 0 and keep slot 1 as 0x0");
   }
 
+  // 9. Selecting Follow Remote must disable any active/starting/pending Super Screen.
+  {
+    ok &= Expect(
+        crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            true, crossdesk::SuperScreenState::active, false, false),
+        "Standalone active Super Screen must be disabled on Follow Remote");
+    ok &= Expect(
+        crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            true, crossdesk::SuperScreenState::starting, false, false),
+        "Starting Super Screen must be disabled on Follow Remote");
+    ok &= Expect(
+        crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            true, crossdesk::SuperScreenState::off, true, false),
+        "Pending Super Screen command must send disable on Follow Remote");
+    ok &= Expect(
+        crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            false, crossdesk::SuperScreenState::off, false, true),
+        "Follow-initiated Super Screen flag must send disable on Follow Remote");
+    ok &= Expect(
+        !crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            true, crossdesk::SuperScreenState::off, false, false),
+        "Idle off Super Screen must not send disable on Follow Remote");
+    ok &= Expect(
+        !crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+            true, crossdesk::SuperScreenState::failed, false, false) &&
+            !crossdesk::ShouldDisableSuperScreenOnRestoreRemote(
+                true, crossdesk::SuperScreenState::unsupported, false, false),
+        "Failed or unsupported Super Screen must not send disable on Follow Remote");
+  }
+
   return ok ? 0 : 1;
 }

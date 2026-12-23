@@ -3928,8 +3928,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_change_remote_resolution([this, &view](int index) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
-        props->connection_status_ != MiniRtcConnectionConnected ||
-        view.resolution_choices.display_id != props->selected_display_) return;
+        props->connection_status_ != MiniRtcConnectionConnected) return;
     if (view.resolution_dropdown_has_follow_items) {
       if (index == 0) {
         bool current_is_replaced = false;
@@ -3964,6 +3963,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         RestoreFollowResolutionToRemote(view);
         return;
       }
+      if (view.resolution_choices.display_id != props->selected_display_) return;
       const int mode_index = index - 2;
       if (mode_index >= int(view.resolution_choices.modes.size())) return;
       view.follow_controller_resolution = false;
@@ -3973,16 +3973,19 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       SaveToolbarPreference(*props,
                             &ToolbarPreferences::follow_controller_resolution,
                             false);
-      bool replaced_active = false;
+      bool should_disable_super = false;
       {
         std::lock_guard lock(props->super_screen_mutex_);
         const auto& st = props->super_screen_status_;
-        replaced_active = props->super_screen_status_received_ &&
-                          st.state == SuperScreenState::active &&
-                          (st.replaced_display_index >= 0 ||
-                           view.follow_initiated_super_screen);
+        should_disable_super =
+            (props->super_screen_pending_ ||
+             view.follow_initiated_super_screen ||
+             (props->super_screen_status_received_ &&
+              (st.state == SuperScreenState::active ||
+               st.state == SuperScreenState::starting) &&
+              st.replaced_display_index >= 0));
       }
-      if (replaced_active) {
+      if (should_disable_super) {
         view.follow_initiated_super_screen = false;
         SendSuperScreenCommand(props, SuperScreenCommandFlag::disable, false, 0,
                                0, 60, false, -1);
@@ -3994,6 +3997,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
                                     /*remember_if_current=*/true);
       return;
     }
+    if (view.resolution_choices.display_id != props->selected_display_) return;
     if (index >= int(view.resolution_choices.modes.size())) return;
     RequestRemoteResolutionChange(view, view.resolution_choices.modes[index],
                                   /*remember_if_current=*/true);
@@ -6960,6 +6964,10 @@ void GuiApplication::SendSuperScreenCommand(
                                      props->control_data_label_.c_str()) != 0) {
       return;
     }
+    LOG_INFO(
+        "SuperScreen: sent command flag={} req={} solo={} {}x{}@{}Hz replace_idx={} replace_name='{}'",
+        static_cast<int>(flag), req_id, solo, safe_w, safe_h, hz,
+        effective_replace_idx, effective_replace_name);
     props->super_screen_pending_ = true;
     props->super_screen_command_tick_ = SDL_GetTicks();
     if ((flag == SuperScreenCommandFlag::enable ||
@@ -7057,17 +7065,15 @@ void GuiApplication::RestoreFollowResolutionToRemote(StreamView& view) {
       props->connection_status_ != MiniRtcConnectionConnected) {
     return;
   }
-  bool replaced_active = false;
+  bool should_disable_super = false;
   {
     std::lock_guard lock(props->super_screen_mutex_);
     const auto& st = props->super_screen_status_;
-    replaced_active = props->super_screen_status_received_ &&
-                      (st.state == SuperScreenState::active ||
-                       st.state == SuperScreenState::starting) &&
-                      (st.replaced_display_index >= 0 ||
-                       view.follow_initiated_super_screen);
+    should_disable_super = ShouldDisableSuperScreenOnRestoreRemote(
+        props->super_screen_status_received_, st.state,
+        props->super_screen_pending_, view.follow_initiated_super_screen);
   }
-  if (replaced_active) {
+  if (should_disable_super) {
     view.follow_initiated_super_screen = false;
     view.replaced_physical_native_res.reset();
     view.replaced_physical_slot = -1;
@@ -7152,7 +7158,8 @@ void GuiApplication::SyncFollowControllerResolution(StreamView& view,
     std::lock_guard lock(props->super_screen_mutex_);
     const auto& st = props->super_screen_status_;
     ss_snapshot = st;
-    if (props->super_screen_status_received_ &&
+    if (!props->super_screen_pending_ &&
+        props->super_screen_status_received_ &&
         (st.state == SuperScreenState::off ||
          st.state == SuperScreenState::unsupported)) {
       view.follow_initiated_super_screen = false;

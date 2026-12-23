@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <display_resolution.h>
+#include <remote_action.h>
 
 namespace crossdesk {
 
@@ -231,6 +232,18 @@ inline std::vector<DisplayRectBounds> ComputeInPlaceReplacementLayout(
                            orig.top + new_h};
   }
   return result;
+}
+
+// True when selecting "Follow remote" should send SuperScreenCommandFlag::disable
+// to unload any active/starting/pending Super Screen (whether started via in-place
+// follow replacement or standalone Super Screen) and restore physical monitors.
+inline bool ShouldDisableSuperScreenOnRestoreRemote(
+    bool super_screen_status_received, SuperScreenState state,
+    bool super_screen_pending, bool follow_initiated_super_screen) {
+  if (super_screen_pending || follow_initiated_super_screen) return true;
+  if (!super_screen_status_received) return false;
+  return state == SuperScreenState::active ||
+         state == SuperScreenState::starting;
 }
 
 }  // namespace crossdesk

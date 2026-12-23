@@ -286,6 +286,8 @@ void GuiRuntime::HandleSuperScreen() {
       }
       ++status.revision;
     } else if (command.flag == SuperScreenCommandFlag::disable) {
+      LOG_INFO("SuperScreen: received disable command req={} active={}",
+               command.request_id, super_screen_backend_.active());
       status.request_id = command.request_id;
       super_screen_replaced_device_.clear();
       super_screen_requested_replace_index_ = -1;
@@ -295,12 +297,15 @@ void GuiRuntime::HandleSuperScreen() {
         status.error_code.clear();
         super_screen_pending_announce_ = true;
       } else {
+        RecoverOrphanedWindowsSuperScreen();
         status.state = SuperScreenState::off;
         status.physical_displays_off = false;
         status.display_index = -1;
         status.replaced_display_index = -1;
         status.virtual_display_name.clear();
         status.error_code.clear();
+        super_screen_pending_announce_ = true;
+        topology_needs_announce = true;
       }
       ++status.revision;
     }
