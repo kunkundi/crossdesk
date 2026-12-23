@@ -59,7 +59,7 @@ Mac 可在“关于本机”中查看芯片；Windows 可在“设置 → 系统
 
 ### 1. 安装插件
 
-DSH 0.3.x（从 0.3.0-rc.1 起）请使用包含 [#1099 修复](https://github.com/kunkundi/crossdesk/issues/1099) 的平台包。若升级后提示找不到 `@deepseek-ai/dsh-mcp-client`，请更新插件并重启 Harness，无需向 profile 手动复制 DSH 依赖。
+DSH 0.3.x（从 0.3.0-rc.1 起）与 `0.4.0-alpha.1` 已纳入版本范围（`0.4.0` 正式版目前仅按版本门禁静态核对，尚未发布实测）；请使用包含 [#1099 修复](https://github.com/kunkundi/crossdesk/issues/1099) 和 DSH 0.4 范围适配的平台包。若升级后提示找不到 `@deepseek-ai/dsh-mcp-client`，请更新插件并重启 Harness，无需向 profile 手动复制 DSH 依赖。
 
 在 Harness 的插件页面选择本地 `.tgz` 安装包，或在终端执行：
 
