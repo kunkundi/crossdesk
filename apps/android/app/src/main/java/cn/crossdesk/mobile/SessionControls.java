@@ -354,13 +354,12 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         return acceptsTouchpadScroll() && !keyboard.isOpen() && !orbHovered && (!gameActive || gameVideo.mouseCaptured());
     }
     boolean menuOpen() { return menu != null; }
-    /** Handles Back locally; false means nothing was open, so the caller may show the control panel. */
+    /** Returns true if Back dismissed a panel or released mouse capture. */
     boolean dismissPanelOnBack() {
         if (remoteList != null) { openMenu("files"); return true; }
         if (menuOpen()) { closeMenu(); return true; }
         if (gameVideo != null && gameVideo.releaseMouseCapture()) return true;
-        if (keyboard.isOpen()) { closeKeyboard(); return true; }
-        return false;
+        return closeKeyboard();
     }
     void showControlsMenu() { if (menu == null) openMenu("controls"); }
     void videoSize(int width,int height){waiting.setVisibility(GONE);updateGamePadVisibility();positionMouse();}

@@ -2110,9 +2110,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (controls == null || controls.menuOpen() || (focus instanceof EditText && !remoteEditor))
                 return false;
-            // Some Android TV firmwares report the mouse's secondary and side buttons as Back.
-            if (mouseBackAsRightClick && video != null && controls.acceptsRemappedMouseButton() &&
-                    RemoteMouseInput.isMouseBack(event)) {
+            if (video != null && controls.acceptsRemappedMouseButton() &&
+                    RemoteMouseInput.isRightButtonBack(event, mouseBackAsRightClick)) {
                 video.mouseInput.backButtonDown(deviceId, event.getRepeatCount());
                 return true;
             }
@@ -2143,11 +2142,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
+    private boolean isAndroidTv() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
+                == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
     private void back() {
         if (session != null && ready) {
-            // Close the open panel first; with nothing open, open the control panel so a remote or
-            // a keyboard still has a path to "Disconnect" instead of a dead Back key.
-            if (controls != null && !controls.dismissPanelOnBack()) controls.showControlsMenu();
+            if (controls != null && !controls.dismissPanelOnBack() && isAndroidTv() &&
+                    !pictureInPictureUi && !isInPictureInPictureMode()) {
+                controls.showControlsMenu();
+            }
             return;
         }
         pageHost.finish();

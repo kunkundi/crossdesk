@@ -11,6 +11,7 @@ import java.util.Set;
 final class RemoteMouseInput {
     interface Sender { void send(float x, float y, int flag, int wheel, boolean clickRelease); }
     interface RelativeMotion { void move(float dx, float dy); }
+    private static final int SCAN_BTN_RIGHT = 0x111; // Linux BTN_RIGHT
     RelativeMotion relativeMotion;
     private final Sender sender;
     private float x = .5f, y = .5f;
@@ -33,11 +34,12 @@ final class RemoteMouseInput {
                 | (!backButtonDevices.isEmpty() ? 2 : 0)
                 | (hoverMiddleDevices.containsValue(true) ? 4 : 0);
     }
-    static boolean isMouseBack(KeyEvent event) {
-        // Android TV firmwares may turn the pointer's secondary and side buttons into KEYCODE_BACK
-        // inside the framework, which drops the scan code but keeps the device id and the MOUSE
-        // source. That still separates the mouse from a remote control or an external keyboard.
-        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE);
+    static boolean isRightButtonBack(KeyEvent event, boolean mouseBackAsRightClick) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return false;
+        int scanCode = event.getScanCode();
+        if (scanCode == SCAN_BTN_RIGHT) return true;
+        // Some TV firmware drops the scan code for both right and side buttons.
+        return mouseBackAsRightClick && scanCode == 0 && event.isFromSource(InputDevice.SOURCE_MOUSE);
     }
     void backButtonDown(int device, int repeat) {
         if (repeat != 0) return;
