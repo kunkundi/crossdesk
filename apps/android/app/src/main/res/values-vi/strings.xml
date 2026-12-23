@@ -9,6 +9,7 @@
     <string name="text_6d6d42a095b85441" formatted="false">"Gán lại phím vật lý"</string>
     <string name="text_176b1211c8266faa" formatted="false">"Ctrl phải → Win bên kia"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock → Alt+Tab bên kia"</string>
+    <string name="text_50d535f74dfbb0a6" formatted="false">"Nút Quay lại của chuột thành nhấp chuột phải từ xa"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"Chỉ gán lại các phím vật lý mà ứng dụng nhận được khi bạn đang điều khiển từ xa và ứng dụng đang mở trên màn hình. Ứng dụng không chặn các phím dành riêng cho hệ thống. Trạng thái Caps Lock trên máy này vẫn có thể thay đổi."</string>
     <string name="text_58b6df1059088699" formatted="false">" · Hoàn tất"</string>
     <string name="text_53af552fb3af7f6e" formatted="false">" Truyền thất bại"</string>

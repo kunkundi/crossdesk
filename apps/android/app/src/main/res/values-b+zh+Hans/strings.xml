@@ -9,6 +9,7 @@
     <string name="text_6d6d42a095b85441" formatted="false">"实体按键替代"</string>
     <string name="text_176b1211c8266faa" formatted="false">"右 Ctrl → 远端 Win"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock → 远端 Alt+Tab"</string>
+    <string name="text_50d535f74dfbb0a6" formatted="false">"鼠标返回键 → 远端右键"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"</string>
     <string name="text_58b6df1059088699" formatted="false">" · 已完成"</string>
     <string name="text_53af552fb3af7f6e" formatted="false">" 传输失败"</string>

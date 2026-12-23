@@ -65,7 +65,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String announcementServer="";
     private static final String FIXED_PICTURE = "fixedPicture";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
-    private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab";
+    private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
+            MOUSE_BACK_AS_RIGHT_CLICK = "mouseBackAsRightClick";
     private SharedPreferences preferences;
     private ThemeMode.Choice themeMode;
     private String settingsDeviceId;
@@ -113,6 +114,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private int signalState=-1;
     private boolean foreground, resumed;
     private boolean keyboardCaptureRequested;
+    private boolean mouseBackAsRightClick;
     private boolean pictureInPictureUi;
     private boolean enteredPictureInPicture;
     private BackgroundSession backgroundSession;
@@ -211,6 +213,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
         physicalKeyboard.setRightCtrlAsWin(preferences.getBoolean(RIGHT_CTRL_AS_WIN, false));
         physicalKeyboard.setAltCapsAsAltTab(preferences.getBoolean(ALT_CAPS_AS_ALT_TAB, false));
+        mouseBackAsRightClick = preferences.getBoolean(MOUSE_BACK_AS_RIGHT_CLICK, false);
         recentPresence.sender=ids->{if(signaling!=null&&!signaling.isClosed())signaling.presenceRequest(ids);};
         recentPresence.changed=this::renderRecentConnections;
         sessionDefaults = preferences;
@@ -1272,6 +1275,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, false, physicalKeyboard::setRightCtrlAsWin);
         ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
+        ui.divider(hardwareKeys);
+        preferenceSwitch(hardwareKeys, L10n.tr("鼠标返回键 → 远端右键"), MOUSE_BACK_AS_RIGHT_CLICK, false,
+                checked -> mouseBackAsRightClick = checked);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
         ui.gap(content, 12);
         LinearLayout relay = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
@@ -2104,7 +2110,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (controls == null || controls.menuOpen() || (focus instanceof EditText && !remoteEditor))
                 return false;
-            if (video != null && controls.acceptsRemappedMouseButton() && RemoteMouseInput.isRightButtonBack(event)) {
+            if (video != null && controls.acceptsRemappedMouseButton() &&
+                    RemoteMouseInput.isRightButtonBack(event, mouseBackAsRightClick)) {
                 video.mouseInput.backButtonDown(deviceId, event.getRepeatCount());
                 return true;
             }
@@ -2135,9 +2142,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
+    private boolean isAndroidTv() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
+                == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
     private void back() {
         if (session != null && ready) {
-            if (controls != null) controls.dismissPanelOnBack();
+            if (controls != null && !controls.dismissPanelOnBack() && isAndroidTv() &&
+                    !pictureInPictureUi && !isInPictureInPictureMode()) {
+                controls.showControlsMenu();
+            }
             return;
         }
         pageHost.finish();

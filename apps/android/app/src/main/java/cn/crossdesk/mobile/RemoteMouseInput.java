@@ -1,5 +1,6 @@
 package cn.crossdesk.mobile;
 
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,6 +11,7 @@ import java.util.Set;
 final class RemoteMouseInput {
     interface Sender { void send(float x, float y, int flag, int wheel, boolean clickRelease); }
     interface RelativeMotion { void move(float dx, float dy); }
+    private static final int SCAN_BTN_RIGHT = 0x111; // Linux BTN_RIGHT
     RelativeMotion relativeMotion;
     private final Sender sender;
     private float x = .5f, y = .5f;
@@ -32,9 +34,12 @@ final class RemoteMouseInput {
                 | (!backButtonDevices.isEmpty() ? 2 : 0)
                 | (hoverMiddleDevices.containsValue(true) ? 4 : 0);
     }
-    static boolean isRightButtonBack(KeyEvent event) {
-        // Linux BTN_RIGHT distinguishes the physical right button from a mouse's Back button.
-        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getScanCode() == 0x111;
+    static boolean isRightButtonBack(KeyEvent event, boolean mouseBackAsRightClick) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return false;
+        int scanCode = event.getScanCode();
+        if (scanCode == SCAN_BTN_RIGHT) return true;
+        // Some TV firmware drops the scan code for both right and side buttons.
+        return mouseBackAsRightClick && scanCode == 0 && event.isFromSource(InputDevice.SOURCE_MOUSE);
     }
     void backButtonDown(int device, int repeat) {
         if (repeat != 0) return;

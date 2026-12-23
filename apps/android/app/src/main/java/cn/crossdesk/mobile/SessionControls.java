@@ -354,11 +354,14 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         return acceptsTouchpadScroll() && !keyboard.isOpen() && !orbHovered && (!gameActive || gameVideo.mouseCaptured());
     }
     boolean menuOpen() { return menu != null; }
-    void dismissPanelOnBack() {
-        if (remoteList != null) openMenu("files");
-        else if (menuOpen()) closeMenu();
-        else if (gameVideo == null || !gameVideo.releaseMouseCapture()) closeKeyboard();
+    /** Returns true if Back dismissed a panel or released mouse capture. */
+    boolean dismissPanelOnBack() {
+        if (remoteList != null) { openMenu("files"); return true; }
+        if (menuOpen()) { closeMenu(); return true; }
+        if (gameVideo != null && gameVideo.releaseMouseCapture()) return true;
+        return closeKeyboard();
     }
+    void showControlsMenu() { if (menu == null) openMenu("controls"); }
     void videoSize(int width,int height){waiting.setVisibility(GONE);updateGamePadVisibility();positionMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder,network.host,network.captureMethod));}
     void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}

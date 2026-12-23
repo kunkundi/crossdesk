@@ -120,6 +120,21 @@
       "he": "מיפוי מחדש של מקשים פיזיים",
       "vi": "Gán lại phím vật lý"
     },
+    "鼠标返回键 → 远端右键": {
+      "zh-Hans": "鼠标返回键 → 远端右键",
+      "en": "Mouse Back as remote right-click",
+      "ru": "Кнопка «Назад» мыши как правая кнопка на удалённом ПК",
+      "zh-Hant": "滑鼠返回鍵 → 遠端右鍵",
+      "ja": "マウスの戻るボタンをリモートの右クリックとして送信",
+      "ko": "마우스 뒤로 버튼을 원격 오른쪽 클릭으로 사용",
+      "de": "Maustaste „Zurück“ als Rechtsklick am Remote-PC",
+      "fr": "Bouton Retour de la souris comme clic droit distant",
+      "es": "Botón Atrás del ratón como clic derecho remoto",
+      "pt-BR": "Botão Voltar do mouse como clique direito remoto",
+      "tr": "Fare Geri tuşunu uzak sağ tık olarak kullan",
+      "he": "כפתור החזרה בעכבר כלחיצה ימנית במחשב המרוחק",
+      "vi": "Nút Quay lại của chuột thành nhấp chuột phải từ xa"
+    },
     "右 Ctrl → 远端 Win": {
       "zh-Hans": "右 Ctrl → 远端 Win",
       "en": "Right Ctrl as remote Win",
@@ -23215,6 +23230,7 @@
       "实体按键替代",
       "右 Ctrl → 远端 Win",
       "Alt+Caps Lock → 远端 Alt+Tab",
+      "鼠标返回键 → 远端右键",
       "仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。",
       " · 已完成",
       " 传输失败",
