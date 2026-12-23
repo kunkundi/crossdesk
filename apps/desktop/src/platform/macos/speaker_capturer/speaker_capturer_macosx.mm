@@ -10,6 +10,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <system_audio_format.h>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -71,7 +72,7 @@ struct AudioCallbackState {
   std::mutex mutex;
   crossdesk::SpeakerCapturer::speaker_data_cb callback;
   std::atomic<bool> running{false};
-  std::vector<int16_t> mono;
+  std::vector<int16_t> stereo;
 };
 
 // ScreenCaptureKit supplies mono or stereo PCM. Each AudioBuffer is
@@ -83,18 +84,21 @@ void DeliverPcm(AudioCallbackState& state, const AudioBuffer* buffers,
   const auto* left = static_cast<const Sample*>(buffers[0].mData);
   const auto* right = channels == 1 ? left :
       (planar ? static_cast<const Sample*>(buffers[1].mData) : left + 1);
-  state.mono.resize(frames);
-  for (size_t i = 0; i < frames; ++i) {
-    const auto sum = left[i * stride] + right[i * stride];
+  const auto to_s16 = [](Sample sample) -> int16_t {
     if constexpr (std::is_same_v<Sample, float>) {
-      const float value = std::clamp(sum * 0.5f, -1.0f, 1.0f);
-      state.mono[i] = std::isfinite(value) ? static_cast<int16_t>(value * 32767.f) : 0;
+      if (!std::isfinite(sample)) return 0;
+      return static_cast<int16_t>(std::clamp(sample, -1.0f, 1.0f) * 32767.f);
     } else {
-      state.mono[i] = static_cast<int16_t>(sum / 2);
+      return sample;
     }
+  };
+  state.stereo.resize(frames * 2);
+  for (size_t i = 0; i < frames; ++i) {
+    state.stereo[2 * i] = to_s16(left[i * stride]);
+    state.stereo[2 * i + 1] = to_s16(right[i * stride]);
   }
-  state.callback(reinterpret_cast<unsigned char*>(state.mono.data()),
-                 frames * sizeof(int16_t), "audio");
+  state.callback(reinterpret_cast<unsigned char*>(state.stereo.data()),
+                 state.stereo.size() * sizeof(int16_t), "audio");
 }
 }  // namespace
 
@@ -129,7 +133,7 @@ void DeliverPcm(AudioCallbackState& state, const AudioBuffer* buffers,
   const auto* format = desc ? CMAudioFormatDescriptionGetStreamBasicDescription(desc) : nullptr;
   const auto frames = CMSampleBufferGetNumSamples(sampleBuffer);
   if (!format || frames <= 0 || format->mFormatID != kAudioFormatLinearPCM ||
-      format->mSampleRate != 48000 || (format->mFormatFlags & kAudioFormatFlagIsBigEndian))
+      format->mSampleRate != crossdesk::system_audio::kSampleRate || (format->mFormatFlags & kAudioFormatFlagIsBigEndian))
     return;
   const auto channels = format->mChannelsPerFrame;
   if (channels != 1 && channels != 2) return;
@@ -161,9 +165,9 @@ void DeliverPcm(AudioCallbackState& state, const AudioBuffer* buffers,
   if (valid) {
     if (floating) {
       DeliverPcm<float>(*state, audio.buffers, frames, channels, planar);
-    } else if (channels == 1) {
+    } else if (!planar && channels == 2) {
       state->callback(static_cast<unsigned char*>(audio.buffers[0].mData),
-                      frames * sizeof(int16_t), "audio");
+                      frames * format->mBytesPerFrame, "audio");
     } else {
       DeliverPcm<int16_t>(*state, audio.buffers, frames, channels, planar);
     }
@@ -240,8 +244,8 @@ int SpeakerCapturerMacosx::Start() {
     config.capturesAudio = YES;
     // Keep audio written to the virtual microphone out of the desktop return stream.
     config.excludesCurrentProcessAudio = YES;
-    config.sampleRate = 48000;
-    config.channelCount = 1;
+    config.sampleRate = system_audio::kSampleRate;
+    config.channelCount = system_audio::kChannels;
     SCContentFilter* filter = [[SCContentFilter alloc] initWithDisplay:display
                                                       excludingWindows:@[]];
     impl_->state = std::make_shared<AudioCallbackState>();

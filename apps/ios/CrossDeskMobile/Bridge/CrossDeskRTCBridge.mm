@@ -23,6 +23,7 @@
 #include "../../../../libs/controller/include/mobile_file_browser.h"
 #include <remote_action.h>
 #include <stream_names.h>
+#include "../../../../libs/controller/include/system_audio_stream.h"
 #include "minirtc.h"
 #include "../../../../libs/controller/include/mobile_id_proxy.h"
 #include "../../../../libs/controller/include/mobile_game_input.h"
@@ -462,7 +463,7 @@ void OnVideoFrame(const MiniRtcVideoFrame *frame, const char *, size_t,
 
 void OnAudioBuffer(const char *data, size_t size, const char *, size_t,
                    const char *stream, size_t length, void *user_data) {
-  if (stream && std::string_view(stream, length) == crossdesk::kMicrophoneStream) return;
+  if (!crossdesk::system_audio::IsSystemStream(stream, length)) return;
   auto *context = static_cast<CallbackContext *>(user_data);
   CrossDeskRTCBridge *owner = context ? context->owner : nil;
   if (owner && context->role == PeerRole::Controller && data && size > 0 &&
@@ -1602,7 +1603,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
   // This native iOS peer is controller-only and does not publish a local
   // display. Remote display receivers are created from the host's SDP.
-  MiniRtcAddAudioStream(_state->controller_peer, kAudioStream);
+  crossdesk::system_audio::Register(_state->controller_peer, kAudioStream);
   MiniRtcAddAudioStream(_state->controller_peer, crossdesk::kMicrophoneStream);
   MiniRtcAddDataStream(_state->controller_peer, kDataStream, false);
   MiniRtcAddDataStream(_state->controller_peer, kMouseStream, true);
@@ -2218,7 +2219,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)handleAudio:(const char *)data size:(size_t)size generation:(uint64_t)generation {
-  if (!data || size < sizeof(int16_t) || size % sizeof(int16_t) != 0) return;
+  if (!data || !crossdesk::system_audio::ValidPcmSize(size)) return;
   const NSTimeInterval receivedAt = NSProcessInfo.processInfo.systemUptime;
   NSData *pcm = [NSData dataWithBytes:data length:size];
   dispatch_async(_audioQueue, ^{

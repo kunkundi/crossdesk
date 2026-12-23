@@ -6,6 +6,7 @@
 
 #include <display_stream_id.h>
 #include <remote_action.h>
+#include <system_audio_format.h>
 
 #include <algorithm>
 #include <array>
@@ -916,9 +917,9 @@ int SessionDeviceManager::InitializeAudioOutput() {
   next_audio_output_retry_ = now + std::chrono::seconds(1);
 
   SDL_AudioSpec desired_out{};
-  desired_out.freq = 48000;
+  desired_out.freq = system_audio::kSampleRate;
   desired_out.format = SDL_AUDIO_S16;
-  desired_out.channels = 1;
+  desired_out.channels = system_audio::kChannels;
 
   output_device_ = SDL_OpenAudioDevice(
       SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_out);
@@ -958,7 +959,7 @@ void SessionDeviceManager::ClearAudio(const std::string& remote_id) {
 
 void SessionDeviceManager::PushAudio(const std::string& remote_id,
                                      const char *data, size_t size) {
-  if (!data || !size || size % sizeof(int16_t) || owner_.unattended_host_) return;
+  if (!data || !system_audio::ValidPcmSize(size) || owner_.unattended_host_) return;
   if (InitializeAudioOutput() != 0) return;
   auto [it, inserted] = output_streams_.try_emplace(remote_id);
   if (inserted && !it->second.Open(output_device_)) {

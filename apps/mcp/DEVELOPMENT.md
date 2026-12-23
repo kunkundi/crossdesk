@@ -297,7 +297,7 @@ Apps 依赖宿主遵守 app-only 工具可见性和 `_meta` 的模型不可见�
 | `crossdesk_desktop_action` | 激活窗口、按下/聚焦元素、设置值、启动应用或打开 HTTP(S) 地址 |
 | `crossdesk_wait_ui` | 按文本和角色等待窗口或可访问性元素出现、消失 |
 | `crossdesk_audio` | 开关远端桌面音频接收，默认关闭 |
-| `crossdesk_audio_capture` | 采集 100–10000 毫秒远端音频，返回单声道 48 kHz WAV 音频内容块 |
+| `crossdesk_audio_capture` | 采集 100–10000 毫秒远端音频，返回双声道 48 kHz WAV 音频内容块 |
 | `crossdesk_clipboard_get` | 读取远端文本剪贴板，需要已授权控制会话 |
 | `crossdesk_clipboard_set` | 写入或清空远端文本剪贴板 |
 | `crossdesk_files_list` | 分页浏览远端目录或文件系统根目录 |
@@ -437,7 +437,7 @@ Agent 在人工接管期间仍可观察画面，键鼠、显示设置和其他�
 
 `crossdesk_audio` 开关远端桌面音频接收，默认关闭。面板的“播放声音”按钮同时启用接收和本地播放，音量在本面板调节。播放使用已授权的视频 WebSocket 通道，PCM 队列与浏览器播放时延均设有上限，拥塞时丢弃过时音频。浏览器首次播放需要用户点击按钮。
 
-`crossdesk_audio_capture` 采集接下来 100 至 10000 毫秒的音频，通过 MCP 音频内容块返回单声道 48 kHz WAV。采集期间临时开启接收，结束或取消后恢复之前的设置，未收到足够音频时返回 `AUDIO_UNAVAILABLE`。系统需允许被控端捕获桌面声音。自动恢复连接会恢复用户选择的音频接收设置。
+`crossdesk_audio_capture` 采集接下来 100 至 10000 毫秒的音频，通过 MCP 音频内容块返回双声道 48 kHz WAV。采集期间临时开启接收，结束或取消后恢复之前的设置，未收到足够音频时返回 `AUDIO_UNAVAILABLE`。系统需允许被控端捕获桌面声音。自动恢复连接会恢复用户选择的音频接收设置。
 
 ### 窗口、应用与可访问性元素
 

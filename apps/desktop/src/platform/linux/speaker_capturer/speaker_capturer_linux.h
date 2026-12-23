@@ -17,6 +17,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <system_audio_format.h>
 #include <thread>
 
 #include "speaker_capturer.h"
@@ -74,7 +75,8 @@ class SpeakerCapturerLinux : public SpeakerCapturer {
   uint32_t original_index_ = PA_INVALID_INDEX;
   uint32_t remote_module_ = PA_INVALID_INDEX;
   bool routing_failed_ = false;
-  alignas(int16_t) std::array<uint8_t, 480 * sizeof(int16_t)> frame_{};
+  alignas(int16_t) std::array<uint8_t, system_audio::kSamplesPerPacket * system_audio::kBytesPerFrame> frame_{};
+  size_t frame_bytes_ = 0;
   size_t filled_bytes_ = 0;
 };
 }  // namespace crossdesk

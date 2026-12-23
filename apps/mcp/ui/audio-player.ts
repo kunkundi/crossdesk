@@ -26,10 +26,13 @@ export class AudioPlayer {
     this.sequence = this.generation = -1;
   }
   accept(bytes: ArrayBuffer) {
-    if (bytes.byteLength < 22 || bytes.byteLength > 11540 || (bytes.byteLength & 1)) throw new Error("AUDIO_INVALID");
+    if (bytes.byteLength <= 20) throw new Error("AUDIO_INVALID");
     const data = new DataView(bytes);
+    const channels = data.getUint16(16);
+    const frames = (bytes.byteLength - 20) / (channels * 2);
     if (data.getUint32(0) !== 0x43444131 || data.getUint32(12) !== 48000 ||
-        data.getUint16(16) !== 1 || data.getUint16(18) !== 16) throw new Error("AUDIO_INVALID");
+        (channels !== 1 && channels !== 2) || data.getUint16(18) !== 16 ||
+        !Number.isInteger(frames) || frames > 48000 * .12) throw new Error("AUDIO_INVALID");
     if (!this.enabled || !this.context || !this.gain || this.context.state !== "running") return;
     const generation = data.getUint32(4), sequence = data.getUint32(8);
     if (generation < this.generation || (generation === this.generation && sequence <= this.sequence)) return;
@@ -37,9 +40,12 @@ export class AudioPlayer {
     if (generation !== this.generation || this.next > now + .25 || sequence !== this.sequence + 1) this.flush();
     this.generation = generation;
     this.sequence = sequence;
-    const buffer = this.context.createBuffer(1, (bytes.byteLength - 20) / 2, 48000);
-    const samples = buffer.getChannelData(0);
-    for (let index = 0; index < samples.length; index++) samples[index] = data.getInt16(20 + index * 2, true) / 32768;
+    const buffer = this.context.createBuffer(channels, frames, 48000);
+    for (let channel = 0; channel < channels; channel++) {
+      const samples = buffer.getChannelData(channel);
+      for (let index = 0; index < frames; index++)
+        samples[index] = data.getInt16(20 + (index * channels + channel) * 2, true) / 32768;
+    }
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.connect(this.gain);

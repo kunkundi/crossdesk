@@ -15,6 +15,7 @@
 #include <ohaudio/native_audiorenderer.h>
 #include <ohaudio/native_audiocapturer.h>
 #include <mobile_microphone.h>
+#include <system_audio_format.h>
 
 namespace crossdesk::harmony {
 class MicrophoneInput : public mobile_controller::MicrophoneSamples {
@@ -33,7 +34,7 @@ class AudioPlayer {
   void Push(const char* data, size_t size);
  private:
   void Render(void* buffer, size_t size);
-  static constexpr size_t kBytesPerMs = 48 * sizeof(int16_t);
+  static constexpr size_t kBytesPerMs = system_audio::kBytesPerMs;
   OH_AudioRenderer* renderer_ = nullptr;
   std::mutex mutex_;
   std::array<uint8_t, 200 * kBytesPerMs> pcm_;

@@ -14,9 +14,9 @@ PeerAudioStream::~PeerAudioStream() {
 
 bool PeerAudioStream::Open(uint32_t device) {
   SDL_AudioSpec spec{};
-  spec.freq = 48000;
+  spec.freq = system_audio::kSampleRate;
   spec.format = SDL_AUDIO_S16;
-  spec.channels = 1;
+  spec.channels = system_audio::kChannels;
   stream_ = SDL_CreateAudioStream(&spec, &spec);
   if (!stream_) return false;
 #ifndef __OHOS__
@@ -44,7 +44,7 @@ void PeerAudioStream::OnGet(int missing_bytes) {
         SubmitPending()) {
       SDL_FlushAudioStream(stream_);
     }
-  } else if (missing_bytes > static_cast<int>(sizeof(int16_t))) {
+  } else if (missing_bytes > system_audio::kBytesPerFrame) {
     // The device actually requested unavailable PCM. An empty input queue
     // alone does not mean an underrun: SDL may already have fed the device.
     SDL_FlushAudioStream(stream_);
@@ -56,7 +56,7 @@ void PeerAudioStream::OnGet(int missing_bytes) {
 bool PeerAudioStream::Push(const char* data, size_t size) {
 #ifdef __OHOS__
   // The OHAudio backend owns its 40 ms prebuffer and 200 ms playback queue.
-  constexpr size_t max_bytes = 200 * 48 * sizeof(int16_t);
+  constexpr size_t max_bytes = 200 * system_audio::kBytesPerMs;
   const size_t length = std::min(size, max_bytes);
   return SDL_PutAudioStreamData(stream_, data + (size - length), static_cast<int>(length));
 #else

@@ -29,7 +29,8 @@ bool SetKeepScreenOn(bool active) {
   return false;
 }
 bool AudioFormat(const SDL_AudioSpec* spec) {
-  return spec && spec->freq == 48000 && spec->channels == 1 && spec->format == SDL_AUDIO_S16;
+  return spec && spec->freq == crossdesk::system_audio::kSampleRate &&
+         spec->channels == crossdesk::system_audio::kChannels && spec->format == SDL_AUDIO_S16;
 }
 }
 bool SDL_Init(uint32_t) { return true; }
@@ -135,7 +136,7 @@ bool SDL_OpenURL(const char* url) { return Request({{"op", "openUrl"}, {"url", u
 struct SDL_AudioStream { crossdesk::harmony::AudioPlayer player; };
 uint32_t SDL_OpenAudioDevice(uint32_t, const SDL_AudioSpec* spec) {
   if (AudioFormat(spec)) return 1;
-  service_error = "Harmony playback requires 48 kHz mono PCM16"; return 0;
+  service_error = "Harmony playback requires 48 kHz stereo PCM16"; return 0;
 }
 bool SDL_ResumeAudioDevice(uint32_t id) { return id == 1; }
 void SDL_CloseAudioDevice(uint32_t) {}

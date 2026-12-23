@@ -5,6 +5,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <string>
+#include <system_audio_stream.h>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -1228,9 +1229,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
 
         MiniRtcSetIceFailureCallback(props->peer_, PeerEventHandler::OnIceFailure);
         MiniRtcSetDiagnosticDirectory(props->peer_, DiagnosticDirectory().c_str());
-        MiniRtcAddAudioStreamWithContentType(
-            props->peer_, props->audio_label_.c_str(),
-            MiniRtcAudioContentTypeSystemAudio);
+        system_audio::Register(props->peer_, props->audio_label_.c_str());
         MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
         MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
         MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);

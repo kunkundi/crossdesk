@@ -1,4 +1,5 @@
 #include "capture.h"
+#include <system_audio_format.h>
 #include <native_buffer/native_buffer.h>
 #include <native_buffer/buffer_common.h>
 #include <multimedia/player_framework/native_avbuffer.h>
@@ -83,7 +84,8 @@ bool Capture::Start(int width, int height, uint64_t display, Frame frame, State 
       width, height, static_cast<unsigned long long>(display), max_frame_rate_);
   config.captureMode = OH_CAPTURE_SPECIFIED_SCREEN; config.dataType = OH_ORIGINAL_STREAM;
   config.videoInfo.videoCapInfo = {display, nullptr, 0, width, height, OH_VIDEO_SOURCE_SURFACE_RGBA};
-  if (audio_) config.audioInfo.innerCapInfo = {48000, 1, OH_ALL_PLAYBACK};
+  if (audio_) config.audioInfo.innerCapInfo = {
+      system_audio::kSampleRate, system_audio::kChannels, OH_ALL_PLAYBACK};
   const auto check = [](const char* stage, OH_AVSCREEN_CAPTURE_ErrCode result) {
     if (result == AV_SCREEN_CAPTURE_ERR_OK) return true;
     OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "SlintDesktop", "Capture %{public}s failed: %{public}d", stage, int(result));

@@ -2,6 +2,7 @@
 #include "playback_monitor.h"
 #include "process_audio_loopback.h"
 
+#include <system_audio_format.h>
 #include <utility>
 
 #include "rd_log.h"
@@ -40,14 +41,15 @@ bool SpeakerCapturerWasapi::StartEndpoint() {
   // delivery, including unregistration of the mute monitor during teardown.
   config.wasapi.noAutoStreamRouting = MA_TRUE;
   config.capture.format = ma_format_s16;
-  config.capture.channels = 1;
-  config.sampleRate = 48000;
+  // miniaudio remixes the native endpoint layout, duplicating mono if needed.
+  config.capture.channels = system_audio::kChannels;
+  config.sampleRate = system_audio::kSampleRate;
   config.pUserData = impl_;
   config.dataCallback = [](ma_device* device, void*, const void* input,
                            ma_uint32 frames) {
     auto* state = static_cast<Impl*>(device->pUserData);
     if (state && state->callback && input && frames > 0)
-      state->callback((unsigned char*)input, frames * sizeof(int16_t), "audio");
+      state->callback((unsigned char*)input, size_t(frames) * system_audio::kBytesPerFrame, "audio");
   };
   ma_backend backends[] = {ma_backend_wasapi};
   const ma_result result =

@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include <display_stream_id.h>
+#include <system_audio_stream.h>
 
 #include "rd_log.h"
 #ifdef _WIN32
@@ -18,8 +19,7 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
     const auto id = MakeDisplayStreamId(i);
     MiniRtcAddVideoStream(peer, id.c_str());
   }
-  MiniRtcAddAudioStreamWithContentType(peer, audio_label_.c_str(),
-                                       MiniRtcAudioContentTypeSystemAudio);
+  system_audio::Register(peer, audio_label_.c_str());
   MiniRtcAddDataStream(peer, data_label_.c_str(), false);
   for (const auto& label :
        {mouse_label_, std::string(kCursorImageStream), keyboard_label_, control_data_label_, file_label_,

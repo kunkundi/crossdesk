@@ -3,6 +3,7 @@
 #include "audio.h"
 #include "key_mapping.h"
 #include <app_version.h>
+#include <system_audio_stream.h>
 #include <mobile_controller_protocol.h>
 #include <mobile_game_input.h>
 #include <mobile_game_layout.h>
@@ -312,7 +313,7 @@ class MobileSession {
         std::string(stream,size) == MakeDisplayStreamId(s->display_)) s->renderer_.Video(*frame, generation);
   }
   static void Audio(const char* data, size_t size, const char*, size_t, const char* stream, size_t length, void* user) {
-    if (stream && std::string_view(stream, length) == kMicrophoneStream) return;
+    if (!system_audio::IsSystemStream(stream, length)) return;
     auto* c = static_cast<Context*>(user); auto* s = c->owner;
     if (c->controller && c->generation == s->connection_ && s->connected_ && !s->muted_ && !s->suspended_) s->audio_.Push(data,size);
   }
@@ -457,7 +458,7 @@ class MobileSession {
       if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
       connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
-      MiniRtcAddAudioStream(controller_,kAudioStream);
+      system_audio::Register(controller_, kAudioStream);
       MiniRtcAddAudioStream(controller_,kMicrophoneStream);
       MiniRtcAddDataStream(controller_,kDataStream,false);
       for (auto stream : {kMouseStream,kCursorImageStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})

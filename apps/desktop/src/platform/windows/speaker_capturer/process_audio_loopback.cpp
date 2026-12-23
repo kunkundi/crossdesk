@@ -6,6 +6,7 @@
 #include <wrl.h>
 
 #include <future>
+#include <system_audio_format.h>
 #include <vector>
 
 #include "rd_log.h"
@@ -62,11 +63,13 @@ HRESULT CaptureProcessMix(HANDLE stop, const SpeakerCapturer::speaker_data_cb& c
   ComPtr<IAudioClient> client;
   HRESULT hr = OpenProcessMix(&client);
   if (FAILED(hr)) return hr;
-  // The capture controller accepts 48 kHz mono S16 and assembles 10 ms Opus frames.
-  WAVEFORMATEX pcm{WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0};
+  WAVEFORMATEX pcm{WAVE_FORMAT_PCM, system_audio::kChannels, system_audio::kSampleRate,
+                   system_audio::kSampleRate * system_audio::kBytesPerFrame,
+                   system_audio::kBytesPerFrame, 16, 0};
   constexpr REFERENCE_TIME kBufferDuration = 20 * 10000;  // 20 ms in 100 ns units.
   hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                          AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+                          AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+                              AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
                           kBufferDuration, 0, &pcm, nullptr);
   if (FAILED(hr)) return hr;
   Event available(CreateEventW(nullptr, FALSE, FALSE, nullptr));
@@ -90,7 +93,7 @@ HRESULT CaptureProcessMix(HANDLE stop, const SpeakerCapturer::speaker_data_cb& c
       DWORD flags = 0;
       hr = capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
       if (hr == AUDCLNT_S_BUFFER_EMPTY || FAILED(hr)) break;
-      const size_t bytes = frames * sizeof(int16_t);
+      const size_t bytes = size_t(frames) * pcm.nBlockAlign;
       if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
         silence.resize(bytes);
         data = silence.data();

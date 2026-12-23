@@ -1,18 +1,16 @@
 #include "controller_session.h"
 
-#include <stream_names.h>
-#include <string_view>
+#include <system_audio_stream.h>
 
 namespace crossdesk {
 void ControllerSession::Audio(const char *data, size_t size, const char *, size_t,
                               const char *stream, size_t stream_size, void *opaque) {
-  // MiniRTC's receive decoder produces 48 kHz, mono, signed 16-bit PCM.
   auto &session = *static_cast<ControllerSession *>(opaque);
-  if (!data || !size || size > 11520 || (size & 1) || !stream ||
-      std::string_view(stream, stream_size) != kAudioStream) return;
+  if (!data || !system_audio::ValidPcmSize(size) ||
+      !system_audio::IsSystemStream(stream, stream_size)) return;
   std::lock_guard lock(session.mutex_);
   if (session.stopping_ || !session.audio_enabled_) return;
-  while (!session.audio_frames_.empty() && session.audio_bytes_ + size > 96000) {
+  while (!session.audio_frames_.empty() && session.audio_bytes_ + size > 1000 * system_audio::kBytesPerMs) {
     session.audio_bytes_ -= session.audio_frames_.front().pcm.size();
     session.audio_frames_.pop_front();
     ++session.audio_dropped_;

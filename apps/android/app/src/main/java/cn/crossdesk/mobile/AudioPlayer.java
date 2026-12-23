@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 final class AudioPlayer implements AutoCloseable {
     private static final int SAMPLE_RATE = 48_000;
-    private static final int BYTES_PER_FRAME = 2;
+    private static final int BYTES_PER_FRAME = 2 * Short.BYTES;
     private static final int START_FRAMES = SAMPLE_RATE * 40 / 1000;
     private static final int MAX_QUEUED_BYTES = SAMPLE_RATE * BYTES_PER_FRAME / 5;
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
@@ -49,13 +49,13 @@ final class AudioPlayer implements AutoCloseable {
     }
 
     private static AudioTrack createTrack() {
-        int minimum = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO,
+        int minimum = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_16BIT);
         return new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setBufferSizeInBytes(Math.max(minimum, START_FRAMES * BYTES_PER_FRAME))
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
     }

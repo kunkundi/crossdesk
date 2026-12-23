@@ -5,6 +5,7 @@
 #include <future>
 #include <map>
 #include <mutex>
+#include <system_audio_format.h>
 #include <thread>
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
@@ -271,8 +272,8 @@ struct VideoServer::State {
             Number(bytes, 0x43444131, 4); // CDA1, network-order header, s16le payload.
             Number(bytes, frame.generation, 4);
             Number(bytes, frame.sequence, 4);
-            Number(bytes, 48000, 4);
-            Number(bytes, 1, 2);
+            Number(bytes, system_audio::kSampleRate, 4);
+            Number(bytes, system_audio::kChannels, 2);
             Number(bytes, 16, 2);
             bytes.append(reinterpret_cast<const char *>(frame.pcm.data()), frame.pcm.size());
             std::vector<Handle> failed;
@@ -520,10 +521,10 @@ void VideoServer::Submit(EncodedVideoFrame frame) {
     state_->Enqueue({{}, std::move(frame)});
 }
 void VideoServer::Submit(AudioFrame frame) {
-  if (!Enabled() || frame.pcm.empty() || frame.pcm.size() > 11520 || (frame.pcm.size() & 1)) return;
+  if (!Enabled() || !system_audio::ValidPcmSize(frame.pcm.size())) return;
   auto &s = *state_;
   std::lock_guard lock(s.mutex);
-  while (!s.audio_queue.empty() && s.audio_bytes + frame.pcm.size() > 48000) {
+  while (!s.audio_queue.empty() && s.audio_bytes + frame.pcm.size() > 500 * system_audio::kBytesPerMs) {
     s.audio_bytes -= s.audio_queue.front().pcm.size();
     s.audio_queue.pop_front();
   }

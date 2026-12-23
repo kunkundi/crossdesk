@@ -8,6 +8,7 @@
 #include <remote_action.h>
 #include <app_version.h>
 #include <stream_names.h>
+#include <system_audio_stream.h>
 #include <web_clipboard_protocol.h>
 #include <display_stream_id.h>
 #include <nlohmann/json.hpp>
@@ -368,10 +369,10 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
 }
 void Audio(const char* data, size_t size, const char*, size_t,
            const char* stream, size_t stream_size, void* user) {
-  if (stream && std::string_view(stream, stream_size) == kMicrophoneStream) return;
+  if (!system_audio::IsSystemStream(stream, stream_size)) return;
   auto* ctx = static_cast<CallbackContext*>(user);
   auto* s = ctx->owner;
-  if (!ctx->controller || s->stopping || !data || !size || size > 23040) return;
+  if (!ctx->controller || s->stopping || !data || !system_audio::ValidPcmSize(size)) return;
   Environment scope;
   if (!scope.env) return;
   auto bytes = scope.env->NewByteArray(size);
@@ -640,7 +641,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
                                                  s->cache_directory.c_str());
   if (!s->controller) return false;
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
-  MiniRtcAddAudioStream(s->controller, kAudioStream);
+  system_audio::Register(s->controller, kAudioStream);
   MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,

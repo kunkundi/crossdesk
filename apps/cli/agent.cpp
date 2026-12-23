@@ -11,6 +11,7 @@
 #include <future>
 #include <memory>
 #include <stdexcept>
+#include <system_audio_format.h>
 #include <terminal_renderer.h>
 
 namespace crossdesk::cli {
@@ -363,12 +364,14 @@ private:
     };
     const auto tag = [&](const char *value) { wave.insert(wave.end(), value, value + 4); };
     tag("RIFF"); number(uint32_t(capture->pcm.size()) + 36, 4); tag("WAVE");
-    tag("fmt "); number(16, 4); number(1, 2); number(1, 2);
-    number(48000, 4); number(96000, 4); number(2, 2); number(16, 2);
+    tag("fmt "); number(16, 4); number(1, 2); number(system_audio::kChannels, 2);
+    number(system_audio::kSampleRate, 4); number(system_audio::kBytesPerMs * 1000, 4);
+    number(system_audio::kBytesPerFrame, 2); number(16, 2);
     tag("data"); number(uint32_t(capture->pcm.size()), 4);
     wave.insert(wave.end(), capture->pcm.begin(), capture->pcm.end());
     Reply(capture->id, {{"mime_type", "audio/wav"}, {"data", ImageBase64(wave)},
-      {"duration_ms", capture->pcm.size() / 96}, {"sample_rate", 48000}, {"channels", 1}});
+      {"duration_ms", capture->pcm.size() / system_audio::kBytesPerMs},
+      {"sample_rate", system_audio::kSampleRate}, {"channels", system_audio::kChannels}});
   }
   void PumpAudio() {
     while (auto frame = session_.TakeAudio()) {
@@ -1094,7 +1097,8 @@ private:
         const bool restore = session_.AudioEnabled();
         session_.SetAudio(true);
         audio_capture_ = std::make_unique<AudioCapture>(AudioCapture{
-            id, size_t(duration) * 96, restore, Clock::now() + Ms(duration + 3000), {}});
+            id, size_t(duration) * system_audio::kBytesPerMs, restore,
+            Clock::now() + Ms(duration + 3000), {}});
         return false;
       } else if (method == "control") {
         Fields(j, {"id", "method", "enabled"});

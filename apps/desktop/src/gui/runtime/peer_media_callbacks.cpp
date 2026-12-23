@@ -1,5 +1,6 @@
 #include <libyuv.h>
 #include <display_stream_id.h>
+#include <system_audio_stream.h>
 
 #include <algorithm>
 #include <chrono>
@@ -265,7 +266,7 @@ void PeerEventHandler::OnReceiveAudioBuffer(
                                     handler, data, size);
     return;
   }
-  if (runtime->unattended_host_) {
+  if (runtime->unattended_host_ || !system_audio::IsSystemStream(src_id, src_id_size)) {
     return;
   }
 

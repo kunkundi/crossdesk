@@ -214,7 +214,11 @@ bool SpeakerCapturerLinux::Prepare() {
       Monitor(mute_local_output_ ? remote_sink_ : DefaultSink(deadline), deadline);
   if (!microphone && monitor.empty()) return false;
 
-  const pa_sample_spec spec{microphone ? PA_SAMPLE_S16NE : PA_SAMPLE_S16LE, 48000, 1};
+  // PulseAudio remixes the monitor to stereo, including native mono sinks.
+  const pa_sample_spec spec{microphone ? PA_SAMPLE_S16NE : PA_SAMPLE_S16LE,
+                            system_audio::kSampleRate,
+                            static_cast<uint8_t>(microphone ? 1 : system_audio::kChannels)};
+  frame_bytes_ = system_audio::kSamplesPerPacket * pa_frame_size(&spec);
   stream_ = pa_stream_new(context_, microphone ? "Microphone" : "System audio", &spec, nullptr);
   if (!stream_) return false;
   pa_stream_set_read_callback(
@@ -225,7 +229,7 @@ bool SpeakerCapturerLinux::Prepare() {
       this);
   pa_buffer_attr attr{};
   attr.maxlength = static_cast<uint32_t>(-1);
-  attr.fragsize = static_cast<uint32_t>(frame_.size());
+  attr.fragsize = static_cast<uint32_t>(frame_bytes_);
   const auto flags_record = static_cast<pa_stream_flags_t>(
       PA_STREAM_ADJUST_LATENCY | (mute_local_output_ ? PA_STREAM_DONT_MOVE : 0));
   if (pa_stream_connect_record(stream_, microphone ? nullptr : monitor.c_str(), &attr,
@@ -315,7 +319,7 @@ void SpeakerCapturerLinux::ReadAudio(pa_stream* stream) {
   if (!paused_ && !stop_flag_ && cb_) {
     const auto* bytes = static_cast<const uint8_t*>(data);
     while (size && !stop_flag_) {
-      const size_t count = std::min(size, frame_.size() - filled_bytes_);
+      const size_t count = std::min(size, frame_bytes_ - filled_bytes_);
       if (bytes) {
         std::memcpy(frame_.data() + filled_bytes_, bytes, count);
         bytes += count;
@@ -326,7 +330,7 @@ void SpeakerCapturerLinux::ReadAudio(pa_stream* stream) {
       }
       filled_bytes_ += count;
       size -= count;
-      if (filled_bytes_ == frame_.size()) {
+      if (filled_bytes_ == frame_bytes_) {
         cb_(frame_.data(), filled_bytes_, "audio");
         filled_bytes_ = 0;
       }

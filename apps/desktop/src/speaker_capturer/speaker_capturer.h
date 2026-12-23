@@ -13,6 +13,8 @@ namespace crossdesk {
 
 class SpeakerCapturer {
  public:
+  // System audio callbacks deliver whole 48 kHz S16 frames, left then right.
+  // The microphone input mode of the Linux backend remains mono.
   typedef std::function<void(unsigned char*, size_t, const char*)>
       speaker_data_cb;
 

@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <system_audio_format.h>
 
 struct SDL_AudioStream;
 
@@ -31,7 +32,7 @@ class PeerAudioStream {
   SDL_AudioStream* stream_ = nullptr;
 #ifndef __OHOS__
   // Both the producer and the device callback access these under SDL's stream lock.
-  static constexpr int kBytesPerMs = 48 * sizeof(int16_t);
+  static constexpr int kBytesPerMs = system_audio::kBytesPerMs;
   static constexpr auto kPrebuffer = std::chrono::milliseconds(40);
   std::array<char, kPrebuffer.count() * kBytesPerMs> pending_;
   size_t pending_bytes_ = 0;

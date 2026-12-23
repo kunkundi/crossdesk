@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <system_audio_format.h>
 #include <thread>
 #include <utility>
 
@@ -14,8 +15,7 @@
 
 namespace crossdesk {
 namespace {
-// MiniRTC encodes 10 ms of mono S16 at 48 kHz per call.
-using AudioFrame = std::array<int16_t, 480>;
+using AudioFrame = std::array<int16_t, system_audio::kSamplesPerPacket * system_audio::kChannels>;
 
 class CaptureQueue {
  public:
@@ -188,7 +188,7 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
       std::weak_ptr<State> weak = state;
       auto callback = [weak, generation, current_attempt](unsigned char* data,
                                                          size_t size, const char*) {
-        if (!data || !size || size % sizeof(int16_t)) return;
+        if (!data || !size || size % system_audio::kBytesPerFrame) return;
         if (auto current = weak.lock()) {
           std::lock_guard lock(current->mutex);
           if (current->shutdown || current->generation != generation ||

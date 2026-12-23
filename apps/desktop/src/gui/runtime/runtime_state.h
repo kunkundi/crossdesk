@@ -83,7 +83,7 @@ struct PeerState {
   MiniRtcPeerPtr *peer_reserved_ = nullptr;
   std::string video_primary_label_ = "primary_display";
   std::string video_secondary_label_ = "secondary_display";
-  std::string audio_label_ = "audio";
+  std::string audio_label_ = kHostAudioStream;
   std::string data_label_ = kDataStream;
   std::string mouse_label_ = kMouseStream;
   std::string keyboard_label_ = kKeyboardStream;

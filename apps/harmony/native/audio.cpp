@@ -36,8 +36,8 @@ bool AudioPlayer::Start() {
   }
   OH_AudioStreamBuilder* builder = nullptr;
   if (OH_AudioStreamBuilder_Create(&builder, AUDIOSTREAM_TYPE_RENDERER) != AUDIOSTREAM_SUCCESS) return false;
-  OH_AudioStreamBuilder_SetSamplingRate(builder, 48000);
-  OH_AudioStreamBuilder_SetChannelCount(builder, 1);
+  OH_AudioStreamBuilder_SetSamplingRate(builder, system_audio::kSampleRate);
+  OH_AudioStreamBuilder_SetChannelCount(builder, system_audio::kChannels);
   OH_AudioStreamBuilder_SetSampleFormat(builder, AUDIOSTREAM_SAMPLE_S16LE);
   OH_AudioStreamBuilder_SetEncodingType(builder, AUDIOSTREAM_ENCODING_TYPE_RAW);
   OH_AudioStreamBuilder_SetRendererInfo(builder, AUDIOSTREAM_USAGE_MUSIC);
@@ -78,7 +78,7 @@ void AudioPlayer::Stop() {
   if (rendered) OH_LOG_Print(LOG_APP, LOG_INFO, 0, "CrossDesk", "Audio playback stopped after %{public}llu PCM bytes", (unsigned long long)rendered);
 }
 void AudioPlayer::Push(const char* data, size_t size) {
-  if (!data || !size || size > pcm_.size() || (size & 1)) return;
+  if (!data || !size || size > pcm_.size() || size % system_audio::kBytesPerFrame) return;
   std::lock_guard lock(mutex_);
   if (!accepting_) return;
   if (!queued_) first_input_ = std::chrono::steady_clock::now();
@@ -95,7 +95,7 @@ void AudioPlayer::Push(const char* data, size_t size) {
 
 void AudioPlayer::Render(void* buffer, size_t size) {
   constexpr auto prebuffer = std::chrono::milliseconds(40);
-  const size_t requested = size & ~size_t{1};
+  const size_t requested = size - size % system_audio::kBytesPerFrame;
   auto* output = static_cast<uint8_t*>(buffer);
   size_t count = 0;
   {

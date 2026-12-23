@@ -8,6 +8,7 @@
 #include <preview_subscription.h>
 #include <stdexcept>
 #include <stream_names.h>
+#include <system_audio_stream.h>
 
 namespace crossdesk {
 using nlohmann::json;
@@ -261,7 +262,7 @@ void ControllerSession::Start(SessionOptions options, std::string device,
     MiniRtcSetDiagnosticDirectory(peer_, options_.diagnostic_directory.c_str());
   if (!options_.cache_directory.empty())
     MiniRtcSetIcePathCacheDirectory(peer_, options_.cache_directory.c_str());
-  if (MiniRtcAddAudioStream(peer_, kAudioStream) != 0 ||
+  if (system_audio::Register(peer_, kAudioStream) != 0 ||
       MiniRtcAddDataStream(peer_, kDataStream, false) != 0)
     return fail_startup("register_streams");
   for (auto stream : {kMouseStream, kKeyboardStream, kControlStream,
@@ -764,7 +765,8 @@ json ControllerSession::Status() const {
           {"platform", HostPlatformName(host_platform_)},
           {"display", options_.display},
           {"text_input", text_supported_},
-          {"audio", {{"enabled", audio_enabled_}, {"sample_rate", 48000}, {"channels", 1},
+          {"audio", {{"enabled", audio_enabled_}, {"sample_rate", system_audio::kSampleRate},
+                     {"channels", system_audio::kChannels},
                      {"format", "s16le"}, {"received", audio_sequence_}, {"dropped", audio_dropped_}}},
           {"capabilities", remote_capabilities_},
           {"clipboard_ready", clipboard_ready_},

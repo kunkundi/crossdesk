@@ -345,7 +345,7 @@ private final class RemoteAudioPlayer {
     private let player = AVAudioPlayerNode()
     private var engine: AVAudioEngine?
     // Older iOS mixers require a Float32 player connection.
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
     private let prebufferFrames: AVAudioFrameCount = 1_920 // 40 ms
     private let maxBufferedFrames: AVAudioFrameCount = 9_600 // 200 ms
     private var enabled = false
@@ -376,22 +376,25 @@ private final class RemoteAudioPlayer {
 
     // The bridge delivers owned PCM on the same queue as all playback controls.
     func enqueue(_ data: Data, receivedAt: TimeInterval) {
-        guard enabled, !data.isEmpty, data.count.isMultiple(of: MemoryLayout<Int16>.size),
-              let frames = AVAudioFrameCount(exactly: data.count / MemoryLayout<Int16>.size),
+        let bytesPerFrame = Int(format.channelCount) * MemoryLayout<Int16>.size
+        guard enabled, !data.isEmpty, data.count.isMultiple(of: bytesPerFrame),
+              let frames = AVAudioFrameCount(exactly: data.count / bytesPerFrame),
               frames <= maxBufferedFrames else { return }
         startEngineIfNeeded()
         // Activation or a route change may have held up this queue.
         guard engine?.isRunning == true,
               ProcessInfo.processInfo.systemUptime - receivedAt < Double(maxBufferedFrames) / format.sampleRate,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
-              let samples = buffer.floatChannelData?[0] else { return }
+              let samples = buffer.floatChannelData else { return }
         if queuedFrames + frames > maxBufferedFrames { resetPlayout() }
         buffer.frameLength = frames
         data.withUnsafeBytes { bytes in
             for index in 0..<Int(frames) {
-                let sample = bytes.loadUnaligned(
-                    fromByteOffset: index * MemoryLayout<Int16>.size, as: Int16.self)
-                samples[index] = Float(sample) / 32_768.0
+                let offset = index * bytesPerFrame
+                let left = bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self)
+                let right = bytes.loadUnaligned(fromByteOffset: offset + MemoryLayout<Int16>.size, as: Int16.self)
+                samples[0][index] = Float(left) / 32_768.0
+                samples[1][index] = Float(right) / 32_768.0
             }
         }
 
