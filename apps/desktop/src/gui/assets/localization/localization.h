@@ -41,7 +41,7 @@ inline const std::vector<LanguageOption>& GetSupportedLanguages() {
       {"zh-Hant", "繁體中文"}, {"ja", "日本語"}, {"ko", "한국어"},
       {"de", "Deutsch"}, {"fr", "Français"}, {"es", "Español"},
       {"pt-BR", "Português (Brasil)"}, {"tr", "Türkçe"}, {"he", "עברית"},
-      {"vi", "Tiếng Việt"}};
+      {"vi", "Tiếng Việt"}, {"ar", "العربية"}};
   return kSupportedLanguages;
 }
 

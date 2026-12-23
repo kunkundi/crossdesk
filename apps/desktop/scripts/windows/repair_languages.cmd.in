@@ -11,6 +11,7 @@ if /i "%lang%"=="pt-BR" goto messages_pt-BR
 if /i "%lang%"=="tr" goto messages_tr
 if /i "%lang%"=="he" goto messages_he
 if /i "%lang%"=="vi" goto messages_vi
+if /i "%lang%"=="ar" goto messages_ar
 :messages_en
 set "RepairShortcut=Repair CrossDesk Service"
 set "RepairStart=Repairing the CrossDesk service. Approve the Windows administrator prompt. Remote sessions will be interrupted briefly."
@@ -140,4 +141,14 @@ set "RepairMissing=Thiếu tệp cài đặt. Hãy dùng bộ cài đầy đủ 
 set "RepairFailed=Sửa chữa thất bại. Nếu đã từ chối cấp quyền quản trị viên, hãy chạy lại công cụ này. Nếu đã cấp quyền, hãy dùng bộ cài đầy đủ để cài lại vào thư mục ban đầu."
 set "RepairNotVerified=Xác minh thất bại. Xem nguyên nhân ở trên."
 set "RepairReinstall=Nếu phiên bản không khớp hoặc hết thời gian chờ xác minh, hãy dùng bộ cài đầy đủ để cài lại vào thư mục ban đầu."
+exit /b 0
+:messages_ar
+set "RepairShortcut=إصلاح خدمة CrossDesk"
+set "RepairStart=جارٍ إصلاح خدمة CrossDesk. وافق على طلب صلاحية المسؤول من Windows، وسينقطع اتصال التحكم عن بُعد الحالي لوقت قصير."
+set "RepairVerify=جارٍ التحقق من إصدار الخدمة. إذا كان التشغيل عند بدء النظام مفعّلًا فستُفحص أيضًا عملية المضيف غير المراقَب، وقد يستغرق ذلك نحو دقيقتين."
+set "RepairDone=اكتمل إصلاح الخدمة والتحقق من الإصدار. يمكنك إعادة الاتصال الآن."
+set "RepairMissing=ملفات التثبيت مفقودة. ثبّت حزمة التثبيت الكاملة فوق المجلد الأصلي ثم أعد المحاولة."
+set "RepairFailed=لم يكتمل إصلاح الخدمة. إذا رفضت طلب صلاحية المسؤول فشغّل الأداة مجددًا. وإذا مُنحت الصلاحية وما زال الفشل، فثبّت حزمة التثبيت الكاملة فوق المجلد الأصلي."
+set "RepairNotVerified=لم ينجح التحقق، راجع السبب أعلاه."
+set "RepairReinstall=إذا اختلفت الإصدارات أو انتهت مهلة التحقق، فثبّت حزمة التثبيت الكاملة فوق المجلد الأصلي."
 exit /b 0
