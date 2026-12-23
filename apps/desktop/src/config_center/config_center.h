@@ -150,6 +150,8 @@ class ConfigCenter {
 #endif
   int SetMuteLocalAudio(bool enabled);
   bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
+  int SetAutoSwitchMicrophoneInput(bool enabled);
+  bool AutoSwitchMicrophoneInput() const { return auto_switch_microphone_input_.load(); }
 #ifdef _WIN32
   int SetCaptureAllAudioOutputs(bool enabled);
   bool IsCaptureAllAudioOutputsEnabled() const { return capture_all_audio_outputs_.load(); }
@@ -302,6 +304,7 @@ class ConfigCenter {
   std::atomic<bool> macos_immersive_fullscreen_{true};
 #endif
   std::atomic<bool> mute_local_audio_{false};
+  std::atomic<bool> auto_switch_microphone_input_{true};
 #ifdef _WIN32
   std::atomic<bool> capture_all_audio_outputs_{false};
 #endif

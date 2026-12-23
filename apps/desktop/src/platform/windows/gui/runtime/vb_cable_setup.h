@@ -13,7 +13,7 @@ enum class VbCableSetup { idle, installing, ready, check_device, restart_require
 
 bool VbCableRestartPending();
 // Retry a deferred install-time check in the interactive user's session.
-void RecoverVbCablePlaybackDefaults();
+void RecoverVbCableDefaults(bool recording);
 // Installer entry point. Uses PnP without starting an SDL audio session.
 unsigned long InstallVbCableDriver();
 VbCableSetup PrepareVbCable();

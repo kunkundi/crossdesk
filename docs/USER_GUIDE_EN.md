@@ -216,12 +216,16 @@ Mixing software can route microphone audio to a playback device. Anyone listenin
 Use your microphone in a call, recording, or browser app on the remote computer. The host needs a Windows, macOS, or Linux desktop version of CrossDesk that supports microphone forwarding. You can also share from an Android, iOS, or HarmonyOS phone or tablet.
 
 1. **On the controller**, connect and click the microphone icon in the session toolbar. On mobile, open the floating session menu and tap **Share microphone**. Allow CrossDesk to use the microphone if prompted. CrossDesk uses the controller’s default audio input.
-2. **On the host**, open the app you want to use. Connecting to a Windows host leaves its default microphone unchanged. CrossDesk selects `CABLE Output` as the default recording and communications microphone only when it starts receiving shared microphone audio. Apps can use the system default or the device listed below. Speak into the controller’s microphone and check that the host app’s input meter moves.
+2. **On the host**, select the system default input in your meeting or recording app. By default, Windows, macOS and Linux hosts switch the system input when CrossDesk first writes shared microphone audio to the virtual device. Connecting alone leaves the input unchanged. Windows switches both the recording and communications defaults. Speak into the controller’s microphone and check the host app’s input meter.
 3. **When you reconnect**, the controller remembers your microphone setting for that computer. Sharing is off on the first connection. Once you successfully share audio, the controller will try to resume sharing on the next connection to that computer. The microphone icon lights up when sharing starts. To keep sharing off next time, turn it off before disconnecting.
 
 Disconnecting, switching to view-only mode or moving the mobile app to the background stops sharing without changing your saved choice. To resume sharing in the same session, turn it back on manually. One controller at a time can share a microphone with a host. The speaker button separately controls the audio you hear from the host.
 
-When sharing stops or the controller sharing its microphone disconnects, CrossDesk restores the Windows host’s previous default microphones, even if other controllers remain connected. If you chose a different default microphone while sharing, CrossDesk keeps your selection.
+When sharing stops, the sharing controller disconnects or CrossDesk quits normally on the host, CrossDesk restores the previous input if it is still available and the device CrossDesk selected is still the default. This works even if other controllers remain connected. CrossDesk keeps any input you select manually while sharing.
+
+**Want to use the remote microphone in just one app?** On the host, open **Settings → General → Privacy**, turn off **Use the remote microphone as default input** and save. Select the device below in that app. Forwarding continues and the controller’s saved sharing preference stays the same.
+
+If an app does not follow the system default, reopen its audio settings or select the virtual device manually. When the host is also sharing its own microphone, CrossDesk pauses automatic switching to avoid forwarding the incoming sound again.
 
 | Host | Microphone to select in the host app | First-time setup |
 | --- | --- | --- |
@@ -233,7 +237,7 @@ When sharing stops or the controller sharing its microphone disconnects, CrossDe
 
 #### Check the virtual microphone on a Mac host
 
-Open macOS **System Settings → Sound → Input**. If `CrossDesk Microphone` is listed, select it in the meeting or recording app. **When connecting to the same Mac for a test**, keep the physical microphone as the system default input and select `CrossDesk Microphone` only in the recording app.
+Open macOS **System Settings → Sound → Input** and look for `CrossDesk Microphone`. **When connecting to the same Mac for a test**, keep the physical microphone as the system default input and select `CrossDesk Microphone` only in the recording app.
 
 - **The microphone is not installed.** At startup, CrossDesk opens the System permissions dialog. Click **Install** next to **Built-in virtual microphone** and authorize the installer. You can choose **Later** and return to **Settings → General → Privacy → Manage system permissions** in CrossDesk.
 - **CrossDesk shows “Installed,” but Sound → Input does not list the device.** Try restarting the audio service on the host Mac. This briefly interrupts all audio on that Mac, so finish any calls or recordings before running this command in Terminal.
@@ -246,7 +250,7 @@ Open macOS **System Settings → Sound → Input**. If `CrossDesk Microphone` is
 
 #### Select the microphone on a Linux host
 
-The host needs a running PulseAudio or PipeWire-Pulse session. Start sharing on the controller, then select `CrossDesk-Microphone` in the host app’s input device list. If the app was already open, refresh its device list or reopen its audio settings.
+The host needs a running PulseAudio or PipeWire-Pulse session. Once sharing starts, use the system default input or select `CrossDesk-Microphone` directly in the host app.
 
 When sharing stops or the controller disconnects, CrossDesk removes the devices it created. If you created the virtual microphone manually using the earlier guide, CrossDesk reuses it and leaves it available.
 

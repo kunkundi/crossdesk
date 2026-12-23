@@ -21,11 +21,12 @@ namespace {
 using namespace audio_defaults;
 
 constexpr wchar_t kPlaybackValue[] = L"VbCablePlaybackDefaults";
+constexpr wchar_t kCaptureValue[] = L"VbCableCaptureDefaults";
 constexpr std::time_t kMaxSnapshotAge = 7 * 24 * 60 * 60;
 // Empty strings terminate REG_MULTI_SZ. A missing role must not hide later roles.
 constexpr wchar_t kSkip[] = L"-";
 
-bool IsPlaybackUser() {
+bool IsDesktopUser() {
   // The window station identifies the interactive logon SID (a token group),
   // not TokenUser. UAC with a different account must not change its defaults.
   alignas(SID) BYTE owner[SECURITY_MAX_SID_SIZE];
@@ -36,9 +37,9 @@ bool IsPlaybackUser() {
          CheckTokenMembership(nullptr, owner, &member) && member;
 }
 
-Snapshot CapturePlaybackDefaults() {
-  if (!IsPlaybackUser()) {
-    LOG_WARN("Skipping playback defaults outside the desktop user's account");
+Snapshot CaptureDefaults(EDataFlow flow) {
+  if (!IsDesktopUser()) {
+    LOG_WARN("Skipping audio defaults outside the desktop user's account");
     return {};
   }
   Apartment apartment;
@@ -47,7 +48,7 @@ Snapshot CapturePlaybackDefaults() {
   Snapshot before{L"", kSkip, kSkip, kSkip};
   for (auto role : kRoles) {
     ComPtr<IMMDevice> device;
-    if (FAILED(devices->GetDefaultAudioEndpoint(eRender, role, &device)) ||
+    if (FAILED(devices->GetDefaultAudioEndpoint(flow, role, &device)) ||
         IsVbCableEndpoint(device.Get()))
       continue;
     auto id = DeviceId(device.Get());
@@ -58,12 +59,12 @@ Snapshot CapturePlaybackDefaults() {
   return before;
 }
 
-bool RestorePlaybackDefaults(const Snapshot& before, bool wait_for_device) {
+bool RestoreDefaults(const Snapshot& before, EDataFlow flow, bool wait_for_device) {
   Apartment apartment;
   auto devices = apartment.Devices();
   if (!devices) return false;
   // The PnP node can precede both the MMDevice endpoint and the default change.
-  for (int attempt = 0; CableEndpointId(devices.Get(), eRender).empty(); ++attempt) {
+  for (int attempt = 0; CableEndpointId(devices.Get(), flow).empty(); ++attempt) {
     if (!wait_for_device || attempt == 20) return false;
     Sleep(250);
   }
@@ -75,22 +76,22 @@ bool RestorePlaybackDefaults(const Snapshot& before, bool wait_for_device) {
     const auto& id = before[1 + role];
     if (id == kSkip) continue;
     ComPtr<IMMDevice> current;
-    if (FAILED(devices->GetDefaultAudioEndpoint(eRender, role, &current))) {
+    if (FAILED(devices->GetDefaultAudioEndpoint(flow, role, &current))) {
       restored = false;
       continue;
     }
     // Re-read every role before writing. Windows can move two roles together,
-    // and the user may have picked a different output while setup was running.
+    // and the user may have picked a different device while setup was running.
     if (!IsVbCableEndpoint(current.Get()) || DeviceId(current.Get()) == id) continue;
     ComPtr<IMMDevice> previous;
     ComPtr<IMMEndpoint> endpoint;
-    EDataFlow flow;
+    EDataFlow previous_flow;
     DWORD state = 0;
     if (FAILED(devices->GetDevice(id.c_str(), &previous)) ||
-        FAILED(previous.As(&endpoint)) || FAILED(endpoint->GetDataFlow(&flow)) ||
-        flow != eRender || FAILED(previous->GetState(&state)) || state != DEVICE_STATE_ACTIVE ||
+        FAILED(previous.As(&endpoint)) || FAILED(endpoint->GetDataFlow(&previous_flow)) ||
+        previous_flow != flow || FAILED(previous->GetState(&state)) || state != DEVICE_STATE_ACTIVE ||
         IsVbCableEndpoint(previous.Get())) {
-      LOG_WARN("Previous playback device unavailable for role {}", static_cast<int>(role));
+      LOG_WARN("Previous audio device unavailable for role {}", static_cast<int>(role));
       continue;
     }
     if (!policy && FAILED(CoCreateInstance(__uuidof(PolicyConfigClient), nullptr, CLSCTX_ALL,
@@ -98,25 +99,25 @@ bool RestorePlaybackDefaults(const Snapshot& before, bool wait_for_device) {
       return false;
     const HRESULT hr = policy->SetDefaultEndpoint(id.c_str(), role);
     if (FAILED(hr)) {
-      LOG_WARN("Cannot restore playback role {}, hr=0x{:08X}", static_cast<int>(role),
+      LOG_WARN("Cannot restore audio role {}, hr=0x{:08X}", static_cast<int>(role),
                static_cast<DWORD>(hr));
       restored = false;
     } else {
-      LOG_INFO("Restored playback role {} after VB-CABLE setup", static_cast<int>(role));
+      LOG_INFO("Restored audio role {} after VB-CABLE setup", static_cast<int>(role));
     }
   }
   return restored;
 }
 
-void FinishPlaybackSetup(const Snapshot& before, DWORD result) {
+void FinishSetup(const Snapshot& before, EDataFlow flow, DWORD result) {
   if (before[0].empty() || result == ERROR_FAIL_REBOOT_REQUIRED) return;
-  const bool restored = RestorePlaybackDefaults(before, result == ERROR_SUCCESS);
+  const bool restored = RestoreDefaults(before, flow, result == ERROR_SUCCESS);
   // 3010 can publish a new endpoint only after reboot. 3017, on the other
   // hand, means the script deliberately did not run the vendor installer.
   if (result == ERROR_SUCCESS_REBOOT_REQUIRED || result == ERROR_TIMEOUT ||
       (result == ERROR_SUCCESS && !restored)) {
-    if (!SaveSnapshot(kPlaybackValue, before))
-      LOG_WARN("Cannot save playback defaults for VB-CABLE recovery");
+    if (!SaveSnapshot(flow == eRender ? kPlaybackValue : kCaptureValue, before))
+      LOG_WARN("Cannot save audio defaults for VB-CABLE recovery");
   }
 }
 
@@ -171,29 +172,33 @@ DWORD RunSetup(bool request_elevation) {
   launch.lpParameters = args.c_str();
   launch.nShow = SW_HIDE;
   // Keep both reads and writes in the caller, outside portable setup's runas.
-  const auto before = VbCableRestartPending() ? Snapshot{} : CapturePlaybackDefaults();
+  const bool pending = VbCableRestartPending();
+  const auto playback = pending ? Snapshot{} : CaptureDefaults(eRender);
+  const auto capture = pending ? Snapshot{} : CaptureDefaults(eCapture);
   if (!ShellExecuteExW(&launch)) return GetLastError();
   if (!launch.hProcess) return ERROR_INVALID_HANDLE;
   DWORD result = ERROR_TIMEOUT;
   if (WaitForSingleObject(launch.hProcess, 120000) == WAIT_OBJECT_0)
     GetExitCodeProcess(launch.hProcess, &result);
   CloseHandle(launch.hProcess);
-  FinishPlaybackSetup(before, result);
+  FinishSetup(playback, eRender, result);
+  FinishSetup(capture, eCapture, result);
   return result;
 }
 
 }  // namespace
 
-void RecoverVbCablePlaybackDefaults() {
-  const auto before = ReadSnapshot(kPlaybackValue);
-  if (before[0].empty() || VbCableRestartPending() || !IsPlaybackUser()) return;
+void RecoverVbCableDefaults(bool recording) {
+  const auto key = recording ? kCaptureValue : kPlaybackValue;
+  const auto before = ReadSnapshot(key);
+  if (before[0].empty() || VbCableRestartPending() || !IsDesktopUser()) return;
   // Do not override a later intentional selection with an old install snapshot.
   const auto now = std::time(nullptr);
   const auto captured = std::wcstoll(before[0].c_str(), nullptr, 10);
   if (captured <= now && captured > now - kMaxSnapshotAge &&
-      !RestorePlaybackDefaults(before, false))
+      !RestoreDefaults(before, recording ? eCapture : eRender, false))
     return;
-  RegDeleteKeyValueW(HKEY_CURRENT_USER, kKey, kPlaybackValue);
+  RegDeleteKeyValueW(HKEY_CURRENT_USER, kKey, key);
 }
 
 bool VbCableRestartPending() {

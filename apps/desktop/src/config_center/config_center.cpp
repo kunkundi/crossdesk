@@ -355,6 +355,8 @@ int ConfigCenter::Load(LoadMode mode) {
   persist_config_migration |= ini_->Delete(section_, "privacy_display_off");
 #endif
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
+  auto_switch_microphone_input_.store(
+      ini_->GetBoolValue(section_, "auto_switch_microphone_input", true));
 #ifdef _WIN32
   capture_all_audio_outputs_.store(ini_->GetBoolValue(section_, "capture_all_audio_outputs", false));
 #endif
@@ -542,6 +544,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
 #endif
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
+  ini_->SetBoolValue(section_, "auto_switch_microphone_input", AutoSwitchMicrophoneInput());
 #ifdef _WIN32
   ini_->SetBoolValue(section_, "capture_all_audio_outputs", capture_all_audio_outputs_.load());
 #endif
@@ -1209,6 +1212,14 @@ int ConfigCenter::SetTrustedDevicesOnly(bool enabled) {
   return 0;
 }
 bool ConfigCenter::IsTrustedDevicesOnly() const { return trusted_devices_only_.load(); }
+
+int ConfigCenter::SetAutoSwitchMicrophoneInput(bool enabled) {
+  if (AutoSwitchMicrophoneInput() == enabled) return 0;
+  if (StoreValues({{"auto_switch_microphone_input", enabled ? "true" : "false"}}) != 0)
+    return -1;
+  auto_switch_microphone_input_.store(enabled);
+  return 0;
+}
 
 int ConfigCenter::SetMuteLocalAudio(bool enabled) {
   if (mute_local_audio_.load() == enabled) return 0;

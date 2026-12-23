@@ -44,6 +44,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "runtime/wake_manager.h"
 #include "runtime/power_manager.h"
 #ifdef __APPLE__
+#include "platform/macos/gui/runtime/mac_microphone_defaults.h"
 #include "platform/macos/gui/runtime/mac_permission_migration.h"
 #endif
 #ifdef _WIN32
@@ -163,6 +164,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void ToggleMicrophone(const std::shared_ptr<RemoteSession>& session);
   void TickMicrophone();
+  MicrophoneInputStatus UpdateMicrophoneDefaults();
   void StopMicrophone(RemoteSession::MicrophoneUi result = RemoteSession::MicrophoneUi::off);
   void HandleMicrophoneRequest(const std::string& id, PeerEventHandler* source,
                                MicrophoneControl request);
@@ -178,6 +180,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool microphone_capture_started_ = false;
   std::mutex incoming_microphone_mutex_;
   VirtualMicrophone virtual_microphone_;
+  bool microphone_input_failed_ = false;
+#ifdef __APPLE__
+  MacMicrophoneDefaults session_microphone_defaults_;
+#endif
 #ifdef _WIN32
   // The setup job is shared by Settings and the authorized controller waiting for it.
   void RefreshVbCableEndpoint();

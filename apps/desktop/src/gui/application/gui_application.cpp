@@ -1812,7 +1812,8 @@ int GuiApplication::Run(bool login_launch) {
   dll_log_path_ = PathToUtf8(exec_log_path_);
   InitializeLogger();
 #ifdef _WIN32
-  RecoverVbCablePlaybackDefaults();
+  RecoverVbCableDefaults(false);
+  RecoverVbCableDefaults(true);
   session_microphone_defaults_.Recover();
 #endif
 #ifndef __OHOS__
@@ -2620,6 +2621,10 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
+#ifndef __OHOS__
+  main->set_auto_switch_microphone_input_available(true);
+  main->set_auto_switch_microphone_input(config_center_->AutoSwitchMicrophoneInput());
+#endif
   main->set_privacy_on_connect_enabled(
       config_center_->IsEnablePrivacyScreen());
   main->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
@@ -4153,7 +4158,14 @@ void GuiApplication::Tick() {
 #endif
   TickLan();
   TickControllerTrust();
+  const bool input_was_failed = microphone_input_failed_;
   TickMicrophone();
+  if (microphone_input_failed_ && !input_was_failed) {
+    auto& window = ui_->Window(ui_->wall->window().is_visible());
+    if (window->get_offline_warning().empty())
+      window->set_offline_warning(UiText(
+          localization::microphone_input_switch_failed[localization_language_index_]));
+  }
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
   if (LanAvailable()) {
     const auto address = lan_->identity().settings().value("address", "");
@@ -4310,8 +4322,9 @@ void GuiApplication::Tick() {
 #ifdef _WIN32
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_ADDED) {
       RefreshVbCableEndpoint();
+      if (!event.adevice.recording || !virtual_microphone_.ReceivingGeneration())
+        RecoverVbCableDefaults(event.adevice.recording);
       if (event.adevice.recording) session_microphone_defaults_.Refresh();
-      else RecoverVbCablePlaybackDefaults();
 #endif
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
 #ifdef _WIN32
@@ -9659,6 +9672,17 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     }
     other_window->set_auto_download_updates(download);
     other_window->set_auto_install_updates(install);
+  }
+#endif
+#ifndef __OHOS__
+  const bool switch_input = main->get_auto_switch_microphone_input();
+  if (switch_input != config_center_->AutoSwitchMicrophoneInput()) {
+    if (config_center_->SetAutoSwitchMicrophoneInput(switch_input) != 0) {
+      main->set_settings_save_error(UiText(
+          localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    other_window->set_auto_switch_microphone_input(switch_input);
   }
 #endif
   return true;
