@@ -1069,6 +1069,33 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 #endif
 }
 
+DisplayResolution ControllerPrimaryDisplayResolution() {
+#if defined(__APPLE__)
+  return MacPrimaryDesktopResolution();
+#else
+  const auto display = SDL_GetPrimaryDisplay();
+  if (!display) return {};
+  const auto* mode = SDL_GetCurrentDisplayMode(display);
+  return mode ? DisplayResolution{mode->w, mode->h} : DisplayResolution{};
+#endif
+}
+
+void SendDisplayResolution(gui_detail::RemoteSession& session, const DisplayResolutionChange& change) {
+  RemoteAction action{};
+  action.type = ControlType::display_resolution;
+  action.resolution_change = change;
+  const auto message = action.to_json();
+  const int result = MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                                                  session.control_data_label_.c_str());
+  if (result != 0) {
+    LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
+             change.request_id, change.display_id, result);
+    std::lock_guard lock(session.display_resolution_mutex_);
+    if (auto* display = session.display_resolution_.RequestedDisplay(change))
+      display->RetryableFailure(SDL_GetTicks());
+  }
+}
+
 constexpr int kStreamTitlebarLogicalHeight = 32;
 
 template <typename Component>
@@ -1278,6 +1305,9 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  int resolution_language = -1;
+  bool resolution_follow = false;
+  uint64_t next_controller_resolution_poll = 0;
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
         : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
@@ -3887,41 +3917,30 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
         props->connection_status_ != MiniRtcConnectionConnected ||
         view.resolution_choices.display_id != props->selected_display_ ||
-        index >= int(view.resolution_choices.modes.size())) return;
-    RemoteAction action;
-    action.type = ControlType::display_resolution;
+        view.resolution_choices.modes.empty() ||
+        index > int(view.resolution_choices.modes.size())) return;
+    DisplayResolutionChange change;
     {
       std::lock_guard lock(props->display_resolution_mutex_);
       auto& state = props->display_resolution_;
-      const DisplayResolutionChange selection{props->selected_display_,
-          view.resolution_choices.display_key, view.resolution_choices.modes[index]};
-      // Explicitly choosing the current mode also establishes a preference.
-      const auto current = std::find_if(state.displays.begin(), state.displays.end(),
-          [&](const auto& display) {
-            return SupportsDisplayResolution(display, selection) &&
-                   display.current == selection.resolution;
-          });
-      if (!state.pending && current != state.displays.end()) {
-        if (!remote_display_settings_.RememberResolution(props->device_preference_key_,
-                current->CurrentPreference()))
-          LOG_WARN("Could not save remote display resolution");
+      const auto* info = state.Find(props->selected_display_);
+      if (!info || !state.desktop_available ||
+          info->display_key != view.resolution_choices.display_key) return;
+      auto& display = state.StateFor(*info);
+      if (display.pending) return;
+      const bool follow = index == 0;
+      if (follow || info->current == view.resolution_choices.modes[index - 1]) {
+        const bool saved = remote_display_settings_.RememberResolution(
+            props->device_preference_key_, info->CurrentPreference(), follow);
+        if (!saved) LOG_WARN("Could not save remote display resolution");
+        display.SetPreference(follow, saved);
+        view.next_controller_resolution_poll = 0;
         return;
       }
-      if (!state.Begin(selection, SDL_GetTicks())) return;
-      action.resolution_change = state.requested;
+      if (!state.Begin(*info, view.resolution_choices.modes[index - 1], SDL_GetTicks())) return;
+      change = display.requested;
     }
-    const auto message = action.to_json();
-    const int result = MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                                    props->control_data_label_.c_str());
-    if (result != 0) {
-      LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
-               action.resolution_change.request_id, action.resolution_change.display_id, result);
-      std::lock_guard lock(props->display_resolution_mutex_);
-      if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
-        props->display_resolution_.pending = false;
-        props->display_resolution_.failed = true;
-      }
-    }
+    SendDisplayResolution(*props, change);
   });
   stream->on_toggle_audio([this, &view] {
     const auto& props = view.session;
@@ -6913,6 +6932,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       ReleasePressedInput();
     session.selected_display_ = selection.current;
     view.resolution_choices = {};
+    view.next_controller_resolution_poll = 0;
     view.window->global<ui::RemoteCursor>().invoke_reset();
     std::lock_guard lock(session.remote_cursor_state_mutex_);
     session.cursor_presentation_ = {};
@@ -7142,6 +7162,104 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   ui::UpdateModelRows(*view.display_model, std::move(displays));
   ui::UpdateModelRows(*view.display_tab_model, std::move(tab_labels));
   stream->set_selected_display(selected);
+}
+
+void GuiApplication::SyncStreamResolution(StreamView& view) {
+  auto& props = *view.session;
+  const auto now = SDL_GetTicks();
+  const bool connected = !props.closing_ && props.peer_ &&
+                         props.connection_status_ == MiniRtcConnectionConnected;
+  const bool active = view.Visible() && !view.waiting_for_peer && view.restore_display < 0 &&
+                      props.capture_state_ == RemoteSession::CaptureState::Live;
+  const int id = props.selected_display_;
+  std::optional<DisplayResolutionChange> change;
+  bool enabled = false, failed = false, save_failed = false;
+  bool rebuild = false;
+  {
+    std::unique_lock lock(props.display_resolution_mutex_);
+    auto& state = props.display_resolution_;
+    const auto* info = connected ? state.Find(id) : nullptr;
+    if (info) {
+      auto* display = &state.StateFor(*info);
+      if (display->Expire(now)) {
+        const auto& request = display->requested;
+        LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
+                 request.request_id, request.display_id, request.resolution.width,
+                 request.resolution.height, request.accepted ? "matching mode" : "host reply");
+      }
+      if (!display->follow_enabled.has_value())
+        display->follow_enabled = remote_display_settings_.FollowsController(
+            props.device_preference_key_, info->display_key);
+      if (*display->follow_enabled && state.desktop_available && !props.view_only_ && active) {
+        if (!display->pending && now >= view.next_controller_resolution_poll) {
+          view.next_controller_resolution_poll = now + 500;
+          const auto key = info->display_key;
+          lock.unlock();
+          // During recovery the old slot stays selected until the first frame
+          // of the requested display arrives. Avoid changing that old screen.
+          const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
+          const auto target = selection.current == id && selection.pending < 0
+                                  ? ControllerPrimaryDisplayResolution() : DisplayResolution{};
+          lock.lock();
+          // A topology update or a reply can arrive during the native query.
+          info = state.Find(id);
+          if (!info || info->display_key != key || props.selected_display_ != id ||
+              props.closing_ || props.view_only_ || !props.peer_ ||
+              props.capture_state_ != RemoteSession::CaptureState::Live ||
+              props.connection_status_ != MiniRtcConnectionConnected) return;
+          display = &state.StateFor(*info);
+          if (state.BeginFollowing(*info, target, now)) change = display->requested;
+        }
+      } else {
+        view.next_controller_resolution_poll = 0;
+      }
+      enabled = state.desktop_available && !props.view_only_ && !display->pending;
+      failed = display->ShowFailure();
+      save_failed = display->save_failed;
+      const bool follow = display->follow_enabled.value_or(false);
+      rebuild = view.resolution_language != localization_language_index_ ||
+                view.resolution_follow != follow || !(view.resolution_choices == *info);
+      if (rebuild) {
+        view.resolution_choices = *info;
+        view.resolution_follow = follow;
+        view.resolution_language = localization_language_index_;
+      }
+    } else {
+      view.next_controller_resolution_poll = 0;
+      rebuild = view.resolution_language != -1;
+      if (rebuild) {
+        view.resolution_choices = {};
+        view.resolution_follow = false;
+        view.resolution_language = -1;
+      }
+    }
+  }
+  if (change) SendDisplayResolution(props, *change);
+  if (rebuild) {
+    const auto& display = view.resolution_choices;
+    int selected = -1;
+    std::vector<slint::SharedString> resolutions;
+    if (!display.modes.empty()) {
+      resolutions.reserve(display.modes.size() + 1);
+      auto label = localization::follow_controller_resolution[localization_language_index_];
+      if (view.resolution_follow) {
+        selected = 0;
+        label += " · " + FormatResolution(display.current.width, display.current.height);
+      }
+      resolutions.emplace_back(UiText(label));
+      for (const auto& mode : display.modes) {
+        if (!view.resolution_follow && mode == display.current) selected = int(resolutions.size());
+        resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
+      }
+    }
+    view.window->set_remote_resolution_visible(!resolutions.empty());
+    ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
+    view.window->set_remote_resolution_index(selected);
+  }
+  view.window->set_remote_resolution_enabled(enabled);
+  view.window->set_remote_resolution_feedback(UiText(
+      failed ? localization::video_settings_failed[localization_language_index_] :
+      save_failed ? localization::Literal("保存失败，请重试", localization_language_index_) : ""));
 }
 
 void GuiApplication::SyncStreamWindow(StreamView& view) {
@@ -7453,37 +7571,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
 
-  {
-    std::lock_guard lock(props->display_resolution_mutex_);
-    auto& state = props->display_resolution_;
-    if (state.Expire(SDL_GetTicks())) {
-      const auto& request = state.requested;
-      LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
-               request.request_id, request.display_id, request.resolution.width,
-               request.resolution.height, request.accepted ? "matching mode" : "host reply");
-    }
-    view.resolution_choices = {};
-    int selected = -1;
-    std::vector<slint::SharedString> resolutions;
-    for (const auto& display : state.displays) {
-      if (display.display_id != props->selected_display_) continue;
-      view.resolution_choices = display;
-      for (const auto& mode : display.modes) {
-        if (mode == display.current) selected = int(resolutions.size());
-        resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
-      }
-      break;
-    }
-    const bool visible = status == MiniRtcConnectionConnected &&
-                         !resolutions.empty();
-    ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
-    stream->set_remote_resolution_visible(visible);
-    stream->set_remote_resolution_enabled(visible && !props->view_only_ && !state.pending);
-    stream->set_remote_resolution_index(selected);
-    stream->set_remote_resolution_feedback(UiText(
-        state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
-  }
-
+  SyncStreamResolution(view);
   SyncStreamCursor(view);
 
   const auto net = props->net_traffic_stats_.Load();

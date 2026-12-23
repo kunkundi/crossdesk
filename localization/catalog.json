@@ -23055,6 +23055,22 @@
       "he": "כשהפעלה אוטומטית פעילה והשירות פועל, התכונה זמינה גם לפני הכניסה ל-Windows.",
       "vi": "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows.",
       "ar": "إذا كان التشغيل عند بدء النظام مفعّلًا والخدمة تعمل، يمكن التحكم أيضًا قبل تسجيل الدخول إلى Windows."
+    },
+    "跟随控制端主屏": {
+      "zh-Hans": "跟随控制端主屏",
+      "en": "Match local primary display",
+      "ru": "Как на основном экране ПК",
+      "zh-Hant": "跟隨控制端主螢幕",
+      "ja": "操作端のメイン画面に合わせる",
+      "ko": "제어 기기의 주 화면에 맞춤",
+      "de": "Wie lokaler Hauptbildschirm",
+      "fr": "Comme l’écran principal local",
+      "es": "Igualar pantalla principal local",
+      "pt-BR": "Usar tela principal local",
+      "tr": "Yerel ana ekranla eşleştir",
+      "he": "התאמה למסך הראשי המקומי",
+      "vi": "Khớp màn hình chính cục bộ",
+      "ar": "مطابقة الشاشة الرئيسية المحلية"
     }
   },
   "desktop": {
@@ -23477,7 +23493,8 @@
     "server_switch_failed": "连接失败",
     "server_tls": "服务器证书无效或已过期",
     "server_recovery": "请先在原服务器完成密码修改。",
-    "invert_wheel": "翻转滚轮方向"
+    "invert_wheel": "翻转滚轮方向",
+    "follow_controller_resolution": "跟随控制端主屏"
   },
   "slint": [
     "此端口已被占用，",
@@ -24743,7 +24760,8 @@
       "观察超时",
       "已跳过",
       "正在等待",
-      "启用开机自启且服务运行时，登录 Windows 前也可操作。"
+      "启用开机自启且服务运行时，登录 Windows 前也可操作。",
+      "跟随控制端主屏"
     ],
     "android": [
       "主题模式",

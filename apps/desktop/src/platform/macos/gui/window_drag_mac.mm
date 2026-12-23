@@ -609,6 +609,16 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
+DisplayResolution MacPrimaryDesktopResolution() {
+  @autoreleasepool {
+    // AppKit lists the primary display first. mainScreen follows the key window.
+    NSScreen *primary = NSScreen.screens.firstObject;
+    if (!primary) return {};
+    const NSSize size = primary.frame.size;
+    return {int(size.width), int(size.height)};
+  }
+}
+
 void SetMacApplicationTheme(ThemePreference preference) {
   NSAppearance *appearance = nil;  // Inherit system changes by default.
   if (preference == ThemePreference::light)
