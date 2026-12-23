@@ -1832,7 +1832,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
               !preferences.gameMode, !viewOnly, isConnected else { return 0 }
         focusSequence = focusSequence == .max ? 1 : focusSequence + 1
         pendingFocus = focusSequence
-        focusDeadline = ProcessInfo.processInfo.systemUptime + 1.5
+        focusDeadline = ProcessInfo.processInfo.systemUptime + 2.3
         return pendingFocus
     }
 

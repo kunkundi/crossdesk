@@ -111,7 +111,7 @@ final class NativeSession implements AutoCloseable {
         cancelTextFocus();
         if (!release || !autoKeyboard || !supportsTextFocus || viewOnly) return 0;
         focusSequence = focusSequence == Integer.MAX_VALUE ? 1 : focusSequence + 1;
-        focusDeadline = android.os.SystemClock.elapsedRealtime() + 1500;
+        focusDeadline = android.os.SystemClock.elapsedRealtime() + 2300;
         return pendingFocus = focusSequence;
     }
 

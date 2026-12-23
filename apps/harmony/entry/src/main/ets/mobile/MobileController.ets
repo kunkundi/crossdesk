@@ -668,7 +668,7 @@ export class MobileController {
     if (!release || !this.canRequestFocus()) return 0;
     this.focusSequence = this.focusSequence % 2147483647 + 1;
     this.pendingFocus = this.focusSequence;
-    this.focusDeadline = this.now() + 1500;
+    this.focusDeadline = this.now() + 2300;
     return this.pendingFocus;
   }
   touchFrame(contacts: number[][]): void {

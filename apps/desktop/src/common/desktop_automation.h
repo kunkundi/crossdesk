@@ -19,6 +19,8 @@ enum class TextFocusState;
 bool SupportsTextFocus();
 // Runs on the focus worker. Never load the element's text or clipboard.
 TextFocusState QueryTextFocus(int x, int y);
+// Input coordinate units per logical pixel, before capture scaling.
+float TextFocusDisplayScale(int x, int y);
 
 struct DesktopSnapshot;
 struct DesktopItem {

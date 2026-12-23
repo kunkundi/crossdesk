@@ -131,7 +131,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_lock.cpp",
                 "apps/desktop/src/platform/windows/desktop_automation.cpp",
                 "apps/desktop/src/platform/windows/drop_directory.cpp")
-            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Uuid",
+            add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Shcore", "Uuid",
                 "PowrProf", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/system_info.cpp",

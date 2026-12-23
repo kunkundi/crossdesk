@@ -501,7 +501,9 @@ Under **Session settings → Keyboard**, turn on **Show keyboard when tapping a 
 
 Tap an editable field on the remote computer to open the system keyboard on your phone or tablet. Use the button above the keyboard to switch to the virtual keyboard. Your current keyboard stays open when you tap another field or a blank area. If you dismiss it, it stays closed until you tap a field again.
 
-This feature relies on accessibility information from the remote app on Windows, macOS or Linux. It skips password fields, view-only sessions, game mode and devices with an external keyboard attached. On older hosts or in apps where fields cannot be identified, open the keyboard from the floating menu.
+Windows, macOS and Linux hosts first check the app’s accessibility information. If a custom editor cannot be identified, the host checks the existing video frames for a blinking vertical caret near your tap. This can take up to two seconds. The host sends only the detection result.
+
+The keyboard stays closed for recognized password fields and read-only areas, in view-only sessions or game mode, and when an external keyboard is attached. If the caret is steady or far from your tap, or the host is running an older version, open the keyboard from the floating menu.
 
 **Customize an external keyboard**
 

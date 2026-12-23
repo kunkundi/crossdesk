@@ -269,6 +269,9 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
           !owner_.preview_subscriptions_.ShouldSend(id, std::chrono::steady_clock::now(), wire_stream))
         continue;
+#ifndef __OHOS__
+      owner_.OfferCaretFrame(id, key.slot, frame);
+#endif
       owner_.WithController(id, [&](MiniRtcPeerPtr* peer, const std::string& wire) {
         frame.captured_timestamp = MiniRtcGetSystemTimeMicros(peer);
         return PeerSendVideoFrameToPeer(peer, &frame, wire_stream.c_str(), wire.data(), wire.size());

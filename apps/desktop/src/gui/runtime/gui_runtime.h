@@ -562,12 +562,6 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint32_t last_privacy_revision_ = 0;
   uint64_t last_privacy_status_tick_ = 0;
   ClipboardController clipboard_;
-  SessionDeviceManager devices_;
-  FileTransferManager transfers_;
-  SettingsManager settings_;
-  RemoteDisplaySettingsStore remote_display_settings_;
-  KeyboardController keyboard_;
-  RemoteInputDispatcher remote_input_;
 #ifndef __OHOS__
   // A desktop has one input focus. A newer click from any peer invalidates
   // an outstanding query, but only its originator can receive the reply.
@@ -579,17 +573,28 @@ class GuiRuntime : protected gui_detail::GuiState {
     float x, y;
     std::chrono::steady_clock::time_point started;
   };
+  // The capture callback may run until devices_ is destroyed.
+  std::atomic<int> caret_display_{-1};
   std::mutex focus_mutex_;
   std::condition_variable focus_changed_;
   std::optional<FocusQuery> pending_focus_;
   std::thread focus_worker_;
   bool focus_stopping_ = false;
   uint64_t focus_revision_ = 0;
+  struct CaretWatch;
+  CaretWatch* caret_watch_ = nullptr;  // Borrowed under focus_mutex_.
+  void OfferCaretFrame(const std::string& id, int slot, const MiniRtcVideoFrame& frame);
   bool CanQueryTextFocus() const;
   void QueueTextFocus(const std::string& id, const RemoteAction& action);
   void RunTextFocus();
   void StopTextFocus();
 #endif
+  SessionDeviceManager devices_;
+  FileTransferManager transfers_;
+  SettingsManager settings_;
+  RemoteDisplaySettingsStore remote_display_settings_;
+  KeyboardController keyboard_;
+  RemoteInputDispatcher remote_input_;
   std::shared_ptr<PeerEventHandler> peer_events_;
   // Wakes the UI thread so a decoded frame is presented immediately instead of
   // waiting for the next fallback timer tick. Set once by the application shell

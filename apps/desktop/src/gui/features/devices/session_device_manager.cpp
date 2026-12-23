@@ -375,6 +375,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
           const bool send_frame = owner_.DisplayResolutionsReadyForCapture(remote_id) &&
               owner_.preview_subscriptions_.ShouldSend(remote_id, now_time, stream_id);
           if (!send_frame && !request_keyframe) continue;
+#ifndef __OHOS__
+          if (send_frame && !from_secure_desktop) owner_.OfferCaretFrame(remote_id, slot, frame);
+#endif
           auto* output = &frame;
 #ifdef _WIN32
           if (send_frame && PrivacySessionPolicy::IsWebController(remote_id)) {

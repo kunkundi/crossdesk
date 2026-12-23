@@ -2,6 +2,8 @@
 #include <remote_action.h>
 
 #include <Windows.h>
+#include <shellscalingapi.h>
+#include "windows_thread_dpi.h"
 #include "service/interactive_desktop.h"
 #include <UIAutomation.h>
 #include <shellapi.h>
@@ -138,23 +140,34 @@ DesktopSnapshot WindowTree(HWND window, int limit, int depth) {
 } // namespace
 bool SupportsTextFocus() { return true; }
 
+float TextFocusDisplayScale(int x, int y) {
+  ScopedWindowsPhysicalCoordinates physical;
+  const auto monitor = MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONULL);
+  UINT dpi_x = 0, dpi_y = 0;
+  if (monitor && SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y)) && dpi_x)
+    return float(dpi_x) / USER_DEFAULT_SCREEN_DPI;
+  return 1.0f;
+}
+
 TextFocusState QueryTextFocus(int x, int y) {
-  if (!IsCurrentSessionUserDesktopActive()) return TextFocusState::unknown;
+  if (!IsCurrentSessionUserDesktopActive()) return TextFocusState::not_editable;
   const auto automation = Automation(COINIT_MULTITHREADED);
   ComPtr<IUIAutomationElement> element;
   if (FAILED(automation->GetFocusedElement(&element)) || !element) return TextFocusState::unknown;
   BOOL password, enabled, focused;
   CONTROLTYPEID type;
   RECT bounds{};
-  if (FAILED(element->get_CurrentIsPassword(&password))) return TextFocusState::unknown;
+  if (FAILED(element->get_CurrentIsPassword(&password))) return TextFocusState::not_editable;
   if (password) return TextFocusState::secure;
   if (FAILED(element->get_CurrentHasKeyboardFocus(&focused)) || !focused ||
       FAILED(element->get_CurrentIsEnabled(&enabled)) ||
       FAILED(element->get_CurrentControlType(&type)) ||
       FAILED(element->get_CurrentBoundingRectangle(&bounds)) || IsRectEmpty(&bounds))
-    return TextFocusState::unknown;
+    return TextFocusState::not_editable;
   // Clicking a toolbar can leave the previous editor focused.
   if (!enabled || !PtInRect(&bounds, POINT{x, y})) return TextFocusState::not_editable;
+  if (type == UIA_ImageControlTypeId || type == UIA_CustomControlTypeId || type == UIA_PaneControlTypeId)
+    return TextFocusState::unknown;
   // Chromium exposes contenteditable regions as groups and numeric fields as
   // spinners. A stepper can have a writable value without accepting text.
   const bool require_text = type == UIA_GroupControlTypeId || type == UIA_SpinnerControlTypeId;

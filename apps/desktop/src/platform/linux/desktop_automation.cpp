@@ -294,10 +294,12 @@ TextFocusState ClassifyTextControl(AtspiAccessible* element, AtspiStateSet* stat
   const auto role = atspi_accessible_get_role(element, nullptr);
   if (role == ATSPI_ROLE_PASSWORD_TEXT) return TextFocusState::secure;
   if (role == ATSPI_ROLE_INVALID) return TextFocusState::unknown;
-  if (!atspi_state_set_contains(state, ATSPI_STATE_EDITABLE) ||
-      atspi_state_set_contains(state, ATSPI_STATE_READ_ONLY)) return TextFocusState::not_editable;
-  if (!wayland && !Contains(element, x, y, ATSPI_COORD_TYPE_SCREEN)) return TextFocusState::not_editable;
-  return TextFocusState::editable;
+  if (atspi_state_set_contains(state, ATSPI_STATE_READ_ONLY) ||
+      (!wayland && !Contains(element, x, y, ATSPI_COORD_TYPE_SCREEN))) return TextFocusState::not_editable;
+  if (atspi_state_set_contains(state, ATSPI_STATE_EDITABLE)) return TextFocusState::editable;
+  if (role == ATSPI_ROLE_CANVAS || role == ATSPI_ROLE_IMAGE || role == ATSPI_ROLE_PANEL ||
+      role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_DRAWING_AREA) return TextFocusState::unknown;
+  return TextFocusState::not_editable;
 }
 
 // A large list can exhaust the traversal budget before reaching the editor.
@@ -472,6 +474,37 @@ bool SupportsTextFocus() {
 #else
   return false;
 #endif
+}
+
+float TextFocusDisplayScale(int, int) {
+  // X11 desktop coordinates are pixels. Xft.dpi describes UI scaling, unlike
+  // the monitor's physical millimetres (often synthetic on remote displays).
+  try {
+    XConnection display;
+    auto* connection = display.connection.get();
+    const auto cookie = xcb_get_property(connection, 0, display.root, XCB_ATOM_RESOURCE_MANAGER,
+                                         XCB_ATOM_STRING, 0, 16384);
+    std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)> reply(
+        xcb_get_property_reply(connection, cookie, nullptr), &std::free);
+    if (reply && reply->format == 8) {
+      const std::string resources(static_cast<const char*>(xcb_get_property_value(reply.get())),
+                                  xcb_get_property_value_length(reply.get()));
+      for (size_t pos = 0; pos < resources.size();) {
+        if (resources.compare(pos, 8, "Xft.dpi:") == 0) {
+          const float dpi = std::strtof(resources.c_str() + pos + 8, nullptr);
+          if (dpi >= 48 && dpi <= 768) return dpi / 96;
+        }
+        const auto end = resources.find('\n', pos);
+        if (end == std::string::npos) break;
+        pos = end + 1;
+      }
+    }
+  } catch (const std::runtime_error&) { /* The X server may no longer be available. */ }
+  if (const char* value = std::getenv("GDK_SCALE")) {
+    const float scale = std::strtof(value, nullptr);
+    if (scale >= 1 && scale <= 8) return scale;
+  }
+  return 1.0f;
 }
 
 TextFocusState QueryTextFocus(int x, int y) {

@@ -103,6 +103,11 @@ DesktopSnapshot Tree(Element root, int limit, int depth) {
 } // namespace
 bool SupportsTextFocus() { return AXIsProcessTrusted(); }
 
+float TextFocusDisplayScale(int, int) {
+  // CGDisplayBounds already uses points. Frame size accounts for Retina.
+  return 1.0f;
+}
+
 TextFocusState QueryTextFocus(int x, int y) {
   if (!AXIsProcessTrusted()) return TextFocusState::unknown;
   auto system = Own(AXUIElementCreateSystemWide());
@@ -120,12 +125,14 @@ TextFocusState QueryTextFocus(int x, int y) {
   const auto role = Text(focus.get(), kAXRoleAttribute);
   if (role.empty()) return TextFocusState::unknown;
   if (Text(focus.get(), kAXSubroleAttribute) == "AXSecureTextField") return TextFocusState::secure;
+  // Canvas and custom views may take keyboard focus without a text role.
+  const bool custom = role == "AXImage" || role == "AXGroup" || role == "AXWebArea" || role == "AXUnknown";
   if (role == "AXIncrementor") {
     // Numeric text fields and standalone steppers share this role.
     auto editor = Own(static_cast<AXUIElementRef>(Attribute(focus.get(), kAXEditableAncestorAttribute)));
     if (!editor || !CFEqual(editor.get(), focus.get())) return TextFocusState::not_editable;
   } else if (role != "AXTextField" && role != "AXTextArea" && role != "AXComboBox" &&
-             role != "AXSearchField") {
+             role != "AXSearchField" && !custom) {
     return TextFocusState::not_editable;
   }
 
@@ -141,6 +148,12 @@ TextFocusState QueryTextFocus(int x, int y) {
   if (extent) CFRelease(extent);
   if (!valid) return TextFocusState::unknown;
   if (!CGRectContainsPoint(CGRect{point, size}, CGPointMake(x, y))) return TextFocusState::not_editable;
+  if (auto enabled = Attribute(focus.get(), kAXEnabledAttribute)) {
+    const bool disabled = CFEqual(enabled, kCFBooleanFalse);
+    CFRelease(enabled);
+    if (disabled) return TextFocusState::not_editable;
+  }
+  if (custom) return TextFocusState::unknown;
   Boolean writable = false;
   if (AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) != kAXErrorSuccess)
     return TextFocusState::unknown;
