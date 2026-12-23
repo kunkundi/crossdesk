@@ -318,7 +318,7 @@ Desktop controllers default to **Video settings → Resolution → Match local p
 
 When a Mac controls the primary display of a Windows host that supports virtual display matching, CrossDesk matches the video area inside the session window. After you resize, maximize, or enter fullscreen, CrossDesk waits for the video area to settle before requesting a new size. The video area excludes space occupied by the menu bar, Dock, and title bar.
 
-When creating the virtual display, CrossDesk tries to include modes for maximized and fullscreen windows. While privacy is on, CrossDesk can only switch to sizes the virtual display already supports. If you resize the window to an unsupported size, the current resolution stays in use and black bars may appear. Turn privacy off and resize the window again to request a new match. With privacy off, a new custom size may require recreating the virtual display.
+When creating the virtual display, CrossDesk tries to include the regular, maximized, and fullscreen window sizes. This lets you return to the original window size even when the session opens in fullscreen. While privacy is on, CrossDesk can only switch to sizes the virtual display already supports. If you resize the window to an unsupported size, the current resolution stays in use and black bars may appear. Turn privacy off and resize the window again to request a new match. With privacy off, a new custom size may require recreating the virtual display.
 
 In other cases, automatic matching fits about as much content on the remote desktop as on your primary display. CrossDesk updates the match when you switch the primary display or change its resolution or scaling. Moving the session window to another screen leaves the remote resolution unchanged.
 

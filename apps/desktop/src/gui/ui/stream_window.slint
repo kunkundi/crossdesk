@@ -1628,8 +1628,9 @@ export component StreamWindow inherits Window {
     private property <length> immersive-control-pos-y: -1px;
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
-    private property <length> titlebar-height:
-        root.fullscreen-enabled || root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : LinuxTitlebarStyle.height;
+    out property <length> windowed-titlebar-height:
+        root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : LinuxTitlebarStyle.height;
+    private property <length> titlebar-height: root.fullscreen-enabled ? 0px : root.windowed-titlebar-height;
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
     callback end-control-drag;

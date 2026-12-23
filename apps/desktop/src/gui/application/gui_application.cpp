@@ -1081,7 +1081,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
   ControllerDesktop desktop;
   if (supports_vdd) {
     const auto& native = stream.window();
-    if (!MacStreamViewportModes(native.appkit_view(), stream.get_video_area_top(),
+    if (!MacStreamViewportModes(native.appkit_view(), stream.get_windowed_titlebar_height(),
                                 desktop.viewport_modes)) return {};
     desktop.scale = native.scale_factor();
     if (!ValidDesktopScale(desktop.scale)) return {};

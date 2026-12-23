@@ -23,7 +23,7 @@ bool ConfigureOpaqueWindowChrome(void* slint_view);
 // Returns false until its native window and screen are ready.
 bool CenterNativeWindowOnScreen(void* slint_view);
 DisplayResolution MacPrimaryDesktopResolution(float& scale);
-bool MacStreamViewportModes(void* stream_view, float video_top,
+bool MacStreamViewportModes(void* stream_view, float windowed_titlebar_height,
                             std::vector<DisplayResolution>& modes);
 
 // Configures the connection or DeskHub window with a native titlebar.
