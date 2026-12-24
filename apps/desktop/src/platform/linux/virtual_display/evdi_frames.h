@@ -1,4 +1,11 @@
-#pragma once
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-24
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _EVDI_FRAMES_H_
+#define _EVDI_FRAMES_H_
 
 #include <atomic>
 #include <thread>
@@ -65,3 +72,5 @@ class FramePump {
 };
 
 }  // namespace crossdesk::evdi
+
+#endif

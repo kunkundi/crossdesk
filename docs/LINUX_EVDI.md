@@ -55,12 +55,6 @@ GNOME 在热插拔后可能保留 2 倍的 X11 应用缩放，即使虚拟屏分
 ## 开发验证
 
 ```bash
-xmake build linux_evdi_test
-xmake run linux_evdi_test
 xmake build linux_x11_capture_recovery_test
 xvfb-run -a -s "-screen 0 800x600x24" xmake run linux_x11_capture_recovery_test
 ```
-
-在专用的 Xorg dummy 测试服务器中，主输出为 DUMMY0、DUMMY1 空闲时可额外运行 `xmake run linux_evdi_test --dummy-layout`。该测试在 DUMMY1 上模拟 EDID 热插拔，检查连续改尺寸、延迟回跳、改尺寸失败后继续跟随、首帧超时、热插拔后主屏被改写、正常退出及父进程异常退出后的恢复。测试不能替代真实 EVDI 设备和显卡驱动验证。
-
-在相同的 dummy 环境中运行 `/usr/bin/python3 apps/desktop/tests/linux_evdi_scale_test.py build/linux/x86_64/release/linux_evdi_test` 可通过独立的 D-Bus 模拟 GNOME 缩放回跳、延迟应答、其他活动显示器和设备身份不匹配。按实际构建目录替换程序路径，测试脚本依赖 Python 的 `dbus` 和 `gi` 模块。

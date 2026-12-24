@@ -1,4 +1,11 @@
-#pragma once
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-24
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _EVDI_CONNECTOR_H_
+#define _EVDI_CONNECTOR_H_
 
 #include "evdi_mode.h"
 
@@ -20,3 +27,5 @@ struct Connector {
 int Serve(Connector& driver);
 
 }  // namespace crossdesk::evdi
+
+#endif

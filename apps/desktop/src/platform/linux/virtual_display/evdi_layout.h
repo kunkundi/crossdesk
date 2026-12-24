@@ -1,4 +1,11 @@
-#pragma once
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-24
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _EVDI_LAYOUT_H_
+#define _EVDI_LAYOUT_H_
 
 #include "../screen_capturer/randr_session.h"
 #include "evdi_mode.h"
@@ -39,3 +46,5 @@ class Layout {
 };
 
 }  // namespace crossdesk::evdi
+
+#endif

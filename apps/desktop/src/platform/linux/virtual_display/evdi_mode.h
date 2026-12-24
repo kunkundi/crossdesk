@@ -1,4 +1,11 @@
-#pragma once
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-24
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _EVDI_MODE_H_
+#define _EVDI_MODE_H_
 
 #include <algorithm>
 #include <array>
@@ -64,3 +71,5 @@ inline Edid MakeEdid(Timing timing, uint32_t serial) {
 }
 
 }  // namespace crossdesk::evdi
+
+#endif
