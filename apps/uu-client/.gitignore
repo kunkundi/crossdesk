@@ -1,0 +1,14 @@
+# CrossDesk UU Client build artifacts and private assets (do not commit)
+payload.zip
+root.cer
+*.cer
+*.key
+*.pem
+*.pfx
+dist/
+bin/
+obj/
+*.exe
+*.bak
+app_icon.png
+.vs/
