@@ -147,24 +147,22 @@ void FitMaximizedFrame(HWND window, DWORD style, WINDOWPOS& pos) {
 
 bool UpdateFrame(HWND window, const auto& stream, auto& bar) {
   if (IsIconic(window)) return true;
-  const DWORD style = GetWindowLongW(window, GWL_STYLE);
-  const DWORD frame_style = style & (WS_THICKFRAME | WS_MAXIMIZE);
+  // Keep the full restored caption height for Slint's tabs and buttons even
+  // when Windows moves the sizing border outside the maximized work area.
+  const DWORD style = GetWindowLongW(window, GWL_STYLE) & ~WS_MAXIMIZE;
+  const DWORD frame_style = style & WS_THICKFRAME;
   const UINT dpi = GetDpiForWindow(window);
   if (dpi == bar.dpi && frame_style == bar.frame_style) return true;
   RECT frame{};
-  // Use the standard caption height even though Slint draws the titlebar.
-  if ((style & WS_THICKFRAME) &&
+  if (frame_style &&
       !AdjustWindowRectExForDpi(&frame, style | WS_CAPTION, FALSE,
                                 GetWindowLongW(window, GWL_EXSTYLE), dpi))
     return false;
-  // The client starts at the window top when restored and at the work area
-  // when maximized. Match the corresponding standard caption in pixels.
-  const int height = -frame.top + (IsZoomed(window) ? frame.left : 0);
-  bar.height = height;
+  bar.height = -frame.top;
   bar.dpi = dpi;
   bar.frame_style = frame_style;
   const float scale = stream.window().scale_factor();
-  stream.set_windows_caption_height(height / scale);
+  stream.set_windows_caption_height(bar.height / scale);
   return true;
 }
 
