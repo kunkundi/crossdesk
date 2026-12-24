@@ -219,7 +219,7 @@ class ConfigCenter {
   bool IsEnableDaemon() const;
   bool IsEnablePrivacyScreen() const;
   bool IsPrivacyLocalUnlockAllowed() const;
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   int SetPrivacyScreenMode(PrivacyScreenMode mode);
   PrivacyScreenMode GetPrivacyScreenMode() const { return privacy_screen_mode_.load(); }
 #else
@@ -296,7 +296,7 @@ class ConfigCenter {
   bool enable_daemon_ = false;
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   std::atomic<PrivacyScreenMode> privacy_screen_mode_{kDefaultPrivacyScreenMode};
 #endif
 #ifdef __APPLE__

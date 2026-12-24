@@ -878,6 +878,20 @@ int main() {
   auto window = crossdesk::ui::MainWindow::create();
   auto stream = crossdesk::ui::StreamWindow::create();
   auto server = crossdesk::ui::ServerWindow::create();
+#if defined(__linux__) && !defined(__OHOS__)
+  static_assert(crossdesk::kDefaultPrivacyScreenMode == crossdesk::PrivacyScreenMode::black);
+  static_assert(!crossdesk::IsPrivacyScreenModeSupported(crossdesk::PrivacyScreenMode::cover));
+  crossdesk::ui_localization::ApplyMainWindowStrings(window, 0);
+  const auto modes = window->get_privacy_mode_options();
+  const auto enabled = window->get_privacy_modes_enabled();
+  if (modes->row_count() != 2 || !enabled->row_data(0).value_or(false) ||
+      !enabled->row_data(1).value_or(false) ||
+      std::string(modes->row_data(0).value()) != crossdesk::localization::Literal("纯黑画面", 0) ||
+      std::string(modes->row_data(1).value()) != crossdesk::localization::Literal("关闭实体显示器", 0)) {
+    std::cerr << "Linux privacy screen options must match the saved mode order\n";
+    return 13;
+  }
+#endif
   if (!RegisterFontAwesome(window->window()) ||
       !RegisterFontAwesome(stream->window()) ||
       !RegisterFontAwesome(server->window())) {

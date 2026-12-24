@@ -317,6 +317,7 @@ bool ScreenCapturerX11::HandleDisplayEvents() {
 
 bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_outputs) {
   if (accept && (running_ || !display_)) return false;
+  redirected_output_ = 0;
   next_display_refresh_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(1);
   displays_need_refresh_ = true;
@@ -410,6 +411,7 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
       return true;
     }
     // Keep the physical identity for stream registration and preferences.
+    redirected_output_ = target;
     auto& redirected = latest.front();
     redirected.handle = slot.handle;
     redirected.name = slot.name;
@@ -579,8 +581,10 @@ void ScreenCapturerX11::OnFrame() {
 
   if (callback_) {
     const std::string stream_id = MakeDisplayStreamId(monitor_index);
+    frame_output_ = redirected_output_;
     callback_(nv12_.data(), static_cast<int>(nv12_.size()), width_, height_,
               stream_id.c_str(), nullptr);
+    frame_output_ = 0;
   }
 }
 

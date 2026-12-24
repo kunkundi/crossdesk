@@ -21,7 +21,7 @@ PrivacyController::PrivacyController(Factory factory) {
 #elif defined(__APPLE__)
   if (!factory) factory = CreateMacPrivacyBackend;
 #elif (defined(__linux__) && !defined(__OHOS__))
-  if (!factory) factory = CreateLinuxPrivacyBackend;
+  if (!factory) factory = [this] { return CreateLinuxPrivacyBackend(linux_display_); };
 #endif
   thread_ = std::thread([this, factory] { Run(factory); });
 }

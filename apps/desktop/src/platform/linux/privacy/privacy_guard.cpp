@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 by DI JUNKUN, All Rights Reserved. */
 #include "privacy_guard.h"
+#include "../virtual_display/evdi_display.h"
 #include "../virtual_display/evdi_mode.h"
 
 #include <X11/XKBlib.h>
@@ -130,7 +131,9 @@ class NativePrivacy {
     if (display_) XCloseDisplay(display_);
   }
 
-  void Query() {
+  void Query(bool display_off) {
+    reply_.display_off = display_off;
+    reply_.failure[0] = '\0';
     reply_.supported = reply_.input_supported = false;
     std::string error;
     if (!Initialize(error)) {
@@ -139,8 +142,19 @@ class NativePrivacy {
     }
     std::vector<Output> outputs;
     std::vector<Device> devices;
-    if (!ReadOutputs(outputs, true, error) || !ReadDevices(devices, error)) {
+    uint32_t isolated = 0;
+    if (!ReadOutputs(outputs, !display_off, error, &isolated) || !ReadDevices(devices, error)) {
       SetText(reply_.capability_reason, error);
+      return;
+    }
+    // A running window-follow session already owns the only free device.
+    // Display-off does not require a readable or writable hardware gamma ramp.
+    if (display_off && !isolated &&
+        (outputs.size() != 1 || outputs[0].connectors.size() != 1 ||
+         outputs[0].x || outputs[0].y || outputs[0].rotation != RR_Rotate_0 ||
+         !EvdiDisplay::Available(display_))) {
+      SetText(reply_.capability_reason,
+              "Turning off physical displays requires a single Xorg monitor and an available EVDI device");
       return;
     }
     const bool keyboard = std::any_of(devices.begin(), devices.end(),
@@ -156,31 +170,28 @@ class NativePrivacy {
     reply_.input_supported = std::none_of(
         devices.begin(), devices.end(), [](const auto& d) { return d.touch; });
     SetText(reply_.capability_reason,
-            reply_.input_supported
-                ? "X11 privacy black screen available; local recovery: "
-                  "Ctrl+Alt+Shift+F12"
-                : "X11 privacy black screen available; touchscreen input "
-                  "blocking is unavailable");
+            std::string(display_off ? "X11 EVDI privacy" : "X11 privacy black screen") +
+            (reply_.input_supported ? " available; local recovery: Ctrl+Alt+Shift+F12"
+                                    : " available; touchscreen input blocking is unavailable"));
   }
 
   void SetLocalUnlockAllowed(bool allowed) { allow_local_unlock_ = allowed; }
 
-  void Enable(bool block_input) {
+  void Enable(bool block_input, bool display_off) {
     ++reply_.generation;
-    reply_.failure[0] = '\0';
     reply_.emergency = false;
     if (!reply_.recovered) {
       Fail("Linux privacy resources are still in use");
       return;
     }
-    Query();
+    Query(display_off);
     if (!reply_.supported || (block_input && !reply_.input_supported)) {
       Fail(reply_.capability_reason);
       return;
     }
     std::string error;
     keys_.clear();
-    if (!Acquire(error) || !ReadOutputs(outputs_, true, error) ||
+    if (!Acquire(error) || (!display_off && !ReadOutputs(outputs_, true, error)) ||
         !ReadDevices(devices_, error) || !ProtectInput(block_input, error)) {
       Fail(error);
       return;
@@ -213,6 +224,7 @@ class NativePrivacy {
 
   void Recover() {
     reply_.active = false;
+    reply_.isolated_output = 0;
     if (!display_) {
       reply_.recovered = true;
       return;
@@ -330,7 +342,7 @@ class NativePrivacy {
     if (!XRRQueryExtension(display_, &randr_event_base_, &code) ||
         !XRRQueryVersion(display_, &major, &minor) || major < 1 ||
         (major == 1 && minor < 3)) {
-      error = "Linux privacy screen requires RandR 1.3 display gamma control";
+      error = "Linux privacy screen requires RandR 1.3";
       return false;
     }
     major = 4;
@@ -419,9 +431,10 @@ class NativePrivacy {
   }
 
   bool ReadOutputs(std::vector<Output>& outputs, bool save,
-                   std::string& error) {
+                   std::string& error, uint32_t* isolated = nullptr) {
     outputs.clear();
-    bool virtual_output = false;
+    RROutput virtual_output = None;
+    int active = 0;
     x_error = 0;
     for (int screen = 0; screen < ScreenCount(display_); ++screen) {
       const Window root = RootWindow(display_, screen);
@@ -440,8 +453,9 @@ class NativePrivacy {
           return false;
         }
         if (!info->mode || !info->noutput) continue;
+        ++active;
         if (info->noutput == 1 && IsCrossDeskEvdi(display_, info->outputs[0])) {
-          virtual_output = true;
+          virtual_output = info->outputs[0];
           continue;
         }
         Output output;
@@ -464,6 +478,8 @@ class NativePrivacy {
       error = "No controllable Linux display outputs";
       return false;
     }
+    if (isolated)
+      *isolated = active == 1 && ScreenCount(display_) == 1 ? virtual_output : None;
     return true;
   }
 
@@ -662,12 +678,20 @@ class NativePrivacy {
     std::string error;
     std::vector<Output> current;
     std::vector<Device> devices;
-    if (!ReadOutputs(current, false, error) || !ReadDevices(devices, error)) {
+    if (!ReadOutputs(current, false, error, &reply_.isolated_output) ||
+        !ReadDevices(devices, error)) {
       Fail(error);
       return;
     }
     if (devices != devices_) {
       Fail("Local input devices changed; Linux privacy has been turned off");
+      return;
+    }
+    if (reply_.display_off) {
+      // During setup the physical output may still be active. The parent
+      // checks the isolated XID against the capture owner's acknowledgement.
+      if (XGetSelectionOwner(display_, selection_) != owner_)
+        Fail("Cannot verify Linux privacy ownership");
       return;
     }
     x_error = 0;
@@ -773,13 +797,18 @@ int RunLinuxPrivacyGuard() {
       heartbeat = Clock::now();
       switch (command) {
         case LinuxPrivacyCommand::query:
-          if (!privacy.Reply().active) privacy.Query();
+        case LinuxPrivacyCommand::query_display_off:
+          if (!privacy.Reply().active)
+            privacy.Query(command == LinuxPrivacyCommand::query_display_off);
           break;
         case LinuxPrivacyCommand::enable:
-          privacy.Enable(false);
-          break;
         case LinuxPrivacyCommand::enable_blocking:
-          privacy.Enable(true);
+        case LinuxPrivacyCommand::enable_display_off:
+        case LinuxPrivacyCommand::enable_display_off_blocking:
+          privacy.Enable(command == LinuxPrivacyCommand::enable_blocking ||
+                         command == LinuxPrivacyCommand::enable_display_off_blocking,
+                         command == LinuxPrivacyCommand::enable_display_off ||
+                         command == LinuxPrivacyCommand::enable_display_off_blocking);
           break;
         case LinuxPrivacyCommand::recover:
           privacy.Recover();
@@ -807,7 +836,8 @@ int RunLinuxPrivacyGuard() {
           "Privacy controller stopped responding; local desktop and input "
           "restored");
     const auto& after = privacy.Reply();
-    dirty |= before.active != after.active ||
+    dirty |= before.isolated_output != after.isolated_output ||
+             before.active != after.active ||
              before.recovered != after.recovered ||
              before.emergency != after.emergency ||
              std::strcmp(before.failure, after.failure) != 0;

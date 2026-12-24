@@ -18,8 +18,11 @@ inline constexpr int kLinuxPrivacyGuardSocket = 3;
 // socket, shell, elevated privileges or separately installed helper is needed.
 enum class LinuxPrivacyCommand : uint8_t {
   query,
+  query_display_off,
   enable,
   enable_blocking,
+  enable_display_off,
+  enable_display_off_blocking,
   recover,
   heartbeat,
   allow_local_unlock,
@@ -28,6 +31,8 @@ enum class LinuxPrivacyCommand : uint8_t {
 
 struct LinuxPrivacyReply {
   uint64_t generation = 0;
+  uint32_t isolated_output = 0;
+  bool display_off = false;
   bool supported = false;
   bool input_supported = false;
   bool active = false;

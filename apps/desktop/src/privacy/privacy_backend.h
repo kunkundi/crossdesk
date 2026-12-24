@@ -72,7 +72,8 @@ std::unique_ptr<PrivacyBackend> CreateMacPrivacyBackend();
 void FlushMacPrivacyTasks();
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
-std::unique_ptr<PrivacyBackend> CreateLinuxPrivacyBackend();
+struct LinuxPrivacyDisplay;
+std::unique_ptr<PrivacyBackend> CreateLinuxPrivacyBackend(LinuxPrivacyDisplay& display);
 #endif
 
 }  // namespace crossdesk

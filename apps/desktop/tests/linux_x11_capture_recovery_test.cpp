@@ -32,6 +32,7 @@ std::atomic<bool> event{false};
 std::atomic<int> queries{0}, warnings{0}, frames{0}, recovered{0};
 std::mutex frame_mutex;
 int frame_width = 0, frame_height = 0;
+uint32_t frame_output = 0;
 std::string frame_stream;
 int motions = 0, mouse_x = -1, mouse_y = -1, button_ups = 0;
 
@@ -205,16 +206,17 @@ void Start(ScreenCapturerX11& capturer) {
     frame_width = width;
     frame_height = height;
     frame_stream = stream;
+    frame_output = ScreenCapturerX11::CurrentFrameOutput();
     ++frames;
   }) == 0, "X11 initialization (run under xvfb-run with an 800x600 screen)");
   Expect(capturer.Start(false) == 0, "capture starts");
 }
-void Frame(int width, int height, const char* stream = "Display1") {
+void Frame(int width, int height, const char* stream = "Display1", uint32_t output = 0) {
   const int before = frames;
   Wait([&] {
     std::lock_guard lock(frame_mutex);
     return frames > before && frame_width == width && frame_height == height &&
-           frame_stream == stream;
+           frame_stream == stream && frame_output == output;
   }, "fresh frame with the expected geometry and stream identity");
 }
 void Move(PlatformMouseController& mouse, int display, int expected) {
@@ -234,6 +236,23 @@ int main() {
     Start(capturer);
     Frame(640, 480);
     const auto original = capturer.GetDisplayInfoList()[0];
+
+    // Privacy can switch to a virtual output with the exact same size.
+    // Confirm only frames from the isolated output, preserving the stream slot.
+    ScreenCapturerX11::FollowOutput(7);
+    Wait([&] { return capturer.GetDisplayInfoList()[0].width == 0; },
+         "the physical panel cannot confirm a virtual frame");
+    Set({{7, "DVI-I-1", 0, 0, 640, 480}});
+    Frame(640, 480, "Display1", 7);
+    const auto redirected = capturer.GetDisplayInfoList()[0];
+    Expect(redirected.name == original.name && redirected.handle == original.handle,
+           "privacy preserves physical identity");
+    Set({{1, "DP-2", 0, 0, 640, 480}, {7, "DVI-I-1", 0, 0, 640, 480}});
+    Wait([&] { return capturer.GetDisplayInfoList()[0].width == 0; },
+         "a reactivated physical panel invalidates the isolated capture");
+    ScreenCapturerX11::FollowOutput(0);
+    Set({{1, "DP-2", 0, 0, 640, 480}});
+    Frame(640, 480);
 
     // The output remains enumerated, but its CRTC has no active mode.
     Set({{1, "DP-2", 0, 0, 0, 0}});

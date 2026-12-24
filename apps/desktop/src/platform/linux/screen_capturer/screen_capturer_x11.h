@@ -56,6 +56,9 @@ class ScreenCapturerX11 : public ScreenCapturer {
   // A verified single-output EVDI lease redirects only the original slot.
   static void FollowOutput(uint32_t id) { follow_output_ = id; }
   static uint32_t FollowOutput() { return follow_output_.load(); }
+  // A same-sized frame already in flight when FollowOutput changes must
+  // not confirm a switch. Valid only inside this thread's frame callback.
+  static uint32_t CurrentFrameOutput() { return frame_output_; }
   static uint64_t DisplayGeneration() { return display_generation_.load(); }
   void SetVideoWanted(bool wanted);
 
@@ -95,6 +98,8 @@ class ScreenCapturerX11 : public ScreenCapturer {
   bool displays_need_refresh_ = false;
   bool root_fallback_ = false;
   inline static std::atomic<uint32_t> follow_output_{0};
+  inline static thread_local uint32_t frame_output_ = 0;
+  uint32_t redirected_output_ = 0;
   uint32_t observed_follow_output_ = 0;
   std::chrono::steady_clock::time_point next_display_refresh_{};
   std::chrono::steady_clock::time_point next_recovery_probe_{};

@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <display_resolution.h>
 
+struct _XDisplay;
+
 namespace crossdesk {
 
 inline constexpr char kEvdiGuardArgument[] = "--linux-evdi-guard";
@@ -24,7 +26,7 @@ class EvdiDisplay {
   EvdiDisplay(const EvdiDisplay&) = delete;
   EvdiDisplay& operator=(const EvdiDisplay&) = delete;
 
-  static bool Available();
+  static bool Available(_XDisplay* display);
   bool Request(uint32_t source, const DisplayResolutionChange& change);
   // "unchanged" rejects one resize after revalidating the previous virtual mode.
   enum class State { waiting, ready, unchanged, failed };

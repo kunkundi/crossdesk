@@ -338,7 +338,7 @@ int ConfigCenter::Load(LoadMode mode) {
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
   macos_immersive_fullscreen_.store(ini_->GetBoolValue(section_, "macos_immersive_fullscreen", true));
 #endif
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // Older versions allowed both switches to be set. Display-off took precedence.
   // Never switch to display-off implicitly on Windows x86. On macOS 13, use
   // a black cover for a profile that requests physical display isolation.
@@ -350,9 +350,6 @@ int ConfigCenter::Load(LoadMode mode) {
     privacy_mode = PrivacyScreenMode::black;
   }
   privacy_screen_mode_.store(privacy_mode);
-#elif defined(__linux__) && !defined(__OHOS__)
-  persist_config_migration |= ini_->Delete(section_, "privacy_black_screen");
-  persist_config_migration |= ini_->Delete(section_, "privacy_display_off");
 #endif
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   auto_switch_microphone_input_.store(
@@ -538,7 +535,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
   ini_->SetBoolValue(section_, "macos_immersive_fullscreen", macos_immersive_fullscreen_.load());
 #endif
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   const auto privacy_mode = GetPrivacyScreenMode();
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
   ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
@@ -1211,7 +1208,7 @@ int ConfigCenter::SetMacosImmersiveFullscreen(bool enabled) {
 }
 #endif
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
 int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
   if (GetPrivacyScreenMode() == mode) return 0;
   if (!IsPrivacyScreenModeSupported(mode)) return -1;

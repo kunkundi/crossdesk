@@ -205,9 +205,15 @@ int Spawn(int& child) {
 }
 }  // namespace
 
-bool EvdiDisplay::Available() {
+bool EvdiDisplay::Available(Display* display) {
   const char* enabled = std::getenv("CROSSDESK_EVDI");
-  return (!enabled || std::strcmp(enabled, "0") != 0) && Driver{}.Find(false);
+  if ((enabled && std::strcmp(enabled, "0") == 0) || ScreenCount(display) != 1) return false;
+  int major = 1, minor = 4;
+  if (!XRRQueryVersion(display, &major, &minor) || (major == 1 && minor < 4)) return false;
+  // An XRDP session can share /dev/dri with the console but has no PRIME providers.
+  randr::XOwner<XRRProviderResources, XRRFreeProviderResources> providers(
+      XRRGetProviderResources(display, DefaultRootWindow(display)), XRRFreeProviderResources);
+  return providers && providers->nproviders >= 2 && Driver{}.Find(false);
 }
 
 EvdiDisplay::~EvdiDisplay() {

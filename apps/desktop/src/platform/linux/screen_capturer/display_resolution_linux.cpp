@@ -289,18 +289,10 @@ std::vector<DisplayResolutionInfo> QueryLinuxDisplayResolutions(
     info.viewport_follow = info.viewport_limit ? ViewportFollow::headless : ViewportFollow::modes;
     info.virtual_follow = info.viewport_limit && IsViewportMode(*current);
     if (allow_evdi && displays.size() == 1 && private_xvfb_display.empty() && state.outputs.size() == 1 &&
-        !state.x && !state.y && state.rotation == RR_Rotate_0 && ScreenCount(session.display) == 1 &&
-        EvdiDisplay::Available()) {
+        !state.x && !state.y && state.rotation == RR_Rotate_0 && EvdiDisplay::Available(session.display)) {
       const auto primary = XRRGetOutputPrimary(session.display, session.root);
-      int major = 1, minor = 4;
-      if ((!primary || primary == state.outputs.front()) &&
-          XRRQueryVersion(session.display, &major, &minor) && (major > 1 || minor >= 4)) {
-        // A separate xrdp session may share /dev/dri but has no PRIME providers.
-        XOwner<XRRProviderResources, XRRFreeProviderResources> providers(
-            XRRGetProviderResources(session.display, session.root), XRRFreeProviderResources);
-        if (providers && providers->nproviders >= 2)
-          info.viewport_follow = ViewportFollow::isolate_exact;
-      }
+      if (!primary || primary == state.outputs.front())
+        info.viewport_follow = ViewportFollow::isolate_exact;
     }
     for (auto mode : Choices(session, state))
       info.modes.push_back(ModeSize(*session.FindMode(mode), state.rotation));

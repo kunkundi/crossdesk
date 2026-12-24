@@ -28,6 +28,7 @@
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
 #include "platform/linux/input/mouse/mouse_controller.h"
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
+#include "platform/linux/screen_capturer/screen_capturer_x11.h"
 #include "platform/linux/x11_greeter.h"
 #include "platform/linux/x11_session.h"
 #endif
@@ -372,6 +373,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         const int slot = owner_.selected_display_.load();
         if (stream_id != MakeDisplayStreamId(slot)) return;
 #if defined(__linux__) && !defined(__OHOS__)
+        const auto output = ScreenCapturerX11::CurrentFrameOutput();
+        if (output != ScreenCapturerX11::FollowOutput()) return;
+        if (output) owner_.privacy_.NoteDisplayOffFrame();
         if (owner_.linux_viewport_.pending) {
           owner_.linux_viewport_.frame = DisplayResolution{width, height};
           return;
@@ -1136,7 +1140,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   if (owner_.screen_capturer_is_started_) {
     // StartScreenCapturer can create the backend on this tick.
     static_cast<ScreenCapturerLinux*>(screen_capturer_)->SetVideoWanted(
-        owner_.preview_subscriptions_.WantsVideo(controllers));
+        owner_.ViewportPending() || owner_.preview_subscriptions_.WantsVideo(controllers));
   }
 #endif
 

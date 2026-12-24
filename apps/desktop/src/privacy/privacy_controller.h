@@ -9,6 +9,9 @@
 #include <mutex>
 #include <thread>
 #include "privacy_backend.h"
+#if defined(__linux__) && !defined(__OHOS__)
+#include "../platform/linux/privacy/privacy_display_off.h"
+#endif
 
 namespace crossdesk {
 
@@ -45,6 +48,9 @@ class PrivacyController {
   void IdleCaptureStopped();
   // A recoverable source change leaves the local privacy covers in place.
   void CaptureDisplayLost();
+#if defined(__linux__) && !defined(__OHOS__)
+  LinuxPrivacyDisplay& LinuxDisplay() { return linux_display_; }
+#endif
 
  private:
   void Run(Factory factory);
@@ -57,6 +63,9 @@ class PrivacyController {
   mutable std::mutex mutex_;
   std::condition_variable wake_;
   std::thread thread_;
+#if defined(__linux__) && !defined(__OHOS__)
+  LinuxPrivacyDisplay linux_display_;
+#endif
   std::unique_ptr<PrivacyBackend> backend_;
   PrivacyStatus status_{};
   PrivacyScreenText text_;

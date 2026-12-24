@@ -21,6 +21,7 @@
 #include <thread>
 
 #include "privacy_backend.h"
+#include "privacy_display_off.h"
 #include "privacy_guard.h"
 
 extern char** environ;
@@ -31,7 +32,8 @@ using Clock = std::chrono::steady_clock;
 
 class LinuxPrivacyBackend final : public PrivacyBackend {
  public:
-  LinuxPrivacyBackend() : wake_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
+  explicit LinuxPrivacyBackend(LinuxPrivacyDisplay& display)
+      : display_(display), wake_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
   ~LinuxPrivacyBackend() override {
     // EOF also recovers after a crash, SIGKILL, or a normal shutdown. Never
     // terminate the guard: it must finish restoring the saved display ramps.
@@ -46,16 +48,19 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     }
   }
 
-  PrivacyCapabilities Query() override {
+  PrivacyCapabilities Query() override { return QueryForMode(false); }
+
+  PrivacyCapabilities QueryForMode(bool display_off) override {
     if (wake_ < 0)
       return {false, false, "Cannot create Linux privacy wake event"};
     if (!StartGuard()) return {false, false, failure_};
-    if (!Send(LinuxPrivacyCommand::query)) return {false, false, failure_};
+    if (!Send(display_off ? LinuxPrivacyCommand::query_display_off : LinuxPrivacyCommand::query))
+      return {false, false, failure_};
     // The first query also serves automatic privacy on the first connection.
     // Bound process startup so an unavailable helper cannot stall the GUI.
     ReadReplies();
     const auto deadline = Clock::now() + std::chrono::seconds(1);
-    while (socket_ >= 0 && !discovered_) {
+    while (socket_ >= 0 && (!discovered_ || reply_.display_off != display_off)) {
       const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
           deadline - Clock::now()).count();
       pollfd fd{socket_, POLLIN, 0};
@@ -74,13 +79,19 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     emergency_ = false;
     UpdateText(text);
     if (!failure_.empty()) { error = failure_; return false; }
-    const auto command = block_input ? LinuxPrivacyCommand::enable_blocking
-                                     : LinuxPrivacyCommand::enable;
+    auto command = block_input ? LinuxPrivacyCommand::enable_blocking
+                               : LinuxPrivacyCommand::enable;
+    if (text.display_off)
+      command = block_input ? LinuxPrivacyCommand::enable_display_off_blocking
+                            : LinuxPrivacyCommand::enable_display_off;
     if (!Send(command)) {
       error = failure_;
       return false;
     }
     engaged_ = true;
+    display_off_ = text.display_off;
+    isolated_ = false;
+    deadline_ = Clock::now() + std::chrono::seconds(12);
     ++generation_;
     last_reply_ = Clock::now();
     recovered_ = false;
@@ -94,7 +105,19 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
       failure_ = "Cannot update the local privacy unlock setting";
   }
   void Recover() override {
+    if (display_.state == LinuxPrivacyDisplay::State::requested)
+      display_.state = LinuxPrivacyDisplay::State::releasing;
     ReadReplies();
+    // In display-off mode the X11 guard owns only connection-scoped
+    // resources. Its exit releases them, while EVDI recovery is independent.
+    if (socket_ < 0 && display_off_ && child_ > 0) {
+      const auto result = waitpid(child_, nullptr, WNOHANG);
+      if (result == child_ || (result < 0 && errno == ECHILD)) {
+        child_ = -1;
+        engaged_ = false;
+        recovered_ = true;
+      }
+    }
     if (recovered_) {
       failure_.clear();
       return;
@@ -103,7 +126,9 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     if (Send(LinuxPrivacyCommand::recover)) recovering_ = true;
   }
   bool IsRecovered() const override { return recovered_; }
-  bool RecoveryPending() const override { return recovering_; }
+  bool RecoveryPending() const override {
+    return recovering_ || display_.state == LinuxPrivacyDisplay::State::releasing;
+  }
 
   PrivacyHealth Poll() override {
     ReadReplies();
@@ -116,7 +141,18 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     }
     const bool emergency = emergency_;
     emergency_ = false;
-    return {failure_, emergency, reply_.active};
+    bool ready = reply_.active;
+    if (engaged_ && display_off_ && ready && failure_.empty() && !emergency) {
+      // Do not switch the desktop until the guard owns local input and the
+      // recovery shortcut. Neither input protection nor EVDI alone is enough.
+      if (display_.state == LinuxPrivacyDisplay::State::idle)
+        display_.state = LinuxPrivacyDisplay::State::requested;
+      ready = reply_.isolated_output && reply_.isolated_output == display_.captured_output;
+      if (ready) isolated_ = true;
+      else if (isolated_) failure_ = "X11 physical display isolation was lost";
+      else if (Clock::now() >= deadline_) failure_ = "Could not verify the isolated EVDI desktop";
+    }
+    return {failure_, emergency, ready};
   }
 
   void WaitForEvents(unsigned timeout_ms) override {
@@ -192,8 +228,7 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     recovering_ = false;
     failure_ =
         "Linux privacy guard disconnected; local protection is unavailable";
-    // Do not claim successful recovery after an unexpected guard failure.
-    // A normal guard reports restoration before closing its socket.
+    // Only the guard can confirm restoration of saved gamma ramps.
   }
   bool Send(LinuxPrivacyCommand command) {
     if (socket_ < 0) return false;
@@ -233,6 +268,10 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
     }
   }
 
+  LinuxPrivacyDisplay& display_;
+  bool display_off_ = false;
+  bool isolated_ = false;
+  Clock::time_point deadline_{};
   int wake_ = -1;
   int socket_ = -1;
   pid_t child_ = -1;
@@ -249,8 +288,8 @@ class LinuxPrivacyBackend final : public PrivacyBackend {
 };
 }  // namespace
 
-std::unique_ptr<PrivacyBackend> CreateLinuxPrivacyBackend() {
-  return std::make_unique<LinuxPrivacyBackend>();
+std::unique_ptr<PrivacyBackend> CreateLinuxPrivacyBackend(LinuxPrivacyDisplay& display) {
+  return std::make_unique<LinuxPrivacyBackend>(display);
 }
 }  // namespace crossdesk
 
