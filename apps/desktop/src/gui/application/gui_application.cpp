@@ -1182,6 +1182,104 @@ void SendDisplayResolution(gui_detail::RemoteSession& session, const DisplayReso
   }
 }
 
+// The host can confirm a mode before the replacement video reaches this window.
+// Keep the notice independent of the request so another resize can start at once.
+struct StreamResizeNotice {
+  uint32_t request_id = 0;
+  uint64_t deadline = 0;
+  uint64_t next_check = 0;
+  DisplayResolution target;
+  bool fresh_frame = false;
+  bool native = false;
+  std::future<bool> content;
+  bool accept_readback = false;
+
+  void ClearFrame() {
+    fresh_frame = false;
+    // Let an obsolete readback finish off-thread. Destroying a running
+    // std::async future here would block the window during the next resize.
+    accept_readback = false;
+  }
+
+  void Reset(uint32_t id = 0) {
+    request_id = id;
+    deadline = 0;
+    ClearFrame();
+  }
+
+  void Sync(const DisplayResolutionState::Display& display, const DisplayResolutionInfo& info,
+            uint64_t now) {
+    const auto& request = display.requested;
+    if (!display.automatic || !display.follow || display.failed || request.display_id != info.display_id)
+      return Reset();
+    if (display.pending) {
+      if (request_id != request.request_id) {
+        Reset(request.request_id);
+        target = request.resolution;
+      }
+      return;
+    }
+    if (!request_id) return;
+    if (request_id != request.request_id || info.current != request.resolution ||
+        info.virtual_follow != request.virtual_follow) return Reset();
+    if (!deadline) {
+      deadline = now + 5000;  // Bound the wait for a stalled stream or a genuinely dark desktop.
+      next_check = now + 300;
+    }
+    if (now >= deadline) Reset();
+  }
+
+  static bool Matches(DisplayResolution frame, DisplayResolution target) {
+    // Retina and bandwidth adaptation change the pixel count. Allow for NV12
+    // rounding to an even size when comparing the two aspect ratios.
+    return frame.width > 0 && frame.height > 0 &&
+           std::abs(int64_t(frame.width) * target.height - int64_t(frame.height) * target.width)
+               <= 2LL * std::max(target.width, target.height);
+  }
+
+  static bool HasContent(const std::vector<uint8_t>& nv12, DisplayResolution size) {
+    if (size.width <= 0 || size.height <= 0 || nv12.size() < size_t(size.width) * size.height)
+      return false;
+    // A valid capture can still be black during a display handover. Sample
+    // the luma plane, allowing for video-range black (16) and codec noise.
+    for (int y = 1; y < 32; y += 2)
+      for (int x = 1; x < 48; x += 2)
+        if (nv12[size_t(y * size.height / 32) * size.width + x * size.width / 48] > 24)
+          return true;
+    return false;
+  }
+
+  void Presented(const SlintVideoPresenter<>::Frame& frame,
+                 const SlintVideoPresenter<>::PresentResult& result, bool native_video) {
+    // The GL upload acknowledgement can arrive without a new size.
+    const DisplayResolution size = result.width > 0 ? DisplayResolution{result.width, result.height}
+                                                    : DisplayResolution{frame.width, frame.height};
+    native = native_video;
+    fresh_frame = Matches(size, target) &&
+        (native || (frame.nv12 && HasContent(*frame.nv12, {frame.width, frame.height})));
+    if (!fresh_frame) accept_readback = false;
+  }
+
+  void CheckFrame(uint64_t now, const std::string& id, const std::shared_ptr<VideoRenderer>& renderer) {
+    if (content.valid()) {
+      if (content.wait_for(0ms) != std::future_status::ready) return;
+      if (content.get() && accept_readback) return Reset();
+    }
+    if (now < next_check || !fresh_frame) return;
+    if (!native) return Reset();
+    fresh_frame = false;
+    next_check = now + 200;
+    accept_readback = true;
+    // Never read a native texture back on the UI thread or on every frame.
+    content = std::async(std::launch::async, [renderer, id, target = target] {
+      std::vector<uint8_t> nv12;
+      DisplayResolution size;
+      return renderer->CopyLatestNv12(id, &nv12, &size.width, &size.height) &&
+             Matches(size, target) && HasContent(nv12, size);
+    });
+  }
+};
+
 constexpr int kStreamTitlebarLogicalHeight = 32;
 
 template <typename Component>
@@ -1422,6 +1520,7 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  StreamResizeNotice resize_notice;
   int resolution_language = -1;
   bool resolution_follow = false;
   uint64_t next_controller_resolution_poll = 0;
@@ -6617,6 +6716,8 @@ void GuiApplication::BeginStreamRecovery(StreamView& view, bool timed_out) {
   view.unlock_lookup = {};
   view.unlock_saved = {};
   view.window->set_session_connected(false);
+  view.resize_notice.Reset();
+  view.window->set_resizing_text("");
   view.window->set_has_frame(false);
   view.window->set_disconnect_lock_pending(false);
   CloseRemoteSession(props);
@@ -7290,7 +7391,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
                       props.capture_state_ == RemoteSession::CaptureState::Live;
   const int id = props.selected_display_;
   std::optional<DisplayResolutionChange> change;
-  bool adjusting = false;
+  auto& notice = view.resize_notice;
   bool enabled = false, failed = false, save_failed = false;
   bool rebuild = false;
   {
@@ -7378,10 +7479,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
         view.next_controller_resolution_poll = 0;
       }
       enabled = state.desktop_available && !props.view_only_ && !display->pending;
-      // Keep fast in-place switches quiet. Use the pending request's
-      // lifetime so rejection, timeout and disconnect all clear the notice.
-      adjusting = display->pending && display->automatic && display->requested.display_id == id &&
-                  now >= display->request_tick && now - display->request_tick >= 400;
+      notice.Sync(*display, *info, now);
       failed = display->ShowFailure();
       save_failed = display->save_failed;
       const bool follow = display->follow_enabled.value_or(false);
@@ -7393,6 +7491,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
         view.resolution_language = localization_language_index_;
       }
     } else {
+      notice.Reset();
       view.next_controller_resolution_poll = 0;
       rebuild = view.resolution_language != -1;
       if (rebuild) {
@@ -7403,6 +7502,12 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
     }
   }
   if (change) SendDisplayResolution(props, *change);
+  if (notice.deadline) {
+    if (view.window->get_has_frame() && props.received_display_ == id)
+      notice.CheckFrame(now, props.remote_id_, view.renderer);
+    else
+      notice.ClearFrame();
+  }
   if (rebuild) {
     const auto& display = view.resolution_choices;
     int selected = -1;
@@ -7427,7 +7532,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
     view.window->set_remote_resolution_index(selected);
   }
   view.window->set_remote_resolution_enabled(enabled);
-  view.window->set_resizing_text(UiText(adjusting
+  view.window->set_resizing_text(UiText(notice.request_id
       ? localization::screen_size_adjusting[localization_language_index_] : ""));
   view.window->set_remote_resolution_feedback(UiText(
       failed ? localization::video_settings_failed[localization_language_index_] :
@@ -7901,6 +8006,10 @@ void GuiApplication::SyncStreamVideoFrame(
   }
 
   const auto result = view.presenter.Present(frame);
+  if (view.resize_notice.deadline && result.new_frames > 0 &&
+      props->received_display_ == props->selected_display_ && view.window->get_has_frame()) {
+    view.resize_notice.Presented(frame, result, view.window->get_native_video_enabled());
+  }
   if (result.width > 0 && result.height > 0) {
     if (props->received_display_ >= 0 && view.window->get_has_frame()) props->CapturePresented();
     view.window
