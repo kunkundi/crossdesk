@@ -169,7 +169,7 @@ The desktop controller remembers **Privacy screen**, **Speaker**, **Fullscreen**
 
 On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.
 
-**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. To switch monitors or open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
+**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden. The session toolbar starts in the top-left corner. Drag the CrossDesk logo to move it. The toolbar keeps its docked position when you enter or exit fullscreen. To switch monitors or open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
 
 Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
 
@@ -315,6 +315,8 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
 </p>
 
 Desktop controllers default to **Video settings → Resolution → Match window**. If you have saved a fixed resolution for a remote display, that setting takes precedence.
+
+In fullscreen on a Mac, **Match window** uses the space available below the camera housing. If the aspect ratios differ, including when you use a fixed resolution, a dimmed, blurred extension of the picture fills the margins on either side or above and below. The entire remote desktop stays visible, and pointer mapping stays the same.
 
 **On a Linux X11 host**, CrossDesk matches the selected display to the logical size of the video area once the controller window settles. Windows, macOS, and Linux controllers support this feature. Matching requires one controller and no detached display windows. With privacy mode off, physical monitors use the nearest available mode, so black bars may remain. CrossDesk keeps the current resolution if resizing would overlap a neighboring display.
 

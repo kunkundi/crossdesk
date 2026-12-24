@@ -15,6 +15,7 @@
 #include "rd_log.h"
 
 #if defined(__APPLE__)
+#include "platform/macos/gui/fullscreen_video_layout.h"
 #include "platform/macos/gui/metal_video_renderer.h"
 #elif !defined(__OHOS__)
 #if defined(_WIN32)
@@ -35,6 +36,45 @@ constexpr GLint kGlClampToEdge = 0x812F;
 constexpr float kStreamWindowCornerRadius = 12.0f;
 #elif defined(__APPLE__)
 constexpr int kMetalAttachmentAttemptLimit = 30;
+
+// Software fallback only. Stretch two blurred rows (or columns) behind
+// Slint's aspect-fit image, including when an idle session enters fullscreen.
+slint::Image FullscreenBackdrop(const slint::Image& frame, float width, float height) {
+  const auto size = frame.size();
+  const auto layout = MacVideoRaster(size.width, size.height, width, height, true);
+  if (!layout.HasBars()) return {};
+  const auto pixels = frame.to_rgb8();
+  if (!pixels) return {};
+  const bool horizontal = layout.inset_y > 0;
+  const int length = horizontal ? size.width : size.height;
+  const int depth = horizontal ? size.height : size.width;
+  constexpr int samples = kBackdropSegments + 1;
+  slint::SharedPixelBuffer<slint::Rgb8Pixel> result(horizontal ? samples : 2, horizontal ? 2 : samples);
+  // The same binomial Gaussian approximation as Metal's edge_vertex.
+  constexpr int weights[] = {1, 8, 28, 56, 70, 56, 28, 8, 1};
+  auto* output = result.begin();
+  for (int side = 0; side < 2; ++side) {
+    for (int k = 0; k < samples; ++k) {
+      int red = 0, green = 0, blue = 0;
+      for (int j = 0; j < 9; ++j) {
+        const int offset = (2 * j + 1) * depth / (4 * kBackdropSegments);
+        const int across = side ? depth - 1 - offset : offset;
+        for (int i = 0; i < 9; ++i) {
+          const int along = std::clamp((k + i - 4) * length / kBackdropSegments, 0, length - 1);
+          const auto& pixel = pixels->cbegin()[horizontal ? across * length + along : along * depth + across];
+          const int weight = weights[i] * weights[j];
+          red += weight * pixel.r;
+          green += weight * pixel.g;
+          blue += weight * pixel.b;
+        }
+      }
+      constexpr float tint = 0.4f / 65536;
+      output[horizontal ? side * samples + k : 2 * k + side] =
+          {uint8_t(red * tint), uint8_t(green * tint), uint8_t(blue * tint)};
+    }
+  }
+  return slint::Image(std::move(result));
+}
 #endif
 
 struct VideoRenderSize {
@@ -307,6 +347,7 @@ void SlintVideoPresenter<Window>::PrepareWindow(
   impl_->renderer->SetSelectedStream(impl_->remote_id);
   impl_->dirty_callback = std::move(dirty_callback);
 #if defined(__APPLE__)
+  stream->on_fullscreen_backdrop(FullscreenBackdrop);
   stream->set_native_video_enabled(false);
   impl_->attachment_attempts = kMetalAttachmentAttemptLimit;
   impl_->skip_attachment_once = true;

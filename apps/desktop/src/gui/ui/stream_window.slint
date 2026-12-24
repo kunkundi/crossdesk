@@ -850,6 +850,7 @@ component DisplayFullscreenExit inherits Rectangle {
 
 export component DisplayWindow inherits Window {
     in property <image> frame;
+    pure callback fullscreen-backdrop(image, length, length) -> image;
     in property <string> status;
     in property <string> display-off-text;
     out property <string> display-status: display-off-text != "" ? display-off-text : status;
@@ -963,6 +964,11 @@ export component DisplayWindow inherits Window {
             y: root.titlebar-height;
             width: parent.width; height: parent.height - self.y;
             background: root.native-video-enabled && root.display-status == "" ? transparent : black;
+            if root.fullscreen-enabled && !root.native-video-enabled && root.has-frame && root.display-status == "": Image {
+                width: parent.width; height: parent.height;
+                source: root.fullscreen-backdrop(root.frame, self.width, self.height);
+                image-fit: fill;
+            }
             if root.display-status == "" && !root.native-video-enabled: Image {
                 width: parent.width; height: parent.height;
                 source: root.frame; image-fit: contain;
@@ -1271,11 +1277,11 @@ export component StreamWindow inherits Window {
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
     in property <bool> fullscreen-enabled: false;
-    in property <bool> immersive-fullscreen: false;
     in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
     changed fullscreen-transitioning => { if self.fullscreen-transitioning { root.close-control-menus(); } }
     pure callback fullscreen-video-inset(length, length) -> length;
+    pure callback fullscreen-backdrop(image, length, length) -> image;
     // Release the controls if a Space transition ends without a completion event.
     Timer {
         running: root.fullscreen-transitioning;
@@ -1621,11 +1627,8 @@ export component StreamWindow inherits Window {
     private property <bool> control-docked-left: true;
     private property <bool> control-dragging: false;
     private property <length> control-drag-x: 0px;
-    // Start flush against the title bar. This remains mutable so a
-    // manually dragged control bar keeps its chosen vertical position.
+    // Keep the same position relative to the video area across fullscreen changes.
     private property <length> control-pos-y: 0px;
-    // In immersive mode the session controls start at the bottom edge.
-    private property <length> immersive-control-pos-y: -1px;
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     out property <length> windowed-titlebar-height:
@@ -1891,16 +1894,13 @@ export component StreamWindow inherits Window {
     move-control-drag(pointer-x, pointer-y) => {
         if root.control-dragging {
             root.control-drag-x = min(max(0px, pointer-x - root.control-press-x), video.width - control.width);
-            let min-y = root.immersive-fullscreen ? control.height : 0px;
-            let position = min(max(min-y, pointer-y - root.control-press-y), video.height - control.height);
-            if root.immersive-fullscreen { root.immersive-control-pos-y = position; }
-            else { root.control-pos-y = position; }
+            root.control-pos-y = pointer-y - root.control-press-y;
         }
     }
     end-control-drag() => {
         if root.control-dragging {
             root.control-docked-left = root.control-drag-x + control.width / 2 < video.width / 2;
-            if !root.immersive-fullscreen { root.control-pos-y = control.y; }
+            root.control-pos-y = control.y;
             root.control-dragging = false;
         }
     }
@@ -1960,6 +1960,11 @@ export component StreamWindow inherits Window {
             background: root.native-video-enabled && root.status-text == "" ? transparent : black;
             clip: true;
 
+            if root.fullscreen-enabled && !root.fullscreen-transitioning && root.show-frame && !root.native-video-enabled: Image {
+                width: parent.width; height: parent.height;
+                source: root.fullscreen-backdrop(root.frame, self.width, self.height);
+                image-fit: fill;
+            }
             frame-image := Image {
                 y: root.fullscreen-transitioning ? root.fullscreen-video-inset(root.width, root.height) : 0px;
                 width: parent.width;
@@ -2135,10 +2140,7 @@ export component StreamWindow inherits Window {
                 }
                 x: root.control-dragging ? root.control-drag-x
                     : root.control-docked-left ? -root.control-edge-offset : parent.width - self.width + root.control-edge-offset;
-                y: root.immersive-fullscreen
-                    ? min(root.immersive-control-pos-y < 0px ? parent.height - self.height
-                        : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
-                    : min(max(0px, root.control-pos-y), parent.height - self.height);
+                y: max(0px, min(root.control-pos-y, parent.height - self.height));
                 width: root.control-visual-expanded
                     ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width

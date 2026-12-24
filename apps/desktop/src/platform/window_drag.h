@@ -41,10 +41,8 @@ bool IsGalleryWindowActive();
 bool MaximizeGalleryWindowWithoutAnimation();
 bool IsGalleryWindowMaximized();
 
-// AppKit chooses the presentation when entering a fullscreen Space. The setter
-// affects subsequent entries, and the getter reports the mode for this window.
+// AppKit applies this preference the next time a window enters a fullscreen Space.
 void SetMacStreamImmersiveFullscreen(bool enabled);
-bool IsMacStreamImmersiveFullscreen(void* slint_view);
 // Called before hiding/destroying the owning stream window, even if AppKit
 // does not emit NSWindowWillCloseNotification.
 void ReleaseMacStreamFullscreenPresentation(void* slint_view);

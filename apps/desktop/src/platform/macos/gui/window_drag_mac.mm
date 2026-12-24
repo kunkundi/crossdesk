@@ -803,13 +803,6 @@ void SetMacStreamImmersiveFullscreen(bool enabled) {
   }
 }
 
-bool IsMacStreamImmersiveFullscreen(void* opaque_view) {
-  NSView* view = (__bridge NSView*)opaque_view;
-  NSWindow* window = view.window;
-  auto* delegate = (CrossDeskStreamTransitionDelegate*)objc_getAssociatedObject(window, &stream_transition_key);
-  return delegate.immersiveFullscreen;
-}
-
 void ReleaseMacStreamFullscreenPresentation(void* opaque_view) {
   NSWindow* window = ((__bridge NSView*)opaque_view).window;
   if (!window) return;

@@ -1140,7 +1140,17 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
   }
 #endif
 #if defined(__APPLE__)
-  desktop.mode = MacPrimaryDesktopResolution(desktop.scale);
+  // Hosts limited to physical modes should also match the screen containing
+  // the fullscreen window. AppKit already excluded the camera housing.
+  if (stream.get_fullscreen_transitioning()) return {};
+  if (stream.get_fullscreen_enabled()) {
+    desktop.scale = stream.window().scale_factor();
+    if (!ValidDesktopScale(desktop.scale)) return {};
+    desktop.mode = {int(std::lround(stream.get_video_area_width() * desktop.scale)),
+                    int(std::lround(stream.get_video_area_height() * desktop.scale))};
+  } else {
+    desktop.mode = MacPrimaryDesktopResolution(desktop.scale);
+  }
   return desktop;
 #else
   const auto display = SDL_GetPrimaryDisplay();
@@ -1534,7 +1544,6 @@ struct GuiApplication::StreamView {
 #if defined(__APPLE__)
     const bool fullscreen = IsStreamWindowFullscreen(native.appkit_view());
     const bool maximized = !fullscreen && native.is_maximized();
-    stream.set_immersive_fullscreen(fullscreen && IsMacStreamImmersiveFullscreen(native.appkit_view()));
 #else
     const bool fullscreen = native.is_fullscreen();
     const bool maximized = native.is_maximized();
