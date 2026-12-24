@@ -1,8 +1,18 @@
+// Host display extent in cursor bitmap pixels. Zero keeps the fixed pointer size.
+export struct CursorDisplaySize { width: float, height: float }
+
 export global RemoteCursor {
     in-out property <length> adjusted-x: -1px;
     in-out property <length> adjusted-y: 0px;
     in-out property <bool> outside-video: false;
     out property <bool> adjusted: self.adjusted-x >= 0px;
+    public pure function bitmap-scale(display: CursorDisplaySize, width: length, height: length,
+                                      fixed-scale: float) -> float {
+        if display.width <= 0 || display.height <= 0 || width <= 0px || height <= 0px {
+            return fixed-scale;
+        }
+        return min(width / 1px / display.width, height / 1px / display.height);
+    }
     public function reset() {
         self.adjusted-x = -1px;
         self.outside-video = false;
@@ -77,8 +87,10 @@ export component StreamCursorSprite inherits Rectangle {
     in property <image> bitmap;
     in property <int> shape;
     in property <float> bitmap-scale: 1;
+    in property <CursorDisplaySize> cursor-display;
     in property <float> pointer-scale: 1;
-    private property <float> image-scale: bitmap-scale * pointer-scale;
+    private property <float> image-scale: RemoteCursor.bitmap-scale(
+        cursor-display, self.width, self.height, bitmap-scale * pointer-scale);
     in property <int> hotspot-x;
     in property <int> hotspot-y;
     in property <length> pointer-x;

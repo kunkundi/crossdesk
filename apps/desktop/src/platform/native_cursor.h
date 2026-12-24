@@ -56,8 +56,10 @@ void TrimNativeCursorCache(Entries& entries) {
   if (entries.size() > kMaxEntries) entries.pop_back();
 }
 
+inline constexpr float kMaxNativeCursorExtent = 256.f;
+
 inline int NativeCursorExtent(uint32_t pixels, float scale) {
-  return static_cast<int>(std::lround(std::clamp(pixels * scale, 1.0f, 256.0f)));
+  return static_cast<int>(std::lround(std::clamp(pixels * scale, 1.0f, kMaxNativeCursorExtent)));
 }
 
 #if defined(__APPLE__) || defined(_WIN32)

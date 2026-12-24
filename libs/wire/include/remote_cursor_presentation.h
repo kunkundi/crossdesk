@@ -11,6 +11,7 @@
 #include <remote_cursor_bitmap.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -37,9 +38,14 @@ inline RemoteCursorPosition HostCursorPositionFor(const CursorState& state, bool
           state.y + (has_bitmap ? 0 : state.visual_offset_y)};
 }
 
-// Source pixels per logical unit for a decoded cursor. Ignore transparent
-// padding when sizing the visible shape, but bound the whole backing image.
-inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float visible_edge) {
+struct CursorBitmapMetrics {
+  float pixels_per_logical_unit;
+  bool centered_hotspot;
+};
+
+// Ignore transparent padding for both the visible size and the hotspot's
+// position within the artwork. Bound the whole backing image when resizing.
+inline CursorBitmapMetrics MeasureCursorBitmap(const CapturedCursorImage& image, float visible_edge) {
   uint32_t left = image.width, top = image.height, right = 0, bottom = 0;
   for (uint32_t y = 0; y < image.height; ++y) {
     for (uint32_t x = 0; x < image.width; ++x) {
@@ -51,8 +57,19 @@ inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float 
     }
   }
   const auto canvas_edge = std::max(image.width, image.height);
-  const auto painted_edge = right > left ? std::max(right - left, bottom - top) : canvas_edge;
-  return std::max(painted_edge / visible_edge, canvas_edge / float(kMaxCursorImageEdge));
+  const bool painted = right > left && bottom > top;
+  const auto painted_edge = painted ? std::max(right - left, bottom - top) : canvas_edge;
+  // A hotspot rounded to a whole host point can be off by two bitmap
+  // pixels at 2x backing scale. Ignore that offset only for classification.
+  const float tolerance = std::max(1.f, image.scale_factor);
+  const bool centered = painted &&
+      std::abs(image.hotspot_x - (left + right) * 0.5f) <= tolerance &&
+      std::abs(image.hotspot_y - (top + bottom) * 0.5f) <= tolerance;
+  return {std::max(painted_edge / visible_edge, canvas_edge / float(kMaxCursorImageEdge)), centered};
+}
+
+inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float visible_edge) {
+  return MeasureCursorBitmap(image, visible_edge).pixels_per_logical_unit;
 }
 
 // All times use one monotonic millisecond clock. The owning session's cursor

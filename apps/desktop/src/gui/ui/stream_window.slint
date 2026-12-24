@@ -7,7 +7,7 @@ import { ScrollView, Slider, CheckBox, Spinner } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
 import { SettingsSelect, SettingsButton } from "settings_controls.slint";
 import { KeyboardMappingDialog, MappingStrings } from "keyboard_mapping.slint";
-import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
+import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition, CursorDisplaySize } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
 import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
 
@@ -884,6 +884,9 @@ export component DisplayWindow inherits Window {
     in property <int> remote-cursor-hotspot-x;
     in property <int> remote-cursor-hotspot-y;
     in property <float> remote-cursor-bitmap-scale: 1;
+    in property <CursorDisplaySize> remote-cursor-display;
+    out property <float> remote-cursor-draw-scale: RemoteCursor.bitmap-scale(
+        remote-cursor-display, frame-width, frame-height, remote-cursor-bitmap-scale);
     in property <bool> native-cursor-active;
     in property <bool> native-cursor-transparent;
     private property <length> frame-scale: min(video.width / max(1, root.source-width),
@@ -906,7 +909,7 @@ export component DisplayWindow inherits Window {
     changed native-cursor-wants-transparent => { root.native-cursor-changed(); }
     changed native-cursor-wants-bitmap => { root.native-cursor-changed(); }
     changed remote-cursor-frame => { root.native-cursor-changed(); }
-    changed remote-cursor-bitmap-scale => { root.native-cursor-changed(); }
+    changed remote-cursor-draw-scale => { root.native-cursor-changed(); }
     in property <bool> window-active: true;
     out property <bool> video-input-focused: input.has-focus;
     out property <length> video-area-width: video.width;
@@ -975,7 +978,7 @@ export component DisplayWindow inherits Window {
             if root.display-status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
                 || (!root.control-enabled && root.host-cursor.valid)): StreamCursorSprite {
                 x: root.frame-left; y: root.frame-top; width: root.frame-width; height: root.frame-height;
-                bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
+                bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-draw-scale;
                 hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
                 pointer-x: root.local-pointer ? pointer.mouse-x - self.x : root.host-cursor.x * self.width;
                 pointer-y: root.local-pointer ? pointer.mouse-y - self.y : root.host-cursor.y * self.height;
@@ -1184,6 +1187,9 @@ export component StreamWindow inherits Window {
     callback pointer-left-video;
     out property <bool> remote-cursor-over-frame: cursor-bitmap.over-frame;
     in property <float> remote-cursor-bitmap-scale: 1;
+    in property <CursorDisplaySize> remote-cursor-display;
+    out property <float> remote-cursor-draw-scale: RemoteCursor.bitmap-scale(
+        remote-cursor-display, cursor-bitmap.frame-width, cursor-bitmap.frame-height, remote-cursor-bitmap-scale);
     out property <NativeCursorFrame> video-frame: {
         x: cursor-bitmap.frame-x, y: cursor-bitmap.frame-y,
         width: cursor-bitmap.frame-width, height: cursor-bitmap.frame-height,
@@ -1206,7 +1212,7 @@ export component StreamWindow inherits Window {
     callback native-cursor-changed();
     changed native-cursor-wants-bitmap => { root.native-cursor-changed(); }
     changed native-cursor-wants-transparent => { root.native-cursor-changed(); }
-    changed remote-cursor-bitmap-scale => { root.native-cursor-changed(); }
+    changed remote-cursor-draw-scale => { root.native-cursor-changed(); }
     changed remote-cursor-frame => { root.native-cursor-changed(); }
     in property <image> remote-cursor-image;
     in property <int> remote-cursor-image-width;
@@ -2096,11 +2102,11 @@ export component StreamWindow inherits Window {
                 visible: self.over-frame && root.use-remote-cursor && root.remote-cursor-use-bitmap
                     && !self.suppressed && (root.sensitivity-capture-active
                         || (!root.native-cursor-active && (!root.native-cursor-supported
-                            || (self.adjusted-pointer && root.native-cursor-transparent))));
-                x: self.cursor-x - root.remote-cursor-hotspot-x * root.remote-cursor-bitmap-scale * 1px;
-                y: self.cursor-y - root.remote-cursor-hotspot-y * root.remote-cursor-bitmap-scale * 1px;
-                width: root.remote-cursor-image-width * root.remote-cursor-bitmap-scale * 1px;
-                height: root.remote-cursor-image-height * root.remote-cursor-bitmap-scale * 1px;
+                            || root.native-cursor-transparent)));
+                x: self.cursor-x - root.remote-cursor-hotspot-x * root.remote-cursor-draw-scale * 1px;
+                y: self.cursor-y - root.remote-cursor-hotspot-y * root.remote-cursor-draw-scale * 1px;
+                width: root.remote-cursor-image-width * root.remote-cursor-draw-scale * 1px;
+                height: root.remote-cursor-image-height * root.remote-cursor-draw-scale * 1px;
                 image-fit: fill;
                 z: 16;
             }
@@ -2110,7 +2116,7 @@ export component StreamWindow inherits Window {
                 && root.show-frame && !root.modal-visible: StreamCursorSprite {
                 x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
                 width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;
-                bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
+                bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-draw-scale;
                 hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
                 pointer-x: root.host-cursor.x * self.width; pointer-y: root.host-cursor.y * self.height;
                 shape: root.remote-cursor-shape; z: 16;

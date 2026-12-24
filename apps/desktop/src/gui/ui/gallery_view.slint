@@ -2,7 +2,7 @@ import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
-import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
+import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition, CursorDisplaySize } from "remote_cursor.slint";
 import { DeviceCardActions, DeviceCardStyle } from "device_card_actions.slint";
 import { GalleryMenuButton } from "gallery_menu_button.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -42,6 +42,7 @@ export struct GalleryTile {
     cursor-shape: int,
     cursor-image: image,
     cursor-scale: float,
+    cursor-display: CursorDisplaySize,
     cursor-hotspot-x: int,
     cursor-hotspot-y: int,
 }
@@ -63,6 +64,7 @@ component GalleryFrame inherits Rectangle {
         pointer-scale: clamp(self.height / 300px, 0.5, 1);
         shape: root.device.cursor-shape; bitmap: root.device.cursor-image;
         bitmap-scale: root.device.cursor-scale;
+        cursor-display: root.device.cursor-display;
         hotspot-x: root.device.cursor-hotspot-x; hotspot-y: root.device.cursor-hotspot-y;
     }
 }

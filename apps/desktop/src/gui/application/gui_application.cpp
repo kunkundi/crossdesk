@@ -1325,13 +1325,35 @@ struct CursorTexture {
   std::weak_ptr<const CapturedCursorImage> pixels;
   slint::Image image;
   float bitmap_scale = 1.f;
+  bool centered_hotspot = false;
+
+  ui::CursorDisplaySize DisplaySize(gui_detail::RemoteSession& session, int slot,
+                                    RemoteCursorShape shape) const {
+    // Hosts report application cursors as default_cursor. Brush tips are
+    // centered on the stroke, while the standard arrow points from its tip.
+    if (shape != RemoteCursorShape::default_cursor || !centered_hotspot) return {};
+    const auto bitmap = pixels.lock();
+    if (!bitmap) return {};
+    std::lock_guard lock(session.remote_version_mutex_);
+    if (slot < 0 || slot >= static_cast<int>(session.display_info_list_.size())) return {};
+    const auto& display = session.display_info_list_[slot];
+    // The host reports desktop coordinates in points on Retina displays.
+    // Encoded frame resolution can change independently of this extent.
+    const float width = display.width * bitmap->scale_factor;
+    const float height = display.height * bitmap->scale_factor;
+    if (!std::isfinite(width) || !std::isfinite(height) ||
+        width < bitmap->width || height < bitmap->height) return {};
+    return {width, height};
+  }
 };
 
 CursorTexture MakeCursorTexture(const std::shared_ptr<const CapturedCursorImage>& bitmap) {
   slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(bitmap->width, bitmap->height);
   std::memcpy(pixels.begin(), bitmap->rgba.data(), bitmap->rgba.size());
   constexpr float kVisibleEdge = 21.f;  // Logical height of the fallback arrow.
-  return {bitmap, slint::Image(std::move(pixels)), 1.f / CursorPixelsPerLogicalUnit(*bitmap, kVisibleEdge)};
+  const auto metrics = MeasureCursorBitmap(*bitmap, kVisibleEdge);
+  return {bitmap, slint::Image(std::move(pixels)), 1.f / metrics.pixels_per_logical_unit,
+          metrics.centered_hotspot};
 }
 
 void* NativeCursorWindow([[maybe_unused]] slint::Window& window) {
@@ -1354,7 +1376,16 @@ void SyncWindowCursor(Window& window, void* handle, const CapturedCursorImage* b
     spec.mode = NativeCursorMode::Bitmap;
     spec.image_id = id;
     spec.bitmap = bitmap;
-    spec.scale = window->get_remote_cursor_bitmap_scale();
+    spec.scale = window->get_remote_cursor_draw_scale();
+    // A native cursor would clamp an enlarged brush and misrepresent the
+    // stroke. Let the video overlay draw it at full size in that case.
+    float native_scale = spec.scale;
+#if defined(_WIN32)
+    native_scale *= window->window().scale_factor();
+#endif
+    if (window->get_remote_cursor_display().width > 0 &&
+        std::max(bitmap->width, bitmap->height) * native_scale > kMaxNativeCursorExtent)
+      spec.mode = NativeCursorMode::Transparent;
   }
   if (spec.mode != NativeCursorMode::System) {
     const auto bounds = window->get_remote_cursor_frame();
@@ -1437,7 +1468,7 @@ struct GuiApplication::StreamView {
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
   CursorImageCache<CursorTexture> cursor_textures;
-  std::weak_ptr<const CapturedCursorImage> stream_cursor_pixels;
+  CursorTexture stream_cursor;
   std::shared_ptr<const CapturedCursorImage> native_cursor_bitmap;
   uint64_t native_cursor_image_id = 0;
   void* native_cursor_window = nullptr;
@@ -1724,6 +1755,7 @@ struct GuiApplication::SlintUi {
       if (cursor.pixels.lock() != bitmap) cursor = MakeCursorTexture(bitmap);
       tile.cursor_image = cursor.image;
       tile.cursor_scale = cursor.bitmap_scale;
+      tile.cursor_display = cursor.DisplaySize(props, display, state.shape);
       tile.cursor_hotspot_x = bitmap->hotspot_x;
       tile.cursor_hotspot_y = bitmap->hotspot_y;
     }
@@ -6378,7 +6410,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   stream->set_remote_cursor_frame_width(frame_width);
   stream->set_remote_cursor_frame_height(frame_height);
 
-  if (bitmap && bitmap != view.stream_cursor_pixels.lock()) {
+  if (bitmap && bitmap != view.stream_cursor.pixels.lock()) {
     const auto* texture = view.cursor_textures.Find(id);
     if (!texture || texture->pixels.lock() != bitmap) {
       view.cursor_textures.Insert(id, MakeCursorTexture(bitmap));
@@ -6392,10 +6424,10 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     stream->set_remote_cursor_image_height(bitmap->height);
     stream->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
     stream->set_remote_cursor_hotspot_y(bitmap->hotspot_y);
-    view.stream_cursor_pixels = bitmap;
+    view.stream_cursor = *texture;
   } else if (!bitmap && was_bitmap) {
     stream->set_remote_cursor_image({});
-    view.stream_cursor_pixels.reset();
+    view.stream_cursor = {};
   }
   stream->set_remote_cursor_use_bitmap(bool(bitmap));
   const auto host = HostCursorPositionFor(state, bool(bitmap));
@@ -6408,6 +6440,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   };
   const auto& legacy = props->legacy_display_input_;
   const int main_slot = props->selected_display_.load();
+  stream->set_remote_cursor_display(view.stream_cursor.DisplaySize(*props, main_slot, shape));
   stream->set_host_cursor(host_position(main_slot, legacy.Target() < 0 || legacy.Target() == main_slot));
   view.SyncNativeCursor();
 
@@ -6420,6 +6453,8 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     window->set_suppress_local_cursor(separate ? suppressed : props->display_input_supported_.load());
     window->set_remote_cursor_shape(separate ? static_cast<int>(shape) : 0);
     window->set_host_cursor(host_position(slot, separate));
+    window->set_remote_cursor_display(separate ? view.stream_cursor.DisplaySize(*props, slot, shape)
+                                               : ui::CursorDisplaySize{});
     if (separate && bitmap) {
       if (display.cursor_pixels.lock() != bitmap) {
         window->set_remote_cursor_image(stream->get_remote_cursor_image());
