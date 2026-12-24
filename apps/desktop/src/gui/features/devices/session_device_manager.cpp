@@ -370,6 +370,12 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         // new output's subscribers. Detached windows can also use this feed.
         const int slot = owner_.selected_display_.load();
         if (stream_id != MakeDisplayStreamId(slot)) return;
+#if defined(__linux__) && !defined(__OHOS__)
+        if (owner_.linux_viewport_.pending) {
+          owner_.linux_viewport_.frame = DisplayResolution{width, height};
+          return;
+        }
+#endif
         const auto connected_remote_ids = DisplayViewers(slot);
         if (connected_remote_ids.empty()) return;
         const bool request_keyframe = capture_restart_pending_.exchange(false) || source_changed;
@@ -694,7 +700,7 @@ std::vector<DisplayInfo> SessionDeviceManager::SyncDisplayInfo() {
 #ifdef __APPLE__
   if (release_buttons) ReleaseRemoteMouseButtons();
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   // A native mode poll can precede the capture topology callback. Publish
   // the updated geometry even when the next mode list compares equal.
   owner_.display_geometry_changed_ = true;

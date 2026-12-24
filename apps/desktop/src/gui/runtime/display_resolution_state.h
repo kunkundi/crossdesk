@@ -263,6 +263,15 @@ struct DisplayResolutionState {
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
       return false;
+    if (viewport_scale && info.viewport_limit && ValidVirtualFollowResolution(target)) {
+      // Xvfb cannot grow past its startup framebuffer. Fit both axes by
+      // the same factor, so a large or portrait window keeps its aspect.
+      const auto limit = *info.viewport_limit;
+      const double fit = std::min({1.0, double(limit.width) / target.width,
+                                   double(limit.height) / target.height});
+      target = {int(target.width * fit + 0.5) & ~1, int(target.height * fit + 0.5) & ~1};
+      viewport_scale = 1;
+    }
     auto closest = MatchControllerMode(info, target, controller_scale);
     if (!ValidDisplayResolution(closest)) return false;
     bool use_virtual = false;
@@ -273,14 +282,16 @@ struct DisplayResolutionState {
       // Reuse a headless screen's native 1x modes. A different backing
       // density or a nonstandard aspect needs a temporary output.
       const bool native = std::find(info.modes.begin(), info.modes.end(), target) != info.modes.end();
-      const bool needs_output = (headless && (info.virtual_follow || !native || viewport_scale == 2)) ||
+      const bool needs_backing = !info.viewport_limit && (info.virtual_follow || viewport_scale == 2);
+      const bool needs_output = (headless && (!native || needs_backing)) ||
           (can_isolate && (info.virtual_follow || (!native && !SameDisplayAspect(closest, target) &&
                                                   !SameDisplayAspect(display.physical_mode, target))));
       if (native && !needs_output) closest = target;
-      if (needs_output && ValidVirtualFollowResolution(target)) {
+      if (needs_output && (info.viewport_limit ? FitsVirtualFramebuffer(target, *info.viewport_limit)
+                                               : ValidVirtualFollowResolution(target))) {
         if (display.declined_virtual_mode == target &&
             display.declined_viewport_scale == viewport_scale) {
-          if (info.virtual_follow) return false;  // Keep an isolated privacy desktop.
+          if (info.virtual_follow && !info.viewport_limit) return false;  // Keep an isolated privacy desktop.
         } else {
           display.declined_virtual_mode = {};
           closest = target;
@@ -365,6 +376,7 @@ struct DisplayResolutionState {
         info.supports_virtual_follow = found->supports_virtual_follow;
         info.virtual_follow = found->virtual_follow;
         info.viewport_follow = found->viewport_follow;
+        info.viewport_limit = found->viewport_limit;
         if (!found->modes.empty()) info.modes = found->modes;
       }
     }

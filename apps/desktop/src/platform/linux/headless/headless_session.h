@@ -8,8 +8,13 @@
 #define _HEADLESS_SESSION_H_
 
 #include <functional>
+#include <string>
 
 namespace crossdesk {
+
+// Initialized before starting application threads. An inherited environment
+// variable alone does not establish ownership of an existing X server.
+inline std::string private_xvfb_display;
 
 // Must run before logging, SDL, Slint or any worker threads are initialized.
 // Automatically selects the user's existing desktop, or supervises a private Xvfb

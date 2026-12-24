@@ -2,13 +2,16 @@
 
 #include <X11/Xatom.h>
 #include <X11/extensions/Xrandr.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cmath>
 #include <map>
 #include <memory>
+#include <string_view>
 #include <utility>
 
+#include "../headless/headless_session.h"
 #include "platform.h"
 #include "x11_error_trap.h"
 
@@ -165,6 +168,42 @@ DisplayModeRecord::Mode ModeSignature(const XRRModeInfo& mode, Rotation rotation
           mode.modeFlags, rotation};
 }
 
+// Only the private Xvfb started by RunHeadless accepts controller-defined
+// dimensions. Never submit a new timing to a monitor or a reused desktop.
+std::optional<DisplayResolution> XvfbLimit(const RandrSession& session, const ModeState& state) {
+  if (private_xvfb_display.empty() || private_xvfb_display != DisplayString(session.display) ||
+      session.resources->noutput != 1 || session.resources->ncrtc != 1 ||
+      state.outputs.size() != 1 || state.x || state.y || state.rotation != RR_Rotate_0) return {};
+  const auto output = session.GetOutput(state.outputs.front());
+  if (!output || std::string_view(output->name, output->nameLen) != "screen") return {};
+  int min_w, min_h, max_w, max_h;
+  if (!XRRGetScreenSizeRange(session.display, session.root, &min_w, &min_h, &max_w, &max_h) ||
+      min_w > 320 || min_h > 320 || max_w < 320 || max_h < 320 ||
+      max_w > 8192 || max_h > 8192) return {};
+  return DisplayResolution{max_w & ~1, max_h & ~1};
+}
+
+std::string ViewportModeName(DisplayResolution size) {
+  return "CrossDesk-" + std::to_string(getpid()) + "-" + std::to_string(size.width) +
+         "x" + std::to_string(size.height);
+}
+
+bool IsViewportMode(const XRRModeInfo& mode) {
+  return !private_xvfb_display.empty() && !mode.dotClock && mode.name &&
+         std::string_view(mode.name, mode.nameLength) == ViewportModeName(ModeSize(mode, RR_Rotate_0));
+}
+
+// A desktop settings daemon can switch back before we restore the screen.
+// Retire our inactive modes even when the current mode is already native.
+void PruneViewportModes(const RandrSession& session, RROutput output, RRMode keep) {
+  for (int i = 0; i < session.resources->nmode; ++i) {
+    const auto& mode = session.resources->modes[i];
+    if (mode.id == keep || !IsViewportMode(mode)) continue;
+    XRRDeleteOutputMode(session.display, output, mode.id);
+    XRRDestroyMode(session.display, mode.id);
+  }
+}
+
 std::vector<RRMode> Choices(const RandrSession& session, const ModeState& state) {
   const auto* current = session.FindMode(state.mode);
   if (!current) return {};
@@ -178,7 +217,7 @@ std::vector<RRMode> Choices(const RandrSession& session, const ModeState& state)
   for (int i = 0; i < session.resources->nmode; ++i) {
     const auto& mode = session.resources->modes[i];
     const auto size = ModeSize(mode, state.rotation);
-    if (!ValidDisplayResolution(size) ||
+    if (!ValidDisplayResolution(size) || IsViewportMode(mode) ||
         (mode.modeFlags & (RR_Interlace | RR_DoubleScan))) continue;
     bool supported = true;
     for (const auto& output : outputs) {
@@ -253,7 +292,7 @@ bool SetCrtc(RandrSession& session, const ModeState& state) {
 }
 
 bool ChangeMode(RandrSession& session, const ModeState& before, RRMode mode,
-                const ScreenSize* restore_screen = nullptr) {
+                const ScreenSize* restore_screen, bool follow_window) {
   const auto* selected = session.FindMode(mode);
   if (!selected) return false;
   const auto size = ModeSize(*selected, before.rotation);
@@ -265,6 +304,11 @@ bool ChangeMode(RandrSession& session, const ModeState& before, RRMode mode,
     if (!other->mode) continue;
     if (!session.SimpleGeometry(id)) return false;
     if (id != before.crtc) {
+      // Following a window must not grow the captured desktop into a
+      // neighbouring output. Keep manual and restoration choices unchanged.
+      if (follow_window && before.x < other->x + int(other->width) &&
+          before.y < other->y + int(other->height) && before.x + size.width > other->x &&
+          before.y + size.height > other->y) return false;
       width = std::max(width, other->x + int(other->width));
       height = std::max(height, other->y + int(other->height));
     }
@@ -325,15 +369,67 @@ bool ResolveChange(const RandrSession& session,
          session.trap->SyncAndGetError() == 0;
 }
 
-const XRRModeInfo* RequestedMode(const RandrSession& session, const ModeState& state,
-                                 const DisplayResolution& requested) {
+std::optional<XRRModeInfo> RequestedMode(const RandrSession& session, const ModeState& state,
+                                        const DisplayResolutionChange& change) {
+  if (change.virtual_follow) {
+    const auto limit = XvfbLimit(session, state);
+    const auto size = change.resolution;
+    if (!limit || !change.viewport_scale || !FitsVirtualFramebuffer(size, *limit) ||
+        session.trap->SyncAndGetError()) return {};
+    // Xvfb modes have no physical timings. Defer allocation until the
+    // identity and size range have been rechecked under the server grab.
+    XRRModeInfo mode{};
+    mode.width = size.width;
+    mode.height = size.height;
+    return mode;
+  }
   const auto choices = Choices(session, state);
-  if (session.trap->SyncAndGetError()) return nullptr;
+  if (session.trap->SyncAndGetError()) return {};
   for (const auto id : choices) {
     const auto* mode = session.FindMode(id);
-    if (mode && ModeSize(*mode, state.rotation) == requested) return mode;
+    if (mode && ModeSize(*mode, state.rotation) == change.resolution) return *mode;
   }
-  return nullptr;
+  return {};
+}
+
+bool SwitchMode(RandrSession& session, const ModeState& state, RRMode target,
+                const ScreenSize* screen = nullptr, DisplayResolution viewport = {}) {
+  const auto* current = session.FindMode(state.mode);
+  if (!current) return false;
+  const auto limit = XvfbLimit(session, state);
+  const auto output = state.outputs.front();
+  if (target == None) {
+    if (!limit || !FitsVirtualFramebuffer(viewport, *limit)) return false;
+    for (int i = 0; i < session.resources->nmode; ++i) {
+      const auto& mode = session.resources->modes[i];
+      if (IsViewportMode(mode) && ModeSize(mode, state.rotation) == viewport) {
+        target = mode.id;
+        break;
+      }
+    }
+    if (target == state.mode) return !screen || SetScreen(session, *screen);
+  }
+  if (target == None) {
+    auto name = ViewportModeName(viewport);
+    XRRModeInfo mode{};
+    mode.name = name.data();
+    mode.nameLength = name.size();
+    mode.width = viewport.width;
+    mode.height = viewport.height;
+    target = XRRCreateMode(session.display, session.root, &mode);
+    if (!target) return false;
+    XRRAddOutputMode(session.display, output, target);
+    session.resources.reset(XRRGetScreenResourcesCurrent(session.display, session.root));
+    if (!session.resources || session.trap->SyncAndGetError()) {
+      XRRDeleteOutputMode(session.display, output, target);
+      XRRDestroyMode(session.display, target);
+      return false;
+    }
+  }
+  const bool applied = !session.trap->SyncAndGetError() &&
+                       ChangeMode(session, state, target, screen, viewport.width > 0 && !screen);
+  if (limit) PruneViewportModes(session, output, applied ? target : state.mode);
+  return applied;
 }
 
 }  // namespace
@@ -354,6 +450,9 @@ std::vector<DisplayResolutionInfo> QueryLinuxDisplayResolutions(
     if (!current) continue;
     info.current = ModeSize(*current, state.rotation);
     if (!ValidDisplayResolution(info.current)) continue;
+    info.viewport_limit = XvfbLimit(session, state);
+    info.viewport_follow = info.viewport_limit ? ViewportFollow::headless : ViewportFollow::modes;
+    info.virtual_follow = info.viewport_limit && IsViewportMode(*current);
     for (auto mode : Choices(session, state))
       info.modes.push_back(ModeSize(*session.FindMode(mode), state.rotation));
     result.push_back(std::move(info));
@@ -373,7 +472,7 @@ bool ApplyLinuxDisplayResolution(const std::vector<DisplayInfo>& displays,
     ModeState state;
     if (!ResolveChange(session, displays, change, state)) return false;
     const auto* current = session.FindMode(state.mode);
-    const auto* target = RequestedMode(session, state, change.resolution);
+    const auto target = RequestedMode(session, state, change);
     if (!current || !target) return false;
     if (target->id == state.mode) return true;
     const auto screen = CurrentScreen(session);
@@ -386,11 +485,12 @@ bool ApplyLinuxDisplayResolution(const std::vector<DisplayInfo>& displays,
   ModeState state;
   if (!ResolveChange(session, displays, change, state)) return false;
   const auto* current = session.FindMode(state.mode);
-  const auto* target = RequestedMode(session, state, change.resolution);
+  const auto target = RequestedMode(session, state, change);
   if (!current || !target) return false;
   if (before && (ModeSignature(*current, state.rotation) != record.original ||
                  ModeSignature(*target, state.rotation) != record.applied)) return false;
-  return target->id == state.mode || ChangeMode(session, state, target->id);
+  return target->id == state.mode || SwitchMode(session, state, target->id, nullptr,
+      change.viewport_scale ? change.resolution : DisplayResolution{});
 }
 
 bool RecoverLinuxDisplayResolution(const std::string& key, const DisplayModeRecord& record) {
@@ -412,7 +512,7 @@ bool RecoverLinuxDisplayResolution(const std::string& key, const DisplayModeReco
     for (int index = 0; index < session.resources->nmode; ++index) {
       const auto& mode = session.resources->modes[index];
       if (ModeSignature(mode, state.rotation) == record.original)
-        return ChangeMode(session, state, mode.id, &screen);
+        return SwitchMode(session, state, mode.id, &screen);
     }
     return false;
   }
@@ -425,11 +525,17 @@ std::function<bool()> CaptureLinuxDisplayResolution(
   RandrSession session(RandrAccess::Change);
   ModeState original;
   if (!ResolveChange(session, displays, change, original)) return {};
+  const auto* mode = session.FindMode(original.mode);
+  if (!mode) return {};
+  // A later resize retires the temporary mode ID. Rollback can reproduce
+  // its dimensions on our private server without retaining old timings.
+  const auto viewport = IsViewportMode(*mode) && XvfbLimit(session, original)
+      ? ModeSize(*mode, original.rotation) : DisplayResolution{};
   const auto screen = CurrentScreen(session);
   const std::string address = DisplayString(session.display);
   const auto display = displays[change.display_id];
   const auto key = change.display_key;
-  return [address, display, key, original, screen] {
+  return [address, display, key, original, screen, viewport] {
     RandrSession session(RandrAccess::Change, address.c_str());
     ModeState current;
     std::string current_key;
@@ -443,8 +549,12 @@ std::function<bool()> CaptureLinuxDisplayResolution(
     if (current.mode == original.mode && actual_screen.width == screen.width &&
         actual_screen.height == screen.height &&
         actual_screen.mm_width == screen.mm_width &&
-        actual_screen.mm_height == screen.mm_height) return true;
-    return ChangeMode(session, current, original.mode, &screen);
+        actual_screen.mm_height == screen.mm_height) {
+      if (XvfbLimit(session, current))
+        PruneViewportModes(session, current.outputs.front(), current.mode);
+      return true;
+    }
+    return SwitchMode(session, current, viewport.width ? None : original.mode, &screen, viewport);
   };
 }
 

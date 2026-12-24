@@ -327,6 +327,15 @@ class GuiRuntime : protected gui_detail::GuiState {
   void ReceiveDisplayResolutionStartup(const std::string& id, PeerEventHandler* source,
       std::vector<DisplayResolutionPreference> preferences);
   bool DisplayResolutionsReadyForCapture(const std::string& id = {});
+  bool ViewportPending() const {
+#if defined(__APPLE__)
+    return mac_follow_.pending;
+#elif defined(__linux__) && !defined(__OHOS__)
+    return linux_viewport_.pending;
+#else
+    return false;
+#endif
+  }
 
   void CloseRemoteSession(std::shared_ptr<RemoteSession> props);
   void CloseAllRemoteSessions();
@@ -578,8 +587,20 @@ class GuiRuntime : protected gui_detail::GuiState {
     uint64_t deadline = 0;
   } virtual_follow_;
 #endif
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   bool CanFollowDisplay(const std::string& owner, int slot);
+#endif
+#if defined(__linux__) && !defined(__OHOS__)
+  struct LinuxViewport {
+    // Keep the rollback on the device thread even if the transport removes
+    // all queued requests when the controller disconnects.
+    std::optional<PendingDisplayResolution> command;
+    DisplayResolutionRestoration::Restore rollback;
+    uint64_t deadline = 0;
+    std::atomic<bool> pending{false};
+    std::atomic<DisplayResolution> frame{};
+  } linux_viewport_;
+  bool PollLinuxViewport();
 #endif
 #ifdef __APPLE__
   struct MacFollow {
@@ -618,8 +639,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint64_t next_display_resolution_startup_ = 0;
   std::vector<DisplayResolutionInfo> last_display_resolutions_;
   uint64_t next_display_resolution_poll_ = 0;
-#ifdef _WIN32
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   std::atomic<bool> display_geometry_changed_{false};
+#endif
+#ifdef _WIN32
   bool resolution_used_privacy_display_ = false;
   std::map<std::string, MaximizedWindowRecovery> pending_window_recovery_;
 #endif

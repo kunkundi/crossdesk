@@ -74,8 +74,8 @@ public:
   // The X11 desktop can have fewer active outputs than the greeter negotiated.
   size_t DisplayStreamCount() const { return registered_display_stream_count_.load(); }
   int StartScreenCapturer();
-#ifdef __APPLE__
-  void CommitMacViewport() {
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  void CommitViewport() {
     SyncDisplayInfo();
     capture_restart_pending_ = true;
   }

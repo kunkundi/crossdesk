@@ -119,6 +119,8 @@ sudo apt install xvfb xfce4 dbus
 crossdesk --headless-size 1920x1080 --headless-session startxfce4
 ```
 
+使用 **画面设置 → 分辨率 → 跟随控制窗口** 时，CrossDesk 可在自建的 Xvfb 桌面上临时匹配视频区尺寸。`--headless-size` 决定初始尺寸和匹配上限。例如，上限为 1920×1080 时，1366×758 的视频区可直接匹配，2160×1440 的视频区会按比例匹配到 1620×1080。最后一个控制端断开后，桌面恢复到首次调整前的分辨率。
+
 默认分辨率为 1920×1080，宽高必须是 320–8192 范围内的偶数。`--headless-session` 接收一个可执行程序名称或路径，通过独立的 `dbus-run-session` 启动。需要参数时，创建可执行脚本，在脚本中用 `exec` 启动桌面或窗口管理器。
 
 仅做画面采集调试时，可以明确启动裸 Xvfb：

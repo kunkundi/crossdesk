@@ -53,7 +53,7 @@ void GuiRuntime::StopMacFollow(bool shutdown) {
   session.peer.reset();
   session.restoring = false;
   session.revision = 0;
-  if (!shutdown) devices_.CommitMacViewport();
+  if (!shutdown) devices_.CommitViewport();
   session.pending = false;
   next_display_resolution_poll_ = 0;
 }
@@ -109,7 +109,7 @@ bool GuiRuntime::PollMacFollow() {
   }
   const auto capture = GetMacPrivacyCaptureState();
   if (capture.frame_revision < session.revision) return false;
-  devices_.CommitMacViewport();
+  devices_.CommitViewport();
   const auto actual = QueryHostDisplayResolutions();
   const auto* found = FindResolutionDisplay(actual, change);
   if (!found || found->current != change.resolution ||

@@ -118,7 +118,9 @@ sudo apt install xvfb xfce4 dbus
 crossdesk --headless-size 1920x1080 --headless-session startxfce4
 ```
 
-The default size is 1920×1080; dimensions must be even, between 320 and 8192. `--headless-session` accepts an executable name or path and runs it under a private `dbus-run-session`. Use an executable script ending in `exec` if arguments are required.
+With **Video settings → Resolution → Match window**, CrossDesk can temporarily resize its private Xvfb desktop to the video area. `--headless-size` sets both the initial size and the upper limit. For example, with a 1920×1080 limit, a 1366×758 video area matches exactly and a 2160×1440 area scales down to 1620×1080. The desktop returns to its original resolution when the last controller disconnects.
+
+The default size is 1920×1080. Dimensions must be even, between 320 and 8192. `--headless-session` accepts an executable name or path and runs it under a private `dbus-run-session`. Use an executable script ending in `exec` if arguments are required.
 
 For capture debugging, explicitly request a bare display:
 

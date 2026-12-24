@@ -580,6 +580,7 @@ int RunHeadless(const Options& options, const std::function<int()>& run) {
         return Exec({dbus, "--", session});
       })) return 1;
   Child application;
+  private_xvfb_display = display;
   // Keep an interactive application in the foreground terminal group so its
   // console can read commands. Xvfb and the optional desktop remain isolated.
   if (!application.Start(run, !isatty(STDIN_FILENO))) return 1;

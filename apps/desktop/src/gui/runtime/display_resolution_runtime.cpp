@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL_timer.h>
 
+#include <string_view>
+
 #include "filesystem_utf8.h"
 #include "rd_log.h"
 
@@ -147,19 +149,25 @@ bool GuiRuntime::DisplayResolutionsReadyForCapture(const std::string &id) {
 
 bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &change,
     std::optional<DisplayResolution> pixel_size, DisplayResolutionRestoration::Restore *rollback) {
-  if (change.virtual_follow) return false;
   const auto available = QueryHostDisplayResolutions();
-  const auto selected = std::find_if(available.begin(), available.end(),
-      [&](const auto &info) { return !info.virtual_follow && SupportsDisplayResolution(info, change); });
+  const auto *selected = FindResolutionDisplay(available, change);
+  bool supported = selected && !change.virtual_follow && SupportsDisplayResolution(*selected, change);
+#if defined(__linux__) && !defined(__OHOS__)
+  if (change.virtual_follow)
+    supported = selected && change.viewport_scale && selected->viewport_limit &&
+                FitsVirtualFramebuffer(change.resolution, *selected->viewport_limit);
+#else
+  if (selected && selected->virtual_follow) return false;
+#endif
   // Unsupported or stale requests must never create a restoration record.
-  if (selected == available.end()) {
+  if (!supported) {
     if (change.request_id)
       LOG_WARN("Display resolution: request={} slot={} {}", change.request_id, change.display_id,
-               FindResolutionDisplay(available, change) ? "unsupported mode" : "target unavailable or replaced");
+               selected ? "unsupported mode" : "target unavailable or replaced");
     return false;
   }
   if (pixel_size && !selected->pixel_size) return false;
-  if (selected->current == change.resolution &&
+  if (selected->current == change.resolution && selected->virtual_follow == change.virtual_follow &&
       (!pixel_size || selected->pixel_size == pixel_size)) return true;
   const auto displays = devices_.display_info_list();
   std::lock_guard lock(native_display_resolution_mutex);
@@ -218,9 +226,13 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
       [&] { return CaptureMacDisplayResolution(displays, change); },
       [&] { return ApplyMacDisplayResolution(displays, change, pixel_size); }, rollback);
 #elif defined(__linux__) && !defined(__OHOS__)
+  // A private Xvfb dies with this process. Its server-local IDs must not
+  // be recovered on a future desktop that reuses the display number.
+  BeforeDisplayModeChange journal;
+  if (!selected->viewport_limit) journal = prepare;
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureLinuxDisplayResolution(displays, change); },
-      [&] { return ApplyLinuxDisplayResolution(displays, change, prepare); });
+      [&] { return ApplyLinuxDisplayResolution(displays, change, journal); }, rollback);
 #else
   return false;
 #endif
@@ -229,6 +241,13 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
 void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
+#if defined(__linux__) && !defined(__OHOS__)
+  if ((disconnected || force) && linux_viewport_.command) {
+    linux_viewport_.command.reset();
+    linux_viewport_.rollback = {};
+    linux_viewport_.pending = false;
+  }
+#endif
 #ifdef __APPLE__
   if ((disconnected || force) && (!mac_follow_.owner.empty() || mac_follow_.restoring)) {
     StopMacFollow(force);
@@ -274,7 +293,7 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   next_display_resolution_poll_ = 0;
 }
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
 bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
   if (selected_display_.load() != slot) return false;
   std::shared_lock lock(connection_status_mutex_);
@@ -282,6 +301,53 @@ bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
   return !HasOtherLockControllers() && disconnect_lock_.IsOnlyController(owner) &&
          viewer != controller_displays_.end() && viewer->second.main_slot == slot &&
          viewer->second.windows.empty();
+}
+#endif
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool GuiRuntime::PollLinuxViewport() {
+  auto& viewport = linux_viewport_;
+  if (!viewport.command) return true;
+  auto& command = *viewport.command;
+  auto& change = command.change;
+  const auto peer = command.source.lock();
+  const bool active = !stopping_ && !privacy_.Engaged() &&
+      command.epoch == display_resolution_epoch_.load() &&
+      peer && peer->IsActive() && peer == ControllerEvents(command.remote_id) &&
+      IsAuthorizedController(command.remote_id) && CanFollowDisplay(command.remote_id, change.display_id) &&
+      std::string_view(devices_.CaptureMethod()) == "X11";
+  const auto now = SDL_GetTicks();
+  // X11 capture aligns NV12 frames to even dimensions. RandR can also
+  // advertise odd-sized native modes, so verify the unrounded desktop too.
+  const DisplayResolution aligned{change.resolution.width & ~1, change.resolution.height & ~1};
+  const bool captured = viewport.frame.load() == aligned;
+  if (active && !captured && now < viewport.deadline) return false;
+  const auto displays = QueryHostDisplayResolutions();
+  const auto* actual = FindResolutionDisplay(displays, change);
+  change.accepted = active && captured && actual && actual->current == change.resolution &&
+                    actual->virtual_follow == change.virtual_follow;
+  if (change.accepted) {
+    display_resolution_restoration_.Commit(change.display_key);
+  } else {
+    std::lock_guard lock(native_display_resolution_mutex);
+    const bool restored = viewport.rollback();
+    LOG_WARN("X11 viewport request={} active={} captured={} rollback={}",
+             change.request_id, active, captured, restored);
+  }
+  devices_.CommitViewport();
+  viewport.rollback = {};
+  viewport.pending = false;
+  // A controller joining during the switch missed the normal announcement,
+  // even if rollback restored the last published geometry.
+  display_geometry_changed_ = true;
+  // Resume at the common reply path without applying the same change twice.
+  command.next_check = now;
+  {
+    std::lock_guard lock(display_resolution_commands_mutex_);
+    display_resolution_commands_.push_front(std::move(command));
+  }
+  viewport.command.reset();
+  return true;
 }
 #endif
 
@@ -551,6 +617,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   }
 #endif
   RestoreHostDisplayResolutions(startup_recovery);
+#if defined(__linux__) && !defined(__OHOS__)
+  if (!PollLinuxViewport()) return;
+#endif
 #ifdef __APPLE__
   if (!PollMacFollow()) return;
 #endif
@@ -705,21 +774,44 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
         change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &command.rollback);
         if (change.accepted) command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
       }
+#elif defined(__linux__) && !defined(__OHOS__)
+      if (!change.viewport_scale) {
+        change.accepted = ApplyHostDisplayResolution(change);
+      } else if (!greeter_ && !privacy_.Engaged() &&
+                 !PrivacySessionPolicy::IsWebController(command.remote_id) &&
+                 CanFollowDisplay(command.remote_id, change.display_id) &&
+                 std::string_view(devices_.CaptureMethod()) == "X11") {
+        auto& viewport = linux_viewport_;
+        viewport.pending = true;
+        devices_.ReleaseRemoteMouseButtons();
+        devices_.ReleaseTouch(command.remote_id);
+        change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &viewport.rollback);
+        if (change.accepted && viewport.rollback) {
+          viewport.frame = DisplayResolution{};
+          viewport.deadline = SDL_GetTicks() + 3000;
+          viewport.command = std::move(command);
+          return;
+        }
+        viewport.rollback = {};
+        viewport.pending = false;
+      } else {
+        change.accepted = false;
+      }
 #elif !defined(__APPLE__)
       change.accepted = ApplyHostDisplayResolution(change);
 #endif
-      if (change.accepted) {
-        // An explicit change wins over a remembered mode still waiting to be applied.
-        std::lock_guard lock(display_resolution_commands_mutex_);
-        for (auto &[_, startup] : initial_display_resolutions_) {
-          const auto matches = [&](const auto &preference) {
-            return preference.display_key == change.display_key;
-          };
-          std::erase_if(startup.state.preferences, matches);
+    }
+    if (change.accepted) {
+      // An explicit change wins over a remembered mode still waiting to be applied.
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      for (auto &[_, startup] : initial_display_resolutions_) {
+        const auto matches = [&](const auto &preference) {
+          return preference.display_key == change.display_key;
+        };
+        std::erase_if(startup.state.preferences, matches);
 #ifdef _WIN32
-          std::erase_if(startup.deferred_vdd, matches);
+        std::erase_if(startup.deferred_vdd, matches);
 #endif
-        }
       }
     }
     reply.display_resolutions = QueryHostDisplayResolutions();
@@ -747,17 +839,18 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   // in progress. Restore that change on this tick as well.
   RestoreHostDisplayResolutions();
   const auto now = SDL_GetTicks();
-  bool geometry_changed = false;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  const bool geometry_changed = display_geometry_changed_.exchange(false);
+#else
+  constexpr bool geometry_changed = false;
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
   const auto generation = ScreenCapturerX11::DisplayGeneration();
-  if (now < next_display_resolution_poll_ && generation == last_randr_generation_)
+  if (!geometry_changed && now < next_display_resolution_poll_ && generation == last_randr_generation_)
     return;
   last_randr_generation_ = generation;
   next_display_resolution_poll_ = now + 30000;
 #else
-#ifdef _WIN32
-  geometry_changed = display_geometry_changed_.exchange(false);
-#endif
   if (!geometry_changed && now < next_display_resolution_poll_)
     return;
   next_display_resolution_poll_ = now + 2000;

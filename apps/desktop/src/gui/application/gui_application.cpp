@@ -1070,7 +1070,7 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 }
 
 bool UsesLogicalViewport(const DisplayResolutionInfo& info) {
-#if defined(__APPLE__) || defined(_WIN32)
+#if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   return info.viewport_follow != ViewportFollow::none;
 #else
   return false;
@@ -1088,7 +1088,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
                                           [[maybe_unused]] bool supports_vdd,
                                           [[maybe_unused]] bool logical_window) {
   ControllerDesktop desktop;
-#if defined(__APPLE__) || defined(_WIN32)
+#if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   if (logical_window || supports_vdd) {
     const auto& native = stream.window();
     const float scale = native.scale_factor();
@@ -1096,7 +1096,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
 #ifdef __APPLE__
     if (!MacStreamViewportModes(native.appkit_view(), stream.get_windowed_titlebar_height(),
                                 logical_window, desktop.viewport_modes)) return {};
-#else
+#elif defined(_WIN32)
     const auto hwnd = native.win32_hwnd();
     if (!hwnd || IsIconic(hwnd)) return {};
     MONITORINFO monitor{sizeof(MONITORINFO)};
@@ -1109,6 +1109,23 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
       add(monitor.rcMonitor, 0);
       add(monitor.rcWork, stream.get_windowed_titlebar_height());
     }
+#else
+    // The Slint video rectangle works on both X11 and Wayland. Only a
+    // Windows VDD needs additional pixel sizes for its initial mode table.
+    if (supports_vdd) {
+      const auto display = window_work_area::DisplayOf(native);
+      const float density = scale / window_work_area::DesktopScale(display, scale);
+      SDL_Rect bounds{};
+      const auto add = [&](float title) {
+        DisplayResolution mode{int(std::lround(bounds.w * density)) & ~1,
+                               int(std::lround(bounds.h * density - title * scale)) & ~1};
+        if (ValidVirtualFollowResolution(mode) &&
+            (desktop.viewport_modes.empty() || desktop.viewport_modes.back() != mode))
+          desktop.viewport_modes.push_back(mode);
+      };
+      if (SDL_GetDisplayBounds(display, &bounds)) add(0);
+      if (SDL_GetDisplayUsableBounds(display, &bounds)) add(stream.get_windowed_titlebar_height());
+    }
 #endif
     // Slint supplies logical lengths. Only Windows VDD expects backing pixels.
     desktop.scale = logical_window ? 1.0f : scale;
@@ -1118,6 +1135,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
     };
     desktop.mode = {size(stream.get_video_area_width()), size(stream.get_video_area_height())};
     if (!ValidVirtualFollowResolution(desktop.mode)) return {};
+    if (supports_vdd && desktop.viewport_modes.empty()) desktop.viewport_modes.push_back(desktop.mode);
     return desktop;
   }
 #endif
@@ -7248,16 +7266,22 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           view.next_controller_resolution_poll = now + 500;
           const auto key = info->display_key;
           const bool logical_window = UsesLogicalViewport(*info);
-#if defined(__APPLE__)
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
           const bool supports_vdd = info->supports_virtual_follow;
 #else
           const bool supports_vdd = false;
 #endif
           lock.unlock();
+          bool match_window = true;
+          if (logical_window) {
+            std::lock_guard version_lock(props.remote_version_mutex_);
+            match_window = !props.other_controllers_connected_ && view.display_windows.empty() &&
+                           view.subscribed_displays.empty();
+          }
           // During recovery the old slot stays selected until the first frame
           // of the requested display arrives. Avoid changing that old screen.
           const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
-          auto target = selection.current == id && selection.pending < 0
+          auto target = match_window && selection.current == id && selection.pending < 0
                             ? ControllerDisplayTarget(*view.window, supports_vdd, logical_window)
                             : ControllerDesktop{};
           const bool viewport = supports_vdd || logical_window;

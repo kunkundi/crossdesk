@@ -35,6 +35,9 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
       case ViewportFollow::isolate: value["viewport_follow"] = "isolate"; break;
       case ViewportFollow::none: break;
     }
+    if (display.viewport_limit)
+      value["viewport_limit"] = {{"width", display.viewport_limit->width},
+                                 {"height", display.viewport_limit->height}};
     if (display.desktop_scale != 1.0f && ValidDesktopScale(display.desktop_scale))
       value["desktop_scale"] = display.desktop_scale;
     value["modes"] = std::move(modes);
@@ -109,6 +112,12 @@ bool ReadDisplayResolutions(const json& values,
     if (viewport == "modes") display.viewport_follow = ViewportFollow::modes;
     if (viewport == "headless") display.viewport_follow = ViewportFollow::headless;
     if (viewport == "isolate") display.viewport_follow = ViewportFollow::isolate;
+    if (const auto limit = value.find("viewport_limit"); limit != value.end()) {
+      DisplayResolution size;
+      if (display.viewport_follow != ViewportFollow::headless ||
+          !ReadResolution(*limit, size) || !ValidVirtualFollowResolution(size)) return false;
+      display.viewport_limit = size;
+    }
     if (const auto scale = value.find("desktop_scale");
         scale != value.end() && scale->is_number() && ValidDesktopScale(scale->get<double>()))
       display.desktop_scale = scale->get<float>();

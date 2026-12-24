@@ -39,6 +39,12 @@ inline bool ValidVirtualFollowResolution(DisplayResolution mode) {
          mode.height <= 16384 && mode.width % 2 == 0 && mode.height % 2 == 0;
 }
 
+inline bool FitsVirtualFramebuffer(DisplayResolution mode, DisplayResolution limit) {
+  // Match the minimum dimensions accepted at virtual desktop startup.
+  return ValidVirtualFollowResolution(mode) && mode.width >= 320 && mode.height >= 320 &&
+         mode.width <= limit.width && mode.height <= limit.height;
+}
+
 inline bool SameDisplayAspect(DisplayResolution a, DisplayResolution b) {
   // Ignore sub-pixel differences such as 1366x768 vs 1920x1080.
   const int64_t delta = int64_t(a.width) * b.height - int64_t(b.width) * a.height;
@@ -78,6 +84,9 @@ struct DisplayResolutionInfo {
   bool virtual_follow = false;
 
   ViewportFollow viewport_follow = ViewportFollow::none;
+  // A preallocated virtual framebuffer can resize in place, up to this
+  // logical size. Its fixed modes remain usable while following a window.
+  std::optional<DisplayResolution> viewport_limit;
 
   DisplayResolutionPreference CurrentPreference() const {
     return {display_key, current, pixel_size};
@@ -87,7 +96,8 @@ struct DisplayResolutionInfo {
            current == other.current && modes == other.modes && pixel_size == other.pixel_size &&
            desktop_scale == other.desktop_scale &&
            supports_virtual_follow == other.supports_virtual_follow &&
-           virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow;
+           virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow &&
+           viewport_limit == other.viewport_limit;
   }
 };
 
