@@ -186,6 +186,8 @@ libyuv 等第三方包都使用 GCC 10。只指定 `--cc`/`--cxx` 时，依赖�
 
 amd64 构建结果位于 `build/linux/x86_64/release/crossdesk`，arm64 构建结果位于 `build/linux/arm64/release/crossdesk`。
 
+Linux 默认优先使用 VA-API 编解码 H.264 和 H.265，设置 `--USE_CUDA=false` 时也可使用。Xmake 会自动下载 libva 头文件。运行时，CrossDesk 动态加载 `libva-drm.so.2` 和系统 VA 驱动，进程需要有相应 `/dev/dri/renderD*` 节点的读写权限。编码和解码分别探测可用设备。多显卡机器可通过环境变量指定设备，例如 `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129`，请按实际路径调整。VA-API 与 DRM 屏幕采集开关相互独立。
+
 基础的 X11 构建也使用 D-Bus 管理屏幕共享期间的电源状态。启用 DRM 采集还需要 `libdrm-dev`，启用 Wayland 采集需要 PipeWire 开发头文件。Ubuntu 20.04 使用仓库提供的 PipeWire 头文件 SDK，Ubuntu 22.04 及以上可改用系统的 `libpipewire-0.3-dev` 和 `libspa-0.2-dev` 包。
 
 ```bash
@@ -217,6 +219,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 ## 通用编译选项
 
 ```text
+--USE_VAAPI=true/false  Linux 下优先使用 VA-API 编解码 H.264 和 H.265，默认启用。
 --USE_CUDA=true/false: 启用 CUDA 硬件编解码，默认不启用。NVENC 编码需要支持 Video Codec SDK 12.0 接口的 NVIDIA 驱动。
 --USE_WAYLAND=true/false: 在 Linux 上启用 Wayland/PipeWire 捕获，默认不启用
 --USE_DRM=true/false: 在 Linux 上启用 DRM 捕获，默认不启用
