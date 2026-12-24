@@ -185,7 +185,8 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   auto capture = std::make_shared<Capture>();
   capture->capture_window_ = window;
   capture->capture_window_thread_ = window_thread;
-  capture->caps_lock_ = (GetKeyState(VK_CAPITAL) & 1) != 0;
+  capture->caps_lock_ = initial_caps_lock_.value_or((GetKeyState(VK_CAPITAL) & 1) != 0);
+  initial_caps_lock_.reset();
   capture->filter_ = capture_filter_;  // Windows filter captures only the HWND.
   capture->mapped_keys_ = mapped_keys_;
   capture->layout_mode_ = layout_mode_.load();

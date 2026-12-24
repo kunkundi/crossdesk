@@ -846,6 +846,11 @@ int SessionDeviceManager::StartKeyboardCapturer() {
     owner_.keyboard_capturer_uses_window_events_ = true;
     return 0;
   }
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_)) {
+    const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+    const bool local = (GetKeyState(VK_CAPITAL) & 1) != 0;
+    capture->SetInitialCapsLock(session ? session->caps_lock_.Resolve(local, true) : local);
+  }
 #endif
 #ifdef __APPLE__
   if (!owner_.EnsureMacAccessibilityPermission()) {

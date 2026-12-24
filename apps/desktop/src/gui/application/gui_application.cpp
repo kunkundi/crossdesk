@@ -6230,6 +6230,12 @@ void GuiApplication::SyncKeyboardLocks() {
     return (state[vk] & 1) != 0;
   };
   locks = {read(VK_CAPITAL), read(VK_NUMLOCK), read(VK_SCROLL)};
+  if (locks.caps) {
+    if (auto session = FindRemoteSession(controlled_remote_id_)) {
+      const bool native = focus_on_stream_window_ && config_center_->IsGlobalKeyboardHookEnabled();
+      locks.caps = session->caps_lock_.Resolve(*locks.caps, native);
+    }
+  }
 #elif defined(__linux__) && !defined(__OHOS__)
   if (keyboard_.UsesWaylandWindow()) return;
   if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
@@ -10948,6 +10954,21 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
       const bool prefer_key = text.size() == 1 &&
           ImeTypingKey(character, shift, layout_mode, caps_lock) == virtual_key;
       keyboard_.SyncPointerShift(shift);
+#ifdef _WIN32
+      // Slint can receive the first letter before the native hook starts.
+      // Its text already includes the local toggle. Leave IME keys, AltGr
+      // and composed text on their normal paths.
+      if (layout_mode == KeyboardLayoutMode::Text && !control && !alt &&
+          text.size() == 1 && virtual_key >= 'A' && virtual_key <= 'Z' &&
+          UsTypingKey(character).vk == virtual_key && focus_on_stream_window_ &&
+          config_center_->IsGlobalKeyboardHookEnabled() &&
+          props->caps_lock_.Resolve(caps_lock, true) != caps_lock) {
+        const char letter = static_cast<char>(shift != props->caps_lock_.effective
+            ? virtual_key : virtual_key + ('a' - 'A'));
+        keyboard_.SendWindowKey(virtual_key, pressed, shift, false, std::string(1, letter));
+        return;
+      }
+#endif
       keyboard_.SendWindowKey(virtual_key, pressed, shift, false, text, prefer_key);
       return;
     }

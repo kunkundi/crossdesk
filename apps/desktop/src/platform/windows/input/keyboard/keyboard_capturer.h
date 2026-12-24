@@ -10,6 +10,7 @@
 #include <Windows.h>
 
 #include <memory>
+#include <optional>
 #include <thread>
 
 #include "device_controller.h"
@@ -26,6 +27,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   bool IsHookActive() const override;
   bool ShouldRetryHook() const override;
   void SetLayoutMode(KeyboardLayoutMode mode) override;
+  void SetInitialCapsLock(bool enabled) { initial_caps_lock_ = enabled; }
   void DrainPendingInput();
   void ObserveWindowKeyRelease(const MSG& message);
   bool SupportsTextInput() const override { return true; }
@@ -35,6 +37,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
 
  private:
   struct Capture;
+  std::optional<bool> initial_caps_lock_;
   std::shared_ptr<Capture> capture_;
   std::weak_ptr<Capture> retiring_;
   std::thread capture_thread_;

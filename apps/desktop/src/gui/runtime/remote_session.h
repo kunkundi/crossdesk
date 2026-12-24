@@ -344,6 +344,21 @@ struct RemoteSession {
   std::atomic<bool> side_buttons_supported_{false};
   bool supports_text_input_ = false;  // Guarded by remote_version_mutex_.
   std::atomic<KeyboardLayoutMode> keyboard_layout_mode_{KeyboardLayoutMode::Physical};
+#ifdef _WIN32
+  // UI thread only. A native hook consumes Caps Lock before Windows can
+  // toggle it. Keep that choice across hook lifetimes for this connection,
+  // but adopt a local change made while another window owned the keyboard.
+  struct {
+    bool local = false;
+    bool effective = false;
+
+    bool Resolve(bool current, bool native) {
+      if (!native || local != current) effective = current;
+      local = current;
+      return effective;
+    }
+  } caps_lock_;
+#endif
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   std::optional<bool> remote_service_available_;

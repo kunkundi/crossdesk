@@ -225,6 +225,16 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       };
       if (action.type == ControlType::keyboard_state) send();
       for (const auto& [key, down] : edges) {
+#ifdef _WIN32
+        // Count only a forwarded physical press, after repeat suppression
+        // and key mapping. Window events already changed the Windows toggle.
+        if (down && key.key_value == kVkCapsLock && action.k.key_value == kVkCapsLock) {
+          if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)
+            props->caps_lock_.effective = !props->caps_lock_.effective;
+          else
+            props->caps_lock_.Resolve((GetKeyState(VK_CAPITAL) & 1) != 0, false);
+        }
+#endif
         mapped.k = {key.key_value, key.scan_code, key.extended, down ? key_down : key_up};
         send();
       }
