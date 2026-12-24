@@ -6,7 +6,9 @@ CrossDesk 可以把当前 X11 桌面临时切到 [EVDI](https://github.com/Displ
 
 需要本地 Xorg、RandR 1.4 或更高版本、可用的 PRIME 输出提供方、libevdi 1.14 或更新的 1.x 版本及一块空闲的 EVDI 设备。支持单个活动显示器，位置为左上角，无镜像、旋转、平移和自定义变换。Wayland、XWayland、登录欢迎界面、没有 PRIME 提供方的 XRDP 会话不使用此功能。
 
-Ubuntu 24.04 可安装以下运行时依赖。只需在被控端配置。若系统已有 DisplayLink 驱动，先检查是否已有空闲设备和模块参数，避免覆盖现有设置。
+普通版和虚拟桌面版的 `.deb` 都推荐安装 `libevdi1`（1.14 或更高版本），并将 `evdi-dkms` 列为建议包。在 Ubuntu 24.04 上，启用 Universe 软件源并保留 APT 默认推荐依赖设置时，通过 APT 安装或应用内升级通常会一并安装 `libevdi1` 和它推荐的 `evdi-dkms`。其他发行版可能需要单独安装驱动。使用 `dpkg -i` 或 `--no-install-recommends` 时请自行检查依赖。缺少 EVDI 时仍可使用原有的分辨率匹配功能。
+
+只需在被控端配置虚拟屏。安装包不会修改内核模块的启动参数。若系统已有 DisplayLink 驱动，先检查是否已有空闲设备和模块参数，避免覆盖现有设置。在 Ubuntu 24.04 上，可用以下命令补齐当前内核的头文件和 EVDI 依赖。
 
 ```bash
 sudo apt install "linux-headers-$(uname -r)" evdi-dkms libevdi1

@@ -25,6 +25,9 @@ ALSA_RUNTIME_DEP="libasound2 | libasound2t64"
 FUSE_RUNTIME_RECOMMENDS="fuse3 (>= 3.2) | fuse (>= 2.9)"
 PORTAL_RUNTIME_RECOMMENDS="xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-kde | xdg-desktop-portal-wlr"
 TRAY_RUNTIME_RECOMMENDS="libayatana-appindicator3-1 | libappindicator3-1"
+# Ubuntu's libevdi1 recommends the matching driver. Recommending evdi-dkms
+# directly can pull in an OEM kernel via Provides when universe is disabled.
+EVDI_RUNTIME_RECOMMENDS="libevdi1 (>= 1.14)"
 # Only the virtual desktop package installs a desktop environment. Both packages
 # contain the same application, including headless support. Older Ubuntu releases ship
 # dbus-run-session in dbus; newer releases split it into dbus-daemon.
@@ -173,7 +176,7 @@ for size in 16 24 32 48 64 96 128 256; do
         "$ICON_BASE_DIR/${size}x${size}/apps/${PKG_NAME}.png"
 done
 
-RECOMMENDS="$FUSE_RUNTIME_RECOMMENDS, $PORTAL_RUNTIME_RECOMMENDS, $TRAY_RUNTIME_RECOMMENDS, policykit-1"
+RECOMMENDS="$FUSE_RUNTIME_RECOMMENDS, $PORTAL_RUNTIME_RECOMMENDS, $TRAY_RUNTIME_RECOMMENDS, policykit-1, $EVDI_RUNTIME_RECOMMENDS"
 if [[ -n "$EXTRA_RECOMMENDATION" ]]; then
     RECOMMENDS="$RECOMMENDS, $EXTRA_RECOMMENDATION"
 fi
@@ -239,6 +242,7 @@ Depends: libc6 (>= 2.31), libstdc++6 (>= 10), libx11-6, libxext6,
  libxcb-xfixes0, libxv1, libxtst6, $ALSA_RUNTIME_DEP, libsndio7.0,
  libxcb-shm0, libpulse0, libdrm2, libdbus-1-3, libsystemd0 (>= 245), libgl1$extra_depends
 Recommends: $RECOMMENDS
+Suggests: evdi-dkms (>= 1.14)
 Conflicts: $other_package
 Replaces: $other_package
 Priority: optional
