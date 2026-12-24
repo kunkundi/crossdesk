@@ -53,6 +53,9 @@ class ScreenCapturerX11 : public ScreenCapturer {
 
   using AcceptLayout = std::function<bool(const std::vector<DisplayInfo>&)>;
   bool RefreshDisplays(const AcceptLayout& accept = {}, bool probe_outputs = false);
+  // A verified single-output EVDI lease redirects only the original slot.
+  static void FollowOutput(uint32_t id) { follow_output_ = id; }
+  static uint32_t FollowOutput() { return follow_output_.load(); }
   static uint64_t DisplayGeneration() { return display_generation_.load(); }
   void SetVideoWanted(bool wanted);
 
@@ -91,6 +94,8 @@ class ScreenCapturerX11 : public ScreenCapturer {
   int capture_error_count_ = 0;
   bool displays_need_refresh_ = false;
   bool root_fallback_ = false;
+  inline static std::atomic<uint32_t> follow_output_{0};
+  uint32_t observed_follow_output_ = 0;
   std::chrono::steady_clock::time_point next_display_refresh_{};
   std::chrono::steady_clock::time_point next_recovery_probe_{};
   std::chrono::steady_clock::time_point next_capture_error_log_{};

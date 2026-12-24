@@ -910,6 +910,13 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
   action.display_resolutions = resolutions ? *resolutions : QueryHostDisplayResolutions();
+#if defined(__linux__) && !defined(__OHOS__)
+  if (!action.display_resolutions.empty()) {
+    const auto& main = action.display_resolutions.front();
+    LOG_INFO("X11 resolution matching: modes={} EVDI={} virtual={}", main.modes.size(),
+             main.viewport_follow == ViewportFollow::isolate_exact, main.virtual_follow);
+  }
+#endif
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
 #ifndef __OHOS__

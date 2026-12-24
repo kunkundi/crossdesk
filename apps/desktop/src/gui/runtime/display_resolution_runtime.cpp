@@ -16,6 +16,7 @@
 #include "platform/macos/privacy/privacy_capture_state.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/display_resolution_linux.h"
+#include "platform/linux/virtual_display/evdi_mode.h"
 #include "platform/linux/screen_capturer/screen_capturer_x11.h"
 #endif
 
@@ -80,7 +81,18 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 #elif defined(__linux__) && !defined(__OHOS__)
   if (greeter_) return {};
   std::lock_guard lock(native_display_resolution_mutex);
-  return QueryLinuxDisplayResolutions(devices_.display_info_list());
+  if (linux_viewport_.source) {
+    auto info = *linux_viewport_.source;
+    if (const auto output = ScreenCapturerX11::FollowOutput()) {
+      const auto current = QueryEvdiResolution(output);
+      if (!current) return {};
+      info.current = *current;
+      info.virtual_follow = true;
+    }
+    return {std::move(info)};
+  }
+  return QueryLinuxDisplayResolutions(devices_.display_info_list(),
+      !linux_viewport_.evdi_disabled && devices_.HasX11Backend());
 #else
   return {};
 #endif
@@ -153,6 +165,7 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   const auto *selected = FindResolutionDisplay(available, change);
   bool supported = selected && !change.virtual_follow && SupportsDisplayResolution(*selected, change);
 #if defined(__linux__) && !defined(__OHOS__)
+  if (linux_viewport_.evdi.Active()) return false;
   if (change.virtual_follow)
     supported = selected && change.viewport_scale && selected->viewport_limit &&
                 FitsVirtualFramebuffer(change.resolution, *selected->viewport_limit);
@@ -242,6 +255,11 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
 #if defined(__linux__) && !defined(__OHOS__)
+  if (disconnected || force) {
+    if (linux_viewport_.evdi.Active()) StopEvdi();
+    std::lock_guard lock(native_display_resolution_mutex);
+    linux_viewport_.evdi_disabled = false;
+  }
   if ((disconnected || force) && linux_viewport_.command) {
     linux_viewport_.command.reset();
     linux_viewport_.rollback = {};
@@ -305,13 +323,43 @@ bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
 #endif
 
 #if defined(__linux__) && !defined(__OHOS__)
+void GuiRuntime::StopEvdi(bool disable) {
+  auto& viewport = linux_viewport_;
+  viewport.pending = true;
+  ScreenCapturerX11::FollowOutput(0);
+  const bool restored = viewport.evdi.Stop();
+  {
+    std::lock_guard lock(native_display_resolution_mutex);
+    viewport.source.reset();
+    viewport.evdi_disabled = disable || !restored;
+  }
+  viewport.owner.clear();
+  viewport.waiting_for_evdi = false;
+  devices_.CommitViewport();
+  viewport.pending = false;
+  display_geometry_changed_ = true;
+  LOG_INFO("EVDI: released virtual output, restored={}", restored);
+}
+
 bool GuiRuntime::PollLinuxViewport() {
   auto& viewport = linux_viewport_;
-  if (!viewport.command) return true;
+  const bool evdi = viewport.evdi.Active();
+  const auto state = evdi ? viewport.evdi.Poll() : EvdiDisplay::State::ready;
+  const bool lost = evdi && (state == EvdiDisplay::State::failed ||
+      privacy_.Snapshot().local_unlock_revision != viewport.local_unlock_revision);
+  if (!viewport.command) {
+    // A second viewer ends resizing but must not light the panel while
+    // privacy is active. A local emergency unlock always restores it.
+    if (evdi && (lost || stopping_ || !IsAuthorizedController(viewport.owner) ||
+        (!privacy_.Engaged() && !CanFollowDisplay(viewport.owner, 0)) ||
+        std::string_view(devices_.CaptureMethod()) != "X11")) StopEvdi(lost);
+    return true;
+  }
   auto& command = *viewport.command;
   auto& change = command.change;
   const auto peer = command.source.lock();
-  const bool active = !stopping_ && !privacy_.Engaged() &&
+  const bool active = !stopping_ && (evdi || !privacy_.Engaged()) &&
+      !lost &&
       command.epoch == display_resolution_epoch_.load() &&
       peer && peer->IsActive() && peer == ControllerEvents(command.remote_id) &&
       IsAuthorizedController(command.remote_id) && CanFollowDisplay(command.remote_id, change.display_id) &&
@@ -320,13 +368,36 @@ bool GuiRuntime::PollLinuxViewport() {
   // X11 capture aligns NV12 frames to even dimensions. RandR can also
   // advertise odd-sized native modes, so verify the unrounded desktop too.
   const DisplayResolution aligned{change.resolution.width & ~1, change.resolution.height & ~1};
-  const bool captured = viewport.frame.load() == aligned;
-  if (active && !captured && now < viewport.deadline) return false;
+  if (active && viewport.waiting_for_evdi && state == EvdiDisplay::State::ready) {
+    ScreenCapturerX11::FollowOutput(viewport.evdi.Output());
+    viewport.frame = DisplayResolution{};
+    viewport.waiting_for_evdi = false;
+    viewport.deadline = now + 3000;
+    LOG_INFO("EVDI: output={} waiting for a {}x{} frame", viewport.evdi.Output(),
+             aligned.width, aligned.height);
+  }
+  const bool unchanged = evdi && state == EvdiDisplay::State::unchanged;
+  if (unchanged) viewport.waiting_for_evdi = false;
+  const bool captured = !unchanged && !viewport.waiting_for_evdi && viewport.frame.load() == aligned;
+  if (active && !unchanged && !captured && now < viewport.deadline) return false;
   const auto displays = QueryHostDisplayResolutions();
   const auto* actual = FindResolutionDisplay(displays, change);
   change.accepted = active && captured && actual && actual->current == change.resolution &&
                     actual->virtual_follow == change.virtual_follow;
-  if (change.accepted) {
+  if (evdi) {
+    if (active && !unchanged && !change.accepted && now < viewport.deadline) {
+      // A target-sized frame can predate a compositor override. Allow the
+      // guard to settle the layout again, then require a fresh X11 frame.
+      viewport.frame = DisplayResolution{};
+      return false;
+    }
+    if (!change.accepted && !(active && unchanged)) {
+      LOG_WARN("EVDI: request={} active={} captured={} actual={}x{}, restoring panel",
+               change.request_id, active, captured, actual ? actual->current.width : 0,
+               actual ? actual->current.height : 0);
+      StopEvdi(true);
+    }
+  } else if (change.accepted) {
     display_resolution_restoration_.Commit(change.display_key);
   } else {
     std::lock_guard lock(native_display_resolution_mutex);
@@ -760,8 +831,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     }
 #endif
     if (!command.next_check) {
-      LOG_INFO("Display resolution: request={} slot={} requested={}x{}", change.request_id,
-               change.display_id, change.resolution.width, change.resolution.height);
+      LOG_INFO("Display resolution: request={} slot={} requested={}x{} virtual={} viewport_scale={}",
+               change.request_id, change.display_id, change.resolution.width,
+               change.resolution.height, change.virtual_follow, change.viewport_scale);
 #ifdef _WIN32
       constexpr uint64_t kVerificationTimeoutMs = 1500;
       if (change.virtual_follow) {
@@ -775,17 +847,51 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
         if (change.accepted) command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
       }
 #elif defined(__linux__) && !defined(__OHOS__)
-      if (!change.viewport_scale) {
+      auto& viewport = linux_viewport_;
+      const bool can_follow = !greeter_ && !PrivacySessionPolicy::IsWebController(command.remote_id) &&
+          CanFollowDisplay(command.remote_id, change.display_id) &&
+          std::string_view(devices_.CaptureMethod()) == "X11";
+      if (viewport.evdi.Active() && !change.virtual_follow) {
+        // Never light the panel to satisfy a stale or unrelated fixed-mode request.
+        if (can_follow && viewport.owner == command.remote_id && !privacy_.Engaged() &&
+            viewport.source && SupportsDisplayResolution(*viewport.source, change))
+          StopEvdi();
+      }
+      const auto available = QueryHostDisplayResolutions();
+      const auto* target = FindResolutionDisplay(available, change);
+      const bool use_evdi = change.virtual_follow && target &&
+          target->viewport_follow == ViewportFollow::isolate_exact;
+      if (viewport.evdi.Active() && !use_evdi) {
+        change.accepted = false;
+      } else if (!change.viewport_scale && !change.virtual_follow) {
         change.accepted = ApplyHostDisplayResolution(change);
-      } else if (!greeter_ && !privacy_.Engaged() &&
-                 !PrivacySessionPolicy::IsWebController(command.remote_id) &&
-                 CanFollowDisplay(command.remote_id, change.display_id) &&
-                 std::string_view(devices_.CaptureMethod()) == "X11") {
-        auto& viewport = linux_viewport_;
+      } else if (change.viewport_scale && can_follow && (use_evdi || !privacy_.Engaged())) {
         viewport.pending = true;
         devices_.ReleaseRemoteMouseButtons();
         devices_.ReleaseTouch(command.remote_id);
-        change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &viewport.rollback);
+        if (use_evdi) {
+          const auto displays = devices_.display_info_list();
+          const bool eligible = displays.size() == 1 && change.display_id == 0 &&
+              evdi::Timing{change.resolution}.Valid() &&
+              (!viewport.evdi.Active() || viewport.owner == command.remote_id);
+          if (eligible && viewport.evdi.Request(uint32_t(reinterpret_cast<uintptr_t>(displays[0].handle)), change)) {
+            if (!viewport.source) {
+              viewport.local_unlock_revision = privacy_.Snapshot().local_unlock_revision;
+              std::lock_guard lock(native_display_resolution_mutex);
+              viewport.source = *target;
+            }
+            viewport.owner = command.remote_id;
+            viewport.waiting_for_evdi = true;
+            viewport.deadline = SDL_GetTicks() + 12000;
+            viewport.command = std::move(command);
+            return;
+          }
+          if (eligible && viewport.evdi.Active()) StopEvdi(true);
+          LOG_WARN("EVDI: unable to request {}x{}, eligible={}", change.resolution.width,
+                   change.resolution.height, eligible);
+        } else {
+          change.accepted = ApplyHostDisplayResolution(change, std::nullopt, &viewport.rollback);
+        }
         if (change.accepted && viewport.rollback) {
           viewport.frame = DisplayResolution{};
           viewport.deadline = SDL_GetTicks() + 3000;
@@ -795,6 +901,8 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
         viewport.rollback = {};
         viewport.pending = false;
       } else {
+        LOG_WARN("X11 viewport declined: request={} can_follow={} evdi={} privacy={}",
+                 change.request_id, can_follow, use_evdi, privacy_.Engaged());
         change.accepted = false;
       }
 #elif !defined(__APPLE__)

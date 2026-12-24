@@ -187,6 +187,9 @@ void PlatformMouseController::CleanupWaylandPortal() {}
 int PlatformMouseController::SendWaylandMouseCommand(const Mouse&, int, bool) {
   std::abort();
 }
+bool PlatformMouseController::InjectWaylandTouch(const std::vector<TouchContact>&, const DisplayInfo&) {
+  std::abort();
+}
 void PlatformMouseController::OnWaylandDisplayInfoListUpdated() { std::abort(); }
 }  // namespace crossdesk
 
@@ -249,6 +252,21 @@ int main() {
     mouse.UpdateDisplayInfoList(capturer.GetDisplayInfoList());
     Move(mouse, 0, 0);
     Expect(mouse_x == 300 && mouse_y == 200, "wake restores mouse geometry");
+
+    // A new output must be explicitly authorized before it can supply
+    // Display1. Keep the physical identity and update input geometry.
+    ScreenCapturerX11::FollowOutput(7);
+    Set({{7, "DVI-I-1-1", 0, 0, 720, 526}});
+    Frame(720, 526);
+    auto redirected = capturer.GetDisplayInfoList();
+    Expect(redirected.size() == 1 && redirected.front().handle == original.handle &&
+           redirected.front().name == original.name, "virtual output retains panel slot");
+    mouse.UpdateDisplayInfoList(redirected);
+    Move(mouse, 0, 0);
+    Expect(mouse_x == 360 && mouse_y == 263, "EVDI mouse mapping");
+    ScreenCapturerX11::FollowOutput(0);
+    Set({{1, "DP-2", 0, 0, 600, 400}});
+    Frame(600, 400);
 
     // A lost resize event leaves a rectangle larger than the current root.
     const int recovered_before = recovered;

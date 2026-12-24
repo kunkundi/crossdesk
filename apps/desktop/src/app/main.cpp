@@ -58,6 +58,7 @@
 #include "platform/linux/headless/headless_console.h"
 #include "platform/linux/headless/headless_session.h"
 #include "platform/linux/privacy/privacy_guard.h"
+#include "platform/linux/virtual_display/evdi_display.h"
 #include "platform/linux/runtime_daemon.h"
 #include "platform/linux/x11_greeter.h"
 #endif
@@ -454,6 +455,8 @@ int main(int argc, char* argv[]) {
       std::strcmp(argv[1], crossdesk::platform::kLinuxDaemonArgument) == 0) {
     return crossdesk::platform::RunLinuxRuntimeDaemon(argc, argv);
   }
+  if (argc == 2 && std::strcmp(argv[1], crossdesk::kEvdiGuardArgument) == 0)
+    return crossdesk::RunEvdiGuard();
   if (argc == 2 &&
       std::strcmp(argv[1], crossdesk::kLinuxPrivacyGuardArgument) == 0) {
     return crossdesk::RunLinuxPrivacyGuard();

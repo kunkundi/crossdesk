@@ -286,7 +286,9 @@ bool ScreenCapturerX11::ConsumeDisplayEvents() {
 }
 
 bool ScreenCapturerX11::HandleDisplayEvents() {
-  const bool changed = ConsumeDisplayEvents();
+  const auto follow = FollowOutput();
+  const bool changed = ConsumeDisplayEvents() || follow != observed_follow_output_;
+  observed_follow_output_ = follow;
   const auto now = std::chrono::steady_clock::now();
   // A driver can announce a mode transition before its new CRTC is usable,
   // without sending another event when it settles. Retry even while paused.
@@ -399,6 +401,18 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
     display_info_list_ = std::move(latest);
     if (accept) monitor_index_ = initial_monitor_index_ = 0;
     return true;
+  }
+  if (const auto target = FollowOutput(); target && display_info_list_.size() == 1) {
+    auto& slot = display_info_list_.front();
+    if (latest.size() != 1 || reinterpret_cast<uintptr_t>(latest.front().handle) != target) {
+      MarkOutputUnavailable(slot);
+      displays_need_refresh_ = true;
+      return true;
+    }
+    // Keep the physical identity for stream registration and preferences.
+    auto& redirected = latest.front();
+    redirected.handle = slot.handle;
+    redirected.name = slot.name;
   }
   // Keep stream slots stable across mode changes and unplug/replug. Newly
   // attached outputs need peer stream registration before they can be used.

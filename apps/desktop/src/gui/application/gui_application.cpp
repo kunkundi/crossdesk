@@ -7266,12 +7266,23 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           view.next_controller_resolution_poll = now + 500;
           const auto key = info->display_key;
           const bool logical_window = UsesLogicalViewport(*info);
+          const bool exact_isolation = info->viewport_follow == ViewportFollow::isolate_exact;
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
           const bool supports_vdd = info->supports_virtual_follow;
 #else
           const bool supports_vdd = false;
 #endif
           lock.unlock();
+          // Linux cannot change a physical mode while its privacy guard
+          // owns the gamma ramp, even for a native size such as 1920x1080.
+          bool privacy_active = false;
+          if (exact_isolation) {
+            std::lock_guard privacy_lock(props.privacy_status_mutex_);
+            const auto& status = props.privacy_status_;
+            privacy_active = props.privacy_status_received_ &&
+                (status.overlay_active || status.state == PrivacyState::on ||
+                 status.state == PrivacyState::starting);
+          }
           bool match_window = true;
           if (logical_window) {
             std::lock_guard version_lock(props.remote_version_mutex_);
@@ -7307,7 +7318,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
           display = &state.StateFor(*info);
           if (logical_window != UsesLogicalViewport(*info)) return;
           if (state.BeginFollowing(*info, target.mode, now, target.scale,
-                                   logical_window || !target.viewport_modes.empty(), target.viewport_scale)) {
+                                   logical_window || !target.viewport_modes.empty(),
+                                   target.viewport_scale, privacy_active)) {
             change = display->requested;
             if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
             LOG_INFO("Display resolution: following {}x{} scale={} requested={}x{} virtual={}",

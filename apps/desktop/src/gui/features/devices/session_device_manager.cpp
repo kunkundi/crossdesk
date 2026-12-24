@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <string_view>
 #include <utility>
 
 #include "device_controller_factory.h"
@@ -456,6 +457,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
     auto latest_display_info = screen_capturer_->GetDisplayInfoList();
     auto stream_count = latest_display_info.size();
 #if defined(__linux__) && !defined(__OHOS__)
+    x11_backend_ = std::string_view(screen_capturer_->CaptureMethod()) == "X11";
     if (owner_.x11_host_) stream_count = owner_.x11_host_->StreamCount();
 #endif
     registered_display_stream_count_ = stream_count;
@@ -1534,6 +1536,9 @@ void SessionDeviceManager::DestroyDevices() {
     display_captures_.clear();
   }
   capture_method_.store("");
+#if defined(__linux__) && !defined(__OHOS__)
+  x11_backend_ = false;
+#endif
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

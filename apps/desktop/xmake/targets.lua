@@ -325,6 +325,20 @@ function setup_targets()
             add_includedirs("apps/desktop/src/platform/linux/input", "libs/wire/include")
             add_files("apps/desktop/tests/linux_unicode_hex_input_test.cpp")
 
+        target("linux_evdi_test")
+            set_kind("binary")
+            set_default(false)
+            set_languages("c++20")
+            add_deps("crossdesk_wire", "rd_log")
+            add_includedirs("apps/desktop/src", "apps/desktop/src/common",
+                "apps/desktop/src/platform/linux/common", "libs/wire/include")
+            add_syslinks("X11", "Xrandr", "dl", "pthread", "systemd")
+            add_files("apps/desktop/tests/linux_evdi_test.cpp",
+                "apps/desktop/src/platform/linux/virtual_display/evdi_display.cpp",
+                "apps/desktop/src/platform/linux/virtual_display/evdi_frames.cpp",
+                "apps/desktop/src/platform/linux/virtual_display/evdi_layout.cpp",
+                "apps/desktop/src/platform/linux/virtual_display/evdi_scale.cpp")
+
         target("linux_x11_capture_recovery_test")
             set_kind("binary")
             set_default(false)
@@ -467,6 +481,8 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/screen_capturer/screen_capturer_linux.cpp")
             add_files("apps/desktop/src/platform/linux/screen_capturer/screen_capturer_x11.cpp")
             add_files("apps/desktop/src/platform/linux/screen_capturer/display_resolution_linux.cpp")
+            add_files("apps/desktop/src/platform/linux/virtual_display/*.cpp")
+            add_syslinks("systemd", {public = true})
             add_files("apps/desktop/src/platform/linux/screen_capturer/screen_capturer_drm.cpp")
             add_files("apps/desktop/src/platform/linux/screen_capturer/screen_capturer_factory.cpp")
             if is_config("USE_WAYLAND", true) then

@@ -65,7 +65,7 @@ struct DisplayResolutionPreference {
 
 // Window targets are logical desktop units. An isolated output can temporarily
 // disable local panels, so controllers offer it separately from mode matching.
-enum class ViewportFollow { none, modes, headless, isolate };
+enum class ViewportFollow { none, modes, headless, isolate, isolate_exact };
 
 struct DisplayResolutionInfo {
   int display_id = 0;

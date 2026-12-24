@@ -316,7 +316,9 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
 
 Desktop controllers default to **Video settings → Resolution → Match window**. If you have saved a fixed resolution for a remote display, that setting takes precedence.
 
-**On a Linux X11 host**, CrossDesk matches the selected display to the logical size of the video area once the controller window settles. Windows, macOS, and Linux controllers support this feature. Physical monitors and existing desktops use the nearest available mode, so black bars may remain. Matching requires one controller, no detached display windows, and privacy mode off. CrossDesk keeps the current resolution if resizing would overlap a neighboring display.
+**On a Linux X11 host**, CrossDesk matches the selected display to the logical size of the video area once the controller window settles. Windows, macOS, and Linux controllers support this feature. Matching requires one controller and no detached display windows. With privacy mode off, physical monitors use the nearest available mode, so black bars may remain. CrossDesk keeps the current resolution if resizing would overlap a neighboring display.
+
+On a single-monitor Xorg desktop with an available [EVDI virtual display](LINUX_EVDI.md), CrossDesk can keep your applications in the current session and temporarily switch to a custom size. **The local panel turns off while the virtual output is active.** CrossDesk reuses the virtual display when resizing, including during privacy mode. To restore the physical monitor, turn off privacy mode and select a fixed resolution, or disconnect the last controller. Set `CROSSDESK_EVDI=0` before launching the host to disable this feature.
 
 A [private Xvfb desktop created by CrossDesk](HEADLESS_EN.md#create-a-separate-virtual-desktop) can use temporary custom sizes. If the window exceeds the startup dimensions, CrossDesk scales the target down proportionally. Selecting a fixed mode or disconnecting the last controller removes the temporary mode. Linux controllers can use either X11 or Wayland.
 

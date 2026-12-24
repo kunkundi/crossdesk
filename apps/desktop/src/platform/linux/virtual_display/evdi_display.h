@@ -1,0 +1,37 @@
+#pragma once
+
+#include <cstdint>
+#include <display_resolution.h>
+
+namespace crossdesk {
+
+inline constexpr char kEvdiGuardArgument[] = "--linux-evdi-guard";
+int RunEvdiGuard();
+
+// The helper owns the DRM file and the rollback snapshot. Losing the GUI
+// socket (including a SIGKILL) must bring the physical panel back.
+class EvdiDisplay {
+ public:
+  EvdiDisplay() = default;
+  ~EvdiDisplay();
+  EvdiDisplay(const EvdiDisplay&) = delete;
+  EvdiDisplay& operator=(const EvdiDisplay&) = delete;
+
+  static bool Available();
+  bool Request(uint32_t source, const DisplayResolutionChange& change);
+  // "unchanged" rejects one resize after revalidating the previous virtual mode.
+  enum class State { waiting, ready, unchanged, failed };
+  State Poll();
+  bool Stop();
+  bool Active() const { return socket_ >= 0; }
+  uint32_t Output() const { return output_; }
+
+ private:
+  int socket_ = -1;
+  int child_ = -1;
+  uint32_t output_ = 0;
+  uint32_t request_ = 0;
+  uint64_t heartbeat_ = 0;
+};
+
+}  // namespace crossdesk

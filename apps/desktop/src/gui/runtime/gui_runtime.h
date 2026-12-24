@@ -46,6 +46,9 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "runtime/trusted_devices.h"
 #include "runtime/wake_manager.h"
 #include "runtime/power_manager.h"
+#if defined(__linux__) && !defined(__OHOS__)
+#include "platform/linux/virtual_display/evdi_display.h"
+#endif
 #ifdef __APPLE__
 #include "platform/macos/gui/runtime/mac_microphone_defaults.h"
 #include "platform/macos/privacy/privacy_display_off.h"
@@ -599,7 +602,14 @@ class GuiRuntime : protected gui_detail::GuiState {
     uint64_t deadline = 0;
     std::atomic<bool> pending{false};
     std::atomic<DisplayResolution> frame{};
+    EvdiDisplay evdi;
+    std::string owner;
+    std::optional<DisplayResolutionInfo> source;  // Protected by native_display_resolution_mutex
+    bool waiting_for_evdi = false;
+    bool evdi_disabled = false;  // guarded by native_display_resolution_mutex
+    uint32_t local_unlock_revision = 0;
   } linux_viewport_;
+  void StopEvdi(bool disable = false);
   bool PollLinuxViewport();
 #endif
 #ifdef __APPLE__

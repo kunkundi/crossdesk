@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 by DI JUNKUN, All Rights Reserved. */
 #include "privacy_guard.h"
+#include "../virtual_display/evdi_mode.h"
 
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
@@ -21,6 +22,8 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
@@ -47,6 +50,37 @@ template <size_t N>
 void SetText(char (&dest)[N], const std::string& text) {
   std::strncpy(dest, text.c_str(), N - 1);
   dest[N - 1] = '\0';
+}
+
+// A virtual scanout has no local panel or hardware gamma ramp. Do not
+// exempt an output just because its name resembles a DisplayLink connector.
+// Require our complete EDID on both Xorg and the EVDI kernel device.
+bool IsCrossDeskEvdi(Display* display, RROutput output) {
+  if (access("/sys/devices/evdi", F_OK)) return false;
+  const Atom atom = XInternAtom(display, "EDID", True);
+  if (!atom) return false;
+  Atom type = None;
+  int format = 0;
+  unsigned long count = 0, remaining = 0;
+  unsigned char* data = nullptr;
+  const auto result = XRRGetOutputProperty(display, output, atom, 0, 32, False, False,
+      XA_INTEGER, &type, &format, &count, &remaining, &data);
+  std::unique_ptr<unsigned char, decltype(&XFree)> owned(data, XFree);
+  if (result != Success || !data || type != XA_INTEGER || format != 8 ||
+      count != 128 || remaining || data[12] >= 64) return false;
+  const int card = data[12];
+  const DisplayResolution mode{data[56] + ((data[58] >> 4) << 8),
+                               data[59] + ((data[61] >> 4) << 8)};
+  if (!evdi::Timing{mode}.Valid()) return false;
+  const auto edid = evdi::MakeEdid({mode}, 0x43530000u + card);
+  if (!std::equal(edid.begin(), edid.end(), data)) return false;
+  const auto path = "/sys/class/drm/card" + std::to_string(card);
+  std::error_code ec;
+  const auto driver = std::filesystem::canonical(path + "/device/driver", ec);
+  if (ec || driver.filename() != "evdi") return false;
+  evdi::Edid actual{};
+  std::ifstream file(path + "-DVI-I-1/edid", std::ios::binary);
+  return file.read(reinterpret_cast<char*>(actual.data()), actual.size()) && actual == edid;
 }
 
 struct Output {
@@ -387,6 +421,7 @@ class NativePrivacy {
   bool ReadOutputs(std::vector<Output>& outputs, bool save,
                    std::string& error) {
     outputs.clear();
+    bool virtual_output = false;
     x_error = 0;
     for (int screen = 0; screen < ScreenCount(display_); ++screen) {
       const Window root = RootWindow(display_, screen);
@@ -405,6 +440,10 @@ class NativePrivacy {
           return false;
         }
         if (!info->mode || !info->noutput) continue;
+        if (info->noutput == 1 && IsCrossDeskEvdi(display_, info->outputs[0])) {
+          virtual_output = true;
+          continue;
+        }
         Output output;
         output.root = root;
         output.crtc = resources->crtcs[i];
@@ -421,7 +460,7 @@ class NativePrivacy {
       }
     }
     XSync(display_, False);
-    if (x_error || (save && outputs.empty())) {
+    if (x_error || (save && outputs.empty() && !virtual_output)) {
       error = "No controllable Linux display outputs";
       return false;
     }

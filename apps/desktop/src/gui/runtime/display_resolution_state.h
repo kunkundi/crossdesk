@@ -208,7 +208,9 @@ struct DisplayResolutionState {
       return false;
     if (virtual_follow) {
       const bool can_create = viewport_scale
-          ? info.viewport_follow == ViewportFollow::headless || info.viewport_follow == ViewportFollow::isolate
+          ? info.viewport_follow == ViewportFollow::headless ||
+            info.viewport_follow == ViewportFollow::isolate ||
+            info.viewport_follow == ViewportFollow::isolate_exact
           : info.supports_virtual_follow;
       if (!automatic || !can_create || !ValidVirtualFollowResolution(mode))
         return false;
@@ -258,7 +260,8 @@ struct DisplayResolutionState {
   }
 
   bool BeginFollowing(const DisplayResolutionInfo &info, DisplayResolution target, uint64_t now,
-                      float controller_scale = 1.0f, bool match_viewport = false, int viewport_scale = 0) {
+                      float controller_scale = 1.0f, bool match_viewport = false, int viewport_scale = 0,
+                      bool privacy_active = false) {
     if (!IsCurrent(info)) return false;
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
@@ -283,7 +286,12 @@ struct DisplayResolutionState {
       // density or a nonstandard aspect needs a temporary output.
       const bool native = std::find(info.modes.begin(), info.modes.end(), target) != info.modes.end();
       const bool needs_backing = !info.viewport_limit && (info.virtual_follow || viewport_scale == 2);
-      const bool needs_output = (headless && (!native || needs_backing)) ||
+      // EVDI can set the exact logical size even when a physical mode
+      // has the same aspect ratio. Keep the output alive across resizes.
+      const bool needs_output =
+          (info.viewport_follow == ViewportFollow::isolate_exact &&
+           (!native || info.virtual_follow || (privacy_active && !(target == info.current)))) ||
+          (headless && (!native || needs_backing)) ||
           (can_isolate && (info.virtual_follow || (!native && !SameDisplayAspect(closest, target) &&
                                                   !SameDisplayAspect(display.physical_mode, target))));
       if (native && !needs_output) closest = target;
