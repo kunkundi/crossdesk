@@ -45,7 +45,21 @@ export global WakeUi {
     in-out property <[string]> details;
     in-out property <int> selected;
     in-out property <int> feedback;
+    callback power-disabled-reason(string) -> string;
     callback action(string, string);
+
+    public function choose-device-action(id: string, choice: string) {
+        if self.busy { return; }
+        if !self.opened { self.action("open", id); }
+        // An active operation opens its progress page instead of the action chooser.
+        if !self.opened || self.device != id || self.page != "home" { return; }
+        if choice == "wake" {
+            self.page = "wake";
+            self.feedback = 0;
+        } else if self.can-send && (choice == "reboot" || choice == "shutdown") {
+            self.action(choice, "");
+        }
+    }
 }
 
 component PowerButton inherits SettingsButton {
@@ -157,16 +171,16 @@ export component WakeDialog inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         PowerButton { text: GalleryStrings.texts[294]; width: (parent.width - 16px) / 3;
-                            clicked => { WakeUi.page = "wake"; WakeUi.feedback = 0; } }
+                            clicked => { WakeUi.choose-device-action(WakeUi.device, "wake"); } }
                         PowerButton {
                             width: (parent.width - 16px) / 3;
                             text: GalleryStrings.texts[314]; enabled: WakeUi.can-send;
-                            clicked => { WakeUi.action("reboot", ""); }
+                            clicked => { WakeUi.choose-device-action(WakeUi.device, "reboot"); }
                         }
                         PowerButton {
                             width: (parent.width - 16px) / 3;
                             text: GalleryStrings.texts[315]; destructive: true; enabled: WakeUi.can-send;
-                            clicked => { WakeUi.action("shutdown", ""); }
+                            clicked => { WakeUi.choose-device-action(WakeUi.device, "shutdown"); }
                         }
                     }
                 }

@@ -3902,12 +3902,6 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
       SwitchStreamDisplay(view, view.tab_displays[tab]);
   });
-  stream->on_power_management([this, &view] {
-    const auto& session = view.session;
-    if (!session || session->closing_ || session->view_only_ || !session->control_mouse_ ||
-        session->connection_status_ != MiniRtcConnectionConnected) return;
-    OpenPower(session->DeviceRecordId());
-  });
   stream->on_send_shortcut([this, &view](slint::SharedString shortcut) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || !props->control_mouse_ ||
@@ -7211,7 +7205,6 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
   const bool native_tabs = metal && metal->IsAttached();
   const auto& strings = stream->global<ui::StreamStrings>();
-  strings.set_power(UiText(localization::Literal("电源管理", localization_language_index_)));
   const auto open_label = strings.get_open_display_window();
   const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_tooltip();
   if (native_tabs &&
@@ -8504,6 +8497,18 @@ void GuiApplication::BindWakeCallbacks() {
 #ifdef _WIN32
   dialog.set_adapters_available(true);
 #endif
+  dialog.on_power_disabled_reason([this](slint::SharedString device) {
+    const auto target = PowerTarget(std::string(device));
+    if (power_.Available(PowerContext(), target) && PowerControlAllowed(target.id))
+      return slint::SharedString{};
+    const char* reason = "当前设备或连接不支持此操作。";
+    if (target.Lan()) {
+      const auto pin = power_.policy.Pin(target);
+      if (target.pin.empty()) reason = "请先用固定密码直连一次，以确认设备身份。";
+      else if (!pin.empty() && pin != target.pin) reason = "设备身份已变化，请核实目标设备。";
+    }
+    return UiText(localization::Literal(reason, localization_language_index_));
+  });
   dialog.on_action([this](slint::SharedString command, slint::SharedString value) {
     auto& view = ui_->main->global<ui::WakeUi>();
     const std::string action(command);

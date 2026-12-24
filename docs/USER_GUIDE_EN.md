@@ -660,7 +660,7 @@ View-only connections and background DeskHub previews do not trigger an unlock. 
 
 ## Remote power management
 
-On the desktop, open **Recent connections → … → Power management** on a saved device. You can also use the disconnect menu in a control session or the device card in DeskHub. View-only sessions disable restart and shutdown. [Wake on LAN](#wake-on-lan) keeps its local and relay options.
+Under **Recent connections**, click **…** on a saved device and hover over **Power management**. Choose **[Wake on LAN](#wake-on-lan)**, **Restart**, or **Shut down** from the menu on the right. You can also open power management from the device card in DeskHub. View-only sessions disable restart and shutdown.
 
 1. On the target computer, open **Settings → General → Power management → Manage**, turn on **Allow remote shutdown and restart** and save. This setting starts off, including when upgrading from device-specific grants. It cannot be enabled during incoming remote control.
 2. On the controller, open the target’s **Power management** menu and choose **Restart** or **Shut down**. Check the target and action, save your work and make sure you can turn the computer back on.

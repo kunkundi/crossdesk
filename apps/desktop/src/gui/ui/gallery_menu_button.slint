@@ -5,7 +5,97 @@ import { CompactButton, FontAwesomeIcons, ControlStyle } from "common.slint";
 import { DeviceCardBadge } from "device_card_actions.slint";
 import { WorkbenchTooltip } from "workbench_controls.slint";
 
-export struct GalleryMenuItem { label: string, enabled: bool, disabled-reason: string }
+export struct GalleryMenuItem {
+    label: string, icon: string, icon-image: image, icon-color: color,
+    enabled: bool, disabled-reason: string,
+}
+
+component GalleryMenuPanel inherits FlatSurface {
+    in property <[GalleryMenuItem]> items;
+    in property <bool> compact-menu;
+    in property <int> current-index;
+    in property <int> destructive-index: -1;
+    in property <int> submenu-index: -1;
+    in property <bool> submenu-open;
+    out property <length> submenu-center: root.menu-padding + (root.submenu-index + 0.5) * root.row-height;
+    out property <length> rows-center: root.menu-padding + root.items.length * root.row-height / 2;
+    private property <length> row-height: root.compact-menu ? 24px : 30px;
+    private property <length> menu-padding: root.compact-menu ? 3px : 4px;
+    private property <length> divider-spacing: root.compact-menu ? 5px : 7px;
+    callback hovered(int);
+    callback selected(int);
+
+    height: root.items.length * root.row-height + root.menu-padding * 2
+        + (root.destructive-index > 0 ? root.divider-spacing : 0px);
+    background: UiTheme.surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
+    TouchArea { }
+    if root.destructive-index > 0: SurfaceSeparator {
+        x: 10px; y: root.menu-padding + root.destructive-index * root.row-height + (root.divider-spacing - 1px) / 2;
+        width: parent.width - 20px; height: 1px; outline-color: UiSurface.separator;
+    }
+    for item[index] in root.items: Rectangle {
+        private property <bool> destructive: index == root.destructive-index;
+        private property <bool> has-image: item.icon-image.width > 0;
+        private property <bool> has-icon: self.has-image || item.icon != "";
+        private property <bool> has-submenu: index == root.submenu-index;
+        private property <color> foreground: !item.enabled ? UiTheme.inactive-text(#92979f) : self.destructive ? UiTheme.error-text(#c43c43) : UiTheme.text;
+        x: root.menu-padding;
+        y: root.menu-padding + index * root.row-height
+            + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
+        width: parent.width - root.menu-padding * 2; height: root.row-height;
+        border-radius: UiRadius.control;
+        background: item.enabled && index == root.current-index
+            ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#f6babb, #63383f) : UiTheme.error-fill(#fbe0e0))
+                : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
+        accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
+        accessible-description: item.enabled ? "" : item.disabled-reason;
+        accessible-expandable: self.has-submenu;
+        accessible-expanded: self.has-submenu && root.submenu-open;
+        accessible-action-default => { root.selected(index); }
+        accessible-action-expand => { if self.has-submenu { root.selected(index); } }
+        if self.has-image: Image {
+            width: root.compact-menu ? 14px : 16px; height: self.width;
+            x: (root.compact-menu ? 14px : 17px) - self.width / 2;
+            y: (parent.height - self.height) / 2;
+            source: item.icon-image; image-fit: contain;
+            colorize: item.enabled && item.icon-color != transparent ? item.icon-color : parent.foreground;
+            accessible-role: none;
+        }
+        if !self.has-image && self.has-icon: Text {
+            x: root.compact-menu ? 8px : 10px;
+            width: root.compact-menu ? 12px : 14px; height: parent.height;
+            text: item.icon; color: parent.foreground;
+            font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: root.compact-menu ? 10px : 11px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        Text {
+            x: parent.has-icon ? (root.compact-menu ? 28px : 34px) : 10px;
+            width: parent.width - self.x - (parent.has-submenu ? 22px : 10px); height: parent.height;
+            text: item.label; color: parent.foreground; overflow: elide;
+            font-size: root.compact-menu ? 11px : 12px; vertical-alignment: center;
+        }
+        if self.has-submenu: Text {
+            x: parent.width - 18px; width: 12px; height: parent.height;
+            text: FontAwesomeIcons.angle-right; color: parent.foreground;
+            font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 9px;
+            horizontal-alignment: center; vertical-alignment: center;
+            accessible-role: none;
+        }
+        item-touch := TouchArea {
+            enabled: item.enabled || item.disabled-reason != "";
+            mouse-cursor: item.enabled ? pointer : default;
+            changed has-hover => { if self.has-hover { root.hovered(index); } }
+            clicked => { root.selected(index); }
+        }
+        if item-touch.has-hover && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
+            x: 0px;
+            // Include the space above the submenu when placing a multiline hint.
+            y: root.y + parent.y >= self.height + self.anchor-gap ? -self.height - self.anchor-gap : parent.height + self.anchor-gap;
+            width-limit: parent.width;
+            text: item.disabled-reason;
+        }
+    }
+}
 
 export component GalleryMenuButton inherits Rectangle {
     in property <string> text;
@@ -18,15 +108,21 @@ export component GalleryMenuButton inherits Rectangle {
     in property <length> horizontal-padding: 12px;
     out property <length> preferred-button-width: ceil(button-label.preferred-width / 1px) * 1px + root.horizontal-padding * 2 + 18px;
     in property <[GalleryMenuItem]> items;
-    in property <[string]> item-icons;
+    in property <int> submenu-index: -1;
+    in property <[GalleryMenuItem]> submenu-items;
+    in property <length> submenu-width: 160px;
+    in property <int> submenu-destructive-index: -1;
     in property <int> destructive-index: -1;
     out property <bool> menu-open: popup.is-open;
-    private property <length> row-height: root.compact-menu ? 24px : 30px;
-    private property <length> menu-padding: root.compact-menu ? 3px : 4px;
-    private property <length> divider-spacing: root.compact-menu ? 5px : 7px;
+    private property <bool> has-submenu: root.submenu-index >= 0 && root.submenu-index < root.items.length
+        && root.submenu-items.length > 0;
+    private property <bool> submenu-open: false;
+    private property <int> submenu-current: -1;
     private property <int> current-index: 0;
     callback opened;
     callback selected(int);
+    callback submenu-opening();
+    callback submenu-selected(int);
 
     height: 24px;
     forward-focus: trigger-focus;
@@ -46,16 +142,54 @@ export component GalleryMenuButton inherits Rectangle {
         if popup.is-open { popup.close(); return; }
         root.opened();
         root.current-index = 0;
+        root.hide-submenu();
         popup.show();
+    }
+    function hide-submenu() {
+        root.submenu-open = false;
+        root.submenu-current = -1;
+    }
+    function show-submenu(keyboard: bool) {
+        if !root.has-submenu || !root.items[root.submenu-index].enabled { return; }
+        if !root.submenu-open { root.submenu-opening(); }
+        root.current-index = root.submenu-index;
+        root.submenu-current = keyboard ? 0 : -1;
+        root.submenu-open = true;
+    }
+    function choose-subitem(index: int) {
+        if !root.enabled || !root.submenu-open || !root.items[root.submenu-index].enabled
+            || index < 0 || index >= root.submenu-items.length || !root.submenu-items[index].enabled { return; }
+        popup.close();
+        trigger-focus.focus();
+        root.submenu-selected(index);
     }
     function choose(index: int) {
         if !root.enabled || index < 0 || index >= root.items.length || !root.items[index].enabled { return; }
+        if index == root.submenu-index { root.show-submenu(true); return; }
         popup.close();
         trigger-focus.focus();
         root.selected(index);
     }
     function handle-key(event: KeyEvent) -> EventResult {
         if !root.enabled { return reject; }
+        if popup.is-open && root.submenu-open {
+            if event.text == Key.LeftArrow || event.text == Key.Escape {
+                root.hide-submenu(); return accept;
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.submenu-current = clamp(root.submenu-current + (event.text == Key.UpArrow ? -1 : 1),
+                    0, root.submenu-items.length - 1);
+                return accept;
+            }
+            if event.text == Key.Return || event.text == " " {
+                if root.submenu-current < 0 { root.submenu-current = 0; }
+                else { root.choose-subitem(root.submenu-current); }
+                return accept;
+            }
+        }
+        if popup.is-open && event.text == Key.RightArrow && root.current-index == root.submenu-index {
+            root.show-submenu(true); return accept;
+        }
         if event.text == Key.Escape && popup.is-open {
             popup.close(); trigger-focus.focus(); return accept;
         }
@@ -113,62 +247,52 @@ export component GalleryMenuButton inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: root.width - self.width;
+        // Reserve the flyout at show time so fitting it to the window never moves a hovered row.
+        x: root.width - root.menu-width;
         y: root.opens-up ? -self.height - 4px : root.height + 4px;
-        width: root.menu-width;
-        height: root.items.length * root.row-height + root.menu-padding * 2
-            + (root.destructive-index > 0 ? root.divider-spacing : 0px);
+        width: root.menu-width + (root.has-submenu ? root.submenu-width + 4px : 0px);
+        height: menu.height;
         close-policy: close-on-click-outside;
         forward-focus: popup-focus;
         popup-focus := FocusScope {
             key-pressed(event) => { return root.handle-key(event); }
-            FlatSurface {
-                background: UiTheme.surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
-                clip: true;
-                if root.destructive-index > 0: SurfaceSeparator {
-                    x: 10px; y: root.menu-padding + root.destructive-index * root.row-height + (root.divider-spacing - 1px) / 2;
-                    width: parent.width - 20px; height: 1px; outline-color: UiSurface.separator;
+            TouchArea {
+                // The unused part of the popup acts like a click outside the menu.
+                clicked => { popup.close(); }
+                changed has-hover => { if !self.has-hover { root.hide-submenu(); } }
+                menu := GalleryMenuPanel {
+                    x: 0px; y: 0px; width: root.menu-width;
+                    compact-menu: root.compact-menu;
+                    items: root.items;
+                    destructive-index: root.destructive-index;
+                    submenu-index: root.submenu-index;
+                    submenu-open: root.submenu-open;
+                    current-index: root.current-index;
+                    hovered(index) => {
+                        root.current-index = index;
+                        root.submenu-current = -1;
+                        if index == root.submenu-index { root.show-submenu(false); }
+                    }
+                    selected(index) => { root.choose(index); }
                 }
-                for item[index] in root.items: Rectangle {
-                    private property <bool> destructive: index == root.destructive-index;
-                    private property <bool> has-icon: index < root.item-icons.length && root.item-icons[index] != "";
-                    private property <color> foreground: !item.enabled ? UiTheme.inactive-text(#92979f) : self.destructive ? UiTheme.error-text(#c43c43) : UiTheme.text;
-                    x: root.menu-padding;
-                    y: root.menu-padding + index * root.row-height
-                        + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
-                    width: parent.width - root.menu-padding * 2; height: root.row-height;
-                    border-radius: UiRadius.control;
-                    background: item.enabled && index == root.current-index
-                        ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#f6babb, #63383f) : UiTheme.error-fill(#fbe0e0))
-                            : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
-                    accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
-                    accessible-description: item.enabled ? "" : item.disabled-reason;
-                    accessible-action-default => { root.choose(index); }
-                    if self.has-icon: Text {
-                        x: root.compact-menu ? 8px : 10px;
-                        width: root.compact-menu ? 12px : 14px; height: parent.height;
-                        text: root.item-icons[index]; color: parent.foreground;
-                        font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: root.compact-menu ? 10px : 11px;
-                        horizontal-alignment: center; vertical-alignment: center;
+                // Allow a diagonal path across a neighboring row into the flyout.
+                Timer {
+                    interval: 160ms;
+                    running: root.submenu-open && root.current-index != root.submenu-index;
+                    triggered => { root.hide-submenu(); }
+                }
+                if root.submenu-open: GalleryMenuPanel {
+                    x: menu.width + 4px; width: root.submenu-width;
+                    y: clamp(menu.submenu-center - self.rows-center, 0px, menu.height - self.height);
+                    compact-menu: root.compact-menu;
+                    items: root.submenu-items;
+                    destructive-index: root.submenu-destructive-index;
+                    current-index: root.submenu-current;
+                    hovered(index) => {
+                        root.current-index = root.submenu-index;
+                        root.submenu-current = index;
                     }
-                    Text {
-                        x: parent.has-icon ? (root.compact-menu ? 28px : 34px) : 10px;
-                        width: parent.width - self.x - 10px; height: parent.height;
-                        text: item.label; color: parent.foreground;
-                        font-size: root.compact-menu ? 11px : 12px; vertical-alignment: center;
-                    }
-                    item-touch := TouchArea {
-                        enabled: item.enabled || item.disabled-reason != "";
-                        mouse-cursor: item.enabled ? pointer : default;
-                        changed has-hover => { if self.has-hover { root.current-index = index; } }
-                        clicked => { root.choose(index); }
-                    }
-                    if item-touch.has-hover && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
-                        x: 0px;
-                        y: parent.y >= self.height + self.anchor-gap ? -self.height - self.anchor-gap : parent.height + self.anchor-gap;
-                        width-limit: parent.width;
-                        text: item.disabled-reason;
-                    }
+                    selected(index) => { root.choose-subitem(index); }
                 }
             }
         }

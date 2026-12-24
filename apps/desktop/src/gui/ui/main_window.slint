@@ -2335,25 +2335,39 @@ export component MainWindow inherits Window {
                                 text: GalleryStrings.texts[94];
                                 menu-width: connection.incoming ? (root.compact-language ? 116px : 156px) : (root.compact-language ? 142px : 250px);
                                 private property <[GalleryMenuItem]> incoming-actions: [
-                                    {label: GalleryStrings.texts[35], enabled: true},
-                                    {label: GalleryStrings.texts[95], enabled: true},
+                                    {label: GalleryStrings.texts[35], icon: FontAwesomeIcons.pen, enabled: true},
+                                    {label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true},
                                 ];
                                 private property <[GalleryMenuItem]> outgoing-actions: [
-                                    {label: GalleryStrings.texts[35], enabled: true},
-                                    {label: GalleryStrings.texts[30], enabled: true},
-                                    {label: GalleryStrings.texts[251], enabled: true},
-                                    {label: GalleryStrings.texts[252],
+                                    {label: GalleryStrings.texts[35], icon: FontAwesomeIcons.pen, enabled: true},
+                                    {label: GalleryStrings.texts[30], icon: FontAwesomeIcons.tags, enabled: true},
+                                    {label: GalleryStrings.texts[251], icon: FontAwesomeIcons.key, enabled: true},
+                                    {label: GalleryStrings.texts[252], icon: FontAwesomeIcons.lock,
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
-                                    {label: GalleryStrings.texts[313], enabled: true},
-                                    {label: GalleryStrings.texts[95], enabled: true},
+                                    {label: GalleryStrings.texts[313], icon: FontAwesomeIcons.power-off, enabled: true},
+                                    {label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
-                                item-icons: [FontAwesomeIcons.pen,
-                                    connection.incoming ? FontAwesomeIcons.trash-can : FontAwesomeIcons.tags,
-                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.signal, FontAwesomeIcons.trash-can];
                                 destructive-index: connection.incoming ? 1 : 5;
+                                private property <string> power-disabled-reason;
+                                submenu-index: connection.incoming ? -1 : 4;
+                                submenu-width: root.compact-language ? 116px : 178px;
+                                submenu-destructive-index: 2;
+                                submenu-items: [
+                                    {label: GalleryStrings.texts[294], icon-image: @image-url("icons/wake-on-lan.svg"),
+                                     icon-color: WorkbenchStyle.success, enabled: true},
+                                    {label: GalleryStrings.texts[314], icon: FontAwesomeIcons.rotate,
+                                     enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason},
+                                    {label: GalleryStrings.texts[315], icon: FontAwesomeIcons.power-off,
+                                     enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason},
+                                ];
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
+                                submenu-opening => { self.power-disabled-reason = WakeUi.power-disabled-reason(connection.remote-id); }
+                                submenu-selected(action) => {
+                                    WakeUi.choose-device-action(connection.remote-id,
+                                        action == 0 ? "wake" : action == 1 ? "reboot" : "shutdown");
+                                }
                                 selected(action) => {
                                     root.copy-feedback = CopyFeedback.idle;
                                     if action == 0 {
@@ -2369,8 +2383,6 @@ export component MainWindow inherits Window {
                                         root.edit-windows-lock = action == 3 && connection.platform == "windows";
                                         root.password-device-name = connection.display-name;
                                         root.password-device-id = connection.remote-id;
-                                    } else if action == 4 && !connection.incoming {
-                                        WakeUi.action("open", connection.remote-id);
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
                                     }
@@ -2452,7 +2464,7 @@ export component MainWindow inherits Window {
                         FlatSurface {
                             width: parent.width; height: root.recent-card-height;
                              border-radius: UiRadius.surface;
-                            outline-color: card-touch.has-hover || card-menu.menu-open ? UiSurface.hover : UiSurface.edge;
+                            outline-color: card-menu.menu-open ? UiSurface.focus : card-touch.has-hover ? UiSurface.hover : UiSurface.edge;
                             animate outline-color { duration: 120ms; }
                         }
                     }
