@@ -42,9 +42,6 @@ GuiRuntime::GuiRuntime()
             ScopedUserDesktopInputThread input_thread;
 #endif
             const auto result = ApplyRemoteInput(id, action);
-#ifdef _WIN32
-            input_thread.LogResult(InputOutcomeName(result));
-#endif
 #ifndef __OHOS__
             if (result == InputOutcome::applied &&
                 (action.focus_request || action.type == ControlType::display_id ||

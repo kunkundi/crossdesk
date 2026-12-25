@@ -66,6 +66,13 @@ std::optional<DWORD> ProcessIntegrity(HANDLE process) {
   return *GetSidSubAuthority(sid, count - 1);
 }
 
+std::optional<DWORD> HostIntegrity() {
+  // Retry a transient token failure on the next event or status sample.
+  static thread_local std::optional<DWORD> level;
+  if (!level) level = ProcessIntegrity(GetCurrentProcess());
+  return level;
+}
+
 struct IntegrityProbe {
   std::optional<DWORD> level;
   bool access_denied = false;
@@ -188,28 +195,30 @@ class UserDesktopInputWorker {
 
 }  // namespace
 
-void ScopedUserDesktopInputThread::SampleRoute(
-    const char* reason, bool local, bool service_available, WindowsInputKind kind,
-    bool motion) {
-  if (!current_) return;
+void WindowsInputRoute::LogResult(bool local, bool delivered) const {
+  if (!reason && local == UseLocal()) return;
   // A stream of moves should not suppress diagnostics for the next click.
   static thread_local ULONGLONG last_move = 0, last_pointer = 0, last_key = 0;
   const bool keyboard = kind == WindowsInputKind::keyboard;
+  const bool motion = kind == WindowsInputKind::mouse_move;
   auto& last = keyboard ? last_key : (motion ? last_move : last_pointer);
   const auto now = GetTickCount64();
   if (last && now - last < 2000) return;
   last = now;
   const char* name = keyboard ? "keyboard" : (motion ? "motion" : "pointer");
-  current_->reason_ = reason;
-  current_->kind_ = name;
-  current_->local_ = local;
-  current_->service_available_ = service_available;
+  LOG_INFO("Windows input: kind={}, reason={}, selected={}, final={}, "
+           "service_available={}, outcome={}",
+           name, reason ? reason : "input_retry", UseLocal() ? "local" : "service",
+           local ? "local" : "service", service_available,
+           delivered ? "applied" : "failed");
 }
 
-void ScopedUserDesktopInputThread::LogResult(const char* outcome) const {
-  if (!reason_) return;
-  LOG_INFO("Windows input: kind={}, reason={}, selected={}, service_available={}, outcome={}",
-           kind_, reason_, local_ ? "local" : "service", service_available_, outcome);
+DesktopInputResult LocalInputResult(UINT sent, size_t requested, DWORD error) {
+  // A text commit is a batch. Never replay a partially inserted batch.
+  if (sent == requested) return {true};
+  if (!sent && (IsDesktopTransitionInputError(error) || error == ERROR_GEN_FAILURE))
+    return {false, DesktopInputRetry::service};
+  return {};
 }
 
 std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display) {
@@ -227,7 +236,7 @@ std::optional<RECT> GetWindowsInputDisplayBounds(const DisplayInfo& display) {
 bool HasHigherIntegrityForegroundWindow() {
   DWORD pid = 0;
   if (!GetWindowThreadProcessId(GetForegroundWindow(), &pid) || !pid) return false;
-  static const auto self = ProcessIntegrity(GetCurrentProcess());
+  const auto self = HostIntegrity();
   const auto target = TargetIntegrity(pid, false).level;
   return self && target && *target > *self;
 }
@@ -241,85 +250,80 @@ bool ShouldLogWindowsInputFailure() {
   return true;
 }
 
-bool ShouldTryUserDesktopInput(bool consent, bool service_available,
-                               WindowsInputKind kind,
-                               const POINT* mouse_target) {
-  if (consent || !IsDefaultDesktopReceivingInput()) return false;
+WindowsInputRoute SelectWindowsInputRoute(bool consent, bool service_available,
+                                          WindowsInputKind kind,
+                                          const POINT* mouse_target) {
+  using Path = WindowsInputRoute::Path;
+  const auto route = [&](Path path, const char* reason = nullptr) {
+    return WindowsInputRoute{path, kind, service_available, reason};
+  };
+  if (consent || !IsDefaultDesktopReceivingInput()) return route(Path::service);
   static const bool is_system = IsLocalSystemProcess();
-  if (is_system) return true;
+  if (is_system) return route(Path::local);
 
-  // A menu can capture clicks outside its bounds. Re-sample ownership on
-  // every event, even if the foreground window and pointer haven't changed.
-  HWND foreground = GetForegroundWindow();
-  GUITHREADINFO gui{sizeof(GUITHREADINFO)};
-  bool have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
-  // GetGUIThreadInfo(0) follows the foreground queue. An activating window
-  // can change it between samples. Refresh once, before any input is sent.
-  const HWND current = GetForegroundWindow();
-  if (current != foreground) {
-    foreground = current;
-    gui = {sizeof(GUITHREADINFO)};
-    have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
-  }
-  if (!have_gui) gui = {};
-  const HWND hit = mouse_target ? WindowFromPhysicalPoint(*mouse_target) : nullptr;
-  // VMware's outer frame and guest surface can run at different levels.
-  if (service_available && (IsVMwareWindow(foreground) || IsVMwareWindow(hit)))
-    return false;
-
-  // A transient failure on the first event must not disable comparisons
-  // for the lifetime of the host.
-  static thread_local std::optional<DWORD> self;
-  if (!self) self = ProcessIntegrity(GetCurrentProcess());
-  const bool motion = kind == WindowsInputKind::mouse && !mouse_target;
+  const auto self = HostIntegrity();
+  const bool motion = kind == WindowsInputKind::mouse_move;
   const char* unknown = nullptr;
-  if (!foreground || !have_gui || (mouse_target && !hit)) unknown = "window_unknown";
-  const HWND recipient =
-      kind == WindowsInputKind::mouse ? gui.hwndCapture : gui.hwndFocus;
-  DWORD previous = 0;
-  for (HWND window : {foreground, gui.hwndMenuOwner, recipient, hit}) {
-    if (!window) continue;
-    DWORD pid = 0;
-    if (!GetWindowThreadProcessId(window, &pid) || !pid) {
-      unknown = "window_unknown";
-      continue;
-    }
-    if (pid == previous || pid == GetCurrentProcessId()) continue;
-    previous = pid;
-    const auto target = TargetIntegrity(pid, motion);
-    if (!target.level) {
-      // Even an elevated host can be denied a limited query on the foreground
-      // process. Local SendInput may then report success without moving the
-      // cursor. Recheck ownership before routing through the service path,
-      // which can start a registered service that is not running yet.
-      if (target.access_denied && window == foreground &&
-          GetForegroundWindow() == window) {
-        DWORD owner = 0;
-        if (GetWindowThreadProcessId(window, &owner) && owner == pid) {
-          ScopedUserDesktopInputThread::SampleRoute(
-              "foreground_access_denied", false, service_available, kind, motion);
-          return false;
-        }
+  // GetGUIThreadInfo follows the foreground queue, which can change even
+  // during OpenProcess. Discard the entire sample and retry at most once.
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    const HWND foreground = GetForegroundWindow();
+    GUITHREADINFO gui{sizeof(GUITHREADINFO)};
+    const bool have_gui = GetGUIThreadInfo(0, &gui) != FALSE;
+    if (!have_gui) gui = {};
+    const HWND hit = mouse_target ? WindowFromPhysicalPoint(*mouse_target) : nullptr;
+    // VMware's outer frame and guest surface can run at different levels.
+    const bool vmware = service_available &&
+                        (IsVMwareWindow(foreground) || IsVMwareWindow(hit));
+    unknown = !foreground || !have_gui || (mouse_target && !hit)
+                  ? "window_unknown" : nullptr;
+    const HWND recipient =
+        kind == WindowsInputKind::keyboard ? gui.hwndFocus : gui.hwndCapture;
+    DWORD foreground_pid = 0, previous = 0;
+    bool denied = false, higher = false;
+    // Menus and mouse capture can receive input outside their window bounds.
+    for (HWND window : {foreground, gui.hwndMenuOwner, recipient, hit}) {
+      if (!window || (window == foreground && foreground_pid)) continue;
+      DWORD pid = 0;
+      if (!GetWindowThreadProcessId(window, &pid) || !pid) {
+        unknown = "window_unknown";
+        continue;
       }
-      unknown = "target_integrity_unknown";
+      if (window == foreground) foreground_pid = pid;
+      if (pid == previous || pid == GetCurrentProcessId()) continue;
+      previous = pid;
+      const auto target = TargetIntegrity(pid, motion);
+      if (!target.level) {
+        if (window == foreground && target.access_denied) denied = true;
+        unknown = "target_integrity_unknown";
+      } else if (self && *target.level > *self) {
+        higher = true;
+        break;
+      }
+    }
+
+    DWORD owner = 0;
+    if (GetForegroundWindow() != foreground ||
+        (foreground && (!GetWindowThreadProcessId(foreground, &owner) ||
+                        !owner || owner != foreground_pid))) {
+      unknown = "foreground_changed";
       continue;
     }
-    if (!self || *target.level <= *self) continue;
-    // A hotkey can activate an elevated window before its key-up. Local
-    // SendInput may report success and silently lose the release. Let the
-    // service path handle startup, including when the service was not running.
-    ScopedUserDesktopInputThread::SampleRoute(
-        "higher_integrity", false, service_available, kind, motion);
-    return false;
+    if (vmware) return route(Path::service);
+    if (higher) return route(Path::service, "higher_integrity");
+    // A denied query alone doesn't establish higher integrity. Prefer the
+    // service, including startup, but allow a pre-write connection failure
+    // to fall back on the ordinary desktop if no recipient requires it.
+    if (denied) return route(Path::prefer_service, "foreground_access_denied");
+    if (!self) unknown = "host_integrity_unknown";
+    if (!unknown) return route(Path::local);
+    break;
   }
-  if (!self) unknown = "host_integrity_unknown";
-  if (!unknown) return true;
-  // During focus transitions or for inaccessible processes retain the
-  // previous desktop policy. Missing information alone isn't a new grant.
+
+  // Keep the existing desktop policy for other failures and unstable focus.
   static const bool elevated = IsAdministratorProcess();
   const bool local = PreferUserDesktopInput(true, false, service_available, elevated);
-  ScopedUserDesktopInputThread::SampleRoute(unknown, local, service_available, kind, motion);
-  return local;
+  return route(local ? Path::local : Path::service, unknown);
 }
 
 UINT SendInputOnUserDesktop(const INPUT& input) {

@@ -44,34 +44,49 @@ inline bool IsCurrentDesktopSample(uint64_t sample_started, uint64_t event_tick,
          (!lock_known || session_locked == sample_locked);
 }
 
+// A retry is allowed only when the first path rejected the input before
+// injection. In particular, a failed pipe read or write is ambiguous.
+enum class DesktopInputRetry { none, on_change, service, local, service_unreachable };
+
 struct DesktopInputResult {
   bool delivered = false;
-  // True only when the path explicitly refused the input before injection.
-  // A pipe timeout may have happened after a click/key was applied: never
-  // replay it.
-  bool not_injected = false;
-  // The ordinary desktop injector rejected its single input event (for
-  // example UIPI). The authorized service can retry even on the same desktop.
-  bool retry_with_service = false;
+  DesktopInputRetry retry = DesktopInputRetry::none;
+
+  static DesktopInputResult ServiceFailure(const std::string& error) {
+    if (error == "pipe_unavailable" || error == "pipe_connect_failed")
+      return {false, DesktopInputRetry::service_unreachable};
+    if (IsDesktopInputSetupPending(error))
+      return {false, DesktopInputRetry::on_change};
+    return {};
+  }
 };
 
-template <typename ProbeUserDesktop, typename SendUser, typename SendSecure>
-bool DispatchDesktopInput(ProbeUserDesktop probe_user, SendUser send_user,
+template <typename ProbeRoute, typename SendUser, typename SendSecure>
+bool DispatchDesktopInput(ProbeRoute probe, SendUser send_user,
                           SendSecure send_secure) {
-  const bool user = probe_user();
-  const auto result = user ? send_user() : send_secure();
-  if (result.delivered) return true;
-  if (!result.not_injected) return false;
-  if (user && result.retry_with_service) {
-    // Do not replay a failed/ambiguous service request through another path.
-    return send_secure().delivered;
+  const auto route = probe();
+  bool local = route.UseLocal();
+  auto result = local ? send_user() : send_secure();
+  if (!result.delivered) {
+    using Retry = DesktopInputRetry;
+    bool retry = (local && result.retry == Retry::service) ||
+                 (!local && result.retry == Retry::local);
+    if (result.retry == Retry::on_change) {
+      retry = probe().UseLocal() != local;
+    } else if (!local && result.retry == Retry::service_unreachable &&
+               route.AllowsLocalFallback()) {
+      // A portable install may have no service. Recheck the desktop and
+      // recipients after startup failed before allowing local injection.
+      retry = probe().AllowsLocalFallback();
+    }
+    // At most one synchronous retry, never a second attempt on the same path.
+    if (retry) {
+      local = !local;
+      result = local ? send_user() : send_secure();
+    }
   }
-  const bool current_user = probe_user();
-  if (current_user == user) return false;
-  // Handle a switch between the probe and injection exactly once. Ordering is
-  // synchronous, so button/key releases cannot overtake their corresponding
-  // downs.
-  return (current_user ? send_user() : send_secure()).delivered;
+  route.LogResult(local, result.delivered);
+  return result.delivered;
 }
 
 }  // namespace crossdesk
