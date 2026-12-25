@@ -310,10 +310,12 @@ Choose **Save** to apply the changes immediately. CrossDesk remembers them for e
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux hosts require X11 capture and a RandR-capable display server. Resolution changes are unavailable on Wayland, XWayland, and displays with custom scaling or panning. Fixed choices come from the monitor or virtual display server.
 
-In the desktop app, open **Video settings** and drag the **DPI** slider below **Resolution** to the right to enlarge text and controls on the remote desktop. Release to apply the change. The slider appears when the selected display offers multiple scaling levels. CrossDesk tries to restore the original scale when the last controller disconnects.
+In the desktop app, open **Video settings** and drag the **DPI** slider below **Resolution** to the right to enlarge text and controls on the remote desktop. Release to apply the change. The slider appears when the selected display offers multiple scaling levels.
+
+The desktop controller remembers each confirmed DPI setting by remote device and monitor. It keeps separate settings for a temporary virtual display and its physical monitor. When you reconnect or switch to that display, CrossDesk reapplies the saved level if it is still supported. Automatic changes pause in view-only mode, while the remote desktop is locked, or while another controller is connected. CrossDesk tries to restore the original scale when the last controller disconnects.
 
 - **Windows** uses the selected monitor’s scaling levels and keeps the resolution unchanged.
-- **macOS** uses display modes with the same aspect ratio. A higher DPI reduces the logical desktop size and changes the resolution shown in the menu.
+- **macOS** uses display modes with the same aspect ratio. A higher DPI reduces the logical desktop size and changes the resolution shown in the menu. If you later select a fixed resolution, that display mode takes precedence.
 - **Linux** supports single-monitor desktops. CrossDesk uses GNOME scaling levels when available on X11 and Wayland. Wayland requires a GNOME logical layout that matches the shared screen. The DPI slider can appear on its own when resolution controls are unavailable. Xfce on X11 uses its settings service to adjust font DPI. Other compatible X11 environments use Xft font DPI. You may need to reopen some apps to see the change.
 
 <p align="center">

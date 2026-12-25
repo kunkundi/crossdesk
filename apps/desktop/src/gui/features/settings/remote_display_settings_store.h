@@ -32,6 +32,8 @@ public:
   bool RememberResolution(const std::string &device,
                           const DisplayResolutionPreference &preference,
                           bool follow_controller = false);
+  int GetScale(const std::string &device, const DisplayResolutionInfo &display) const;
+  bool RememberScale(const std::string &device, const DisplayResolutionInfo &display);
 
   std::optional<VideoSettings> GetVideoSettings(const std::string &device) const;
   bool RememberVideoSettings(const std::string &device, const VideoSettings &settings);
@@ -44,6 +46,7 @@ private:
   mutable std::mutex mutex_;
   std::filesystem::path path_;
   std::map<std::string, std::vector<DisplayResolutionPreference>> fixed_resolutions_;
+  std::map<std::string, std::map<std::string, int>> scales_;
   std::map<std::string, VideoSettings> video_;
   std::map<std::string, ToolbarPreferences> toolbars_;
 };

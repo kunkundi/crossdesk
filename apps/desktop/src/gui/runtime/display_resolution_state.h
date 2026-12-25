@@ -43,6 +43,9 @@ struct DisplayResolutionState {
     uint64_t last_seen = 0;
     std::optional<bool> follow_enabled;
     bool save_failed = false;
+    bool scale_save_failed = false;
+    bool scale_checked = false;
+    bool restoring_scale = false;
     DisplayResolutionChange requested;
     bool pending = false;
     bool failed = false;
@@ -97,6 +100,11 @@ struct DisplayResolutionState {
     void Update(const DisplayResolutionInfo &actual, const DisplayResolutionInfo *previous,
                 bool moved, uint64_t now) {
       Expire(now);
+      // Check once on attachment, not on every host poll. A local scale
+      // change during a session must not trigger a tug of war.
+      if (!previous || moved || previous->virtual_follow != actual.virtual_follow ||
+          (!pending && previous->scale_percentages != actual.scale_percentages))
+        scale_checked = false;
       if (!previous || moved || previous->virtual_follow != actual.virtual_follow ||
           (!pending && previous->desktop_scale != actual.desktop_scale))
         follow_scale.reset();
@@ -196,6 +204,10 @@ struct DisplayResolutionState {
     desktop_available = available;
     if (!available) return;
     for (auto &[_, display] : displays) {
+      if (display.restoring_scale && (display.pending || display.failed)) {
+        display.pending = display.failed = display.scale_checked = false;
+        display.restoring_scale = false;
+      }
       // A Windows host can reject a switch while locked without changing
       // its supported modes. Re-arm only interrupted automatic requests.
       if (display.automatic && (display.pending || display.failed)) {
@@ -233,14 +245,18 @@ struct DisplayResolutionState {
     return true;
   }
 
-  bool BeginScale(const DisplayResolutionInfo &info, int percent, uint64_t now) {
-    if (!IsCurrent(info) || !desktop_available ||
-        !info.SupportsScale(percent) || info.ScalePercent() == percent) return false;
+  bool BeginScale(const DisplayResolutionInfo &info, int percent, uint64_t now,
+                  bool restoring = false) {
+    if (!IsCurrent(info) || !desktop_available) return false;
     auto &display = StateFor(info);
-    if (display.pending) return false;
+    if (display.pending || (restoring && display.scale_checked)) return false;
+    if (restoring) display.scale_checked = true;
+    if (!info.SupportsScale(percent) || info.ScalePercent() == percent) return false;
     if (display.follow_enabled.value_or(false) && !display.follow_scale)
       display.follow_scale = info.desktop_scale;
     auto &request = StartRequest(info, now, false);
+    display.scale_checked = true;
+    display.restoring_scale = restoring;
     request.virtual_follow = info.virtual_follow;
     request.scale_percent = percent;
     return true;
@@ -400,6 +416,7 @@ struct DisplayResolutionState {
       // Only the requested native display belongs to this transaction.
       for (auto &[_, info] : slots) {
         if (info.display_key != response.display_key) continue;
+        if (info.virtual_follow != found->virtual_follow) display->scale_checked = false;
         info.current = found->current;
         info.pixel_size = found->pixel_size;
         info.desktop_scale = found->desktop_scale;
@@ -427,6 +444,8 @@ struct DisplayResolutionState {
     display->pending = false;
     if (display->follow) display->follow->retry_at.reset();
     display->failed = !matched || (!display->automatic && !response.accepted);
+    // A viewport resize can recreate the virtual output under the same key.
+    if (matched && response.virtual_follow) display->scale_checked = false;
     if (display->failed || display->automatic) return std::nullopt;
     return found->CurrentPreference();
   }
@@ -444,6 +463,7 @@ private:
     display.requested = {info.display_id, info.display_key, {}, next_request_id};
     if (display.follow) display.follow->retry_at.reset();
     display.automatic = automatic;
+    display.restoring_scale = false;
     display.pending = true;
     display.failed = false;
     display.request_tick = now;

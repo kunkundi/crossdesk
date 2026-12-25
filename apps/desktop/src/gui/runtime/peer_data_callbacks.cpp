@@ -362,7 +362,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       std::lock_guard lock(props->display_resolution_mutex_);
       auto& state = props->display_resolution_;
       const auto& change = remote_action.resolution_change;
-      const auto* display = state.RequestedDisplay(change);
+      auto* display = state.RequestedDisplay(change);
       if (!display) {
         LOG_WARN("Display resolution: ignoring stale reply request={} slot={}",
                  change.request_id, change.display_id);
@@ -370,6 +370,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
       }
       const auto confirmed = state.Complete(change, remote_action.display_resolutions, SDL_GetTicks());
       const auto* actual = FindResolutionDisplay(remote_action.display_resolutions, change);
+      if (change.scale_percent && actual && !display->failed && !display->restoring_scale) {
+        display->scale_save_failed = !runtime->remote_display_settings_.RememberScale(
+            props->device_preference_key_, *actual);
+        if (display->scale_save_failed) LOG_WARN("Could not save remote display scale");
+      }
       LOG_INFO("Display resolution: reply request={} slot={} requested={}x{} accepted={} "
                "present={} current={}x{} pending={}", change.request_id, change.display_id,
                change.resolution.width, change.resolution.height, change.accepted, actual != nullptr,

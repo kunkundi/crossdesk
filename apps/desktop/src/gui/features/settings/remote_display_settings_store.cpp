@@ -4,6 +4,7 @@
 #include <fstream>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 
 #include <display_resolution_preferences.h>
 
@@ -18,6 +19,32 @@ constexpr std::uintmax_t kMaxStoreBytes = 8 * 1024 * 1024;
 // override it. Older clients may rewrite both "devices" and .follow.json.
 std::filesystem::path FixedResolutionPath(std::filesystem::path path) {
   return path.replace_extension(".fixed.json");
+}
+
+// A temporary viewport borrows the physical monitor's wire identity. Never
+// replay its zoom on the physical desktop. PipeWire node IDs are session-only.
+std::string ScaleKey(std::string key, bool virtual_follow) {
+  constexpr std::string_view mutter = "mutter|";
+  if (key.starts_with(mutter)) {
+    const auto stream = key.find('|', mutter.size());
+    if (stream != std::string::npos) key.resize(stream);
+  }
+  return (virtual_follow ? "viewport/" : "display/") + key;
+}
+
+constexpr size_t kMaxScales = 2 * kMaxResolutionDisplays;
+constexpr size_t kMaxScaleKeyBytes = 1024 + std::string_view("viewport/").size();
+
+std::map<std::string, int> ReadScales(const Json &values) {
+  std::map<std::string, int> scales;
+  if (!values.is_object()) return scales;
+  for (const auto &[key, value] : values.items()) {
+    if (key.empty() || key.size() > kMaxScaleKeyBytes || key.find('\0') != std::string::npos ||
+        !value.is_number_integer() || value < 100 || value > 500) continue;
+    scales.emplace(key, value.get<int>());
+    if (scales.size() == kMaxScales) break;
+  }
+  return scales;
 }
 
 Json ReadStore(const std::filesystem::path &path) {
@@ -66,6 +93,7 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
   std::lock_guard lock(mutex_);
   path_ = path;
   fixed_resolutions_.clear();
+  scales_.clear();
   video_.clear();
   toolbars_.clear();
   bool loaded = true;
@@ -75,6 +103,13 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
       std::vector<DisplayResolutionPreference> modes;
       if (!device.empty() && ReadDisplayResolutionPreferences(values, modes) && !modes.empty())
         fixed_resolutions_.emplace(device, std::move(modes));
+    }
+    const auto scales = fixed.find("scales");
+    if (scales != fixed.end() && scales->is_object()) {
+      for (const auto &[device, values] : scales->items()) {
+        auto steps = ReadScales(values);
+        if (!device.empty() && !steps.empty()) scales_.emplace(device, std::move(steps));
+      }
     }
   } catch (const std::exception &) {
     // A damaged resolution file must not discard video or toolbar settings.
@@ -153,10 +188,57 @@ bool RemoteDisplaySettingsStore::RememberResolution(
       if (fixed.size() >= kMaxResolutionDisplays) fixed.erase(fixed.begin());
       fixed.push_back(preference);
     }
-    if (ReplaceDevice(store, device, DisplayResolutionPreferencesJson(fixed)))
-      WriteStore(path, store);
+    bool changed = ReplaceDevice(store, device, DisplayResolutionPreferencesJson(fixed));
+    // macOS implements DPI and resolution with the same display mode. A
+    // later explicit fixed mode already captures its exact Retina backing.
+    std::string superseded_scale;
+    if (!follow_controller && preference.pixel_size) {
+      superseded_scale = ScaleKey(preference.display_key, false);
+      auto scales = store.find("scales");
+      if (scales != store.end() && scales->contains(device) && scales->at(device).is_object() &&
+          scales->at(device).erase(superseded_scale)) changed = true;
+    }
+    if (changed) WriteStore(path, store);
+    if (!superseded_scale.empty()) {
+      if (auto it = scales_.find(device); it != scales_.end()) it->second.erase(superseded_scale);
+    }
     if (fixed.empty()) fixed_resolutions_.erase(device);
     else fixed_resolutions_[device] = std::move(fixed);
+    return true;
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
+int RemoteDisplaySettingsStore::GetScale(
+    const std::string &device, const DisplayResolutionInfo &display) const {
+  std::lock_guard lock(mutex_);
+  const auto found = scales_.find(device);
+  if (found == scales_.end()) return 0;
+  const auto it = found->second.find(ScaleKey(display.display_key, display.virtual_follow));
+  return it == found->second.end() ? 0 : it->second;
+}
+
+bool RemoteDisplaySettingsStore::RememberScale(
+    const std::string &device, const DisplayResolutionInfo &display) {
+  const int percent = display.ScalePercent();
+  if (device.empty() || !ValidDisplayResolutionPreference(display.CurrentPreference()) ||
+      percent < 100 || percent > 500 || !display.SupportsScale(percent)) return false;
+  std::lock_guard lock(mutex_);
+  if (path_.empty()) return false;
+  try {
+    const auto path = FixedResolutionPath(path_);
+    auto store = ReadStore(path);
+    auto &values = store["scales"][device];
+    auto scales = ReadScales(values);
+    const auto key = ScaleKey(display.display_key, display.virtual_follow);
+    if (scales.size() >= kMaxScales && !scales.contains(key)) scales.erase(scales.begin());
+    scales[key] = percent;
+    if (values != scales) {
+      values = scales;
+      WriteStore(path, store);
+    }
+    scales_[device] = std::move(scales);
     return true;
   } catch (const std::exception &) {
     return false;
