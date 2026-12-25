@@ -248,11 +248,14 @@ void GuiApplication::TickServerSwitch() {
   const bool timeout = std::chrono::steady_clock::now() >= change.deadline;
 #ifdef _WIN32
   if (managed_host_frontend_) {
+    // First-time autostart queues the settings before the host channel exists.
+    // Wait for the host to acknowledge them within the original switch deadline.
+    if (!timeout && !change.sent && !pending_local_config_.is_null()) return;
     if (timeout || !local_host_ || !local_host_->Connected()) {
       if (change.sent) SendLocalHostCommand({{"op", "cancel_switch"}, {"request", change.request}});
       return FinishServerSwitch(SwitchState::Failed);
     }
-    if (!change.sent && pending_local_config_.is_null()) {
+    if (!change.sent) {
       if (current.Key() != change.from || ServerBusy()) return FinishServerSwitch(SwitchState::Busy);
       change.sent = SendLocalHostCommand({{"op", "switch_server"},
                                           {"request", change.request},
