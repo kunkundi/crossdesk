@@ -1914,7 +1914,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             cancelDisplayResolutionTimeout();
             session.displayResolution(request);
             displayResolutionTimeout = () -> displayResolutionFailed(request.id);
-            mainHandler.postDelayed(displayResolutionTimeout, request.virtualFollow ? 30000 : 10000);
+            mainHandler.postDelayed(displayResolutionTimeout,
+                    request.virtualFollow || request.fixedOnVirtualDisplay ? 30000 : 10000);
         }
         if (controls != null) controls.displayResolutions(displayResolutions, selectedDisplay);
     }

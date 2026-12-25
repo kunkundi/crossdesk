@@ -88,6 +88,7 @@ export class RemoteDisplayResolutions {
   private lastKey: string = '';
   private lastSize?: ResolutionMode;
   private automatic: boolean = false;
+  fixedOnVirtualDisplay: boolean = false;
   private fallback: boolean = false;
   private canRetryResize: boolean = false;
   // Retry a dropped virtual desktop once, without repeating first activation.
@@ -118,6 +119,7 @@ export class RemoteDisplayResolutions {
       height: mode.height, request_id: this.lastId, accepted: false,
       virtual_follow: virtual, viewport_scale: match?.viewport_scale ?? 0 };
     this.pending = true; this.failed = false; this.automatic = match !== undefined; this.fallback = false;
+    this.fixedOnVirtualDisplay = !this.automatic && display.virtual_follow === true && display.supports_virtual_follow === true;
     if (!this.automatic) this.canRetryResize = false;
     return this.requested;
   }
@@ -168,6 +170,13 @@ export class RemoteDisplayResolutions {
       this.expire(request.request_id);
     }
   }
+  confirms(request: ResolutionRequest, display: ResolutionDisplay): boolean {
+    if (display.display_id !== request.display_id || display.display_key !== request.display_key ||
+        !sameMode(display, request)) return false;
+    if ((display.virtual_follow ?? false) === (request.virtual_follow ?? false)) return true;
+    return this.fixedOnVirtualDisplay && display.virtual_follow === true && display.supports_virtual_follow === true &&
+      display.modes.some((m: ResolutionMode) => sameMode(m, request));
+  }
   receive(response: ResolutionRequest, displays: ResolutionDisplay[]): ResolutionPreference | undefined {
     const request = this.requested;
     if (!request || !response || response.request_id !== request.request_id || response.display_id !== request.display_id ||
@@ -175,9 +184,7 @@ export class RemoteDisplayResolutions {
         (response.virtual_follow ?? false) !== request.virtual_follow || (response.viewport_scale ?? 0) !== request.viewport_scale ||
         typeof response.accepted !== 'boolean' || !this.valid(displays)) return undefined;
     this.displays = displays; this.pending = false; this.requested = undefined;
-    const confirmed = displays.find((d: ResolutionDisplay) =>
-      d.display_id === response.display_id && d.display_key === response.display_key &&
-        (d.virtual_follow ?? false) === request.virtual_follow && sameMode(d, response));
+    const confirmed = displays.find((d: ResolutionDisplay) => this.confirms(request, d));
     this.failed = !response.accepted || !confirmed;
     this.fallback = this.failed && request.virtual_follow === true;
     if (!this.failed && !this.automatic && confirmed) {

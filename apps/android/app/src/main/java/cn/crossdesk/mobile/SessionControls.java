@@ -397,9 +397,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
                 resizeRequest = value.requested;
             }
         } else if (resizeRequest != null) {
-            if (value.failed || resizeRequest.displayId != display || current == null ||
-                    !current.key.equals(resizeRequest.displayKey) || !current.current.same(resizeRequest.mode) ||
-                    current.virtualFollow != resizeRequest.virtualFollow) {
+            if (value.failed || !resizeRequest.confirms(current)) {
                 clearResizeNotice();
             } else if (resizeAfterFrame < 0 && gameSession != null) {
                 resizeAfterFrame = gameSession.submittedFrameId();

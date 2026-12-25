@@ -1909,8 +1909,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func syncResizeNotice() {
         guard let request = resizeNotice, !displayResolutions.pending else { return }
         guard !displayResolutions.failed, let display = displayResolutions.display(selectedDisplay),
-              display.display_key == request.display_key, display.current == request.resolution,
-              (display.virtual_follow ?? false) == (request.virtual_follow ?? false) else {
+              displayResolutions.confirms(request, on: display) else {
             clearResizeNotice()
             return
         }
@@ -1941,8 +1940,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         bridge.sendDisplayResolution(displayID: request.display_id, displayKey: request.display_key,
                                      width: request.width, height: request.height, requestID: request.request_id,
                                      virtualFollow: request.virtual_follow ?? false, viewportScale: request.viewport_scale ?? 0)
+        let mayRebuild = request.virtual_follow == true || displayResolutions.fixedOnVirtualDisplay
         displayResolutionTimeoutTask = Task { @MainActor [weak self] in
-            let timeout: UInt64 = request.virtual_follow == true ? 30_000_000_000 : 10_000_000_000
+            let timeout: UInt64 = mayRebuild ? 30_000_000_000 : 10_000_000_000
             do { try await Task.sleep(nanoseconds: timeout) } catch { return }
             self?.displayResolutions.expire(requestID: request.request_id)
             self?.syncResizeNotice()

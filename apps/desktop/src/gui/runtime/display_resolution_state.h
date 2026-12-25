@@ -49,6 +49,7 @@ struct DisplayResolutionState {
     bool pending = false;
     bool failed = false;
     bool automatic = false;
+    bool fixed_on_virtual_display = false;
     uint64_t request_tick = 0;
     std::optional<FollowTarget> follow;
     bool ShowFailure() const { return failed && !(follow && follow->retry_at); }
@@ -83,7 +84,8 @@ struct DisplayResolutionState {
     }
 
     bool Expire(uint64_t now) {
-      if (!pending || now - request_tick < (automatic && requested.virtual_follow ? 30000 : 10000))
+      const bool may_rebuild = (automatic && requested.virtual_follow) || fixed_on_virtual_display;
+      if (!pending || now - request_tick < (may_rebuild ? 30000 : 10000))
         return false;
       RetryableFailure(now);
       return true;
@@ -231,6 +233,7 @@ struct DisplayResolutionState {
       return false;
     }
     auto &request = StartRequest(info, now, automatic);
+    display.fixed_on_virtual_display = !automatic && info.virtual_follow && info.supports_virtual_follow;
     request.resolution = mode;
     request.virtual_follow = virtual_follow;
     request.viewport_scale = viewport_scale;
@@ -304,8 +307,12 @@ struct DisplayResolutionState {
     auto *display = RequestedDisplay(response);
     if (!display) return std::nullopt;
     const auto *found = FindResolutionDisplay(actual, response);
-    const bool needs_capture = response.virtual_follow || response.viewport_scale;
-    const bool matched = found && found->virtual_follow == response.virtual_follow &&
+    // Windows can apply a fixed mode to the existing VDD while privacy keeps
+    // the physical panel off. Only a verified reply can confirm that choice.
+    const bool kept_virtual = display->fixed_on_virtual_display && found && found->virtual_follow &&
+                              found->supports_virtual_follow && SupportsDisplayResolution(*found, response);
+    const bool needs_capture = response.virtual_follow || response.viewport_scale || kept_virtual;
+    const bool matched = found && (found->virtual_follow == response.virtual_follow || kept_virtual) &&
         (response.scale_percent ? found->SupportsScale(response.scale_percent) &&
                                   found->ScalePercent() == response.scale_percent
                                 : (!needs_capture || response.accepted) && found->current == response.resolution);
@@ -343,7 +350,7 @@ struct DisplayResolutionState {
     if (display->follow) display->follow->retry_at.reset();
     display->failed = !matched || (!display->automatic && !response.accepted);
     // A viewport resize can recreate the virtual output under the same key.
-    if (matched && response.virtual_follow) display->scale_checked = false;
+    if (matched && found->virtual_follow) display->scale_checked = false;
     if (display->failed || display->automatic) return std::nullopt;
     return found->CurrentPreference();
   }
@@ -361,6 +368,7 @@ private:
     display.requested = {info.display_id, info.display_key, {}, next_request_id};
     if (display.follow) display.follow->retry_at.reset();
     display.automatic = automatic;
+    display.fixed_on_virtual_display = false;
     display.restoring_scale = false;
     display.pending = true;
     display.failed = false;

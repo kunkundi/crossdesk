@@ -47,11 +47,17 @@ final class RemoteDisplayResolutions {
         final String displayKey;
         final Mode mode;
         final long id;
-        final boolean automatic,virtualFollow;
+        final boolean automatic,virtualFollow,fixedOnVirtualDisplay;
         final int viewportScale;
         Request(Display display,Mode mode,long id,boolean automatic,boolean virtualFollow,int viewportScale){
             this.displayId=display.id;this.displayKey=display.key;this.mode=mode;this.id=id;
             this.automatic=automatic;this.virtualFollow=virtualFollow;this.viewportScale=viewportScale;
+            fixedOnVirtualDisplay=!automatic&&display.virtualFollow&&display.snapshot.optBoolean("supports_virtual_follow");
+        }
+        boolean confirms(Display display){
+            return display!=null&&display.id==displayId&&display.key.equals(displayKey)&&display.current.same(mode)
+                    &&(display.virtualFollow==virtualFollow||(fixedOnVirtualDisplay&&display.virtualFollow
+                    &&display.snapshot.optBoolean("supports_virtual_follow")&&display.supports(mode)));
         }
         boolean matches(JSONObject value)throws Exception{
             return integer(value,"request_id",1,0xffffffffL)==id&&integer(value,"display_id",0,31)==displayId
@@ -140,8 +146,7 @@ final class RemoteDisplayResolutions {
             displays=actual;
             if(response!=null){
                 Display display=display(requested.displayId);pending=false;
-                failed=!response.getBoolean("accepted")||display==null||!display.key.equals(requested.displayKey)
-                        ||!display.current.same(requested.mode)||display.virtualFollow!=requested.virtualFollow;
+                failed=!response.getBoolean("accepted")||!requested.confirms(display);
                 fallback=failed&&requested.virtualFollow;
                 if(!failed&&!requested.automatic){select(display,false);return display;}
                 requested=null;

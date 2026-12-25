@@ -909,9 +909,7 @@ export class MobileController {
   private syncResizeNotice(display?: ResolutionDisplay): void {
     const request = this.resizeRequest;
     if (!request || this.resolutions.pending) return;
-    if (this.resolutions.failed || !display || display.display_id !== request.display_id ||
-        display.display_key !== request.display_key || display.width !== request.width || display.height !== request.height ||
-        (display.virtual_follow ?? false) !== (request.virtual_follow ?? false)) {
+    if (this.resolutions.failed || !display || !this.resolutions.confirms(request, display)) {
       this.clearResizeNotice();
     } else if (this.resizeTimeout < 0) {
       this.resizeTimeout = setTimeout(() => this.clearResizeNotice(), 5000);
@@ -928,7 +926,7 @@ export class MobileController {
     if (this.resolutionTimeout >= 0) clearTimeout(this.resolutionTimeout);
     this.resolutionTimeout = setTimeout(() => {
       this.resolutions.expire(request.request_id); this.syncResolutions();
-    }, request.virtual_follow ? 30000 : 10000);
+    }, request.virtual_follow || this.resolutions.fixedOnVirtualDisplay ? 30000 : 10000);
     this.syncResolutions();
   }
   private resetResolutions(): void {

@@ -214,6 +214,7 @@ struct RemoteDisplayResolutionState {
     private var lastKey = ""
     private var lastSize: RemoteDisplayResolution?
     private var automatic = false
+    private(set) var fixedOnVirtualDisplay = false
     private var fallback = false
     private var canRetryResize = false
     private var lastID: UInt32 = 0
@@ -222,6 +223,13 @@ struct RemoteDisplayResolutionState {
 
     func display(_ id: Int) -> RemoteDisplayResolutionInfo? {
         displays.first { $0.display_id == id }
+    }
+    func confirms(_ request: RemoteDisplayResolutionRequest, on display: RemoteDisplayResolutionInfo) -> Bool {
+        guard display.display_id == request.display_id, display.display_key == request.display_key,
+              display.current == request.resolution else { return false }
+        if (display.virtual_follow ?? false) == (request.virtual_follow ?? false) { return true }
+        return fixedOnVirtualDisplay && display.virtual_follow == true && display.supports_virtual_follow == true &&
+            display.modes.contains(request.resolution)
     }
     // Replacing a live virtual display can briefly restore the physical
     // desktop, even after a successful reply. Retry once per stable size.
@@ -260,6 +268,7 @@ struct RemoteDisplayResolutionState {
             request_id: lastID, virtual_follow: virtual, viewport_scale: match?.viewport_scale)
         requested = request; pending = true; failed = false
         automatic = match != nil
+        fixedOnVirtualDisplay = !automatic && display.virtual_follow == true && display.supports_virtual_follow == true
         if !automatic { canRetryResize = false }
         fallback = false
         return request
@@ -316,10 +325,7 @@ struct RemoteDisplayResolutionState {
         displays = actual
         if message.type == 16, let response = message.display_resolution {
             pending = false
-            let confirmed = actual.first {
-                $0.display_id == response.display_id && $0.display_key == response.display_key &&
-                    $0.current == response.resolution && ($0.virtual_follow ?? false) == (response.virtual_follow ?? false)
-            }
+            let confirmed = actual.first { confirms(response, on: $0) }
             failed = !response.accepted || confirmed == nil
             fallback = failed && response.virtual_follow == true
             if !failed, !automatic, let confirmed { return select(confirmed, follow: false) }
