@@ -73,7 +73,7 @@ bool Grow(RandrSession& s, const ScreenSize& wanted) {
 }
 }  // namespace
 
-bool Layout::Save(RROutput source, const std::string& key) {
+bool Layout::Save(RROutput source, const std::string& key, bool extend) {
   RandrSession s(RandrAccess::Read);
   if (!s.resources || ScreenCount(s.display) != 1 || !HasOutput(s, source) ||
       !SingleLayout(s, source)) return false;
@@ -87,6 +87,7 @@ bool Layout::Save(RROutput source, const std::string& key) {
   if (!mode || int(mode->width) != screen_.width || int(mode->height) != screen_.height ||
       (primary_ && primary_ != source) || s.trap->SyncAndGetError()) return false;
   source_ = source;
+  extend_ = extend;
   return true;
 }
 
@@ -179,6 +180,17 @@ void Layout::Prune(RandrSession& s, RRMode keep) {
   }), created_.end());
 }
 
+bool Layout::PanelUnchanged(const RandrSession& s) const {
+  if (!HasOutput(s, source_)) return false;
+  const auto panel = s.GetOutput(source_);
+  if (!panel || panel->crtc != original_.crtc || panel->connection != RR_Connected ||
+      source_key_ != std::string(DisplayString(s.display)) + "|" + s.OutputKey(source_, *panel))
+    return false;
+  const auto crtc = s.GetCrtc(panel->crtc);
+  return crtc && crtc->mode == original_.mode && !crtc->x && !crtc->y &&
+         crtc->rotation == original_.rotation && s.SimpleGeometry(panel->crtc);
+}
+
 bool Layout::ApplyOnce(Timing timing) {
   failure_ = "virtual output, source identity or layout changed";
   RandrSession s(RandrAccess::Change);
@@ -199,7 +211,13 @@ bool Layout::ApplyOnce(Timing timing) {
   virtual_crtc_ = next.crtc;
   next.outputs = {output_};
   next.mode = FindOrCreate(s, timing);
-  const auto wanted = Scaled(screen_, timing.size.width, timing.size.height);
+  if (extend_) {
+    // An extra tab must never take over or disable the physical output.
+    if (!PanelUnchanged(s)) return false;
+    next.x = screen_.width;
+  }
+  const auto wanted = Scaled(screen_, next.x + timing.size.width,
+      extend_ ? std::max(screen_.height, timing.size.height) : timing.size.height);
   // Bring up the replacement first. Never turn off the panel when creation,
   // PRIME sharing, or programming the virtual CRTC failed.
   failure_ = "cannot add virtual mode or grow framebuffer";
@@ -207,26 +225,30 @@ bool Layout::ApplyOnce(Timing timing) {
   failure_ = "virtual CRTC mode or transform rejected";
   if (!SetUnscaled(s, next)) return false;
   failure_ = "cannot disable physical CRTC";
-  if (!Disable(s, source_)) return false;
+  if (!extend_ && !Disable(s, source_)) return false;
   failure_ = "cannot resize virtual framebuffer";
   if (!SetScreen(s, wanted)) return false;
   failure_ = "desktop manager replaced virtual layout";
-  XRRSetOutputPrimary(s.display, s.root, output_);
+  XRRSetOutputPrimary(s.display, s.root, extend_ ? primary_ : output_);
   Prune(s, next.mode);
   return !s.trap->SyncAndGetError();
 }
 
 bool Layout::Verify(DisplayResolution size) {
   RandrSession s(RandrAccess::Read);
-  if (!s.resources || !Owned(s) || !SingleLayout(s, output_) ||
-      XRRGetOutputPrimary(s.display, s.root) != output_) return false;
+  if (!s.resources || !Owned(s) || !SingleLayout(s, output_, extend_ ? source_ : None) ||
+      XRRGetOutputPrimary(s.display, s.root) != (extend_ ? primary_ : output_) ||
+      (extend_ && !PanelUnchanged(s))) return false;
   auto info = s.GetOutput(output_);
   if (!info || !info->crtc) return false;
   auto crtc = s.GetCrtc(info->crtc);
   const auto screen = CurrentScreen(s);
-  return crtc && crtc->mode && !crtc->x && !crtc->y && s.SimpleGeometry(info->crtc) &&
+  const int x = extend_ ? screen_.width : 0;
+  return crtc && crtc->mode && crtc->x == x && !crtc->y && s.SimpleGeometry(info->crtc) &&
       int(crtc->width) == size.width && int(crtc->height) == size.height &&
-      screen.width == size.width && screen.height == size.height && !s.trap->SyncAndGetError();
+      screen.width == x + size.width &&
+      screen.height == (extend_ ? std::max(screen_.height, size.height) : size.height) &&
+      !s.trap->SyncAndGetError();
 }
 
 bool Layout::Apply(Timing timing) {
@@ -253,7 +275,8 @@ bool Layout::Restore() {
   auto previous = s.GetCrtc(original_.crtc);
   if (!previous || (previous->mode &&
       (previous->noutput != 1 || previous->outputs[0] != source_))) return false;
-  if (!Grow(s, screen_) || !SetUnscaled(s, original_)) return false;
+  if ((!extend_ || !PanelUnchanged(s)) &&
+      (!Grow(s, screen_) || !SetUnscaled(s, original_))) return false;
   if (owned) {
     if (!Disable(s, output_)) return false;
     Prune(s, None);

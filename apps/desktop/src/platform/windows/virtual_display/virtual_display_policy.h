@@ -18,9 +18,11 @@
 namespace crossdesk {
 
 inline constexpr wchar_t kVddHeadlessInstance[] = L"SWD\\CrossDeskVDD\\Headless";
+inline constexpr wchar_t kVddExtendedInstance[] = L"SWD\\CrossDeskVDD\\Extended";
 inline constexpr wchar_t kVddPrivacyInstance[] = L"SWD\\CrossDeskVDD\\Privacy";
 inline constexpr wchar_t kVddViewportInstance[] = L"SWD\\CrossDeskVDD\\PrivacyViewport";
 inline constexpr char kVddHeadlessKey[] = "CrossDeskVDD/Headless";
+inline constexpr char kVddExtendedKey[] = "CrossDeskVDD/Extended";
 inline constexpr char kVddPrivacyKey[] = "CrossDeskVDD/Privacy";
 
 inline bool IsPrivacyVddInstance(const wchar_t* id) {
@@ -31,6 +33,7 @@ inline bool IsManagedVddKey(const std::string& key) {
   const auto separator = key.find_last_of('/');
   if (separator == std::string::npos || separator + 1 == key.size()) return false;
   return (key.compare(0, separator, kVddHeadlessKey) == 0 ||
+          key.compare(0, separator, kVddExtendedKey) == 0 ||
           key.compare(0, separator, kVddPrivacyKey) == 0) &&
          key.find_first_not_of("0123456789", separator + 1) == std::string::npos;
 }

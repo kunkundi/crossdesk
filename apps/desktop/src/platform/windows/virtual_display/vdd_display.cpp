@@ -112,6 +112,7 @@ std::vector<VddSource> VddSources(bool managed_only) {
       auto instance = VddInstance(path.targetInfo);
       if (instance.empty()) continue;
       if (managed_only && !IsPrivacyVddInstance(instance.c_str()) &&
+          _wcsicmp(instance.c_str(), kVddExtendedInstance) &&
           _wcsicmp(instance.c_str(), kVddHeadlessInstance)) continue;
       DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
       name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
@@ -729,9 +730,16 @@ std::string ManagedVddKey(const std::wstring& device, LUID* adapter) {
   const char* role = nullptr;
   if (!_wcsicmp(instance.c_str(), kVddHeadlessInstance)) role = kVddHeadlessKey;
   if (IsPrivacyVddInstance(instance.c_str())) role = kVddPrivacyKey;
+  if (!_wcsicmp(instance.c_str(), kVddExtendedInstance)) role = kVddExtendedKey;
   if (!role) return {};
   if (adapter) *adapter = target.adapterId;
   return std::string(role) + "/" + std::to_string(target.id);
+}
+
+std::wstring FindExtendedVddDeviceName() {
+  auto device = FindVddSource({kVddExtendedInstance});
+  if (_wcsicmp(IndependentVddInstance(device).c_str(), kVddExtendedInstance)) return {};
+  return device;
 }
 
 bool SyncVddRefreshRate(bool for_privacy, std::string* error) {
@@ -920,8 +928,9 @@ bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privac
   if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
       !CheckTokenMembership(nullptr, sid, &admin) || !admin)
     return AcquireRemote(settings, for_privacy, error, cancelled);
-  if ((!settings.viewport_output && InstallVddDriver(error) != ERROR_SUCCESS) ||
-      cancelled.load()) return false;
+  const bool needs_setup = !settings.viewport_output &&
+      !(settings.extended_output && IsVddDriverStaged());
+  if ((needs_setup && InstallVddDriver(error) != ERROR_SUCCESS) || cancelled.load()) return false;
   return Create(settings, for_privacy, error, [&](const std::wstring&) {
     return WaitForTarget(for_privacy, cancelled);
   });
@@ -939,7 +948,7 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   }
   SW_DEVICE_CREATE_INFO info{};
   info.cbSize = sizeof(info);
-  info.pszInstanceId = !for_privacy ? L"Headless" :
+  info.pszInstanceId = settings.extended_output ? L"Extended" : !for_privacy ? L"Headless" :
       settings.viewport_output ? L"PrivacyViewport" : L"Privacy";
   info.pszzHardwareIds = L"MttVDD\0";
   info.pszDeviceDescription = L"CrossDesk Virtual Display";

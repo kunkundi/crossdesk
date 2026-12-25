@@ -234,11 +234,17 @@ inline bool ResolveWindowsResolutionDisplay(const DisplayInfo &display,
 }
 
 inline bool SameWindowsResolutionMode(const DEVMODEW &mode,
-                                      const DEVMODEW &original) {
+                                      const DEVMODEW &original,
+                                      bool after_restore = false) {
+  // Some drivers report the same 59.94 Hz timing as 59 or 60. Always request
+  // the original timing first. Only tolerate this alias after a successful set.
+  const bool rounded = after_restore &&
+      ((mode.dmDisplayFrequency == 59 && original.dmDisplayFrequency == 60) ||
+       (mode.dmDisplayFrequency == 60 && original.dmDisplayFrequency == 59));
   return mode.dmPelsWidth == original.dmPelsWidth &&
          mode.dmPelsHeight == original.dmPelsHeight &&
          mode.dmBitsPerPel == original.dmBitsPerPel &&
-         mode.dmDisplayFrequency == original.dmDisplayFrequency &&
+         (mode.dmDisplayFrequency == original.dmDisplayFrequency || rounded) &&
          mode.dmDisplayFlags == original.dmDisplayFlags &&
          (!(original.dmFields & DM_DISPLAYORIENTATION) ||
           mode.dmDisplayOrientation == original.dmDisplayOrientation) &&
@@ -261,7 +267,7 @@ inline bool RestoreWindowsResolutionMode(const wchar_t *device, DEVMODEW mode,
   DEVMODEW current{};
   current.dmSize = sizeof(current);
   if (api.enumerate(device, ENUM_CURRENT_SETTINGS, &current) &&
-      SameWindowsResolutionMode(current, mode)) return true;
+      SameWindowsResolutionMode(current, mode, /*after_restore=*/true)) return true;
   LOG_WARN("Display resolution: {} restore verification failed, read {}x{}@{}",
            GetDisplayLabel(device), current.dmPelsWidth, current.dmPelsHeight,
            current.dmDisplayFrequency);
@@ -431,6 +437,42 @@ ApplyWindowsDisplayResolution(const std::vector<DisplayInfo> &displays,
   if (fps && ManagedVddKey(device, &adapter) != key) return false;
   return ApplyWindowsResolutionMode(device.c_str(), change.resolution, {}, before,
       defer_verification, fps, [&] { return SameWindowsResolutionDevice(device, key, adapter); });
+}
+
+inline bool AcquireWindowsExtendedDisplay(VddDisplay& lease, const std::vector<DisplayInfo>& displays,
+                                          const std::vector<DisplayResolutionInfo>& modes,
+                                          const std::atomic<bool>& cancelled, std::string& error) {
+  VirtualDisplaySettings settings{kDefaultVirtualDisplayMode};
+  settings.extended_output = true;
+  if (!lease.Acquire(settings, false, &error, cancelled) || cancelled.load()) return false;
+
+  std::lock_guard lock(windows_display_mode_mutex);
+  const auto device = FindExtendedVddDeviceName();
+  LUID adapter{};
+  const auto key = ManagedVddKey(device, &adapter);
+  if (device.empty() || key.find(kVddExtendedKey) != 0) {
+    error = "vdd_extension_not_independent";
+    return false;
+  }
+  // Hotplug can load a different saved resolution on the original screens.
+  // Reapply their pre-connection sizes by device key. Windows can report a
+  // 59.94 Hz timing as either 59 or 60, so verify dimensions, not rounded Hz.
+  for (const auto& mode : modes) {
+    if (cancelled.load() || !ApplyWindowsDisplayResolution(
+        displays, {mode.display_id, mode.display_key, mode.current})) {
+      error = "vdd_original_mode_restore_failed";
+      return false;
+    }
+  }
+  // Some drivers initially attach at 800x600 regardless of EDID preference.
+  const auto current = [&] {
+    return !cancelled.load() && SameWindowsResolutionDevice(device, key, adapter);
+  };
+  if (current() && ApplyWindowsResolutionMode(device.c_str(),
+      {settings.mode.width, settings.mode.height}, {}, {}, false, VddTargetFrameRate(), current))
+    return true;
+  error = "vdd_extension_mode_failed";
+  return false;
 }
 
 } // namespace crossdesk

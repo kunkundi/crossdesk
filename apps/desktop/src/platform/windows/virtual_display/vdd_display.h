@@ -25,6 +25,7 @@ namespace crossdesk {
 DWORD InstallVddDriver(std::string* error);
 DWORD UninstallVddDriver(std::string* error);
 
+bool HasVddPackage();
 bool IsVddDriverStaged();
 
 // Two controller hints plus the size used before a local replacement.
@@ -37,6 +38,7 @@ struct VirtualDisplaySettings {
   VddViewportModes recent_modes{};  // Session-local, never persisted.
   // A separate, replaceable IDD while Privacy retains the isolated desktop.
   bool viewport_output = false;
+  bool extended_output = false;
 };
 
 // Remember the physical display's pixel mode and scale for GUI/SYSTEM startup.
@@ -58,6 +60,7 @@ std::wstring DisplayAdapterInstanceId(const DISPLAYCONFIG_PATH_TARGET_INFO& targ
 
 // GDI device name of an attached VDD output, or empty while settling.
 std::wstring FindVddDisplayDeviceName(bool for_privacy = false);
+std::wstring FindExtendedVddDeviceName();
 std::wstring VddInstance(const DISPLAYCONFIG_PATH_TARGET_INFO& target);
 // A logical key survives DISPLAYn churn. Adapter LUID identifies one lifetime.
 std::string ManagedVddKey(const std::wstring& device, LUID* adapter = nullptr);
@@ -126,7 +129,8 @@ class VddDisplay {
 
 // With a client PID this serves one explicitly elevated portable request.
 // The Windows service instead serves local requests until its stop event.
-void RunVddBroker(HANDLE stop_event, bool for_privacy, DWORD client_pid = 0);
+enum class VddRole { headless, privacy, viewport, extended };
+void RunVddBroker(HANDLE stop_event, VddRole role, DWORD client_pid = 0);
 
 }  // namespace crossdesk
 

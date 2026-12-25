@@ -38,9 +38,14 @@ struct Reply {
   char error[128]{};
 };
 
-std::wstring PipeName(bool privacy, DWORD pid, bool viewport = false) {
+std::wstring PipeName(VddRole role, DWORD pid) {
   std::wstring name = L"\\\\.\\pipe\\CrossDesk.VDD.";
-  name += viewport ? L"PrivacyViewport" : privacy ? L"Privacy" : L"Headless";
+  switch (role) {
+    case VddRole::headless: name += L"Headless"; break;
+    case VddRole::privacy: name += L"Privacy"; break;
+    case VddRole::viewport: name += L"PrivacyViewport"; break;
+    case VddRole::extended: name += L"Extended"; break;
+  }
   if (pid) name += L"." + std::to_wstring(pid);
   return name;
 }
@@ -79,9 +84,11 @@ bool WaitForIo(HANDLE pipe, OVERLAPPED& op, HANDLE stop, HANDLE client, DWORD ti
   return result == WAIT_OBJECT_0 && complete;
 }
 
-void RunBroker(HANDLE stop, bool privacy, DWORD owner, bool viewport);
+void RunBroker(HANDLE stop, VddRole role, DWORD owner);
 
-void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner, bool viewport) {
+void Serve(HANDLE pipe, HANDLE event, HANDLE stop, VddRole role, DWORD owner) {
+  const bool viewport = role == VddRole::viewport;
+  const bool privacy = role == VddRole::privacy || viewport;
   Handle client;
   Request request{};
   DWORD bytes = 0, code = 0;
@@ -102,6 +109,7 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner, bo
   settings.viewport_modes = request.viewport_modes;
   settings.recent_modes = request.recent_modes;
   settings.viewport_output = viewport;
+  settings.extended_output = role == VddRole::extended;
 
   Reply reply;
   auto send = [&] {
@@ -145,7 +153,7 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner, bo
   if (privacy && !viewport) {
     finished.value = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (finished.value)
-      secondary = std::thread(RunBroker, finished.value, true, GetProcessId(client.value), true);
+      secondary = std::thread(RunBroker, finished.value, VddRole::viewport, GetProcessId(client.value));
   }
   // Explicit release closes the pipe. Also watch the original process so a
   // crash or an inherited pipe handle cannot strand a display.
@@ -162,7 +170,7 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, bool privacy, DWORD owner, bo
   if (!display.Release(&error)) LOG_WARN("VDD broker: {}", error);
 }
 
-bool LaunchOwner(bool privacy, Handle& child, std::string* error) {
+bool LaunchOwner(VddRole role, Handle& child, std::string* error) {
   static std::atomic<ULONGLONG> denied_until{0};
   if (GetTickCount64() < denied_until.load()) {
     *error = "vdd_elevation_declined";
@@ -170,7 +178,8 @@ bool LaunchOwner(bool privacy, Handle& child, std::string* error) {
   }
   const auto helper = platform::SiblingExecutablePath(L"crossdesk_session_helper.exe");
   const auto args = L"--vdd-owner " + std::to_wstring(GetCurrentProcessId()) +
-                    (privacy ? L" privacy" : L" headless");
+                    (role == VddRole::extended ? L" extended" :
+                     role == VddRole::privacy ? L" privacy" : L" headless");
   SHELLEXECUTEINFOW info{sizeof(info)};
   info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
   info.lpVerb = L"runas";
@@ -186,19 +195,19 @@ bool LaunchOwner(bool privacy, Handle& child, std::string* error) {
   return true;
 }
 
-HANDLE Connect(bool privacy, DWORD pid, bool viewport = false) {
-  return CreateFileW(PipeName(privacy, pid, viewport).c_str(), GENERIC_READ | FILE_WRITE_DATA,
+HANDLE Connect(VddRole role, DWORD pid) {
+  return CreateFileW(PipeName(role, pid).c_str(), GENERIC_READ | FILE_WRITE_DATA,
                      0, nullptr, OPEN_EXISTING,
                      FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
 }
 
-void RunBroker(HANDLE stop, bool privacy, DWORD owner, bool viewport) {
+void RunBroker(HANDLE stop, VddRole role, DWORD owner) {
   PSECURITY_DESCRIPTOR descriptor = nullptr;
   if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
           L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12008b;;;IU)", SDDL_REVISION_1,
           &descriptor, nullptr)) return;
   SECURITY_ATTRIBUTES sa{sizeof(sa), descriptor, FALSE};
-  const auto name = PipeName(privacy, owner, viewport);
+  const auto name = PipeName(role, owner);
   Handle pipe(CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED |
       FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE |
       PIPE_REJECT_REMOTE_CLIENTS, 1, 1024, 1024, 0, &sa));
@@ -219,18 +228,20 @@ void RunBroker(HANDLE stop, bool privacy, DWORD owner, bool viewport) {
         continue;
       }
     }
-    Serve(pipe.value, event.value, stop, privacy, owner, viewport);
+    Serve(pipe.value, event.value, stop, role, owner);
     DisconnectNamedPipe(pipe.value);
   } while (stop && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT);
 }
 }  // namespace
 
-void RunVddBroker(HANDLE stop, bool privacy, DWORD owner) {
-  RunBroker(stop, privacy, owner, false);
+void RunVddBroker(HANDLE stop, VddRole role, DWORD owner) {
+  RunBroker(stop, role, owner);
 }
 
 bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool privacy, std::string* error,
                                const std::atomic<bool>& cancelled) {
+  const auto role = settings.extended_output ? VddRole::extended :
+      privacy ? VddRole::privacy : VddRole::headless;
   Handle child, event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
   if (!event.value) return false;
   Handle pipe;
@@ -239,7 +250,7 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
     // lease or request elevation in the middle of an isolated session.
     const auto deadline = GetTickCount64() + 1000;
     do {
-      pipe.value = Connect(true, GetCurrentProcessId(), true);
+      pipe.value = Connect(VddRole::viewport, GetCurrentProcessId());
       if (pipe.value != INVALID_HANDLE_VALUE) break;
       Sleep(25);
     } while (!cancelled.load() && GetTickCount64() < deadline);
@@ -255,10 +266,10 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
       return false;
     }
   } else if (IsVddDriverStaged()) {
-    pipe.value = Connect(privacy, 0);
+    pipe.value = Connect(role, 0);
     if (pipe.value == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) {
-      if (WaitNamedPipeW(PipeName(privacy, 0).c_str(), 1500))
-        pipe.value = Connect(privacy, 0);
+      if (WaitNamedPipeW(PipeName(role, 0).c_str(), 1500))
+        pipe.value = Connect(role, 0);
       if (pipe.value == INVALID_HANDLE_VALUE) {
         *error = "vdd_device_busy";
         return false;
@@ -270,10 +281,10 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
       CloseHandle(std::exchange(pipe.value, INVALID_HANDLE_VALUE));
   }
   if (pipe.value == INVALID_HANDLE_VALUE) {
-    if (cancelled.load() || !LaunchOwner(privacy, child, error)) return false;
+    if (cancelled.load() || !LaunchOwner(role, child, error)) return false;
     const ULONGLONG deadline = GetTickCount64() + 10000;
     while (!cancelled.load() && GetTickCount64() < deadline) {
-      pipe.value = Connect(privacy, GetCurrentProcessId());
+      pipe.value = Connect(role, GetCurrentProcessId());
       if (pipe.value != INVALID_HANDLE_VALUE) break;
       if (WaitForSingleObject(child.value, 50) != WAIT_TIMEOUT) break;
     }
@@ -313,7 +324,8 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
   }
   reply.error[sizeof(reply.error) - 1] = 0;
   reply.instance[MAX_DEVICE_ID_LEN - 1] = 0;
-  const auto expected = settings.viewport_output ? kVddViewportInstance :
+  const auto expected = settings.extended_output ? kVddExtendedInstance :
+      settings.viewport_output ? kVddViewportInstance :
       privacy ? kVddPrivacyInstance : kVddHeadlessInstance;
   if (!reply.instance[0] || _wcsicmp(reply.instance, expected)) {
     *error = reply.error[0] ? reply.error : "vdd_unexpected_instance";

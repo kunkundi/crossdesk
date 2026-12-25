@@ -34,6 +34,7 @@ struct GuardRequest {
   uint32_t id = 0, source = 0;
   DisplayResolution size{};
   char key[1025]{};
+  bool extend = false;
 };
 struct Reply {
   uint32_t id, output;
@@ -220,12 +221,13 @@ EvdiDisplay::~EvdiDisplay() {
   Stop();
 }
 
-bool EvdiDisplay::Request(uint32_t source, const DisplayResolutionChange& change) {
+bool EvdiDisplay::Request(uint32_t source, const DisplayResolutionChange& change, bool extend) {
   if (!source || !change.request_id || !evdi::Timing{change.resolution}.Valid() ||
       change.display_key.empty() || change.display_key.size() > 1024) return false;
   if (!Active()) socket_ = Spawn(child_);
   if (!Active()) return false;
   GuardRequest command{change.request_id, source, change.resolution};
+  command.extend = extend;
   std::memcpy(command.key, change.display_key.data(), change.display_key.size());
   request_ = command.id;
   heartbeat_ = Now();
@@ -355,7 +357,7 @@ int evdi::Serve(Connector& driver) {
       }
       parent.events = 0;
       if (poll(&parent, 1, 0)) break;
-      if (!layout.Save(cmd.source, cmd.key)) {
+      if (!layout.Save(cmd.source, cmd.key, cmd.extend)) {
         failed(cmd.id, "physical display changed or layout unsupported");
         break;
       }

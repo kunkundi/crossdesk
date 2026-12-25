@@ -41,6 +41,7 @@ class ScreenCapturerGdi : public ScreenCapturer {
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 
+  static std::vector<DisplayInfo> EnumerateDisplays();
   std::vector<DisplayInfo> GetDisplayInfoList() override {
     std::lock_guard lock(displays_mutex_);
     return display_info_list_;
@@ -52,7 +53,6 @@ class ScreenCapturerGdi : public ScreenCapturer {
  private:
   static BOOL CALLBACK EnumMonitorProc(HMONITOR hMonitor, HDC, LPRECT,
                                        LPARAM data);
-  static std::vector<DisplayInfo> EnumerateDisplays();
   bool RefreshDisplayBounds(std::vector<DisplayInfo>& slots);
   void CaptureLoop();
 

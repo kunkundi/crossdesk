@@ -27,7 +27,7 @@ class EvdiDisplay {
   EvdiDisplay& operator=(const EvdiDisplay&) = delete;
 
   static bool Available(_XDisplay* display);
-  bool Request(uint32_t source, const DisplayResolutionChange& change);
+  bool Request(uint32_t source, const DisplayResolutionChange& change, bool extend = false);
   // "unchanged" rejects one resize after revalidating the previous virtual mode.
   enum class State { waiting, ready, unchanged, failed };
   State Poll();

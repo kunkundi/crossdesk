@@ -18,7 +18,7 @@ enum class UiScale { unavailable, normal, applied, unconfirmed };
 // foreign output, even if Xorg reuses a connector ID after a hotplug.
 class Layout {
  public:
-  bool Save(RROutput source, const std::string& key);
+  bool Save(RROutput source, const std::string& key, bool extend = false);
   bool Discover(const Edid& edid);
   bool Apply(Timing timing);
   bool Verify(DisplayResolution size);
@@ -29,8 +29,10 @@ class Layout {
   RROutput Output() const { return output_; }
 
  private:
+  bool PanelUnchanged(const randr::RandrSession& session) const;
   bool Owned(const randr::RandrSession& session) const;
   bool ApplyOnce(Timing timing);
+  bool extend_ = false;
   RRMode FindOrCreate(randr::RandrSession& session, Timing timing);
   void Prune(randr::RandrSession& session, RRMode keep);
 

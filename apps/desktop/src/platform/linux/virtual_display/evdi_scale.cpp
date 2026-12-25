@@ -209,6 +209,7 @@ LinuxScaleControl QueryMutterScale(const std::string& output, DisplayResolutionI
 
 namespace evdi {
 UiScale Layout::NormalizeScale(DisplayResolution size) {
+  if (extend_) return UiScale::unavailable;
   auto bus = OpenMutter();
   MonitorState before;
   if (!bus || !ReadState(bus.get(), output_name_, size, before, true)) return UiScale::unavailable;

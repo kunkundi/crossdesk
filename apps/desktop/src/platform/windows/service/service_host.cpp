@@ -1411,11 +1411,13 @@ int CrossDeskServiceHost::RunServiceLoop(bool as_service) {
 
   // VDD device handles require administrator access. Keep their lifetimes
   // independent of the input pipe and the user-token session helper.
-  std::thread headless(RunVddBroker, stop_event_, false, 0);
-  std::thread privacy(RunVddBroker, stop_event_, true, 0);
+  std::thread headless(RunVddBroker, stop_event_, VddRole::headless, 0);
+  std::thread privacy(RunVddBroker, stop_event_, VddRole::privacy, 0);
+  std::thread extended(RunVddBroker, stop_event_, VddRole::extended, 0);
   WaitForSingleObject(stop_event_, INFINITE);
   headless.join();
   privacy.join();
+  extended.join();
 
   if (as_service) {
     ReportServiceStatus(SERVICE_STOP_PENDING, NO_ERROR, 20000);

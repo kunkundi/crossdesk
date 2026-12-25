@@ -1969,9 +1969,11 @@ int main(int argc, char* argv[]) {
     char* end = nullptr;
     const DWORD pid = std::strtoul(argv[2], &end, 10);
     const std::string role(argv[3]);
-    if (!pid || !end || *end || (role != "headless" && role != "privacy"))
+    if (!pid || !end || *end || (role != "headless" && role != "privacy" && role != "extended"))
       return ERROR_INVALID_PARAMETER;
-    crossdesk::RunVddBroker(nullptr, role == "privacy", pid);
+    using crossdesk::VddRole;
+    crossdesk::RunVddBroker(nullptr, role == "extended" ? VddRole::extended :
+                            role == "privacy" ? VddRole::privacy : VddRole::headless, pid);
     return 0;
   }
 

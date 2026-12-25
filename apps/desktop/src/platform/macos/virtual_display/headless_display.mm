@@ -43,6 +43,7 @@ constexpr uint32_t kVendor = 0x4352;
 constexpr uint32_t kProduct = 1;
 constexpr uint32_t kHeadlessSerial = 1;
 constexpr uint32_t kPrivacySerial = 2;
+constexpr uint32_t kExtensionSerial = 3;
 constexpr uint32_t kMaxDisplayWidth = 3840;
 
 bool MatchesDisplay(CGDirectDisplayID id, uint32_t serial) {
@@ -229,13 +230,35 @@ bool MacHeadlessDisplay::IsPrivacyDisplay(CGDirectDisplayID id) {
   return MatchesDisplay(id, kPrivacySerial);
 }
 
+bool MacHeadlessDisplay::IsExtension(CGDirectDisplayID id) {
+  return MatchesDisplay(id, kExtensionSerial);
+}
+
+bool MacHeadlessDisplay::CreateExtension() {
+  if (display_) return false;
+  @autoreleasepool {
+    auto* screen = CreateDisplay(kExtensionSerial);
+    if (!screen) return false;
+    display_ = CFBridgingRetain(screen);
+    display_id_ = screen.displayID;
+    release_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500);
+    return true;
+  }
+}
+
+CGDirectDisplayID MacHeadlessDisplay::ExtensionId() const {
+  if (!display_ || CGDisplayIsActive(display_id_) != 1 || CGDisplayIsInMirrorSet(display_id_) ||
+      !IsExtension(display_id_)) return kCGNullDirectDisplay;
+  return display_id_;
+}
+
 void MacHeadlessDisplay::Release() {
   if (display_) {
     // Snug waits at least 2.5 s before retiring a newly created screen. A
     // rapid settings toggle must not tear it down mid-registration in WindowServer.
     CFTypeRef retiring = display_;
     display_ = nullptr;
-    LOG_INFO("Retiring macOS headless virtual display: id={}", display_id_);
+    LOG_INFO("Retiring macOS virtual display: id={}", display_id_);
     display_id_ = kCGNullDirectDisplay;
     const auto delay = std::chrono::duration_cast<std::chrono::nanoseconds>(
         release_after_ - std::chrono::steady_clock::now());
@@ -278,7 +301,8 @@ void MacHeadlessDisplay::Update(bool enabled, bool capturing, int frame_rate) {
   }
   if (!enabled) return;
   for (const auto id : ids) {
-    if (id == display_id_ || IsSystemPlaceholder(id)) continue;
+    // An extension can still be retiring when the last controller leaves.
+    if (id == display_id_ || IsExtension(id) || IsSystemPlaceholder(id)) continue;
     // Keep a still-online negotiated display until the last viewer leaves.
     if (display_ && !capturing) Release();
     return;

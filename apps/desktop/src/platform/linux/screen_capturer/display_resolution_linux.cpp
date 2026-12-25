@@ -256,6 +256,18 @@ bool SwitchMode(RandrSession& session, const ModeState& state, RRMode target,
 
 }  // namespace
 
+std::optional<DisplayInfo> QueryEvdiExtension(uint32_t output) {
+  RandrSession s(RandrAccess::Read);
+  if (!s.resources || !output) return {};
+  const auto info = s.GetOutput(output);
+  if (!info || !info->crtc || info->connection != RR_Connected) return {};
+  const auto crtc = s.GetCrtc(info->crtc);
+  if (!crtc || !crtc->mode || crtc->x <= 0 || crtc->noutput != 1 ||
+      !s.SimpleGeometry(info->crtc) || s.trap->SyncAndGetError()) return {};
+  return DisplayInfo(reinterpret_cast<void*>(uintptr_t(output)), std::string(info->name, info->nameLen),
+                     false, crtc->x, crtc->y, crtc->x + crtc->width, crtc->y + crtc->height);
+}
+
 std::optional<DisplayResolution> QueryEvdiResolution(uint32_t output) {
   RandrSession s(RandrAccess::Read);
   if (!s.resources || XRRGetOutputPrimary(s.display, s.root) != output) return {};

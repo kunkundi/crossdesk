@@ -26,7 +26,10 @@ class MacHeadlessDisplay {
 
   static const char* NameFor(CGDirectDisplayID id);
   static bool IsPrivacyDisplay(CGDirectDisplayID id);
+  static bool IsExtension(CGDirectDisplayID id);
   void Update(bool enabled, bool capturing, int frame_rate = 60);
+  bool CreateExtension();
+  CGDirectDisplayID ExtensionId() const;
   void Release();
 
  private:

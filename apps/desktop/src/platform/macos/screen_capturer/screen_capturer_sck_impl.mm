@@ -390,6 +390,10 @@ ScreenCapturerSckImpl::~ScreenCapturerSckImpl() {
   Destroy();
 }
 
+static void RemoveExtensions(std::vector<CGDirectDisplayID>& ids) {
+  ids.erase(std::remove_if(ids.begin(), ids.end(), MacHeadlessDisplay::IsExtension), ids.end());
+}
+
 static bool GetOnlineCaptureDisplays(std::vector<CGDirectDisplayID>& displays) {
   if (!GetMacOnlineDisplays(displays)) return false;
   displays.erase(std::remove_if(displays.begin(), displays.end(),
@@ -464,6 +468,22 @@ int ScreenCapturerSckImpl::Init(const int fps, cb_desktop_data cb) {
       display_ids.insert(display_ids.begin(), primary);
     }
   }
+  // An extension has its own independent capture. Never negotiate it again
+  // as a regular monitor while WindowServer is retiring a previous session.
+  if (privacy_) {
+    RemoveExtensions(display_ids);
+  } else {
+    // CoreGraphics can see a new output before ScreenCaptureKit publishes
+    // it. Keep its ID so the normal stream recovery retries that exact target.
+    std::vector<CGDirectDisplayID> online;
+    if (GetOnlineCaptureDisplays(online)) {
+      for (auto id : online) {
+        if (MacHeadlessDisplay::IsExtension(id) &&
+            std::find(display_ids.begin(), display_ids.end(), id) == display_ids.end())
+          display_ids.push_back(id);
+      }
+    }
+  }
   std::lock_guard lock(lock_);
   SetCaptureDisplays(display_ids);
   return 0;
@@ -516,7 +536,9 @@ bool ScreenCapturerSckImpl::RefreshIdleDisplays(const std::function<bool(size_t)
   // Keep the previous snapshot on enumeration failure or concurrent admission.
   refresh_displays_after_ = now + std::chrono::seconds(1);
   std::vector<CGDirectDisplayID> ids;
-  if (!GetOnlineCaptureDisplays(ids) || !accept(std::max<size_t>(1, ids.size()))) return false;
+  if (!GetOnlineCaptureDisplays(ids)) return false;
+  if (privacy_) RemoveExtensions(ids);
+  if (!accept(std::max<size_t>(1, ids.size()))) return false;
   // Keep surviving displays in their previous slots when WindowServer changes
   // enumeration order. Fill a vacated slot with a replacement or a new screen.
   for (size_t slot = 0; slot < ids.size() && slot < display_info_list_.size(); ++slot) {
@@ -726,7 +748,8 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
         if (privacy_ && display.displayID == privacy_display) { captured_display = display; break; }
         continue;
       }
-      if (MacHeadlessDisplay::IsPrivacyDisplay(display.displayID)) continue;
+      if (MacHeadlessDisplay::IsPrivacyDisplay(display.displayID) ||
+          (privacy_ && MacHeadlessDisplay::IsExtension(display.displayID))) continue;
       if (mirror_source != kCGNullDirectDisplay && mirror_source == display.displayID) {
         captured_display = display;
         break;

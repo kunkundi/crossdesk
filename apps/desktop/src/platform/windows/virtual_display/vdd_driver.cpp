@@ -277,7 +277,7 @@ std::optional<std::vector<std::wstring>> DisplayNodes(bool legacy) {
       for (auto hw = hardware; *hw; hw += wcslen(hw) + 1)
         if (!_wcsicmp(hw, L"usbmmIdd")) matches = true;
       if (!matches) continue;
-    } else if (_wcsicmp(id, kVddHeadlessInstance) != 0 &&
+    } else if (_wcsicmp(id, kVddHeadlessInstance) != 0 && _wcsicmp(id, kVddExtendedInstance) != 0 &&
                !IsPrivacyVddInstance(id)) {
       continue;
     }
@@ -385,6 +385,10 @@ void RetireLegacyDisplay(HKEY key) {
     LOG_WARN("Could not clear legacy display installation marker, error={}", cleared);
 }
 }  // namespace
+
+bool HasVddPackage() {
+  return HasPackage(PackageDirectory());
+}
 
 bool IsVddDriverStaged() {
   const auto published = PublishedInf(PackageDirectory());

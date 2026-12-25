@@ -18,6 +18,7 @@ namespace crossdesk {
 
 // Native X11/RandR outputs only. Wayland/Xwayland cannot change the physical
 // desktop through RandR and must not advertise these modes to controllers.
+std::optional<DisplayInfo> QueryEvdiExtension(uint32_t output);
 std::optional<DisplayResolution> QueryEvdiResolution(uint32_t output);
 std::vector<DisplayResolutionInfo> QueryLinuxDisplayResolutions(
     const std::vector<DisplayInfo>& displays, bool allow_evdi = false);
