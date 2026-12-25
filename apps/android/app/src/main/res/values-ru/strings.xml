@@ -558,7 +558,6 @@
     <string name="text_d1e5056462f19dab" formatted="false">"Обновление не завершено. Повторите или установите вручную."</string>
     <string name="text_5e57c58892b37c70" formatted="false">"Пробуждение по сети"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"ID посредника (пусто для локальной сети)"</string>
-    <string name="text_d863116fea3ab42e" formatted="false">"Подключиться при появлении в сети"</string>
     <string name="text_17838e237721df39" formatted="false">"Отправка запроса…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"Пакет отправлен. Ожидание устройства…"</string>
     <string name="text_77a4d15fc89ecd6b" formatted="false">"Ошибка отправки. Проверьте адаптер и подсеть."</string>

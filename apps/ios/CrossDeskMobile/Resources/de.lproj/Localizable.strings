@@ -525,7 +525,6 @@
 "物理位置" = "Tastenpositionen";
 "远程开机" = "Wake-on-LAN";
 "唤醒代理 ID（留空则本地发送）" = "Relay-ID (leer für lokales Senden)";
-"上线后自动连接" = "Bei Verfügbarkeit verbinden";
 "正在发送唤醒请求…" = "Weckanfrage wird gesendet…";
 "已发送唤醒包，等待设备上线…" = "Paket gesendet. Warte auf Gerät…";
 "无法发送，请检查网卡和所在子网。" = "Senden fehlgeschlagen. Adapter und Subnetz prüfen.";

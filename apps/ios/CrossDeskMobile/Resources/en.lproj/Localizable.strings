@@ -525,7 +525,6 @@
 "物理位置" = "Physical positions";
 "远程开机" = "Wake on LAN";
 "唤醒代理 ID（留空则本地发送）" = "Relay ID (blank for local broadcast)";
-"上线后自动连接" = "Connect when online";
 "正在发送唤醒请求…" = "Sending wake request…";
 "已发送唤醒包，等待设备上线…" = "Packet sent. Waiting for the device…";
 "无法发送，请检查网卡和所在子网。" = "Send failed. Check the adapter and subnet.";

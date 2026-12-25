@@ -723,9 +723,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             fields.addView(text(L10n.tr("唤醒代理 ID（留空则本地发送）"), 13, false));
             fields.addView(proxy, ui.size(-1, 48));
         }
-        CheckBox connect = new CheckBox(this);
-        connect.setText(L10n.tr("上线后自动连接"));
-        fields.addView(connect);
         TextView status = text("", 14, false);
         fields.addView(status);
         ScrollView scroll = new ScrollView(this);
@@ -740,7 +737,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         class Request {
             long wakeToken;
             void busy(boolean value) {
-                for (View input : new View[]{mac, ip, proxy, connect, dialog.getButton(AlertDialog.BUTTON_POSITIVE),
+                for (View input : new View[]{mac, ip, proxy, dialog.getButton(AlertDialog.BUTTON_POSITIVE),
                         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)}) input.setEnabled(!value);
             }
             void run(String action) {
@@ -765,10 +762,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     }
                     status.setText(L10n.tr(result.optString("status")));
                     if (result.optBoolean("busy")) mainHandler.postDelayed(() -> run("poll"), 1000);
-                    else if (result.optBoolean("ready") && connect.isChecked()) {
-                        dialog.dismiss();
-                        promptConnection(id);
-                    } else busy(false);
+                    else busy(false);
                 });
             }
         }

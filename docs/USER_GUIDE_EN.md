@@ -515,7 +515,7 @@ In **View only**, you can follow the pointer on the selected display when the re
 
 | To do this | Choose this mode |
 | --- | --- |
-| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Power management → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. Optionally select **Connect when online**. |
+| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Power management → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. |
 | Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Mobile controllers support automatic unlock for Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
 | Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
@@ -674,7 +674,7 @@ Under **Recent connections**, click **…** on a saved device and hover over **P
 
 1. On the target computer, open **Settings → General → Power management → Manage**, turn on **Allow remote shutdown and restart** and save. This setting starts off, including when upgrading from device-specific grants. It cannot be enabled during incoming remote control.
 2. On the controller, open the target’s **Power management** menu and choose **Restart** or **Shut down**. Check the target and action, save your work and make sure you can turn the computer back on.
-3. CrossDesk uses the saved connection password by default. To enter the current permanent password for this connection just once, turn off **Use saved connection password**. Temporary passwords are unavailable. An incorrect password prompts for a new entry and confirmation before another attempt.
+3. When you confirm the action, CrossDesk uses the saved connection password. If the password is missing, unreadable or incorrect, enter the permanent password for this connection in the field that appears and confirm. Temporary passwords are unavailable.
 
 Anyone with the current permanent connection password can use these actions when enabled. If the target restricts control to [trusted devices](#trusted-devices), the controller must also be trusted. Turn off the power setting to revoke access or change the relevant password to invalidate the old one.
 
@@ -686,11 +686,11 @@ On installed Windows builds, **Allow remote shutdown and restart** controls both
 
 Update the app and service together on the target. If you previously enabled power management only for the desktop, turn it on and save once locally to grant access for the whole computer.
 
-**Accepted by OS** confirms submission. After a restart request, the controller waits for three consecutive offline checks, then three consecutive online checks and a matching device identity before reporting the device back online. If automatic reconnection is enabled, the controller then tries to connect once. A network interruption can cause the same sequence of events.
+**Accepted by OS** confirms submission. After a restart request, the controller waits for three consecutive offline checks, then three consecutive online checks and a matching device identity before reporting the device back online. A network interruption can cause the same sequence of events. To reconnect, start a connection manually.
 
 The controller monitors a restart for up to three minutes. A short outage or an unstable network may cause observation to time out. Check the device before retrying a timed-out or unknown result. Stopping observation cannot undo a submission.
 
-For multiple devices use **DeskHub → More → Power management**. Review skipped devices and entries marked `WoL ?`, which lack a saved local wake adapter. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions. Batch actions do not reconnect automatically.
+For multiple devices use **DeskHub → More → Power management**. Review skipped devices and entries marked `WoL ?`, which lack a saved local wake adapter. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions.
 
 <a id="wake-on-lan"></a>
 
@@ -708,7 +708,7 @@ First test wake from sleep while both computers are on the same local network. W
 
 - For local wake, join the target’s Wi-Fi network, check the MAC and IPv4 and leave the relay ID blank. On iPhone or iPad, allow Local Network access. Local broadcast also requires an app signed with the [Apple multicast entitlement](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A desktop relay works without this entitlement.
 - For remote wake, use the nine-digit ID record. Copy **Settings → This device’s pairing info** and authorize the phone on the relay as described below. Enter only the relay ID on the phone. Both address fields can stay blank. Update the signaling server and the relay desktop client together.
-- Choose **Connect when online** if desired, then tap **Wake on LAN**. Keep the app in the foreground. Dismissing the dialog or moving to the background ends the wait. Mobile apps initiate requests. Online desktops act as relays.
+- Tap **Wake on LAN**. Keep the app in the foreground. Dismissing the dialog or moving to the background ends the wait. Mobile apps initiate requests. Online desktops act as relays.
 
 **Remote wake** requires a signaling server that supports wake requests. Use the same service for all three devices. Both the controller and the relay need an ID connection record for the target. The relay must be on the target’s subnet with the desktop app signed in and running, optionally in the tray.
 
@@ -716,7 +716,7 @@ First test wake from sleep while both computers are on the same local network. W
 2. On the controller, open **Wake on LAN** for that target. On desktop, keep the relay switch off. Enter the relay computer’s ID in **Relay ID**. Click **Wake on LAN**. The relay uses its locally approved adapter details. The relay registers the target ID, controller ID and approved pairing public key with the signaling server. The server checks signatures and routes requests and receipts without requiring the MAC, LAN address or a public UDP port.
 3. To revoke the grant, turn off relaying on that target’s card and save, or delete the outgoing record on the relay. Removing controller trust also blocks its requests.
 
-A sent packet only confirms transmission. The controller waits up to 120 seconds for a fresh ID presence update or for the saved direct TCP endpoint to accept connections. **Connect when online** starts the usual connection and authentication flow. Cancelling stops the wait. If the relay is unavailable, check the server version, clocks, trust and relay status.
+A sent packet only confirms transmission. The controller waits up to 120 seconds for a fresh ID presence update or for the saved direct TCP endpoint to accept connections. Once the device is online, connect manually. Cancelling stops the wait. If the relay is unavailable, check the server version, clocks, trust and relay status.
 
 <a id="windows-service"></a>
 

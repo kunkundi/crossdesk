@@ -525,7 +525,6 @@
 "物理位置" = "Position physique";
 "远程开机" = "Réveil réseau";
 "唤醒代理 ID（留空则本地发送）" = "ID du relais (vide pour un envoi local)";
-"上线后自动连接" = "Se connecter une fois en ligne";
 "正在发送唤醒请求…" = "Envoi de la demande…";
 "已发送唤醒包，等待设备上线…" = "Paquet envoyé. En attente de l’appareil…";
 "无法发送，请检查网卡和所在子网。" = "Échec de l’envoi. Vérifiez la carte et le sous-réseau.";

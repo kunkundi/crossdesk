@@ -29,7 +29,7 @@ void Lost(Task& t, const std::string& reason) {
     x.state = x.Committed() ? "unknown" : "rejected";
     x.code = reason;
   }
-  t.automatic = t.watching = false;
+  t.watching = false;
 }
 }  // namespace
 
@@ -88,7 +88,6 @@ void Manager::Closed(const Socket& s) {
       } else {
         // DNS, interface and protocol failures are not evidence of a reboot.
         t.misses = t.hits = 0;
-        t.automatic = false;
       }
       t.socket.reset();
     }
@@ -236,7 +235,7 @@ bool Manager::Available(const Context& c, const Endpoint& e) const {
 }
 bool Manager::Start(const Context& c, const Endpoint& e,
                     const std::string& action, std::string password,
-                    bool automatic, BatchKeys batch) {
+                    BatchKeys batch) {
   const auto key = policy.Binding(e);
   if (!Available(c, e) || !Action(action)) return false;
   size_t active = 0;
@@ -260,7 +259,6 @@ bool Manager::Start(const Context& c, const Endpoint& e,
     t.batch = std::move(batch);
     t.epoch = epoch_;
     t.deadline = Clock::now() + 15s;
-    t.automatic = automatic && action == "reboot";
     t.exchange.intent =
         Intent(TrustedDevices::Nonce(), e.Lan(), e.Lan() ? e.pin : channel_,
                c.self, e.id, c.identity->PublicKey(), key, action);
@@ -284,11 +282,10 @@ void Manager::Cancel(const std::string& id, bool resume_connections) {
   t.stopped = true;
   if (resume_connections) t.resumed = true;
   if (!t.exchange.Committed()) Lost(t, "cancelled");
-  t.automatic = t.watching = false;
+  t.watching = false;
 }
 
-std::vector<Endpoint> Manager::Tick(const Context& c) {
-  std::vector<Endpoint> connect;
+void Manager::Tick(const Context& c) {
   std::deque<Envelope> incoming;
   {
     std::lock_guard lock(mutex_);
@@ -436,8 +433,6 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
       if (t.returned ||
           (t.offline && t.exchange.intent.at("action") == "shutdown")) {
         t.watching = false;
-        if (t.automatic && t.returned) connect.push_back(t.endpoint);
-        t.automatic = false;
       } else if (now >= t.next && !t.socket) {
         t.next = now + (t.endpoint.Lan() ? kProbeInterval : 5s);
         try {
@@ -471,6 +466,5 @@ std::vector<Endpoint> Manager::Tick(const Context& c) {
       if (c.network && !socket->closing) c.network->Close(socket);
     }
   }
-  return connect;
 }
 }  // namespace crossdesk::power

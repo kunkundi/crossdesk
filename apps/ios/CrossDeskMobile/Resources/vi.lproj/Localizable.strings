@@ -525,7 +525,6 @@
 "物理位置" = "Vị trí phím";
 "远程开机" = "Bật máy từ xa";
 "唤醒代理 ID（留空则本地发送）" = "ID trung gian (để trống để gửi nội bộ)";
-"上线后自动连接" = "Kết nối khi trực tuyến";
 "正在发送唤醒请求…" = "Đang gửi yêu cầu…";
 "已发送唤醒包，等待设备上线…" = "Đã gửi gói tin. Đang chờ thiết bị…";
 "无法发送，请检查网卡和所在子网。" = "Không gửi được. Kiểm tra bộ điều hợp và mạng con.";

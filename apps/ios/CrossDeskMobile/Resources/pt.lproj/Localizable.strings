@@ -525,7 +525,6 @@
 "物理位置" = "Posição física";
 "远程开机" = "Ligar remotamente";
 "唤醒代理 ID（留空则本地发送）" = "ID do agente (vazio para envio local)";
-"上线后自动连接" = "Conectar ao ficar online";
 "正在发送唤醒请求…" = "Enviando solicitação…";
 "已发送唤醒包，等待设备上线…" = "Pacote enviado. Aguardando dispositivo…";
 "无法发送，请检查网卡和所在子网。" = "Falha no envio. Verifique o adaptador e a sub-rede.";

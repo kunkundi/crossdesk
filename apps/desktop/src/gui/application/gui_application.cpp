@@ -8497,7 +8497,7 @@ void GuiApplication::PowerBatch(const std::string& action) {
       if (power::Clock::now() >= ui_->batch_expires ||
           !power_.Start(context, item.target,
                         view.get_restart() ? "reboot" : "shutdown",
-                        std::move(password), false, ui_->batch_keys)) {
+                        std::move(password), ui_->batch_keys)) {
         item.status = 339;
         continue;
       }
@@ -8594,8 +8594,6 @@ void GuiApplication::PowerAction(const std::string& action) {
   if (action == "home") {
     ui_->power_target = e;
     ui_->power_key = policy.Binding(e);
-    view.set_endpoint(UiText(e.Lan() ? lan::FormatEndpoint(e.address, e.port)
-                                     : e.id + "  ·  " + e.scope));
     view.set_needs_pin(e.Lan() && e.pin.empty());
     if (e.Lan() && !e.pin.empty() && !policy.Pin(e).empty() && policy.Pin(e) != e.pin)
       view.set_feedback(317);
@@ -8621,33 +8619,28 @@ void GuiApplication::PowerAction(const std::string& action) {
   if (power::Action(action)) {
     view.set_page("confirm");
     view.set_restart(action == "reboot");
-    view.set_auto_connect(false);
-    const auto* previous = power_.Find(id);
-    const bool saved = std::any_of(recent_connections_.begin(), recent_connections_.end(),
-        [&](const auto& item) {
-          const auto& record = item.second;
-          return record.remote_id == id && record.controller_id.empty() && record.remember_password;
-        });
-    view.set_has_saved(saved);
-    view.set_use_saved(saved && (!previous || previous->exchange.code != "invalid_credentials"));
     view.set_credential("");
     return;
   }
   if (action != "submit" || view.get_page() != "confirm") return;
-  auto password = view.get_use_saved() ? std::string{} : std::string(view.get_credential());
-  view.set_credential("");
-  if (view.get_use_saved() && thumbnail_) {
-    password = thumbnail_->LoadConnectionPassword(
-        id, Thumbnail::ConnectionOrigin::Foreground,
-        e.Lan() && lan::IsDnsName(e.address) ? e.pin : "");
-  }
-  if (password.empty()) {
-    view.set_use_saved(false);
-    view.set_feedback(348);
-    return;
+  std::string password;
+  if (view.get_has_saved()) {
+    if (thumbnail_)
+      password = thumbnail_->LoadConnectionPassword(
+          id, Thumbnail::ConnectionOrigin::Foreground,
+          e.Lan() && lan::IsDnsName(e.address) ? e.pin : "");
+    if (password.empty()) {
+      view.set_has_saved(false);
+      view.set_feedback(348);
+      return;
+    }
+  } else {
+    password = std::string(view.get_credential());
+    view.set_credential("");
+    if (password.empty()) return;
   }
   if (!power_.Start(context, e, view.get_restart() ? "reboot" : "shutdown",
-                    std::move(password), view.get_auto_connect())) {
+                    std::move(password))) {
     view.set_feedback(339);
     return;
   }
@@ -8657,14 +8650,7 @@ void GuiApplication::PowerAction(const std::string& action) {
 
 void GuiApplication::TickPower() {
   auto& view = ui_->main->global<ui::WakeUi>();
-  for (auto& e : power_.Tick(PowerContext())) {
-    auto current = PowerTarget(e.id);
-    if (current.Index() == e.Index() && e.pin == current.pin &&
-        PowerControlAllowed(e.id)) {
-      if (std::string(view.get_device()) == e.id) view.set_opened(false);
-      ConnectFromUi(e.id, ui_->main->get_connect_view_only());
-    }
-  }
+  power_.Tick(PowerContext());
   if (view.get_opened() && view.get_page() == "results") PowerBatch("tick");
   if (view.get_opened() && view.get_page() == "home") {
     const auto& target = ui_->power_target;
@@ -8679,7 +8665,7 @@ void GuiApplication::TickPower() {
   view.set_restart(power::Field(task->exchange.intent, "action") == "reboot");
   view.set_feedback(PowerFeedback(task->exchange));
   if (task->exchange.code == "invalid_credentials") {
-    view.set_use_saved(false);
+    view.set_has_saved(false);
     view.set_credential("");
     view.set_page("confirm");
     return;
@@ -8789,16 +8775,19 @@ void GuiApplication::BindWakeCallbacks() {
     if (action == "open") {
       wake_.Cancel();
       const auto p = wake_.Get(server, id);
+      auto endpoint = lan ? lan::FormatEndpoint(recent.lan.address, recent.lan.port) : id;
+      if (!lan && !server.empty()) endpoint += "  ·  " + server;
       ui_->wake_server = server;
       view.set_device(value);
       view.set_name(UiText(settings_.RecentConnectionDisplayName(recent)));
+      view.set_endpoint(UiText(endpoint));
+      view.set_has_saved(thumbnail_ && recent.remember_password);
       view.set_lan(lan);
       view.set_mac(UiText(p.endpoint.mac));
       view.set_ipv4(UiText(p.endpoint.ipv4.empty() && lan ? recent.lan.address : p.endpoint.ipv4));
       view.set_proxy(UiText(p.proxy));
       view.set_controller(UiText(p.controller));
       view.set_relay(!p.controller.empty());
-      view.set_auto_connect(true);
       PowerAction("home");
       view.set_busy(false);
       view.set_opened(true);
@@ -8852,14 +8841,7 @@ void GuiApplication::TickWake() {
   }
   const int feedback = WakeFeedback(wake_.Status());
   if (view.get_feedback() != feedback) view.set_feedback(feedback);
-  if (wake_.Busy()) return;
-  view.set_busy(false);
-  if (wake_.Status() == wol::WakeManager::State::Ready && view.get_auto_connect()) {
-    const auto id = wake_.Target();
-    wake_.Cancel();
-    view.set_opened(false);
-    ConnectFromUi(id, ui_->main->get_connect_view_only());
-  }
+  if (!wake_.Busy()) view.set_busy(false);
 }
 
 void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {

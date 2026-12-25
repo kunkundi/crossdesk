@@ -5072,7 +5072,15 @@ export component MainWindow inherits Window {
         z: 200;
     }
     // Each explicit validation failure opens one modal, without a focus loop.
-    if WakeUi.opened: WakeDialog { }
+    if WakeUi.opened: FocusScope {
+        width: parent.width; height: parent.height;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape { WakeUi.action("cancel", ""); return accept; }
+            return reject;
+        }
+        WakeDialog { }
+    }
     if root.lan-access-warning != "": Rectangle {
         width: parent.width; height: parent.height;
         background: UiTheme.scrim(#00000042);

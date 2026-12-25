@@ -57,7 +57,7 @@ struct Task {
   Socket socket;
   uint64_t epoch = 0;
   Clock::time_point deadline, next;
-  bool stopped = false, watching = false, automatic = false, offline = false,
+  bool stopped = false, watching = false, offline = false,
        returned = false, timed_out = false, resumed = false;
   std::string probe;
   int misses = 0, hits = 0;
@@ -77,10 +77,10 @@ class Manager {
   void Closed(const Socket& socket);
   bool Available(const Context& c, const Endpoint& e) const;
   bool Start(const Context& c, const Endpoint& e, const std::string& action,
-             std::string password, bool automatic, BatchKeys batch = {});
+             std::string password, BatchKeys batch = {});
   void Cancel(const std::string& id, bool resume_connections = false);
   const Task* Find(const std::string& id) const;
-  std::vector<Endpoint> Tick(const Context& c);
+  void Tick(const Context& c);
 
  private:
   struct Envelope {

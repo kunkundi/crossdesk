@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { ToggleSwitch } from "common.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { UiTheme } from "ui_theme.slint";
-import { WorkbenchStyle } from "workbench_controls.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
 import { SettingsButton, SettingsDialog, SettingsSelect } from "settings_controls.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 
@@ -26,7 +26,6 @@ export global WakeUi {
     in-out property <bool> trusted-only;
     in-out property <bool> needs-pin;
     in-out property <bool> has-saved;
-    in-out property <bool> use-saved;
     in-out property <bool> restart;
     in-out property <string> credential;
     in-out property <string> endpoint;
@@ -36,7 +35,6 @@ export global WakeUi {
     in-out property <bool> busy;
     in-out property <bool> share;
     in-out property <bool> relay;
-    in-out property <bool> auto-connect: true;
     in-out property <string> device;
     in-out property <string> name;
     in-out property <string> mac;
@@ -68,11 +66,37 @@ component PowerButton inherits SettingsButton {
     width: min(400px, max(112px, self.label-width));
 }
 
+component PowerConfirmButton inherits WorkbenchButton {
+    destructive: true;
+    width: min(400px, max(112px, self.content-width));
+    height: 32px;
+    text-size: 12px;
+}
+
 component WakeLabel inherits Text {
     color: WorkbenchStyle.text;
     font-size: 13px;
     wrap: word-wrap;
     vertical-stretch: 0;
+}
+
+component PowerDevice inherits Rectangle {
+    private property <bool> named: WakeUi.name != "" && WakeUi.name != WakeUi.device && WakeUi.name != WakeUi.endpoint;
+    private property <bool> stacked: self.named && name.preferred-width + 12px + endpoint.preferred-width > self.width;
+    height: endpoint.y + endpoint.height;
+    name := WakeLabel {
+        visible: root.named;
+        x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+        text: WakeUi.name; font-weight: 600; wrap: no-wrap; overflow: elide;
+    }
+    endpoint := WakeLabel {
+        x: root.named && !root.stacked ? parent.width - self.width : 0px;
+        y: root.stacked ? name.height + 4px : 0px;
+        width: min(self.preferred-width, parent.width); height: self.preferred-height;
+        text: WakeUi.endpoint;
+        color: root.named ? WorkbenchStyle.muted-text : WorkbenchStyle.text;
+        font-weight: root.named ? 400 : 600;
+    }
 }
 
 component WakeToggle inherits HorizontalLayout {
@@ -94,17 +118,27 @@ component WakeToggle inherits HorizontalLayout {
 export component WakeDialog inherits Rectangle {
     background: #00000052;
     private property <bool> local: WakeUi.device == "";
+    private property <bool> single-action: WakeUi.page == "confirm" || WakeUi.page == "progress";
     TouchArea { scroll-event(event) => { accept } }
+    // Keep the same width while entering a password and observing the result.
+    warning-metrics := WakeLabel {
+        visible: false; wrap: no-wrap;
+        text: GalleryStrings.texts[WakeUi.restart ? 321 : 320];
+    }
     SettingsDialog {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: min(460px, parent.width - 24px);
-        height: min(content.preferred-height + 82px, parent.height - 18px);
-        title: GalleryStrings.texts[WakeUi.page == "wake" ? 294 : 313];
+        private property <length> action-width: clamp(warning-metrics.preferred-width + 2 * content.x + 4px, 320px, 380px);
+        width: min(root.single-action ? self.action-width : 460px, parent.width - 24px);
+        height: min(content.y + content.preferred-height + (root.single-action ? 20px : 24px), parent.height - 18px);
+        title: GalleryStrings.texts[root.single-action ? (WakeUi.restart ? 314 : 315)
+                                  : WakeUi.page == "wake" ? 294 : 313];
+        show-close-button: !root.single-action;
         close-label: GalleryStrings.texts[50];
         close => { WakeUi.action("cancel", ""); }
         content := VerticalLayout {
-            x: 24px; y: 58px; width: parent.width - 48px; height: self.preferred-height;
+            x: 24px; y: root.single-action ? 52px : 58px;
+            width: parent.width - 2 * self.x; height: self.preferred-height;
             spacing: 12px;
             if WakeUi.page == "batch" || WakeUi.page == "review" || WakeUi.page == "results": VerticalLayout {
                 spacing: 10px;
@@ -139,9 +173,9 @@ export component WakeDialog inherits Rectangle {
                             }
                         }
                     }
-                    if WakeUi.page == "review": PowerButton {
+                    if WakeUi.page == "review": PowerConfirmButton {
                         text: GalleryStrings.texts[340] + "  ·  " + GalleryStrings.texts[WakeUi.restart ? 314 : 315] + "  " + WakeUi.batch-count;
-                        enabled: WakeUi.batch-count > 0; destructive: true;
+                        enabled: WakeUi.batch-count > 0;
                         clicked => { WakeUi.action("batch-start", ""); }
                     }
                     if WakeUi.page == "results" && WakeUi.running: PowerButton {
@@ -164,9 +198,8 @@ export component WakeDialog inherits Rectangle {
             }
             if WakeUi.page == "settings" && !WakeUi.can-host: WakeLabel { text: GalleryStrings.texts[332]; }
             if !root.local && WakeUi.page != "wake": VerticalLayout {
-                spacing: 7px;
-                WakeLabel { text: WakeUi.name; font-weight: 600; wrap: no-wrap; overflow: elide; }
-                WakeLabel { text: WakeUi.endpoint; color: WorkbenchStyle.muted; }
+                spacing: root.single-action ? 10px : 12px;
+                PowerDevice { }
                 if WakeUi.page == "home": VerticalLayout {
                     spacing: 9px;
                     if !WakeUi.can-send && WakeUi.feedback != 317: WakeLabel { text: GalleryStrings.texts[WakeUi.needs-pin ? 319 : 332]; color: WorkbenchStyle.muted; }
@@ -188,25 +221,12 @@ export component WakeDialog inherits Rectangle {
                         }
                     }
                 }
-                if WakeUi.page == "confirm" || WakeUi.page == "progress": WakeLabel {
-                    text: GalleryStrings.texts[WakeUi.restart ? 314 : 315]; font-weight: 600;
-                }
                 if WakeUi.page == "confirm": VerticalLayout {
                     spacing: 10px;
-                    WakeLabel { text: GalleryStrings.texts[WakeUi.restart ? 321 : 320]; color: UiTheme.error-text(#b42318); }
-                    if WakeUi.has-saved: WakeToggle { text: GalleryStrings.texts[322]; checked <=> WakeUi.use-saved; }
-                    if !WakeUi.use-saved: RoundedLineEdit {
-                        text <=> WakeUi.credential; input-type: InputType.password; placeholder-text: GalleryStrings.texts[260];
-                    }
-                    if WakeUi.restart: WakeToggle { text: GalleryStrings.texts[298]; checked <=> WakeUi.auto-connect; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        PowerButton { text: GalleryStrings.texts[33]; clicked => { WakeUi.action("cancel", ""); } }
-                        PowerButton {
-                            text: GalleryStrings.texts[340]; destructive: true;
-                            enabled: WakeUi.use-saved || WakeUi.credential != "";
-                            clicked => { WakeUi.action("submit", ""); }
-                        }
+                    WakeLabel { text: warning-metrics.text; color: UiTheme.error-text(#b42318); }
+                    if !WakeUi.has-saved: RoundedLineEdit {
+                        text <=> WakeUi.credential; input-type: InputType.password; placeholder-text: GalleryStrings.texts[357];
+                        surrounding-background: UiTheme.panel;
                     }
                 }
             }
@@ -259,7 +279,6 @@ export component WakeDialog inherits Rectangle {
                 if !WakeUi.lan && !WakeUi.relay: RoundedLineEdit {
                     text <=> WakeUi.proxy; enabled: !WakeUi.busy;
                 }
-                if !WakeUi.relay: WakeToggle { text: GalleryStrings.texts[298]; checked <=> WakeUi.auto-connect; }
             }
             if WakeUi.feedback > 0: WakeLabel {
                 text: GalleryStrings.texts[WakeUi.feedback];
@@ -285,6 +304,18 @@ export component WakeDialog inherits Rectangle {
                         enabled: WakeUi.master != WakeUi.saved-master;
                         clicked => { WakeUi.action("apply", ""); }
                     }
+                }
+            }
+            if WakeUi.page == "confirm": HorizontalLayout {
+                spacing: 8px; alignment: end;
+                PowerButton {
+                    text: GalleryStrings.texts[33];
+                    clicked => { WakeUi.action("cancel", ""); }
+                }
+                PowerConfirmButton {
+                    text: GalleryStrings.texts[340];
+                    enabled: WakeUi.has-saved || WakeUi.credential != "";
+                    clicked => { WakeUi.action("submit", ""); }
                 }
             }
             if WakeUi.page == "progress" && WakeUi.observation > 0: WakeLabel {

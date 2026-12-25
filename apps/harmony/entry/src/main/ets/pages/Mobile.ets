@@ -284,11 +284,6 @@ struct Mobile {
           .backgroundColor(this.theme.input).fontColor(this.theme.ink).enabled(!this.state.wakeBusy)
           .onChange((value: string) => this.state.wakeProxy = value)
       }
-      Row() {
-        Text(tr("上线后自动连接")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
-        Toggle({ type: ToggleType.Switch, isOn: this.state.wakeConnect }).enabled(!this.state.wakeBusy)
-          .onChange((value: boolean) => this.state.wakeConnect = value)
-      }.width('100%')
       if (this.state.wakeStatus) { Text(this.state.wakeStatus).fontSize(14).fontColor(this.theme.secondary) }
       if (!this.state.wakeBusy) {
         MobilePrimaryButton({ label: tr("远程开机"), action: () => this.controller?.wake('start') })

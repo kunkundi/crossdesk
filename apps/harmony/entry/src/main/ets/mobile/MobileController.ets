@@ -45,7 +45,7 @@ interface NativeEvent {
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
 interface WakeCommand extends WakeProfile { action: string; id: string; token: number; online: boolean; }
-interface WakeResult extends WakeProfile { token: number; saved: boolean; ready: boolean; busy: boolean; status: string; }
+interface WakeResult extends WakeProfile { token: number; saved: boolean; busy: boolean; status: string; }
 interface HostInfo { supports_text_focus?: boolean; fixed_display?: number; active_display?: number; capture_epoch?: number;
   wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
@@ -88,7 +88,6 @@ export class MobileState {
   wakeMac: string = '';
   wakeIp: string = '';
   wakeProxy: string = '';
-  wakeConnect: boolean = false;
   wakeBusy: boolean = false;
   wakeStatus: string = '';
   notice: string = '';
@@ -429,7 +428,7 @@ export class MobileController {
     this.wakeId = device.id; this.wakeScope = this.scope();
     this.state.wakeMac = device.wake?.mac ?? ''; this.state.wakeIp = device.wake?.ip ?? '';
     this.state.wakeProxy = device.wake?.proxy ?? '';
-    this.state.wakeStatus = ''; this.state.wakeConnect = false;
+    this.state.wakeStatus = '';
     this.wakePending = this.state.wakeBusy = false;
     this.state.modal = 'wake';
     if (!device.id.includes(':') && !this.started) this.ensureSignal();
@@ -454,10 +453,6 @@ export class MobileController {
       if (result.busy) this.presence.refreshAfterWake(this.wakeId, this.now());
     }
     this.state.wakeStatus = tr(result.status);
-    if (result.ready && this.state.wakeConnect) {
-      this.state.modal = '';
-      this.requestConnection(this.wakeId);
-    }
   }
   editRecent(id: string, alias?: string, groups?: string[]): void {
     this.store.editRecent(this.scope(), id, alias, groups);

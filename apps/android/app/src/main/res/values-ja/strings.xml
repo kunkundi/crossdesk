@@ -558,7 +558,6 @@
     <string name="text_d1e5056462f19dab" formatted="false">"アップデートが完了しませんでした。再試行するか、手動でインストールしてください。"</string>
     <string name="text_5e57c58892b37c70" formatted="false">"リモート起動"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"中継 ID（空欄ならローカル）"</string>
-    <string name="text_d863116fea3ab42e" formatted="false">"オンラインになったら接続"</string>
     <string name="text_17838e237721df39" formatted="false">"起動要求を送信中…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"送信済み。起動を待機中…"</string>
     <string name="text_77a4d15fc89ecd6b" formatted="false">"送信失敗。アダプターとサブネットを確認してください。"</string>

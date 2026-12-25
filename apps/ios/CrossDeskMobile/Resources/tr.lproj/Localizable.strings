@@ -525,7 +525,6 @@
 "物理位置" = "Fiziksel konum";
 "远程开机" = "Uzaktan aç";
 "唤醒代理 ID（留空则本地发送）" = "Aracı kimliği (yerel için boş bırakın)";
-"上线后自动连接" = "Çevrimiçi olunca bağlan";
 "正在发送唤醒请求…" = "İstek gönderiliyor…";
 "已发送唤醒包，等待设备上线…" = "Paket gönderildi. Cihaz bekleniyor…";
 "无法发送，请检查网卡和所在子网。" = "Gönderilemedi. Bağdaştırıcı ve alt ağı kontrol edin.";

@@ -232,7 +232,6 @@ private struct ConnectionHomeView: View {
     @State private var groupFilter: String?
     @State private var groupDevice: RecentConnection?
     @State private var wakeDevice: RecentConnection?
-    @State private var connectAfterWake: String?
     @State private var passwordEdit: RecentPasswordEdit?
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
 
@@ -383,15 +382,8 @@ private struct ConnectionHomeView: View {
             session.requestedPasswordPrompt = nil
             connectOrPromptForPassword(for: prompt.target, viewOnly: session.viewOnly, replacement: prompt.expectedKey)
         }
-        .sheet(item: $wakeDevice, onDismiss: {
-            guard let id = connectAfterWake else { return }
-            connectAfterWake = nil
-            guard session.hasNetworkConsent, UIApplication.shared.applicationState == .active else { return }
-            connectOrPromptForPassword(for: id, viewOnly: session.connectViewOnly)
-        }) { device in
-            WakeEditor(session: session, device: device, scope: session.history) {
-                connectAfterWake = device.id
-            }
+        .sheet(item: $wakeDevice) { device in
+            WakeEditor(session: session, device: device, scope: session.history)
         }
         .sheet(item: $groupDevice) { device in
             RecentGroupEditor(device: device, groups: recentGroups) { groups in
@@ -413,7 +405,6 @@ private struct ConnectionHomeView: View {
             groupFilter = nil
             groupDevice = nil
             wakeDevice = nil
-            connectAfterWake = nil
             passwordEdit = nil
             groupToDelete = nil
         }
@@ -835,11 +826,9 @@ private struct WakeEditor: View {
     @ObservedObject var session: RemoteSessionModel
     let device: RecentConnection
     let scope: ConnectionHistory
-    let connect: () -> Void
     @State private var mac = ""
     @State private var ip = ""
     @State private var proxy = ""
-    @State private var automatic = false
     @State private var status = ""
     @State private var action = ""
 
@@ -847,7 +836,6 @@ private struct WakeEditor: View {
         let token: Int
         let status: String
         let busy: Bool
-        let ready: Bool
         let saved: Bool
         let mac: String?
         let ip: String?
@@ -870,7 +858,6 @@ private struct WakeEditor: View {
                         TextField("ID", text: $proxy).keyboardType(.numberPad)
                     } header: { Text("唤醒代理 ID（留空则本地发送）") }
                 }
-                Toggle("上线后自动连接", isOn: $automatic)
                 if !status.isEmpty {
                     Text(verbatim: NSLocalizedString(status, comment: "")).foregroundStyle(.secondary)
                 }
@@ -931,7 +918,6 @@ private struct WakeEditor: View {
                 if result.busy { session.refreshAfterWake(device.id) }
             }
             status = result.status
-            if result.ready && automatic && scenePhase == .active { connect(); dismiss(); return }
             if !result.busy { return }
             operation = "poll"
             do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }

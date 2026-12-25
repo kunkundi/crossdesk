@@ -54,7 +54,6 @@ class WakeManager {
             const std::function<bool(const std::string&)>& online);
   void Cancel();
   State Status() const { return state_; }
-  const std::string& Target() const { return id_; }
   bool Busy() const { return state_ == State::Sending || state_ == State::Waiting; }
 
  private:

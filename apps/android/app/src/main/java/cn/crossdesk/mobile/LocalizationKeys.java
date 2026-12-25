@@ -564,7 +564,6 @@ final class LocalizationKeys {
         IDS.put("更新未完成，可重试或手动安装。", R.string.text_d1e5056462f19dab);
         IDS.put("远程开机", R.string.text_5e57c58892b37c70);
         IDS.put("唤醒代理 ID（留空则本地发送）", R.string.text_7d878a6fc612d77a);
-        IDS.put("上线后自动连接", R.string.text_d863116fea3ab42e);
         IDS.put("正在发送唤醒请求…", R.string.text_17838e237721df39);
         IDS.put("已发送唤醒包，等待设备上线…", R.string.text_9bc3c1143dd852ec);
         IDS.put("无法发送，请检查网卡和所在子网。", R.string.text_77a4d15fc89ecd6b);

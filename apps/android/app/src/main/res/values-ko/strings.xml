@@ -558,7 +558,6 @@
     <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
     <string name="text_5e57c58892b37c70" formatted="false">"원격 부팅"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"중계 ID (비우면 로컬 전송)"</string>
-    <string name="text_d863116fea3ab42e" formatted="false">"온라인 전환 시 자동 연결"</string>
     <string name="text_17838e237721df39" formatted="false">"깨우기 요청 전송 중…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"패킷 전송 완료. 장치 대기 중…"</string>
     <string name="text_77a4d15fc89ecd6b" formatted="false">"전송 실패. 어댑터와 서브넷을 확인하세요."</string>
