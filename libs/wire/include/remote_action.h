@@ -47,6 +47,8 @@ enum ControlType {
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
   text_focus = 24,
+  vdd_scale_request = 25,
+  vdd_scale_status = 26,
 };
 
 enum class TextFocusState { unknown, editable, not_editable, secure };
@@ -394,6 +396,10 @@ struct RemoteAction {
   // Optional host information extension, also returned with resolution status.
   std::vector<DisplayResolutionInfo> display_resolutions;
   DisplayResolutionChange resolution_change;
+  int vdd_scale = -1;  // -1 unavailable, 0 automatic, otherwise a Windows percentage.
+  int vdd_actual = 0;
+  int vdd_max = 0;
+  bool vdd_saved = false;
   // Controller preferences sent with its initial host information.
   std::vector<DisplayResolutionPreference> preferred_display_resolutions;
 

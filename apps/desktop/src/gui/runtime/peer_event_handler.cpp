@@ -25,6 +25,10 @@
 #include "platform/video_renderer.h"
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
+#ifdef _WIN32
+#include "platform/windows/virtual_display/vdd_display.h"
+#include "platform/windows/virtual_display/vdd_scale_preference.h"
+#endif
 #include "runtime/gui_runtime.h"
 #include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
@@ -695,6 +699,11 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->display_resolution_mutex_);
           props->display_resolution_ = {};
+          props->vdd_scale_ = -1;
+          props->vdd_actual_ = 0;
+          props->vdd_max_ = 0;
+          props->vdd_deadline_ = 0;
+          props->vdd_failed_ = false;
         }
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
@@ -967,6 +976,16 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
+#ifdef _WIN32
+  if (!unattended_host_) {
+    int maximum = 0;
+    if (const auto actual = ActiveVddScale(&maximum)) {
+      information["host_info"]["vdd_max"] = maximum;
+      information["host_info"]["vdd_scale"] = vdd_scale_preference.load();
+      information["host_info"]["vdd_actual"] = *actual;
+    }
+  }
+#endif
   if (advertise_trust) information["device_trust_version"] = 1;
   return information;
 }

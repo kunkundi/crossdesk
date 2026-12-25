@@ -8,6 +8,8 @@
 #include "rd_log.h"
 
 #ifdef _WIN32
+#include "platform/windows/virtual_display/vdd_display.h"
+#include "platform/windows/virtual_display/vdd_scale_preference.h"
 #include "interactive_desktop.h"
 #include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/screen_capturer/display_resolution_win.h"
@@ -110,7 +112,7 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 
 void GuiRuntime::QueueDisplayResolutionChange(
     const std::string &id, PeerEventHandler *source,
-    const DisplayResolutionChange &change) {
+    const DisplayResolutionChange &change, int dpi) {
   const auto epoch = display_resolution_epoch_.load();
   const auto events = ControllerEvents(id);
   if (events.get() != source || !IsAuthorizedController(id))
@@ -120,7 +122,7 @@ void GuiRuntime::QueueDisplayResolutionChange(
     LOG_WARN("Display resolution: request={} slot={} queue full", change.request_id, change.display_id);
     return;
   }
-  display_resolution_commands_.push_back({id, events, change, epoch});
+  display_resolution_commands_.push_back({id, events, change, epoch, dpi});
 }
 
 void GuiRuntime::BeginDisplayResolutionStartup(const std::string &id,
@@ -940,6 +942,22 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     };
     if (!active()) continue;
     RemoteAction reply;
+#ifdef _WIN32
+    if (command.dpi >= 0) {
+      if (unattended_host_) continue;
+      reply.type = ControlType::vdd_scale_status;
+      const auto before = ActiveVddScale();
+      if (before && ValidVddScale(command.dpi) && active() && ChangeVddScale(command.dpi)) {
+        reply.vdd_saved = config_center_->SetVirtualDisplayScale(command.dpi) == 0;
+        if (!reply.vdd_saved) ChangeVddScale(*before);
+      }
+      reply.vdd_scale = vdd_scale_preference.load();
+      reply.vdd_actual = ActiveVddScale().value_or(0);
+      const auto message = reply.to_json();
+      SendControllerData(command.remote_id, message.data(), message.size(), control_data_label_.c_str());
+      continue;
+    }
+#endif
     reply.type = ControlType::display_resolution_status;
     auto &change = reply.resolution_change;
     change = command.change;

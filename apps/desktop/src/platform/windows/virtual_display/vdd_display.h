@@ -15,6 +15,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,10 @@ bool SyncVddRefreshRate(bool for_privacy, std::string* error);
 // Never persists the virtual resolution in Windows display configuration.
 bool ApplyVddDisplayMode(VirtualDisplayMode requested, std::string* error);
 bool ResizeFollowDisplay(VirtualDisplayMode requested);
+
+// An absent value means that no isolated CrossDesk output is active.
+std::optional<int> ActiveVddScale(int* maximum = nullptr);
+bool ChangeVddScale(int percent);
 
 // Windows remembers scaling per output. Only override a single managed
 // target and restore its scale before releasing the device.

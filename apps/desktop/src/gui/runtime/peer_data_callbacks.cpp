@@ -355,6 +355,23 @@ void PeerEventHandler::OnReceiveDataBuffer(
     session.display_resolution_.ConfirmFixed(preference, saved);
     if (!saved) LOG_WARN("Could not save remote display resolution");
   };
+  if (remote_action.type == ControlType::vdd_scale_status) {
+    if (viewer && source_id == viewer->control_data_label_ && !viewer->closing_) {
+      std::lock_guard lock(viewer->display_resolution_mutex_);
+      viewer->vdd_scale_ = remote_action.vdd_scale;
+      viewer->vdd_actual_ = remote_action.vdd_actual;
+      viewer->vdd_failed_ = !remote_action.vdd_saved;
+      viewer->vdd_deadline_ = 0;
+    }
+    return;
+  }
+  if (remote_action.type == ControlType::vdd_scale_request) {
+#ifdef _WIN32
+    if (!viewer && source_id == runtime->control_data_label_)
+      runtime->QueueDisplayResolutionChange(remote_id, handler, {}, remote_action.vdd_scale);
+#endif
+    return;
+  }
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ && !props->closing_ &&
@@ -624,6 +641,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
                                  props->DeviceRecordId(), info->at("wake_on_lan"));
         }
         std::lock_guard lock(props->display_resolution_mutex_);
+        props->vdd_scale_ = remote_action.vdd_scale;
+        props->vdd_actual_ = remote_action.vdd_actual;
+        props->vdd_max_ = remote_action.vdd_max;
         auto& state = props->display_resolution_;
         for (const auto& confirmed : state.UpdateDisplays(
                  std::move(remote_action.display_resolutions), SDL_GetTicks())) {

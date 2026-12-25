@@ -320,7 +320,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::vector<DisplayResolutionInfo> QueryHostDisplayResolutions();
   void QueueDisplayResolutionChange(const std::string& id,
                                     PeerEventHandler* source,
-                                    const DisplayResolutionChange& change);
+                                    const DisplayResolutionChange& change, int dpi = -1);
   void HandleDisplayResolutionChanges();
   void RestoreHostDisplayResolutions(bool force = false);
   bool ApplyHostDisplayResolution(const DisplayResolutionChange& change,
@@ -554,6 +554,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::weak_ptr<PeerEventHandler> source;
     DisplayResolutionChange change;
     uint64_t epoch;
+    int dpi = -1;
     uint64_t next_check = 0;
 #if defined(__linux__) && !defined(__OHOS__)
     bool privacy = false;  // A local activation, with no resolution reply to a peer.

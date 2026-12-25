@@ -5,6 +5,7 @@
  */
 
 #include "privacy_display_off.h"
+#include "platform/windows/virtual_display/vdd_scale_preference.h"
 
 #include <sddl.h>
 
@@ -1052,6 +1053,15 @@ bool RenewWindowsPrivacyDisplayRestoreHold() {
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   FollowUpdates updates;
+  if (argc >= 9 && !std::strcmp(argv[argc - 2], "--vdd-scale")) {
+    int percent = 0;
+    const auto end = argv[argc - 1] + std::strlen(argv[argc - 1]);
+    const auto parsed = std::from_chars(argv[argc - 1], end, percent);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !ValidVddScale(percent))
+      return ERROR_INVALID_PARAMETER;
+    vdd_scale_preference.store(percent);
+    argc -= 2;
+  }
   if (argc >= 11 && !std::strcmp(argv[argc - 2], "--resize-pipe")) {
     updates.reader = ParseHandle(argv[argc - 1]);
     if (!updates.reader || GetFileType(updates.reader) != FILE_TYPE_PIPE) return ERROR_INVALID_HANDLE;
@@ -1334,6 +1344,7 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
     inherited.push_back(reader.value);
     command += L" --resize-pipe " + std::to_wstring(reinterpret_cast<uintptr_t>(reader.value));
   }
+  command += L" --vdd-scale " + std::to_wstring(vdd_scale_preference.load());
   PROCESS_INFORMATION child{};
   bool fallback = false;
   bool ok = UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,

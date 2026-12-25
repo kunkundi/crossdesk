@@ -46,6 +46,27 @@ int main() {
                    sizeof(crossdesk::FileTransferAck) == 28,
                "file transfer wire structure size changed");
 
+  crossdesk::RemoteAction scale{};
+  crossdesk::RemoteAction decoded_scale{};
+  scale.type = crossdesk::ControlType::vdd_scale_request;
+  scale.vdd_scale = 150;
+  ok &= Expect(decoded_scale.from_json(scale.to_json()) && decoded_scale.type == scale.type &&
+                   decoded_scale.vdd_scale == 150,
+               "virtual display scale request lost its percentage");
+  scale.type = crossdesk::ControlType::vdd_scale_status;
+  scale.vdd_scale = 0;
+  scale.vdd_actual = 125;
+  scale.vdd_saved = true;
+  ok &= Expect(decoded_scale.from_json(scale.to_json()) && decoded_scale.type == scale.type &&
+                   decoded_scale.vdd_scale == 0 && decoded_scale.vdd_actual == 125 &&
+                   decoded_scale.vdd_saved,
+               "automatic scale must be distinct from the measured percentage");
+  ok &= Expect(!decoded_scale.from_json(R"({"type":25,"vdd_scale":-1})") &&
+                   !decoded_scale.from_json(R"({"type":25,"vdd_scale":501})") &&
+                   !decoded_scale.from_json(R"({"type":25,"vdd_scale":125.5})") &&
+                   !decoded_scale.from_json(R"({"type":26,"vdd_scale":125})"),
+               "invalid scale or incomplete acknowledgement accepted");
+
   crossdesk::RemoteAction unset_action{};
   ok &= Expect(unset_action.type == crossdesk::ControlType::invalid,
                "default RemoteAction should be invalid");
@@ -187,7 +208,16 @@ int main() {
   host.i.right = right;
   host.i.bottom = bottom;
   crossdesk::RemoteAction parsed_host{};
+  auto with_scale = host.to_json();
+  const auto fields = with_scale.find('{', with_scale.find("\"host_info\""));
+  if (fields != std::string::npos)
+    with_scale.insert(fields + 1, R"("vdd_scale":150,"vdd_actual":150,"vdd_max":250,)");
+  ok &= Expect(parsed_host.from_json(with_scale) && parsed_host.vdd_scale == 150 &&
+                   parsed_host.vdd_actual == 150 && parsed_host.vdd_max == 250,
+               "virtual display capability missing from host information");
+  crossdesk::FreeRemoteAction(parsed_host);
   ok &= Expect(parsed_host.from_json(host.to_json()) &&
+                   parsed_host.vdd_scale == -1 && parsed_host.vdd_max == 0 &&
                    parsed_host.i.display_num == 1 &&
                    std::string(parsed_host.i.host_name) == "Test Mac" &&
                    std::string(parsed_host.i.app_version) == "1.5.3-2-20260928" &&

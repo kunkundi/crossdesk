@@ -5,6 +5,7 @@
  */
 
 #include "vdd_display.h"
+#include "vdd_scale_preference.h"
 
 #include <cfgmgr32.h>
 #include <initguid.h>
@@ -180,7 +181,7 @@ bool ValidDisplayMode(VirtualDisplayMode mode) {
 // These undocumented CCD packets use steps relative to each source's
 // recommended DPI. The minimum step is 100%, even if the recommendations
 // differ. Ignore unsupported/custom scales rather than changing global DPI.
-constexpr int kScalePercent[] = {100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500};
+constexpr auto& kScalePercent = kVddScales;
 constexpr auto kGetSourceScale = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(-3);
 constexpr auto kSetSourceScale = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(-4);
 
@@ -561,7 +562,40 @@ std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const DISPLAYCONFIG_PATH_TARGET
 }
 }  // namespace
 
+std::optional<int> ActiveVddScale(int* maximum) {
+  const auto path = ScalePath();
+  if (!path) return std::nullopt;
+  const auto scale = ReadSourceScale(path->sourceInfo);
+  if (!scale) return std::nullopt;
+  if (maximum) *maximum = kScalePercent[scale->maximum - scale->minimum];
+  return scale->Percent();
+}
+
+bool ChangeVddScale(int percent) {
+  if (!ValidVddScale(percent)) return false;
+  const auto path = ScalePath();
+  if (!path) return false;
+  const auto scale = ReadSourceScale(path->sourceInfo);
+  if (!scale) return false;
+  if (!percent) {
+    percent = ResolveVirtualDisplaySettings(false).scale_percent;
+    if (!percent) percent = kScalePercent[-scale->minimum];
+  }
+  if (!ValidVddScale(percent) || percent > kScalePercent[scale->maximum - scale->minimum])
+    return false;
+  if (scale->Percent() == percent) return true;
+  const auto current = ScalePath();
+  if (!current || !SameScaleTarget(path->targetInfo, current->targetInfo) ||
+      current->sourceInfo.id != path->sourceInfo.id ||
+      SetSourceScale(*scale, percent) != percent) return false;
+  const auto after = ScalePath();
+  return after && SameScaleTarget(path->targetInfo, after->targetInfo) &&
+         ActiveVddScale() == percent;
+}
+
 void VddScaleOverride::Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected) {
+  const int preferred = vdd_scale_preference.load();
+  if (preferred) percent = preferred;
   if (!percent || applied_) return;
   const auto path = ScalePath();
   if (!path || (expected && !SameScaleTarget(path->targetInfo, *expected))) return;
@@ -571,6 +605,7 @@ void VddScaleOverride::Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* 
     return;
   }
   target_ = path->targetInfo;
+  if (preferred && preferred > kScalePercent[scale->maximum - scale->minimum]) return;
   previous_ = scale->Percent();
   applied_ = SetSourceScale(*scale, percent);
 }

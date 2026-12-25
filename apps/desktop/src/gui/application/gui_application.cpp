@@ -1,4 +1,5 @@
 #include "application/gui_application.h"
+#include "platform/windows/virtual_display/vdd_scale_preference.h"
 #include "application/login_launch_policy.h"
 
 #include <SDL3/SDL.h>
@@ -1519,6 +1520,10 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
+  std::shared_ptr<slint::VectorModel<slint::SharedString>> vdd_model =
+      std::make_shared<slint::VectorModel<slint::SharedString>>();
+  int vdd_max = 0;
+  int vdd_language = -1;
   DisplayResolutionInfo resolution_choices;
   StreamResizeNotice resize_notice;
   int resolution_language = -1;
@@ -4109,6 +4114,29 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       props->video_settings_pending_ = true;
       props->video_settings_failed_ = false;
       props->video_settings_request_tick_ = SDL_GetTicks();
+    }
+  });
+  stream->on_change_vdd_scale([&view](int index) {
+    const auto& props = view.session;
+    if (!props->peer_ || props->closing_ || props->view_only_ || !props->control_mouse_ ||
+        props->connection_status_ != MiniRtcConnectionConnected ||
+        index < 0 || index > int(std::size(kVddScales))) return;
+    RemoteAction action{};
+    action.type = ControlType::vdd_scale_request;
+    action.vdd_scale = index ? kVddScales[index - 1] : 0;
+    {
+      std::lock_guard lock(props->display_resolution_mutex_);
+      if (props->vdd_scale_ < 0 || props->vdd_deadline_ || action.vdd_scale > props->vdd_max_) return;
+      props->vdd_deadline_ = SDL_GetTicks() + 5000;
+      props->vdd_failed_ = false;
+    }
+    const auto message = action.to_json();
+    const int result = MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                                    props->control_data_label_.c_str());
+    if (result != 0) {
+      std::lock_guard lock(props->display_resolution_mutex_);
+      props->vdd_deadline_ = 0;
+      props->vdd_failed_ = true;
     }
   });
   stream->on_change_remote_resolution([this, &view](int index) {
@@ -6915,6 +6943,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
+  stream->set_vdd_options(view.vdd_model);
   stream->set_remote_resolutions(view.resolution_model);
   stream->set_stats_rows(view.stats_model);
   stream->set_native_cursor_supported(kHasNativeStreamCursor);
@@ -7397,6 +7426,33 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
   {
     std::unique_lock lock(props.display_resolution_mutex_);
     auto& state = props.display_resolution_;
+    if (props.vdd_deadline_ && now >= props.vdd_deadline_) {
+      props.vdd_deadline_ = 0;
+      props.vdd_failed_ = true;
+    }
+    const bool show_scale = connected && !props.view_only_ && ValidVddScale(props.vdd_scale_) &&
+                            props.vdd_max_ >= 100;
+    if (show_scale && (view.vdd_max != props.vdd_max_ ||
+                       view.vdd_language != localization_language_index_)) {
+      std::vector<slint::SharedString> choices{UiText(localization::Literal("自动", localization_language_index_))};
+      for (const int percent : kVddScales) {
+        if (percent > props.vdd_max_) break;
+        choices.push_back(UiText(std::to_string(percent) + "%"));
+      }
+      ui::UpdateModelRows(*view.vdd_model, std::move(choices));
+      view.vdd_max = props.vdd_max_;
+      view.vdd_language = localization_language_index_;
+    }
+    int scale_index = -1;
+    if (show_scale && props.vdd_scale_ <= props.vdd_max_) {
+      const auto scale = std::find(std::begin(kVddScales), std::end(kVddScales), props.vdd_scale_);
+      scale_index = props.vdd_scale_ ? 1 + int(scale - std::begin(kVddScales)) : 0;
+    }
+    view.window->set_vdd_index(scale_index);
+    view.window->set_vdd_enabled(active && state.desktop_available && props.control_mouse_ &&
+                                 !props.vdd_deadline_ && props.vdd_actual_ > 0);
+    view.window->set_vdd_failed(props.vdd_failed_);
+    if (show_scale) view.window->set_vdd_current(UiText(std::to_string(props.vdd_actual_) + "%"));
     const auto* info = connected ? state.Find(id) : nullptr;
     if (info) {
       auto* display = &state.StateFor(*info);

@@ -314,6 +314,14 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
   if (action.focus_request && CanRequestTextFocus(action))
     object["focus_request"] = action.focus_request;
   switch (action.type) {
+    case ControlType::vdd_scale_request:
+    case ControlType::vdd_scale_status:
+      object["vdd_scale"] = action.vdd_scale;
+      if (action.type == ControlType::vdd_scale_status) {
+        object["vdd_actual"] = action.vdd_actual;
+        object["vdd_saved"] = action.vdd_saved;
+      }
+      break;
     case ControlType::text_focus: {
       const auto state = static_cast<unsigned>(action.focus_state);
       if (!action.focus_request || action.focus_display < 0 ||
@@ -608,6 +616,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
   bool owns_host_info = false;
   try {
     const json object = json::parse(json_string);
+    output.vdd_scale = -1;
+    output.vdd_actual = 0;
+    output.vdd_max = 0;
+    output.vdd_saved = false;
     output.display_resolutions.clear();
     output.preferred_display_resolutions.clear();
     output.type = static_cast<ControlType>(object.at("type").get<int>());
@@ -619,6 +631,20 @@ bool RemoteAction::FromJson(const std::string& json_string,
       output.focus_request = static_cast<uint32_t>(id);
     }
     switch (output.type) {
+      case ControlType::vdd_scale_request:
+      case ControlType::vdd_scale_status: {
+        int64_t percent;
+        if (!ReadInteger(object, "vdd_scale", 0, 500, percent)) return false;
+        output.vdd_scale = static_cast<int>(percent);
+        if (output.type == ControlType::vdd_scale_status) {
+          if (!object.contains("vdd_actual") || !object.contains("vdd_saved") ||
+              !object.at("vdd_saved").is_boolean() ||
+              !ReadInteger(object, "vdd_actual", 0, 500, percent)) return false;
+          output.vdd_actual = static_cast<int>(percent);
+          output.vdd_saved = object.at("vdd_saved").get<bool>();
+        }
+        break;
+      }
       case ControlType::text_focus: {
         const auto& focus = object.at("text_focus");
         int64_t id, display;
@@ -1000,6 +1026,13 @@ bool RemoteAction::FromJson(const std::string& json_string,
             preferences != host_info_object.end())
           ReadDisplayResolutionPreferences(*preferences,
                                            output.preferred_display_resolutions);
+        int64_t dpi;
+        if (host_info_object.contains("vdd_max") && ReadInteger(host_info_object, "vdd_max", 100, 500, dpi))
+          output.vdd_max = static_cast<int>(dpi);
+        if (host_info_object.contains("vdd_scale") && ReadInteger(host_info_object, "vdd_scale", 0, 500, dpi))
+          output.vdd_scale = static_cast<int>(dpi);
+        if (host_info_object.contains("vdd_actual") && ReadInteger(host_info_object, "vdd_actual", 0, 500, dpi))
+          output.vdd_actual = static_cast<int>(dpi);
         if (const auto modes = host_info_object.find("display_resolutions");
             modes != host_info_object.end() &&
             !ReadDisplayResolutions(*modes, output.display_resolutions)) return false;

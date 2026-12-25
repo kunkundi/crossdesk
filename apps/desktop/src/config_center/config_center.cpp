@@ -1,5 +1,6 @@
 #include "history_server_endpoint.h"
 #include "config_center.h"
+#include "platform/windows/virtual_display/vdd_scale_preference.h"
 
 #include <algorithm>
 #include <charconv>
@@ -334,6 +335,10 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "enable_privacy_screen", false));
   privacy_local_unlock_allowed_.store(
       ini_->GetBoolValue(section_, "privacy_local_unlock_allowed", true));
+#ifdef _WIN32
+  const long dpi = ini_->GetLongValue(section_, "virtual_display_scale_percent", 0);
+  vdd_scale_preference.store(ValidVddScale(dpi) ? dpi : 0);
+#endif
 #ifdef __APPLE__
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
   macos_immersive_fullscreen_.store(ini_->GetBoolValue(section_, "macos_immersive_fullscreen", true));
@@ -531,6 +536,9 @@ int ConfigCenter::Save() {
                     enable_privacy_screen_.load());
   ini_->SetBoolValue(section_, "privacy_local_unlock_allowed",
                     privacy_local_unlock_allowed_.load());
+#ifdef _WIN32
+  ini_->SetLongValue(section_, "virtual_display_scale_percent", vdd_scale_preference.load());
+#endif
 #ifdef __APPLE__
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
   ini_->SetBoolValue(section_, "macos_immersive_fullscreen", macos_immersive_fullscreen_.load());
@@ -1192,6 +1200,15 @@ bool ConfigCenter::IsPrivacyLocalUnlockAllowed() const {
   return privacy_local_unlock_allowed_.load();
 }
 
+#ifdef _WIN32
+int ConfigCenter::SetVirtualDisplayScale(int percent) {
+  if (!ValidVddScale(percent)) return -1;
+  if (StoreValues({{"virtual_display_scale_percent", std::to_string(percent)}}) != 0) return -1;
+  vdd_scale_preference.store(percent);
+  return 0;
+}
+
+#endif
 #ifdef __APPLE__
 int ConfigCenter::SetAutoVirtualDisplay(bool enabled) {
   if (auto_virtual_display_.load() == enabled) return 0;

@@ -16048,6 +16048,22 @@
       "vi": "Hãy đính kèm tệp ZIP chứa nhật ký đã xuất vào issue trên GitHub để giúp chúng tôi kiểm tra sự cố.",
       "ar": "أرفق ملف ZIP للسجلات المُصدَّرة بمشكلتك على GitHub لتسهيل تحديد السبب."
     },
+    "虚拟屏缩放": {
+      "zh-Hans": "虚拟屏缩放",
+      "en": "Virtual display scale",
+      "ru": "Масштаб виртуального экрана",
+      "zh-Hant": "虛擬螢幕縮放",
+      "ja": "仮想画面の拡大率",
+      "ko": "가상 화면 배율",
+      "de": "Virtuelle Anzeige skalieren",
+      "fr": "Échelle de l’écran virtuel",
+      "es": "Escala de pantalla virtual",
+      "pt-BR": "Escala da tela virtual",
+      "tr": "Sanal ekran ölçeği",
+      "he": "קנה מידה של מסך וירטואלי",
+      "vi": "Tỷ lệ màn hình ảo",
+      "ar": "مقياس الشاشة الافتراضية"
+    },
     "被控端分辨率": {
       "zh-Hans": "被控端分辨率",
       "en": "Remote display resolution",

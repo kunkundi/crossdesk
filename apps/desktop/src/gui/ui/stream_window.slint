@@ -44,6 +44,8 @@ export global StreamStrings {
     in-out property <string> keyboard: "Keyboard";
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
+    in-out property <string> vdd-label: "Virtual display scale";
+    in-out property <string> vdd-error: "Failed";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
@@ -1274,6 +1276,12 @@ export component StreamWindow inherits Window {
     function commit-input-sensitivity() {
         root.save-input-sensitivity(round(root.mouse-sensitivity-percent), round(root.wheel-sensitivity-percent));
     }
+    in property <[string]> vdd-options;
+    in property <int> vdd-index: -1;
+    in property <string> vdd-current;
+    in property <bool> vdd-enabled;
+    in property <bool> vdd-failed;
+    callback change-vdd-scale(int);
     in property <[string]> remote-resolutions;
     in property <bool> remote-resolution-visible: false;
     in property <int> remote-resolution-index: -1;
@@ -1463,6 +1471,7 @@ export component StreamWindow inherits Window {
     private property <length> video-menu-width: min(320px, video.width - 8px);
     private property <length> settings-content-height:
         2 * 10px + StreamSettingsStyle.labeled-row-height
+        + (root.vdd-index >= 0 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
         + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
         + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
@@ -2900,6 +2909,20 @@ export component StreamWindow inherits Window {
                         height: root.settings-content-height;
                         padding: 10px; spacing: StreamSettingsStyle.row-spacing;
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
+                        if root.vdd-index >= 0: StreamSettingRow {
+                            label: StreamStrings.vdd-label;
+                            value-text: root.vdd-failed ? StreamStrings.vdd-error : root.vdd-current;
+                            SettingsSelect {
+                                height: StreamSettingsStyle.control-height;
+                                width: parent.width;
+                                maximum-popup-height: 240px;
+                                model: root.vdd-options;
+                                controlled-selection: true;
+                                current-index: root.vdd-index;
+                                enabled: root.vdd-enabled;
+                                selected(index) => { root.change-vdd-scale(index); }
+                            }
+                        }
                         if root.remote-resolution-visible: StreamSettingRow {
                             label: StreamStrings.remote-resolution;
                             value-text: root.follow-resolution;

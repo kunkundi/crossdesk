@@ -393,6 +393,11 @@ struct RemoteSession {
   uint64_t privacy_status_tick_ = 0;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;
+  int vdd_scale_ = -1;
+  int vdd_actual_ = 0;
+  int vdd_max_ = 0;
+  uint64_t vdd_deadline_ = 0;
+  bool vdd_failed_ = false;
   DisplayResolutionState display_resolution_;
   // Cursor snapshots arrive on the transport callback thread and are applied
   // by the Slint UI thread. Keep the snapshot atomic as a unit so visibility
