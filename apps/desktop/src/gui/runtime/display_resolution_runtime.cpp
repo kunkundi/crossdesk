@@ -47,6 +47,8 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 #ifdef _WIN32
   std::lock_guard lock(native_display_resolution_mutex);
   auto displays = QueryWindowsDisplayResolutions(devices_.display_info_list());
+  if (devices_.ExtendedDisplaySlot() >= 0)
+    for (auto& display : displays) display.supports_virtual_follow = false;
   const auto &source = virtual_follow_.source;
   if (source) {
     for (auto &display : displays) {
@@ -79,7 +81,8 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
       display.virtual_follow = true;
     } else if (CGDisplayIsMain(id) == 1 && CGDisplayIsInMirrorSet(id) == 0) {
       display.viewport_follow = ViewportFollow::modes;
-      if (MacDisplayLease::Supported() && !MacHeadlessDisplay::IsPrivacyDisplay(id)) {
+      if (devices_.ExtendedDisplaySlot() < 0 && MacDisplayLease::Supported() &&
+          !MacHeadlessDisplay::IsPrivacyDisplay(id)) {
         display.viewport_follow = MacHeadlessDisplay::NameFor(id)
             ? ViewportFollow::headless : ViewportFollow::isolate;
       }
@@ -161,7 +164,7 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   const auto *selected = FindResolutionDisplay(available, change);
   bool supported = selected && !change.virtual_follow && SupportsDisplayResolution(*selected, change);
 #if defined(__linux__) && !defined(__OHOS__)
-  if (linux_viewport_.evdi.Active()) return false;
+  if (linux_viewport_.evdi.Active() || extension_.display.Active()) return false;
   if (change.virtual_follow)
     supported = selected && change.viewport_scale && selected->viewport_limit &&
                 FitsVirtualFramebuffer(change.resolution, *selected->viewport_limit);
@@ -330,7 +333,8 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
 
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
 bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
-  if (selected_display_.load() != slot) return false;
+  if (selected_display_.load() != slot || extension_.pending || devices_.ExtendedDisplaySlot() >= 0)
+    return false;
   std::shared_lock lock(connection_status_mutex_);
   const auto viewer = controller_displays_.find(owner);
   return !HasOtherLockControllers() && disconnect_lock_.IsOnlyController(owner) &&
@@ -343,7 +347,8 @@ bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
 // Call with native_display_resolution_mutex held. Re-enumerate the target
 // and its supported steps together immediately before applying a request.
 std::vector<DisplayResolutionInfo> GuiRuntime::QueryLinuxDisplays(LinuxScaleControl* control) {
-  if (greeter_) return {};
+  // The extension guard owns both the framebuffer size and the panel mode.
+  if (greeter_ || devices_.ExtendedDisplaySlot() >= 0) return {};
   const auto displays = devices_.display_info_list();
   std::vector<DisplayResolutionInfo> modes;
   uint32_t output = 0;
@@ -917,6 +922,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     LOG_INFO("Window recovery: privacy active during temporary display mode");
   }
 #endif
+  PollVirtualDisplay();
   RestoreHostDisplayResolutions(startup_recovery);
 #if defined(__linux__) && !defined(__OHOS__)
   if (!PollLinuxViewport()) return;
@@ -1181,11 +1187,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   // in progress. Restore that change on this tick as well.
   RestoreHostDisplayResolutions();
   const auto now = SDL_GetTicks();
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   const bool geometry_changed = display_geometry_changed_.exchange(false);
-#else
-  constexpr bool geometry_changed = false;
-#endif
 #if defined(__linux__) && !defined(__OHOS__)
   const auto generation = ScreenCapturerX11::DisplayGeneration();
   if (!geometry_changed && now < next_display_resolution_poll_ && generation == last_randr_generation_)

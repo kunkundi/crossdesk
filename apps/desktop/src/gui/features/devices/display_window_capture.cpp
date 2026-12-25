@@ -143,15 +143,18 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
   std::erase_if(requested, [&](const auto& request) {
     const int slot = request.first.slot;
     return slot < 0 || size_t(slot) >= displays.size() ||
-           size_t(slot) >= DisplayStreamCount() ||
+           (size_t(slot) >= DisplayStreamCount() && slot != ExtendedDisplaySlot()) ||
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
   // The last viewer of the primary output may have disconnected or closed
   // its detached window. Retire the unused feed without changing any view.
   const auto now = std::chrono::steady_clock::now();
   if (!primary_needed && now >= next_primary_retry_) {
-    const auto main = std::find_if(requested.begin(), requested.end(),
-                                   [](const auto& entry) { return entry.second; });
+    // The extra stream has no slot in the original backend. Its independent
+    // capturer stays live even when it is the only main view.
+    const auto main = std::find_if(requested.begin(), requested.end(), [&](const auto& entry) {
+      return entry.second && size_t(entry.first.slot) < DisplayStreamCount();
+    });
     if (main != requested.end()) {
       const int slot = main->first.slot;
       if (SwitchPrimaryDisplay(slot) == 0)

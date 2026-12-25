@@ -47,6 +47,8 @@ enum ControlType {
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
   text_focus = 24,
+  create_virtual_display = 25,
+  virtual_display_result = 26,
 };
 
 enum class TextFocusState { unknown, editable, not_editable, secure };
@@ -253,6 +255,7 @@ struct HostInfo {
   bool supports_precise_wheel;
   bool supports_side_buttons;
   bool supports_display_windows;
+  bool can_create_virtual_display;
   bool supports_display_input;
   bool supports_separate_display_cursor;
   bool display_windows_reported;  // The host explicitly advertised support or lack of it.
@@ -369,6 +372,8 @@ struct RemoteAction {
   // Zero means that no session is attached during the handoff.
   std::optional<int> active_display;
   std::optional<uint32_t> capture_epoch;
+  uint32_t virtual_display_request = 0;
+  int virtual_display_slot = -1;  // A negative result means creation failed.
   uint32_t lock_request_id = 0;
   bool lock_accepted = false;
 

@@ -178,6 +178,10 @@ public:
   bool SendMouseCommand(const RemoteAction &action, int selected_display,
                         uint64_t modifier_flags = 0);
   bool SupportsDisplayWindows() const;
+  // One additional negotiated stream, populated only after the OS has
+  // published an independent output. Keep the primary backend's slots intact.
+  bool SetExtendedDisplay(std::optional<DisplayInfo> display);
+  int ExtendedDisplaySlot() const;
   int SwitchDisplay(const std::string& remote_id, int display_id);
   InputOutcome ResetToInitialDisplay();
 
@@ -280,6 +284,7 @@ private:
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;
   std::vector<DisplayInfo> display_info_list_;
+  std::optional<DisplayInfo> extended_display_;  // display_info_mutex_
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
   std::function<void()> keyboard_wakeup_;  // Installed before capture starts.

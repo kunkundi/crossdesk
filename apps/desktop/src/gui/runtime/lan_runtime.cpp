@@ -15,6 +15,12 @@
 
 namespace crossdesk {
 void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
+  // MiniRTC negotiates stream IDs at connection time. Reserve a spare for
+  // an extended desktop without exposing a phantom tab in host information.
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  if (displays && displays < kMaxResolutionDisplays && devices_.SupportsDisplayWindows())
+    ++displays;
+#endif
   for (size_t i = 0; i < displays; ++i) {
     const auto id = MakeDisplayStreamId(i);
     MiniRtcAddVideoStream(peer, id.c_str());
@@ -340,6 +346,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch
 void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
+  ReleaseVirtualDisplay();
   StopMicrophone();
   UpdateMicrophoneDefaults();
   shutdown_report_at_ =

@@ -319,6 +319,21 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  if (remote_action.type == ControlType::create_virtual_display) {
+    if (!viewer && source_id == runtime->control_data_label_)
+      runtime->QueueVirtualDisplay(remote_id, handler, remote_action.virtual_display_request);
+    return;
+  }
+  if (remote_action.type == ControlType::virtual_display_result) {
+    if (viewer && source_id == viewer->control_data_label_ && !viewer->closing_ &&
+        viewer->connection_status_ == MiniRtcConnectionConnected) {
+      std::lock_guard lock(viewer->remote_version_mutex_);
+      auto& request = viewer->virtual_display_;
+      if (request.id == remote_action.virtual_display_request && !request.result)
+        request.result = remote_action.virtual_display_slot;
+    }
+    return;
+  }
   if (remote_action.type == ControlType::display_windows) {
     if (viewer || source_id != runtime->control_data_label_ ||
         !runtime->IsAuthorizedController(remote_id) ||
@@ -656,6 +671,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_input_supported_ = remote_action.i.supports_display_input;
         props->separate_display_cursor_supported_ = remote_action.i.supports_separate_display_cursor;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
+        props->virtual_display_.available = remote_action.i.can_create_virtual_display;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
         props->side_buttons_supported_ = remote_action.i.supports_side_buttons;

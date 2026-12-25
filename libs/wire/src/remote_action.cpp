@@ -192,6 +192,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_precise_wheel = false;
   info.supports_side_buttons = false;
   info.supports_display_windows = false;
+  info.can_create_virtual_display = false;
   info.supports_display_input = false;
   info.supports_separate_display_cursor = false;
   info.display_windows_reported = false;
@@ -518,6 +519,16 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     case ControlType::audio_capture:
       object["audio_capture"] = action.a;
       break;
+    case ControlType::create_virtual_display:
+    case ControlType::virtual_display_result:
+      if (!action.virtual_display_request) return {};
+      object["request_id"] = action.virtual_display_request;
+      if (action.type == ControlType::virtual_display_result) {
+        if (action.virtual_display_slot < -1 || action.virtual_display_slot >= kMaxResolutionDisplays)
+          return {};
+        object["display_id"] = action.virtual_display_slot;
+      }
+      break;
     case ControlType::disconnect_lock_request:
     case ControlType::disconnect_lock_result:
       object["request_id"] = action.lock_request_id;
@@ -590,6 +601,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_native_touch", action.i.supports_native_touch},
           {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
+          {"can_create_virtual_display", action.i.can_create_virtual_display},
           {"supports_display_input", action.i.supports_display_input},
           {"supports_separate_display_cursor", action.i.supports_separate_display_cursor},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
@@ -932,6 +944,16 @@ bool RemoteAction::FromJson(const std::string& json_string,
       case ControlType::audio_capture:
         output.a = object.at("audio_capture").get<bool>();
         break;
+      case ControlType::create_virtual_display:
+      case ControlType::virtual_display_result: {
+        int64_t id, slot = -1;
+        if (!ReadInteger(object, "request_id", 1, UINT32_MAX, id) ||
+            (output.type == ControlType::virtual_display_result &&
+             !ReadInteger(object, "display_id", -1, kMaxResolutionDisplays - 1, slot))) return false;
+        output.virtual_display_request = static_cast<uint32_t>(id);
+        output.virtual_display_slot = static_cast<int>(slot);
+        break;
+      }
       case ControlType::disconnect_lock_request:
       case ControlType::disconnect_lock_result: {
         int64_t id;
@@ -1070,6 +1092,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
         output.i.supports_display_input = host_info_object.value("supports_display_input", false);
         output.i.supports_separate_display_cursor = host_info_object.value("supports_separate_display_cursor", false);
+        output.i.can_create_virtual_display = host_info_object.value("can_create_virtual_display", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);

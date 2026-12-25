@@ -325,6 +325,11 @@ class GuiRuntime : protected gui_detail::GuiState {
   void QueueDisplayResolutionChange(const std::string& id,
                                     PeerEventHandler* source,
                                     const DisplayResolutionChange& change);
+  bool CanCreateVirtualDisplay(const std::vector<DisplayResolutionInfo>& modes);
+  void QueueVirtualDisplay(const std::string& id, PeerEventHandler* source, uint32_t request);
+  void SendVirtualDisplayResult(const std::string& id, uint32_t request, int slot);
+  void PollVirtualDisplay();
+  void ReleaseVirtualDisplay();
   void HandleDisplayResolutionChanges();
   void RestoreHostDisplayResolutions(bool force = false);
   bool ApplyHostDisplayResolution(const DisplayResolutionChange& change,
@@ -658,6 +663,28 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool PollMacFollow();
   bool PrepareMacFollow(PendingDisplayResolution& command, bool& accepted);
 #endif
+  struct VirtualDisplayCommand {
+    std::string id;
+    uint64_t connection;
+    uint32_t request;
+  };
+  std::optional<VirtualDisplayCommand> queued_virtual_display_;  // display_resolution_commands_mutex_
+  // Device-thread state. The output belongs to the whole connected session.
+  struct ExtendedDesktop {
+    std::optional<VirtualDisplayCommand> pending;
+    uint64_t epoch = 0;
+    uint64_t deadline = 0;
+    uint64_t next_probe = 0;
+#ifdef __APPLE__
+    MacHeadlessDisplay display;
+#elif defined(_WIN32)
+    std::atomic<bool> cancelled{false};
+    std::atomic<bool> ready{false};
+    std::future<void> worker;
+#elif defined(__linux__) && !defined(__OHOS__)
+    EvdiDisplay display;
+#endif
+  } extension_;
   static constexpr size_t kMaxDisplayResolutionCommands = 32;
   std::mutex display_resolution_commands_mutex_;
   std::deque<PendingDisplayResolution> display_resolution_commands_;
@@ -674,9 +701,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint64_t next_display_resolution_startup_ = 0;
   std::vector<DisplayResolutionInfo> last_display_resolutions_;
   uint64_t next_display_resolution_poll_ = 0;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   std::atomic<bool> display_geometry_changed_{false};
-#endif
 #ifdef _WIN32
   bool resolution_used_privacy_display_ = false;
   std::map<std::string, MaximizedWindowRecovery> pending_window_recovery_;

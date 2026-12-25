@@ -694,6 +694,7 @@ std::vector<DisplayInfo> SessionDeviceManager::SyncDisplayInfo() {
 #endif
   {
     std::lock_guard<std::mutex> lock(display_info_mutex_);
+    if (extended_display_) displays.push_back(*extended_display_);
     if (displays == display_info_list_) return displays;
 #ifdef __APPLE__
     const size_t selected = owner_.selected_display_.load();
@@ -998,6 +999,13 @@ void SessionDeviceManager::PushAudio(const std::string& remote_id,
 }
 
 void SessionDeviceManager::RefreshIdleDisplays() {
+#ifdef _WIN32
+  // The VDD owner ejects asynchronously. Do not negotiate a retiring
+  // extension as a physical slot on a quick reconnect.
+  auto& worker = owner_.extension_.worker;
+  if (worker.valid() && worker.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+#endif
   bool recreate_peer = false;
   size_t display_count = 0;
   std::shared_lock admission(owner_.connection_status_mutex_, std::defer_lock);
@@ -1414,10 +1422,46 @@ bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
   return false;
 }
 
+int SessionDeviceManager::ExtendedDisplaySlot() const {
+  std::lock_guard lock(display_info_mutex_);
+  return extended_display_ ? static_cast<int>(DisplayStreamCount()) : -1;
+}
+
+bool SessionDeviceManager::SetExtendedDisplay(std::optional<DisplayInfo> display) {
+  std::lock_guard captures_lock(display_captures_mutex_);
+  const int slot = static_cast<int>(DisplayStreamCount());
+  const bool removing = !display;
+  {
+    std::lock_guard lock(display_info_mutex_);
+    if (display) {
+      if (!screen_capturer_ || !display->handle || display->width <= 0 || display->height <= 0 ||
+          slot <= 0 || slot >= kMaxResolutionDisplays ||
+          int(display_info_list_.size()) != slot + bool(extended_display_)) return false;
+      for (int i = 0; i < slot; ++i)
+        if (display_info_list_[i].handle == display->handle) return false;
+    }
+    if (display == extended_display_) return true;
+    extended_display_ = std::move(display);
+  }
+  if (removing) {
+    std::erase_if(display_captures_, [slot](const auto& item) { return item.first.slot == slot; });
+    std::unique_lock lock(owner_.connection_status_mutex_);
+    for (auto& [id, sub] : owner_.controller_displays_) {
+      if (sub.main_slot == slot) sub.main_slot = owner_.selected_display_.load();
+      std::erase(sub.windows, slot);
+    }
+  }
+  SyncDisplayInfo();
+  owner_.display_geometry_changed_ = true;
+  capture_restart_pending_ = true;
+  return true;
+}
+
 int SessionDeviceManager::SwitchDisplay(const std::string& remote_id, int display_id) {
-  if (!screen_capturer_ || display_id < 0 ||
-      size_t(display_id) >= DisplayStreamCount()) return -1;
+  if (!screen_capturer_ || display_id < 0) return -1;
   std::unique_lock captures_lock(display_captures_mutex_);
+  const bool extended = display_id == ExtendedDisplaySlot();
+  if (!extended && size_t(display_id) >= DisplayStreamCount()) return -1;
   const int primary = owner_.selected_display_.load();
   uint64_t epoch;
   bool separate_cursor;
@@ -1440,7 +1484,7 @@ int SessionDeviceManager::SwitchDisplay(const std::string& remote_id, int displa
   // Starting or draining a backend may wait for a frame callback. Never
   // hold the connection lock while doing so, or commit to a reconnected ID.
   if (display_id != primary) {
-    if (shared) {
+    if (shared || extended) {
       if (!PrepareIndependentDisplay(display_id, separate_cursor)) return -1;
     } else if (SwitchPrimaryDisplay(display_id) != 0) {
       return -1;
@@ -1521,17 +1565,20 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
   const auto snapshot = display_info_list();
   std::vector<HostDisplay> displays;
   displays.reserve(snapshot.size());
+  const int extended_slot = ExtendedDisplaySlot();
   for (const auto &display : snapshot) {
+    // Keep the native device name for capture, resolution and pointer mapping.
+    const auto name = int(displays.size()) == extended_slot ? kCrossDeskVirtualDisplayName : display.name;
 #ifdef _WIN32
     // Use the same live, name-checked physical bounds as input mapping while
     // DXGI is rebuilding duplication. Keep the negotiated capture slot order.
     if (const auto bounds = GetWindowsInputDisplayBounds(display)) {
-      displays.push_back({display.name, int(bounds->left), int(bounds->top),
+      displays.push_back({name, int(bounds->left), int(bounds->top),
                           int(bounds->right), int(bounds->bottom)});
       continue;
     }
 #endif
-    displays.push_back({display.name, display.left, display.top, display.right,
+    displays.push_back({name, display.left, display.top, display.right,
                         display.bottom});
   }
   return displays;

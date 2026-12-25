@@ -89,6 +89,7 @@ GuiRuntime::~GuiRuntime() {
     automation_tasks_.clear();
   }
   remote_input_.Stop();
+  ReleaseVirtualDisplay();
 #ifndef __OHOS__
   StopTextFocus();
 #endif

@@ -636,6 +636,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->capture_state_ = GuiRuntime::RemoteSession::CaptureState::Live;
           props->disconnect_lock_request_ = {};
           props->display_windows_reported_ = false;
+          props->virtual_display_ = {};
           props->display_info_list_.clear();
           props->display_windows_.SetDisplayCount(0);
           props->wayland_share_ended_ = false;
@@ -935,6 +936,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.uses_wayland_pointer = devices_.UsesWaylandPointer();
   action.i.wayland_share_ended = !advertise_trust && devices_.WaylandShareEnded();
   action.i.supports_display_windows = devices_.SupportsDisplayWindows();
+  action.i.can_create_virtual_display = !advertise_trust &&
+      CanCreateVirtualDisplay(action.display_resolutions);
   action.i.supports_display_input = action.i.supports_display_windows;
   action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();

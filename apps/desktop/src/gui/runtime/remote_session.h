@@ -338,6 +338,14 @@ struct RemoteSession {
   std::optional<uint32_t> capture_epoch_;
   DisconnectLockRequest disconnect_lock_request_;
   bool display_windows_reported_ = false;
+  // Guarded together with the advertised display list by remote_version_mutex_.
+  struct VirtualDisplayRequest {
+    bool available = false;
+    uint32_t id = 0;
+    uint64_t deadline = 0;
+    std::optional<int> result;
+  } virtual_display_;
+  uint32_t next_virtual_display_request_ = 0;
   bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
   std::atomic<bool> precise_wheel_supported_{false};
