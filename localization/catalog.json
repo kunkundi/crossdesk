@@ -23375,6 +23375,38 @@
       "he": "לא ניתן לרשום את קיצור הדרך לשחזור החלון. בחרו קיצור אחר בהגדרות.",
       "vi": "Không thể đăng ký phím tắt khôi phục cửa sổ. Hãy chọn tổ hợp khác trong Cài đặt.",
       "ar": "تعذّر تسجيل اختصار استعادة النافذة. اختر اختصارًا آخر في الإعدادات."
+    },
+    "松开以在独立窗口显示": {
+      "zh-Hans": "松开以在独立窗口显示",
+      "en": "Release to open in a separate window",
+      "ru": "Отпустите, чтобы открыть в отдельном окне",
+      "zh-Hant": "放開以在獨立視窗顯示",
+      "ja": "離すと別ウィンドウで開きます",
+      "ko": "놓으면 별도 창으로 열립니다",
+      "de": "Loslassen, um in einem eigenen Fenster zu öffnen",
+      "fr": "Relâcher pour ouvrir dans une fenêtre séparée",
+      "es": "Suelta para abrir en una ventana independiente",
+      "pt-BR": "Solte para abrir em uma janela separada",
+      "tr": "Ayrı pencerede açmak için bırakın",
+      "he": "שחרר כדי לפתוח בחלון נפרד",
+      "vi": "Thả để mở trong cửa sổ riêng",
+      "ar": "أفلت لفتح الشاشة في نافذة منفصلة"
+    },
+    "松开以合并到此窗口": {
+      "zh-Hans": "松开以合并到此窗口",
+      "en": "Release to dock back into this window",
+      "ru": "Отпустите, чтобы вернуть в это окно",
+      "zh-Hant": "放開以合併至此視窗",
+      "ja": "離すとこのウィンドウに戻します",
+      "ko": "놓으면 이 창으로 다시 합칩니다",
+      "de": "Loslassen, um in dieses Fenster zurückzudocken",
+      "fr": "Relâcher pour réintégrer dans cette fenêtre",
+      "es": "Suelta para acoplar de nuevo en esta ventana",
+      "pt-BR": "Solte para acoplar novamente nesta janela",
+      "tr": "Bu pencereye geri yerleştirmek için bırakın",
+      "he": "שחרר כדי לעגן חזרה לחלון זה",
+      "vi": "Thả để ghép lại vào cửa sổ này",
+      "ar": "أفلت لإعادة الشاشة إلى هذه النافذة"
     }
   },
   "desktop": {
@@ -25113,7 +25145,9 @@
       "上一个显示器标签",
       "下一个显示器标签",
       "隐藏或恢复窗口",
-      "无法注册窗口恢复快捷键，请在设置中更换组合键。"
+      "无法注册窗口恢复快捷键，请在设置中更换组合键。",
+      "松开以在独立窗口显示",
+      "松开以合并到此窗口"
     ],
     "android": [
       "主题模式",

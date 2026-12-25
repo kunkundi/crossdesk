@@ -217,7 +217,9 @@ private:
   void SyncDisplayWindows(StreamView& view);
   void BindDisplayWindowInput(StreamView& view, int slot);
   bool QueueDisplayTab(StreamView& view, int direction);
-  bool SwitchStreamDisplay(StreamView& view, int slot);
+  void OpenDisplayWindowForTab(StreamView& view, int tab, uint32_t target_display);
+  void HandleDisplayTabDrag(StreamView& view, int source_slot, int tab, bool drop);
+  bool SwitchStreamDisplay(StreamView& view, int slot, bool dock = false);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session,
