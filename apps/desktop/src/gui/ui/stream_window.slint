@@ -334,14 +334,18 @@ component StreamToggleRow inherits HorizontalLayout {
     }
 }
 
-component SensitivityRow inherits StreamSettingRow {
-    in-out property <float> percent: 100;
-    private property <int> tick-interval: 100;
+component PercentSliderRow inherits StreamSettingRow {
+    in-out property <float> value: 100;
+    // With discrete options the slider travels by index, including for uneven DPI steps.
+    in property <[int]> options;
+    in property <bool> enabled: true;
+    private property <bool> discrete: root.options.length > 1;
+    private property <int> tick-interval: root.discrete ? 1 : 100;
     callback commit;
-    value-text: round(root.percent) + "%";
+    value-text: (root.discrete ? root.options[round(root.value)] : round(root.value)) + "%";
     FlatSurface {
         height: StreamSettingsStyle.control-height;
-        background: ButtonStyle.surface;
+        background: root.enabled ? ButtonStyle.surface : ControlStyle.disabled;
         border-radius: UiRadius.control;
         rail := Rectangle {
             // Match the travel of the Fluent slider's 20px handle.
@@ -372,16 +376,19 @@ component SensitivityRow inherits StreamSettingRow {
             // The native slider owns keyboard focus and accessible value actions.
             opacity: 0;
             x: 5px; y: 0px; width: parent.width - 10px; height: parent.height;
-            orientation: horizontal; minimum: 10; maximum: 500; step: 1;
-            value <=> root.percent;
+            orientation: horizontal; enabled: root.enabled;
+            minimum: root.discrete ? 0 : 10;
+            maximum: root.discrete ? root.options.length - 1 : 500;
+            step: 1;
+            value <=> root.value;
             accessible-label: root.label;
-            released(value) => { root.percent = round(value); root.commit(); }
+            released(value) => { if root.enabled { root.value = round(value); root.commit(); } }
         }
         TouchArea {
             private property <length> grab-offset;
             private property <bool> dragging;
             pointer-event(event) => {
-                if event.button == PointerEventButton.left {
+                if root.enabled && event.button == PointerEventButton.left {
                     if event.kind == PointerEventKind.down {
                         slider.focus();
                         self.dragging = false;
@@ -390,25 +397,27 @@ component SensitivityRow inherits StreamSettingRow {
                         let tick = clamp(round(value / root.tick-interval) * root.tick-interval,
                             root.tick-interval, slider.maximum);
                         let snap-distance = 6px;
-                        if x <= snap-distance {
-                            root.percent = slider.minimum;
+                        if root.discrete {
+                            root.value = round(value);
+                        } else if x <= snap-distance {
+                            root.value = slider.minimum;
                         } else if x >= rail.width - snap-distance {
-                            root.percent = slider.maximum;
+                            root.value = slider.maximum;
                         } else if abs(x - rail.position-for(tick)) <= snap-distance {
-                            root.percent = tick;
-                        } else if abs(x - rail.position-for(root.percent)) > 6.5px {
-                            root.percent = round(value);
+                            root.value = tick;
+                        } else if abs(x - rail.position-for(root.value)) > 6.5px {
+                            root.value = round(value);
                         }
-                        self.grab-offset = x - rail.position-for(root.percent);
+                        self.grab-offset = x - rail.position-for(root.value);
                     } else if event.kind == PointerEventKind.up {
                         root.commit();
                     }
                 }
             }
             moved => {
-                if self.pressed && (self.dragging || abs(self.mouse-x - self.pressed-x) > 3px) {
+                if root.enabled && self.pressed && (self.dragging || abs(self.mouse-x - self.pressed-x) > 3px) {
                     self.dragging = true;
-                    root.percent = round(rail.value-at(self.mouse-x - rail.x - self.grab-offset));
+                    root.value = round(rail.value-at(self.mouse-x - rail.x - self.grab-offset));
                 }
             }
         }
@@ -1281,6 +1290,9 @@ export component StreamWindow inherits Window {
     in property <bool> remote-resolution-enabled: false;
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
+    in property <[int]> remote-scale-options;
+    in-out property <float> remote-scale-index;
+    callback change-remote-scale(int);
     in property <bool> fullscreen-enabled: false;
     in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
@@ -1464,10 +1476,11 @@ export component StreamWindow inherits Window {
     private property <length> settings-content-height:
         2 * 10px + StreamSettingsStyle.labeled-row-height
         + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + (root.remote-scale-options.length > 1 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
         + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
         + (root.sensitivity-error == "" ? 0px : 28px)
-        + (root.remote-resolution-visible && root.remote-resolution-feedback != "" ? 32px : 0px);
+        + (root.remote-resolution-feedback != "" ? 32px : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
@@ -2915,7 +2928,14 @@ export component StreamWindow inherits Window {
                                 selected(index) => { root.change-remote-resolution(index); }
                             }
                         }
-                        if root.remote-resolution-visible && root.remote-resolution-feedback != "": Text {
+                        if root.remote-scale-options.length > 1: PercentSliderRow {
+                            label: "DPI";
+                            options: root.remote-scale-options;
+                            value <=> root.remote-scale-index;
+                            enabled: root.remote-resolution-enabled;
+                            commit => { root.change-remote-scale(round(root.remote-scale-index)); }
+                        }
+                        if root.remote-resolution-feedback != "": Text {
                             text: root.remote-resolution-feedback; wrap: word-wrap;
                             color: UiTheme.disabled-text; font-size: 11px; height: 24px;
                         }
@@ -2962,14 +2982,14 @@ export component StreamWindow inherits Window {
                             checked <=> root.global-keyboard-hook;
                             toggled(enabled) => { root.save-global-keyboard-hook(enabled); }
                         }
-                        SensitivityRow {
+                        PercentSliderRow {
                             label: StreamStrings.mouse-sensitivity;
-                            percent <=> root.mouse-sensitivity-percent;
+                            value <=> root.mouse-sensitivity-percent;
                             commit => { root.commit-input-sensitivity(); }
                         }
-                        SensitivityRow {
+                        PercentSliderRow {
                             label: StreamStrings.wheel-sensitivity;
-                            percent <=> root.wheel-sensitivity-percent;
+                            value <=> root.wheel-sensitivity-percent;
                             commit => { root.commit-input-sensitivity(); }
                         }
                         StreamToggleRow {

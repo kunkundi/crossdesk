@@ -308,6 +308,32 @@ inline bool RecoverWindowsDisplayResolution(const std::string &key, const Displa
   return false;
 }
 
+inline int WindowsDisplayScalePercent(const std::wstring &device) {
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (!EnumDisplaySettingsW(device.c_str(), ENUM_CURRENT_SETTINGS, &mode)) return 0;
+  const auto scale = WindowsDisplayScaleAt({mode.dmPosition.x, mode.dmPosition.y}, device.c_str(), 0);
+  return int(std::lround(scale * 100));
+}
+
+inline bool RecoverWindowsDisplayScale(const std::string &key, const DisplayModeRecord &record) {
+  if (record.original.size() != 1 || record.original.front() < 100 || record.original.front() > 500 ||
+      IsManagedVddKey(key)) return false;
+  for (DWORD index = 0; index < 256; ++index) {
+    DISPLAY_DEVICEW adapter{sizeof(adapter)};
+    if (!EnumDisplayDevicesW(nullptr, index, &adapter, 0)) break;
+    std::string current_key;
+    if (!(adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) ||
+        !WindowsResolutionDeviceKey(adapter.DeviceName, current_key) || current_key != key) continue;
+    const int current = WindowsDisplayScalePercent(adapter.DeviceName);
+    if (!current) return false;
+    // Respect a local adjustment made since the last remote change.
+    if (!record.Matches({uint64_t(current)})) return true;
+    return SetWindowsDisplayScale(adapter.DeviceName, current, int(record.original.front()));
+  }
+  return false;
+}
+
 inline bool SameWindowsResolutionDevice(const std::wstring &device, const std::string &key,
                                         const LUID &adapter) {
   if (IsManagedVddKey(key)) {
@@ -372,8 +398,11 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     // A mode switch can invalidate the capture handle. Use the current
     // desktop position and verify the output before taking its DPI.
     const float scale = WindowsDisplayScaleAt(
-        {current.dmPosition.x, current.dmPosition.y}, device.c_str());
-    if (ValidDesktopScale(scale)) info.desktop_scale = scale;
+        {current.dmPosition.x, current.dmPosition.y}, device.c_str(), 0);
+    if (ValidDesktopScale(scale)) {
+      info.desktop_scale = scale;
+      info.scale_percentages = WindowsDisplayScaleOptions(device, info.ScalePercent());
+    }
     for (const auto &mode : WindowsResolutionModes(device.c_str(), current))
       info.modes.push_back({int(mode.dmPelsWidth), int(mode.dmPelsHeight)});
     result.push_back(std::move(info));

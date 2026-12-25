@@ -157,7 +157,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
 | Game mode | Click the gamepad to enable game mode. Click it again to cancel. When you move the pointer into the remote view, the toolbar collapses and you can turn continuously. To exit, press **Control+Option+Return** (macOS) or **Ctrl+Alt+Enter** (Windows and Linux) on your local keyboard. Switching windows also exits game mode. Available when the host supports relative mouse input. |
-| Video settings | Adjust video quality, capture frame rate, supported remote display resolution, and video preference |
+| Video settings | Adjust video quality, capture frame rate, remote display resolution, DPI scaling, and video preference |
 | Network statistics | Inspect traffic, packet loss, frame rate, resolution, direct / relay mode, encryption status, the remote encoder, and the local decoder |
 | Privacy screen | Enable or disable the host's privacy screen; hover to see its status and available actions |
 | Fullscreen | Toggle the current session window with `Globe+F` on macOS or `Ctrl+Alt+F` on Windows, including in view-only mode. During Windows remote control, Ctrl and Alt are forwarded normally and F is handled locally. |
@@ -171,7 +171,7 @@ On macOS, fullscreen moves the session into its own Space. Swipe left or right w
 
 **Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden. The session toolbar starts in the top-left corner. Drag the CrossDesk logo to move it. The toolbar keeps its docked position when you enter or exit fullscreen. To switch monitors or open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
 
-Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
+Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution or DPI scaling.
 
 When a controller connects, the host shows **Controlled** and the number of connected devices to the left of the **☰** menu in the upper-right corner of the main window. Select **Controlled** to open a dropdown listing the controllers. From there you can send a file or disconnect a session. Click outside the dropdown or press Esc to close it.
 
@@ -308,7 +308,13 @@ For example, choose **Familiar shortcuts** to copy on a Mac with Ctrl+C. Your op
 
 Choose **Save** to apply the changes immediately. CrossDesk remembers them for each remote operating system. For matching layouts, the original keys are used by default and you can adjust the three modifiers directly. If an existing override is marked **This device only**, choose **Restore defaults** and save to use the platform settings again.
 
-For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux hosts require X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are unsupported on the host. Fixed choices come from the monitor or virtual display server.
+For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux hosts require X11 capture and a RandR-capable display server. Resolution changes are unavailable on Wayland, XWayland, and displays with custom scaling or panning. Fixed choices come from the monitor or virtual display server.
+
+In the desktop app, open **Video settings** and drag the **DPI** slider below **Resolution** to the right to enlarge text and controls on the remote desktop. Release to apply the change. The slider appears when the selected display offers multiple scaling levels. CrossDesk tries to restore the original scale when the last controller disconnects.
+
+- **Windows** uses the selected monitor’s scaling levels and keeps the resolution unchanged.
+- **macOS** uses display modes with the same aspect ratio. A higher DPI reduces the logical desktop size and changes the resolution shown in the menu.
+- **Linux** supports single-monitor desktops. CrossDesk uses GNOME scaling levels when available on X11 and Wayland. Wayland requires a GNOME logical layout that matches the shared screen. The DPI slider can appear on its own when resolution controls are unavailable. Xfce on X11 uses its settings service to adjust font DPI. Other compatible X11 environments use Xft font DPI. You may need to reopen some apps to see the change.
 
 <p align="center">
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
@@ -338,7 +344,7 @@ When **Turn off physical displays** shares the virtual display used for window m
 
 If the connection does not support window matching, CrossDesk uses the resolution and scaling of your primary display to fit about as much content on the remote desktop. CrossDesk updates the match when you switch the primary display or change its resolution or scaling. Moving the session window to another screen leaves the remote resolution unchanged.
 
-CrossDesk uses the scaled desktop size on macOS. If the Mac controller’s primary display has a camera notch, CrossDesk matches the fullscreen safe area, which can be shorter than the panel’s pixel height. On Windows, CrossDesk accounts for each monitor’s display scaling. For example, a local desktop of 1536 × 960 matches a remote Windows resolution of 1920 × 1200 at 125% scaling if that mode is available. CrossDesk leaves system scaling settings unchanged and assumes 100% scaling when an older Windows host provides no scale information.
+CrossDesk uses the scaled desktop size on macOS. If the Mac controller’s primary display has a camera notch, CrossDesk matches the fullscreen safe area, which can be shorter than the panel’s pixel height. On Windows, CrossDesk accounts for each monitor’s display scaling. For example, a local desktop of 1536 × 960 matches a remote Windows resolution of 1920 × 1200 at 125% scaling if that mode is available. Automatic resolution matching leaves system scaling unchanged and assumes 100% scaling when an older Windows host provides no scale information.
 
 **The Windows host’s physical displays may go dark temporarily.** If the primary displays have different aspect ratios and the host’s primary display cannot match the controller’s pixel resolution, CrossDesk tries to create a VDD virtual display at that resolution. For example, a 2880 × 1800 laptop can show the full desktop of a 2560 × 1440 PC without black bars in fullscreen on the laptop’s primary display. The host’s windows move to the virtual display and local keyboard and mouse input remain available. Selecting a fixed resolution or disconnecting restores the physical displays and their layout.
 

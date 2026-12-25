@@ -98,13 +98,14 @@ public:
   MacResolutionModes &operator=(const MacResolutionModes &) = delete;
 
   std::vector<CGDisplayModeRef> Choices(
-      std::optional<DisplayResolution> pixel_size = std::nullopt) const {
+      std::optional<DisplayResolution> pixel_size = std::nullopt,
+      bool prefer_retina = false) const {
     std::vector<CGDisplayModeRef> result;
     const auto current_size = MacDisplayResolution(current);
     if (!modes_ || !ValidDisplayResolution(current_size))
       return result;
-    const double scale = double(CGDisplayModeGetPixelWidth(current)) /
-                         CGDisplayModeGetWidth(current);
+    const double scale = prefer_retina ? 2.0
+        : double(CGDisplayModeGetPixelWidth(current)) / CGDisplayModeGetWidth(current);
     const double refresh = CGDisplayModeGetRefreshRate(current);
     const auto rank = [&](CGDisplayModeRef mode) {
       return std::make_tuple(
@@ -145,6 +146,36 @@ public:
       }
     }
     return result;
+  }
+
+  // Retina backing pixels can exceed the panel's native size. Express UI
+  // size relative to the panel, keeping the current aspect and notch layout.
+  std::map<int, CGDisplayModeRef> ScaleChoices(const std::vector<CGDisplayModeRef>& choices) const {
+    const auto size = MacDisplayResolution(current);
+    int native = 0, widest = 0;
+    for (auto mode : choices) {
+      const auto points = MacDisplayResolution(mode);
+      if (!SameDisplayAspect(points, size)) continue;
+      widest = std::max(widest, points.width);
+      if (CGDisplayModeGetIOFlags(mode) & kDisplayModeNativeFlag) {
+        if (auto pixels = MacDisplayPixelSize(mode)) native = std::max(native, pixels->width);
+      }
+    }
+    // Virtual displays and some external panels have no native flag.
+    const int reference = native ? native : widest;
+    std::map<int, CGDisplayModeRef> steps;
+    for (auto mode : choices) {
+      const auto points = MacDisplayResolution(mode);
+      if (!SameDisplayAspect(points, size)) continue;
+      const int percent = int(std::lround(100.0 * reference / points.width));
+      if (percent < 100 || percent > 500) continue;
+      if (points == size) steps[percent] = current;
+      else steps.emplace(percent, mode);
+    }
+    if (steps.size() < 2 || steps.size() > kMaxDisplayScaleOptions ||
+        std::none_of(steps.begin(), steps.end(), [&](auto entry) { return entry.second == current; }))
+      return {};
+    return steps;
   }
 
   // Change only refresh rate on CrossDesk's own headless display.
@@ -192,8 +223,15 @@ QueryMacDisplayResolutions(const std::vector<DisplayInfo> &displays) {
       if (!ValidDisplayResolution(info.current)) continue;
       info.modes.push_back(info.current);
     }
-    for (auto mode : modes.Choices())
+    const auto choices = modes.Choices();
+    for (auto mode : choices)
       info.modes.push_back(MacDisplayResolution(mode));
+    if (CGDisplayIsInMirrorSet(id) == 0) {
+      for (auto [percent, mode] : modes.ScaleChoices(choices)) {
+        info.scale_percentages.push_back(percent);
+        if (mode == modes.current) info.scale_percent = percent;
+      }
+    }
     result.push_back(std::move(info));
   }
   return result;
@@ -203,7 +241,7 @@ inline bool ApplyMacDisplayResolution(const std::vector<DisplayInfo> &displays,
                                       const DisplayResolutionChange &change,
                                       std::optional<DisplayResolution> pixel_size = std::nullopt) {
   if (change.display_id < 0 || change.display_id >= int(displays.size()) ||
-      !ValidDisplayResolution(change.resolution))
+      (!change.scale_percent && !ValidDisplayResolution(change.resolution)))
     return false;
   CGDirectDisplayID id = 0;
   std::string key;
@@ -211,13 +249,22 @@ inline bool ApplyMacDisplayResolution(const std::vector<DisplayInfo> &displays,
       key != change.display_key)
     return false;
   MacResolutionModes modes(id);
+  auto requested = change.resolution;
+  if (change.scale_percent) {
+    if (CGDisplayIsInMirrorSet(id) != 0) return false;
+    const auto steps = modes.ScaleChoices(modes.Choices(std::nullopt, true));
+    const auto step = steps.find(change.scale_percent);
+    if (step == steps.end()) return false;
+    requested = MacDisplayResolution(step->second);
+    pixel_size = MacDisplayPixelSize(step->second);
+  }
   const auto matches = [&](CGDisplayModeRef mode) {
-    return MacDisplayResolution(mode) == change.resolution &&
+    return MacDisplayResolution(mode) == requested &&
            (!pixel_size || MacDisplayPixelSize(mode) == pixel_size);
   };
   if (matches(modes.current)) return true;
   for (auto mode : modes.Choices(pixel_size)) {
-    if (!(MacDisplayResolution(mode) == change.resolution))
+    if (!(MacDisplayResolution(mode) == requested))
       continue;
     // A synchronous, application-lifetime change; never persist remote choices
     // in the user's permanent display configuration.

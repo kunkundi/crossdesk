@@ -14,6 +14,30 @@
 
 namespace crossdesk {
 
+bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange& change) {
+  std::lock_guard lock(mac_display_mode_mutex);
+  const auto displays = devices_.display_info_list();
+  if (change.display_id < 0 || size_t(change.display_id) >= displays.size()) return false;
+  const auto& source = mac_follow_.source;
+  if (change.virtual_follow) {
+    // The temporary output borrows the physical slot, but must only change
+    // its own modes. The guard retires it when window matching ends.
+    if (!source || source->display_id != change.display_id || source->display_key != change.display_key ||
+        mac_follow_.pending || !mac_follow_.guard.Healthy()) return false;
+    CGDirectDisplayID id = 0;
+    auto native = change;
+    if (!ResolveMacResolutionDisplay(displays[change.display_id], id, native.display_key) ||
+        id != mac_follow_.guard.target()) return false;
+    return ApplyMacDisplayResolution(displays, native);
+  }
+  if (source && source->display_id == change.display_id) return false;
+  // Resolution and scaling are two views of the same CoreGraphics mode.
+  // Share its exact pre-session snapshot regardless of which changed first.
+  return display_resolution_restoration_.Apply(change.display_key,
+      [&] { return CaptureMacDisplayResolution(displays, change); },
+      [&] { return ApplyMacDisplayResolution(displays, change); });
+}
+
 // The UI thread owns the guard and advances one transaction at a time.
 // Transport callbacks only need the public slot snapshot and pending bit.
 void GuiRuntime::StopMacFollow(bool shutdown) {

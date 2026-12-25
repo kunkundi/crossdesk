@@ -198,6 +198,7 @@ WaylandPortalStream ReadWaylandPortalStream(DBusConnection* connection,
     result.width = logical_width;
     result.height = logical_height;
   } else if (has_position && result.width > 0 && result.height > 0) {
+    result.legacy_coordinates = true;
     result.absolute_scale = MutterAbsoluteScale(connection, session, x, y);
   }
   return result;
@@ -284,6 +285,21 @@ std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) 
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
   // Preserve pointer-only requests on older portals and add touch when supported.
   return 2u | (AvailableWaylandDeviceTypes(connection).value_or(0) & 4u);
+}
+
+WaylandPortalStream SharedWaylandStream(uint32_t id) {
+  std::lock_guard lock(SharedSessionMutex());
+  const auto& stream = SharedSessionInfo().stream;
+  return SharedSessionActive() && stream.id == id ? stream : WaylandPortalStream{};
+}
+
+void UpdateSharedWaylandScale(uint32_t id, int width, int height, double scale) {
+  std::lock_guard lock(SharedSessionMutex());
+  auto& stream = SharedSessionInfo().stream;
+  if (!SharedSessionActive() || stream.id != id) return;
+  stream.width = width;
+  stream.height = height;
+  stream.absolute_scale = stream.legacy_coordinates ? scale : 1.0;
 }
 
 bool PublishSharedWaylandPortalSession(

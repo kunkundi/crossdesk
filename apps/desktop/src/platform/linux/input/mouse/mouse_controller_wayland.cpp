@@ -39,6 +39,14 @@ void PlatformMouseController::OnWaylandDisplayInfoListUpdated() {
     return;
   }
 
+  if (using_shared_wayland_session_ && stream0 == wayland_absolute_stream_id_) {
+    const auto stream = SharedWaylandStream(wayland_absolute_stream_id_);
+    if (stream.id) {
+      wayland_portal_space_width_ = stream.width;
+      wayland_portal_space_height_ = stream.height;
+      wayland_absolute_scale_ = stream.absolute_scale;
+    }
+  }
   last_display_index_ = -1;
   logged_wayland_display_info_ = true;
   last_logged_wayland_stream_ = stream0;

@@ -78,11 +78,17 @@ bool SyncVddRefreshRate(bool for_privacy, std::string* error);
 bool ApplyVddDisplayMode(VirtualDisplayMode requested, std::string* error);
 bool ResizeFollowDisplay(VirtualDisplayMode requested);
 
+// Only offer independent outputs whose per-source steps agree with the
+// effective DPI. A custom desktop-wide setting cannot be changed this way.
+std::vector<int> WindowsDisplayScaleOptions(const std::wstring& device, int current);
+bool SetWindowsDisplayScale(const std::wstring& device, int current, int percent);
+
 // Windows remembers scaling per output. Only override a single managed
 // target and restore its scale before releasing the device.
 class VddScaleOverride {
  public:
   void Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected = nullptr);
+  bool Change(const std::wstring& device, int current, int percent);
   void Restore();
 
  private:

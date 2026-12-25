@@ -47,6 +47,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "runtime/wake_manager.h"
 #include "runtime/power_manager.h"
 #if defined(__linux__) && !defined(__OHOS__)
+#include "platform/linux/screen_capturer/display_scale_linux.h"
 #include "platform/linux/virtual_display/evdi_display.h"
 #endif
 #ifdef __APPLE__
@@ -62,6 +63,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "platform/windows/input/locked_mouse_motion.h"
 #include "platform/windows/privacy/maximized_window_recovery.h"
 #include "platform/windows/privacy/privacy_display_off.h"
+#include "platform/windows/virtual_display/vdd_display.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
@@ -569,7 +571,12 @@ class GuiRuntime : protected gui_detail::GuiState {
     bool virtual_started = false;
 #endif
   };
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  bool ApplyHostDisplayScale(const DisplayResolutionChange& change);
+#endif
 #ifdef _WIN32
+  DisplayResolutionRestoration display_scale_restoration_;
+  VddScaleOverride vdd_scale_override_;
   bool VerifyWindowsDisplayResolution(PendingDisplayResolution& command, RemoteAction& reply);
   bool PrepareVirtualFollow(PendingDisplayResolution& command);
   bool StartVirtualFollow(const PendingDisplayResolution& command, const DisplayResolutionInfo& source);
@@ -603,6 +610,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool CanFollowDisplay(const std::string& owner, int slot);
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  LinuxScaleOverride linux_scale_;
+  std::vector<DisplayResolutionInfo> QueryLinuxDisplays(LinuxScaleControl* control = nullptr);
   struct LinuxViewport {
     // Keep the rollback on the device thread even if the transport removes
     // all queued requests when the controller disconnects.

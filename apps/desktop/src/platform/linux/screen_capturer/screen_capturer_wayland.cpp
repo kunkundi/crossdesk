@@ -167,7 +167,16 @@ int ScreenCapturerWayland::ResetToInitialMonitor() {
 
 std::vector<DisplayInfo> ScreenCapturerWayland::GetDisplayInfoList() {
   std::lock_guard lock(display_info_mutex_);
-  return display_info_list_;
+  auto displays = display_info_list_;
+  if (!displays.empty() && displays.front().handle) {
+    auto& display = displays.front();
+    const auto stream = SharedWaylandStream(reinterpret_cast<uintptr_t>(display.handle));
+    if (stream.width > 0 && stream.height > 0) {
+      display.right = display.width = stream.width;
+      display.bottom = display.height = stream.height;
+    }
+  }
+  return displays;
 }
 
 void ScreenCapturerWayland::Run() {

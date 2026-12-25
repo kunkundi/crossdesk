@@ -189,6 +189,9 @@ struct SourceScale {
   LONG minimum, current, maximum;
 
   int Percent() const { return kScalePercent[current - minimum]; }
+  bool Supports(int percent) const {
+    return std::binary_search(kScalePercent, kScalePercent + (maximum - minimum + 1), percent);
+  }
 };
 
 std::optional<SourceScale> ReadSourceScale(const DISPLAYCONFIG_PATH_SOURCE_INFO& source) {
@@ -215,11 +218,11 @@ int SetSourceScale(const SourceScale& scale, int percent) {
   } request{{kSetSourceScale, sizeof(request), scale.header.adapterId, scale.header.id}, desired};
   const LONG result = DisplayConfigSetDeviceInfo(&request.header);
   if (result != ERROR_SUCCESS) {
-    LOG_WARN("VDD: could not set display scale to {}%, error={}", percent, result);
+    LOG_WARN("Could not set display scale to {}%, error={}", percent, result);
     return 0;
   }
   const int applied = kScalePercent[desired - scale.minimum];
-  LOG_INFO("VDD: changed display scale from {}% to {}%", scale.Percent(), applied);
+  LOG_INFO("Changed display scale from {}% to {}%", scale.Percent(), applied);
   return applied;
 }
 
@@ -541,6 +544,28 @@ bool SameScaleTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFI
          a.id == b.id;
 }
 
+std::optional<SourceScale> DeviceScale(const std::wstring& device, int current,
+                                       DISPLAYCONFIG_PATH_TARGET_INFO* target = nullptr) {
+  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+  if (GetSystemMetrics(SM_REMOTESESSION) ||
+      !ReadWindowsDisplayConfig(QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE, paths, modes))
+    return std::nullopt;
+  for (const auto& path : paths) {
+    if (!path.targetInfo.targetAvailable || IsClonedSource(paths, path.sourceInfo)) continue;
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+    name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
+                   path.sourceInfo.adapterId, path.sourceInfo.id};
+    if (DisplayConfigGetDeviceInfo(&name.header) != ERROR_SUCCESS ||
+        _wcsicmp(device.c_str(), name.viewGdiDeviceName)) continue;
+    const auto scale = ReadSourceScale(path.sourceInfo);
+    if (!scale || scale->Percent() != current) return std::nullopt;
+    if (target) *target = path.targetInfo;
+    return scale;
+  }
+  return std::nullopt;
+}
+
 // A cloned source can also drive a physical monitor. Resolve the source
 // again on restore, as Windows may have assigned another one after hotplug.
 std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const DISPLAYCONFIG_PATH_TARGET_INFO* restoring = nullptr) {
@@ -560,6 +585,30 @@ std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const DISPLAYCONFIG_PATH_TARGET
   return std::nullopt;
 }
 }  // namespace
+
+std::vector<int> WindowsDisplayScaleOptions(const std::wstring& device, int current) {
+  const auto scale = DeviceScale(device, current);
+  if (!scale || scale->maximum == scale->minimum) return {};
+  return {kScalePercent, kScalePercent + (scale->maximum - scale->minimum + 1)};
+}
+
+bool SetWindowsDisplayScale(const std::wstring& device, int current, int percent) {
+  const auto scale = DeviceScale(device, current);
+  return scale && scale->Supports(percent) &&
+         (percent == current || SetSourceScale(*scale, percent) == percent);
+}
+
+bool VddScaleOverride::Change(const std::wstring& device, int current, int percent) {
+  DISPLAYCONFIG_PATH_TARGET_INFO target{};
+  const auto scale = DeviceScale(device, current, &target);
+  if (!scale || !scale->Supports(percent) || !IsVddDisplayTarget(target)) return false;
+  if (percent == current) return true;
+  if (SetSourceScale(*scale, percent) != percent) return false;
+  if (!applied_ || !SameScaleTarget(target_, target) || current != applied_) previous_ = current;
+  target_ = target;
+  applied_ = percent;
+  return true;
+}
 
 void VddScaleOverride::Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected) {
   if (!percent || applied_) return;

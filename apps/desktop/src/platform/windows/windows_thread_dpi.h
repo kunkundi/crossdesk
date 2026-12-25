@@ -42,20 +42,21 @@ class ScopedWindowsPhysicalCoordinates {
   DPI_AWARENESS_CONTEXT previous_ = nullptr;
 };
 
-inline float WindowsDisplayScaleAt(POINT point, const wchar_t* device = nullptr) {
+inline float WindowsDisplayScaleAt(POINT point, const wchar_t* device = nullptr,
+                                   float fallback = 1.0f) {
   ScopedWindowsPhysicalCoordinates physical;
   const auto monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONULL);
-  if (!monitor) return 1.0f;
+  if (!monitor) return fallback;
   if (device) {
     MONITORINFOEXW info{};
     info.cbSize = sizeof(info);
     if (!GetMonitorInfoW(monitor, &info) || lstrcmpiW(info.szDevice, device) != 0)
-      return 1.0f;
+      return fallback;
   }
   UINT dpi_x = 0, dpi_y = 0;
   if (SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y)) && dpi_x)
     return float(dpi_x) / USER_DEFAULT_SCREEN_DPI;
-  return 1.0f;
+  return fallback;
 }
 
 inline UINT PrivacyWindowDpi(HWND hwnd) {

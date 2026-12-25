@@ -4144,6 +4144,23 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
     SendDisplayResolution(*props, change);
   });
+  stream->on_change_remote_scale([&view](int index) {
+    const auto& props = view.session;
+    const auto& choices = view.resolution_choices;
+    if (!props->peer_ || props->closing_ || props->view_only_ ||
+        props->connection_status_ != MiniRtcConnectionConnected ||
+        choices.display_id != props->selected_display_ ||
+        index < 0 || index >= int(choices.scale_percentages.size())) return;
+    DisplayResolutionChange change;
+    {
+      std::lock_guard lock(props->display_resolution_mutex_);
+      auto& state = props->display_resolution_;
+      if (!state.BeginScale(choices, choices.scale_percentages[index], SDL_GetTicks())) return;
+      change = state.StateFor(choices).requested;
+    }
+    view.window->set_remote_resolution_enabled(false);
+    SendDisplayResolution(*props, change);
+  });
   stream->on_toggle_audio([this, &view] {
     const auto& props = view.session;
     if (!props->connection_established_) {
@@ -7409,7 +7426,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
       if (!display->follow_enabled.has_value())
         display->follow_enabled = remote_display_settings_.FollowsController(
             props.device_preference_key_, info->display_key);
-      if (*display->follow_enabled && state.desktop_available && !props.view_only_ && active) {
+      if (!info->modes.empty() && *display->follow_enabled && state.desktop_available &&
+          !props.view_only_ && active) {
         if (!display->pending && now >= view.next_controller_resolution_poll) {
           view.next_controller_resolution_poll = now + 500;
           const auto key = info->display_key;
@@ -7530,6 +7548,16 @@ void GuiApplication::SyncStreamResolution(StreamView& view) {
     view.window->set_follow_resolution(UiText(follow_resolution));
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     view.window->set_remote_resolution_index(selected);
+    view.window->set_remote_scale_options(
+        std::make_shared<slint::VectorModel<int>>(display.scale_percentages));
+  }
+  // Leave a live drag alone. Reconcile even a rejected request whose host
+  // snapshot has not changed when the controls become available again.
+  if (rebuild || (enabled && !view.window->get_remote_resolution_enabled())) {
+    const auto& display = view.resolution_choices;
+    const auto& options = display.scale_percentages;
+    const auto current = std::find(options.begin(), options.end(), display.ScalePercent());
+    view.window->set_remote_scale_index(current == options.end() ? 0 : int(current - options.begin()));
   }
   view.window->set_remote_resolution_enabled(enabled);
   view.window->set_resizing_text(UiText(notice.request_id

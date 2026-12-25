@@ -44,6 +44,10 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
                                  {"height", display.viewport_limit->height}};
     if (display.desktop_scale != 1.0f && ValidDesktopScale(display.desktop_scale))
       value["desktop_scale"] = display.desktop_scale;
+    if (!display.scale_percentages.empty()) {
+      value["scale_percentages"] = display.scale_percentages;
+      if (display.scale_percent) value["scale_percent"] = display.scale_percent;
+    }
     value["modes"] = std::move(modes);
     result.push_back(std::move(value));
   }
@@ -127,6 +131,21 @@ bool ReadDisplayResolutions(const json& values,
     if (const auto scale = value.find("desktop_scale");
         scale != value.end() && scale->is_number() && ValidDesktopScale(scale->get<double>()))
       display.desktop_scale = scale->get<float>();
+    if (const auto options = value.find("scale_percentages"); options != value.end()) {
+      if (!options->is_array() || options->size() > kMaxDisplayScaleOptions) return false;
+      if (value.contains("scale_percent")) {
+        int64_t percent;
+        if (!ReadInteger(value, "scale_percent", 100, 500, percent)) return false;
+        display.scale_percent = int(percent);
+      }
+      for (const auto& percent : *options) {
+        if (!percent.is_number_integer() || percent < 100 || percent > 500 ||
+            (!display.scale_percentages.empty() && percent <= display.scale_percentages.back()))
+          return false;
+        display.scale_percentages.push_back(percent.get<int>());
+      }
+      if (!display.SupportsScale(display.ScalePercent())) display.scale_percentages.clear();
+    }
     if (std::any_of(result.begin(), result.end(), [&](const auto& existing) {
           return existing.display_id == display.display_id;
         })) return false;
@@ -444,20 +463,31 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     case ControlType::display_resolution:
     case ControlType::display_resolution_status: {
       const auto& change = action.resolution_change;
-      if (!ValidDisplayResolution(change.resolution) || change.request_id == 0 ||
+      if (change.request_id == 0 ||
           change.display_id < 0 || change.display_id >= kMaxResolutionDisplays ||
           change.display_key.empty() || change.display_key.size() > 1024 ||
           change.display_key.find('\0') != std::string::npos) return {};
       object["display_resolution"] = {
           {"display_id", change.display_id}, {"display_key", change.display_key},
-          {"width", change.resolution.width}, {"height", change.resolution.height},
           {"request_id", change.request_id}, {"accepted", change.accepted}};
+      auto& value = object["display_resolution"];
+      if (change.scale_percent) {
+        // Omit geometry so legacy hosts cannot interpret this as a mode switch.
+        if (change.scale_percent < 100 || change.scale_percent > 500 ||
+            !(change.resolution == DisplayResolution{}) || change.viewport_scale ||
+            !change.viewport_modes.empty()) return {};
+        value["scale_percent"] = change.scale_percent;
+      } else {
+        if (!ValidDisplayResolution(change.resolution)) return {};
+        value["width"] = change.resolution.width;
+        value["height"] = change.resolution.height;
+      }
       if (change.viewport_scale) {
         if (change.viewport_scale != 1 && change.viewport_scale != 2) return {};
         object["display_resolution"]["viewport_scale"] = change.viewport_scale;
       }
       if (change.virtual_follow) {
-        if (!ValidVirtualFollowResolution(change.resolution)) return {};
+        if (!change.scale_percent && !ValidVirtualFollowResolution(change.resolution)) return {};
         object["display_resolution"]["virtual_follow"] = true;
         if (action.type == ControlType::display_resolution) {
           if (change.viewport_modes.size() > 2) return {};
@@ -636,21 +666,27 @@ bool RemoteAction::FromJson(const std::string& json_string,
       case ControlType::display_resolution_status: {
         const auto& value = object.at("display_resolution");
         auto& change = output.resolution_change;
+        change = {};
         int64_t request_id = 0;
         if (!ReadDisplayKey(value, change.display_id, change.display_key) ||
-            !ReadResolution(value, change.resolution) ||
             !ReadInteger(value, "request_id", 1, UINT32_MAX, request_id)) return false;
         change.request_id = uint32_t(request_id);
-        change.accepted = false;
         change.virtual_follow = value.value("virtual_follow", json{}) == true;
-        if (change.virtual_follow && !ValidVirtualFollowResolution(change.resolution)) return false;
-        change.viewport_scale = 0;
+        if (value.contains("scale_percent")) {
+          int64_t percent;
+          if (value.contains("width") || value.contains("height") || value.contains("viewport_scale") ||
+              value.contains("viewport_modes") || !ReadInteger(value, "scale_percent", 100, 500, percent))
+            return false;
+          change.scale_percent = int(percent);
+        } else if (!ReadResolution(value, change.resolution) ||
+                   (change.virtual_follow && !ValidVirtualFollowResolution(change.resolution))) {
+          return false;
+        }
         if (value.contains("viewport_scale")) {
           int64_t scale = 0;
           if (!ReadInteger(value, "viewport_scale", 1, 2, scale)) return false;
           change.viewport_scale = int(scale);
         }
-        change.viewport_modes.clear();
         if (output.type == ControlType::display_resolution && change.virtual_follow) {
           if (const auto modes = value.find("viewport_modes"); modes != value.end()) {
             if (!modes->is_array() || modes->size() > 2) return false;

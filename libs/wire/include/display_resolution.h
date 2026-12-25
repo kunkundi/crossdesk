@@ -18,6 +18,7 @@ namespace crossdesk {
 
 inline constexpr int kMaxResolutionDisplays = 32;
 inline constexpr int kMaxDisplayResolutionModes = 256;
+inline constexpr int kMaxDisplayScaleOptions = 32;
 
 struct DisplayResolution {
   int width = 0;
@@ -87,6 +88,16 @@ struct DisplayResolutionInfo {
   // A preallocated virtual framebuffer can resize in place, up to this
   // logical size. Its fixed modes remain usable while following a window.
   std::optional<DisplayResolution> viewport_limit;
+  // Empty on read-only displays and older hosts. Steps need not be uniform.
+  std::vector<int> scale_percentages;
+  // A logical mode (macOS) or font DPI (X11) can change independently of
+  // the ratio used to match controller resolutions.
+  int scale_percent = 0;
+
+  int ScalePercent() const { return scale_percent ? scale_percent : int(desktop_scale * 100 + 0.5f); }
+  bool SupportsScale(int percent) const {
+    return std::binary_search(scale_percentages.begin(), scale_percentages.end(), percent);
+  }
 
   DisplayResolutionPreference CurrentPreference() const {
     return {display_key, current, pixel_size};
@@ -97,7 +108,8 @@ struct DisplayResolutionInfo {
            desktop_scale == other.desktop_scale &&
            supports_virtual_follow == other.supports_virtual_follow &&
            virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow &&
-           viewport_limit == other.viewport_limit;
+           viewport_limit == other.viewport_limit && scale_percentages == other.scale_percentages &&
+           scale_percent == other.scale_percent;
   }
 };
 
@@ -114,6 +126,9 @@ struct DisplayResolutionChange {
   // Nonzero only with negotiated logical viewport matching. The requested
   // density is a hint. The reply's pixel_size reports the actual backing.
   int viewport_scale = 0;
+  // A scale-only request has no resolution. virtual_follow identifies the
+  // expected output, so a delayed request cannot switch to the physical panel.
+  int scale_percent = 0;
 };
 
 // JSON-free boundary for native bridges that do not expose the JSON library.

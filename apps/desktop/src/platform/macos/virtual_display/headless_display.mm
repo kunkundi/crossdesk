@@ -10,6 +10,7 @@
 #include "rd_log.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 // Look up the classes at runtime so a macOS change cannot prevent app launch.
@@ -98,6 +99,20 @@ CDVirtualDisplay* CreateDisplay(unsigned serial, const MacViewportConfig& config
       for (size_t i = 0; i < config.modes.size(); ++i) {
         if (!IncludeMacViewport(config, i)) continue;
         add(config.modes[i].width, config.modes[i].height, hz);
+      }
+      // HiDPI outputs already expose two densities. A 1x window can have
+      // just one mode at its aspect ratio. Offer smaller desktops within
+      // the same pixel budget without touching the live mode table.
+      if (config.scale == 1) {
+        const auto first = config.modes.front();
+        for (int percent : {125, 150, 200}) {
+          const int width = int(std::lround(first.width * 50.0 / percent)) * 2;
+          const int height = int(std::lround(double(width) * first.height / first.width / 2)) * 2;
+          const DisplayResolution mode{width, height};
+          if (ValidMacViewport(mode, 1) && SameDisplayAspect(first, mode) &&
+              std::find(config.modes.begin(), config.modes.end(), mode) == config.modes.end())
+            add(width, height, hz);
+        }
       }
     } else {
       // Keep 1080p60 first as the preferred mode.

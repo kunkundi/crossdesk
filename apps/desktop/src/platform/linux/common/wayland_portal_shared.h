@@ -21,6 +21,7 @@ struct WaylandPortalStream {
   int width = 0;
   int height = 0;
   double absolute_scale = 1.0;
+  bool legacy_coordinates = false;
 };
 
 struct SharedWaylandPortalSessionInfo {
@@ -53,6 +54,8 @@ class WaylandPortalClosedWatch {
 
 std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection);
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection);
+WaylandPortalStream SharedWaylandStream(uint32_t id);
+void UpdateSharedWaylandScale(uint32_t id, int width, int height, double scale);
 bool PublishSharedWaylandPortalSession(
     const SharedWaylandPortalSessionInfo& info);
 bool AcquireSharedWaylandPortalSession(bool require_pointer,

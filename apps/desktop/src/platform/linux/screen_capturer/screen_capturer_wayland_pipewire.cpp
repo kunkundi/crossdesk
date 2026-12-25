@@ -3,6 +3,7 @@
 #include <remote_action.h>
 #include <video_frame_rates.h>
 #include "screen_capturer_wayland_build.h"
+#include "wayland_portal_shared.h"
 
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
 
@@ -919,8 +920,9 @@ void ScreenCapturerWayland::HandleCursorMetadata(const spa_meta& metadata) {
       bitmap = std::make_shared<CapturedCursorImage>();
       bitmap->width = cursor_view.width;
       bitmap->height = cursor_view.height;
-      if (logical_width_ > 0 && frame_width_ > 0)
-        bitmap->scale_factor = float(frame_width_) / logical_width_;
+      const auto stream = SharedWaylandStream(pipewire_node_id_);
+      const int width = stream.width > 0 ? stream.width : logical_width_;
+      if (width > 0 && frame_width_ > 0) bitmap->scale_factor = float(frame_width_) / width;
       bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
       bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
       bitmap->rgba.resize(cursor_argb.size() * 4);

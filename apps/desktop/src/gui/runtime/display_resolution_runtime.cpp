@@ -52,11 +52,11 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
     for (auto &display : displays) {
       if (display.display_id != source->display_id || !IsManagedVddKey(display.display_key) ||
           !display.display_key.starts_with(kVddPrivacyKey)) continue;
-      // Keep the physical menu and preference identity through isolation.
-      // Only the measured current size comes from the temporary output.
-      const auto current = display.current;
-      display = *source;
-      display.current = current;
+      // Retain the physical menu and preference identity, but report the
+      // temporary output's actual size and available DPI steps.
+      display.display_key = source->display_key;
+      display.modes = source->modes;
+      display.supports_virtual_follow = source->supports_virtual_follow;
       display.virtual_follow = true;
     }
   }
@@ -73,11 +73,9 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
     if (source && display.display_id == source->display_id && target && id == target) {
       // Retain the physical menu and preference key while reporting the
       // temporary output's real point size and Retina backing dimensions.
-      const auto current = display.current;
-      const auto pixels = display.pixel_size;
-      display = *source;
-      display.current = current;
-      display.pixel_size = pixels;
+      display.display_key = source->display_key;
+      display.modes = source->modes;
+      display.viewport_follow = source->viewport_follow;
       display.virtual_follow = true;
     } else if (CGDisplayIsMain(id) == 1 && CGDisplayIsInMirrorSet(id) == 0) {
       display.viewport_follow = ViewportFollow::modes;
@@ -89,20 +87,8 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
   }
   return displays;
 #elif defined(__linux__) && !defined(__OHOS__)
-  if (greeter_) return {};
   std::lock_guard lock(native_display_resolution_mutex);
-  if (linux_viewport_.source) {
-    auto info = *linux_viewport_.source;
-    if (const auto output = ScreenCapturerX11::FollowOutput()) {
-      const auto current = QueryEvdiResolution(output);
-      if (!current) return {};
-      info.current = *current;
-      info.virtual_follow = true;
-    }
-    return {std::move(info)};
-  }
-  return QueryLinuxDisplayResolutions(devices_.display_info_list(),
-      !linux_viewport_.evdi_disabled && devices_.HasX11Backend());
+  return QueryLinuxDisplays();
 #else
   return {};
 #endif
@@ -283,14 +269,24 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   }
 #endif
 #ifdef _WIN32
-  if ((disconnected || force) &&
-      (virtual_follow_.guard.active() || virtual_follow_.replacement)) {
-    StopVirtualFollow();
-    // Restore any preceding physical mode only after its monitor is back.
-    if (virtual_follow_.guard.active()) return;
+  if (disconnected || force) {
+    if (virtual_follow_.guard.active() || virtual_follow_.replacement) {
+      StopVirtualFollow();
+      // Restore any preceding physical mode only after its monitor is back.
+      if (virtual_follow_.guard.active()) return;
+    } else {
+      std::lock_guard lock(native_display_resolution_mutex);
+      vdd_scale_override_.Restore();
+    }
   }
 #endif
-  if (display_resolution_restoration_.Empty()) {
+  bool empty = display_resolution_restoration_.Empty();
+#ifdef _WIN32
+  empty = empty && display_scale_restoration_.Empty();
+#elif defined(__linux__) && !defined(__OHOS__)
+  empty = empty && linux_scale_.Empty();
+#endif
+  if (empty) {
 #ifdef _WIN32
     resolution_used_privacy_display_ = false;
 #endif
@@ -318,6 +314,13 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
     LOG_INFO("Restored original display modes after remote control");
   } else if (disconnected || force)
     LOG_WARN("Could not restore every display mode; will retry while idle");
+#ifdef _WIN32
+  if (!display_scale_restoration_.RestoreAll() && (disconnected || force))
+    LOG_WARN("Could not restore every display scale; will retry while idle");
+#elif defined(__linux__) && !defined(__OHOS__)
+  if (!linux_scale_.Restore() && (disconnected || force))
+    LOG_WARN("Could not restore the Linux display scale; will retry while idle");
+#endif
   next_display_resolution_poll_ = 0;
 }
 
@@ -333,6 +336,44 @@ bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
 #endif
 
 #if defined(__linux__) && !defined(__OHOS__)
+// Call with native_display_resolution_mutex held. Re-enumerate the target
+// and its supported steps together immediately before applying a request.
+std::vector<DisplayResolutionInfo> GuiRuntime::QueryLinuxDisplays(LinuxScaleControl* control) {
+  if (greeter_) return {};
+  const auto displays = devices_.display_info_list();
+  std::vector<DisplayResolutionInfo> modes;
+  uint32_t output = 0;
+  if (linux_viewport_.source) {
+    auto& info = modes.emplace_back(*linux_viewport_.source);
+    info.scale_percentages.clear();
+    info.scale_percent = 0;
+    output = ScreenCapturerX11::FollowOutput();
+    if (!output) return modes;
+    const auto current = QueryEvdiResolution(output);
+    if (!current) return {};
+    info.current = *current;
+    info.virtual_follow = true;
+  } else {
+    modes = QueryLinuxDisplayResolutions(displays,
+        !linux_viewport_.evdi_disabled && devices_.HasX11Backend());
+  }
+  auto scale = QueryLinuxDisplayScale(displays, modes, output);
+  if (control) *control = std::move(scale);
+  return modes;
+}
+
+bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange& change) {
+  std::lock_guard lock(native_display_resolution_mutex);
+  if (linux_viewport_.pending) return false;
+  LinuxScaleControl control;
+  const auto displays = QueryLinuxDisplays(&control);
+  const auto* current = FindResolutionDisplay(displays, change);
+  if (!current || current->virtual_follow != change.virtual_follow ||
+      !current->SupportsScale(change.scale_percent)) return false;
+  return current->ScalePercent() == change.scale_percent ||
+         linux_scale_.Apply(std::move(control), current->ScalePercent(), change.scale_percent);
+}
+
 bool GuiRuntime::StartEvdi(const DisplayResolutionInfo& target, PendingDisplayResolution& command) {
   auto& viewport = linux_viewport_;
   const auto& change = command.change;
@@ -343,6 +384,10 @@ bool GuiRuntime::StartEvdi(const DisplayResolutionInfo& target, PendingDisplayRe
       (!command.privacy && !viewport.owner.empty() && viewport.owner != command.remote_id))
     return false;
 
+  if (!viewport.evdi.Active()) {
+    std::lock_guard lock(native_display_resolution_mutex);
+    if (!linux_scale_.Restore()) return false;
+  }
   viewport.pending = true;
   // Reuse a settled follow output without another modeset. Still require
   // a new frame and recheck its size and identity for this activation.
@@ -366,7 +411,11 @@ bool GuiRuntime::StartEvdi(const DisplayResolutionInfo& target, PendingDisplayRe
 void GuiRuntime::StopEvdi(bool disable) {
   auto& viewport = linux_viewport_;
   viewport.pending = true;
-  ScreenCapturerX11::FollowOutput(0);
+  {
+    std::lock_guard lock(native_display_resolution_mutex);
+    if (!linux_scale_.Restore()) LOG_WARN("Could not restore scale before releasing EVDI");
+    ScreenCapturerX11::FollowOutput(0);
+  }
   auto& privacy = privacy_.LinuxDisplay();
   if (privacy.state == LinuxPrivacyDisplay::State::requested)
     privacy_.Fail("The isolated EVDI display is no longer available");
@@ -524,10 +573,42 @@ bool GuiRuntime::PollLinuxViewport() {
 #endif
 
 #ifdef _WIN32
+bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange &change) {
+  const auto displays = devices_.display_info_list();
+  std::lock_guard lock(native_display_resolution_mutex);
+  if (!IsCurrentSessionUserDesktopActive() || change.display_id < 0 ||
+      change.display_id >= int(displays.size())) return false;
+  std::wstring device;
+  std::string key;
+  if (!ResolveWindowsResolutionDisplay(displays[change.display_id], device, key)) return false;
+  const auto &source = virtual_follow_.source;
+  if (change.virtual_follow) {
+    if (!source || virtual_follow_.phase != VirtualFollow::Phase::live ||
+        source->display_id != change.display_id || source->display_key != change.display_key ||
+        !key.starts_with(kVddPrivacyKey) || !IsManagedVddKey(key)) return false;
+  } else if (key != change.display_key || (source && source->display_id == change.display_id)) {
+    return false;
+  }
+  const int current = WindowsDisplayScalePercent(device);
+  const int percent = change.scale_percent;
+  const auto options = WindowsDisplayScaleOptions(device, current);
+  if (!std::binary_search(options.begin(), options.end(), percent)) return false;
+  if (current == percent) return true;
+  if (IsManagedVddKey(key)) return vdd_scale_override_.Change(device, current, percent);
+
+  // Windows persists per-monitor scaling. Journal physical outputs before
+  // changing them so an interrupted session can also restore the original.
+  return display_scale_restoration_.Prepare(key, {{uint64_t(current)}, {uint64_t(percent)}}) &&
+         SameWindowsResolutionDevice(device, key, {}) &&
+         SetWindowsDisplayScale(device, current, percent);
+}
+
 void GuiRuntime::StopVirtualFollow() {
   auto &session = virtual_follow_;
   session.replacement.reset();
   if (session.phase != VirtualFollow::Phase::restoring) {
+    std::lock_guard lock(native_display_resolution_mutex);
+    vdd_scale_override_.Restore();
     LOG_INFO("Display resolution: restoring the physical desktop after virtual follow");
     session.phase = VirtualFollow::Phase::restoring;
   }
@@ -665,6 +746,11 @@ bool GuiRuntime::PrepareVirtualFollow(PendingDisplayResolution &command) {
                     !SupportsDisplayResolution(*session.source, change)))) {
       const auto modes = ViewportModes(change, session.target);
       const auto frame = privacy_.LocalDisplayFrame().sequence;
+      // Restore before the guard removes the current software device.
+      {
+        std::lock_guard lock(native_display_resolution_mutex);
+        vdd_scale_override_.Restore();
+      }
       if (session.guard.Replace(change.resolution, modes, shared)) {
         session.previous_frame = frame;
         session.target = change.resolution;
@@ -744,6 +830,19 @@ bool GuiRuntime::VerifyWindowsDisplayResolution(PendingDisplayResolution &comman
   auto &change = reply.resolution_change;
   const auto &displays = reply.display_resolutions;
   const auto *actual = FindResolutionDisplay(displays, change);
+  if (change.scale_percent) {
+    change.accepted = actual && actual->virtual_follow == change.virtual_follow &&
+                      actual->SupportsScale(change.scale_percent) &&
+                      actual->ScalePercent() == change.scale_percent;
+    if (change.accepted) {
+      if (!change.virtual_follow) display_scale_restoration_.Commit(change.display_key);
+      return true;
+    }
+    const auto now = SDL_GetTicks();
+    if (now >= command.verify_until) return true;
+    command.next_check = now + kRetryMs;
+    return false;
+  }
   change.accepted = actual && actual->current == change.resolution;
   const auto frame = privacy_.LocalDisplayFrame();
   const bool captured = !change.virtual_follow ||
@@ -799,6 +898,8 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     const auto path = PathFromUtf8(cache_path_) / "display_mode_recovery.json";
 #ifdef _WIN32
     display_resolution_restoration_.Load(path, RecoverWindowsDisplayResolution);
+    display_scale_restoration_.Load(path.parent_path() / "display_scale_recovery.json",
+                                    RecoverWindowsDisplayScale);
 #else
     display_resolution_restoration_.Load(path, RecoverLinuxDisplayResolution);
 #endif
@@ -945,9 +1046,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     change = command.change;
 #if defined(_WIN32) || defined(__APPLE__)
 #ifdef _WIN32
-    const bool ready = PrepareVirtualFollow(command);
+    const bool ready = change.scale_percent || PrepareVirtualFollow(command);
 #else
-    const bool ready = PrepareMacFollow(command, change.accepted);
+    const bool ready = change.scale_percent || PrepareMacFollow(command, change.accepted);
 #endif
     if (!ready) {
       std::lock_guard lock(display_resolution_commands_mutex_);
@@ -955,12 +1056,23 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       return;
     }
 #endif
-    if (!command.next_check) {
+#ifdef _WIN32
+    constexpr uint64_t kVerificationTimeoutMs = 1500;
+#endif
+    if (!command.next_check && change.scale_percent) {
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+      change.accepted = ApplyHostDisplayScale(change);
+#ifdef _WIN32
+      if (change.accepted) command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
+#endif
+#else
+      change.accepted = false;
+#endif
+    } else if (!command.next_check) {
       LOG_INFO("Display resolution: request={} slot={} requested={}x{} virtual={} viewport_scale={}",
                change.request_id, change.display_id, change.resolution.width,
                change.resolution.height, change.virtual_follow, change.viewport_scale);
 #ifdef _WIN32
-      constexpr uint64_t kVerificationTimeoutMs = 1500;
       if (change.virtual_follow) {
         const auto &session = virtual_follow_;
         change.accepted = session.phase == VirtualFollow::Phase::live &&
@@ -1019,6 +1131,14 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     }
     reply.display_resolutions = QueryHostDisplayResolutions();
     if (!active()) continue;
+#ifndef _WIN32
+    if (change.scale_percent && change.accepted) {
+      const auto* actual = FindResolutionDisplay(reply.display_resolutions, change);
+      change.accepted = actual && actual->virtual_follow == change.virtual_follow &&
+                        actual->SupportsScale(change.scale_percent) &&
+                        actual->ScalePercent() == change.scale_percent;
+    }
+#endif
 #ifdef _WIN32
     if (command.verify_until && !VerifyWindowsDisplayResolution(command, reply)) {
       std::lock_guard lock(display_resolution_commands_mutex_);
@@ -1026,7 +1146,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       return;
     }
 #endif
-    if (change.accepted) {
+    if (change.accepted && !change.scale_percent) {
       // Only a confirmed change supersedes a pending remembered mode.
       std::lock_guard lock(display_resolution_commands_mutex_);
       for (auto &[_, startup] : initial_display_resolutions_) {
@@ -1043,9 +1163,11 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     const auto message = reply.to_json();
     const int result = SendControllerData(command.remote_id, message.data(), message.size(),
                                           control_data_label_.c_str());
-    LOG_INFO("Display resolution: request={} slot={} accepted={} present={} current={}x{} send={}",
+    LOG_INFO("Display resolution: request={} slot={} accepted={} present={} current={}x{} "
+             "requested_scale={} current_scale={} send={}",
              change.request_id, change.display_id, change.accepted, actual != nullptr,
-             actual ? actual->current.width : 0, actual ? actual->current.height : 0, result);
+             actual ? actual->current.width : 0, actual ? actual->current.height : 0,
+             change.scale_percent, actual ? actual->ScalePercent() : 0, result);
     if (result != 0)
       LOG_WARN("Display resolution: request={} status send failed, ret={}", change.request_id, result);
     latest = std::move(reply.display_resolutions);
@@ -1065,7 +1187,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   if (!geometry_changed && now < next_display_resolution_poll_ && generation == last_randr_generation_)
     return;
   last_randr_generation_ = generation;
-  next_display_resolution_poll_ = now + 30000;
+  next_display_resolution_poll_ = now + (devices_.HasX11Backend() ? 30000 : 2000);
 #else
   if (!geometry_changed && now < next_display_resolution_poll_)
     return;
