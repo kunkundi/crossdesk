@@ -651,11 +651,13 @@ class MobileSession {
                 controller_, bytes.data(), bytes.size(), kControlStream) != 0)
           Event({{"type", "disconnectLockFailed"}, {"request", request}}, true);
       } else if (op=="displayResolution") {
+        if (view_only_ || v.at("connection").get<uint64_t>() != connection_) return;
         const auto request = v.at("request").get<int64_t>();
         if (request <= 0 || request > UINT32_MAX) return;
         const auto bytes = mobile_controller::DisplayResolutionMessage(
             v.at("displayId").get<int>(), v.at("displayKey").get<std::string>(),
-            v.at("width").get<int>(), v.at("height").get<int>(), uint32_t(request));
+            v.at("width").get<int>(), v.at("height").get<int>(), uint32_t(request),
+            v.value("virtualFollow", false), v.value("viewportScale", 0));
         if (bytes.empty() || MiniRtcSendReliableDataFrame(
                 controller_, bytes.data(), bytes.size(), kControlStream) != 0)
           Event({{"type", "resolutionFailed"}, {"request", request}}, true);
@@ -815,6 +817,9 @@ std::shared_ptr<const std::vector<uint8_t>> MobileCursorPixels() {
   return mobile ? mobile->CursorPixels() : nullptr;
 }
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
+std::string MobileMatchDisplayResolution(const std::string& request) {
+  return mobile_controller::MatchDisplayResolution(request);
+}
 std::string MobileKeyboardMapping(const std::string& request) {
   return mobile_controller::UpdateKeyboardMapping(request, false, [](int key) { return FromVirtualKey(key); });
 }

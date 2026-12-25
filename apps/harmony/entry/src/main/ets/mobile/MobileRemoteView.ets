@@ -807,8 +807,12 @@ export struct MobileRemoteView {
   @Builder
   ResolutionMenu(modes: ResolutionMode[], displayId: number, displayKey: string) {
     Menu() {
+      MenuItem({ content: tr("跟随本机屏幕") })
+        .selected(this.state.resolutionFollowing)
+        .onClick(() => this.controller?.updateResolution(undefined, displayId, displayKey))
       ForEach(modes, (mode: ResolutionMode) => {
         MenuItem({ content: resolutionLabel(mode) })
+          .selected(!this.state.resolutionFollowing && resolutionLabel(mode) === this.state.resolutionCurrent)
           .onClick(() => this.controller?.updateResolution(mode, displayId, displayKey))
       }, (mode: ResolutionMode) => resolutionLabel(mode))
     }
@@ -929,7 +933,14 @@ export struct MobileRemoteView {
               .fontSize(13).fontColor(this.theme.ink).backgroundColor(this.theme.toolbarButton).borderRadius(7)
               .width('100%').height(34).enabled(this.state.resolutionEnabled)
               .bindMenu(this.ResolutionMenu(this.state.resolutionModes, this.state.selectedDisplay, this.state.resolutionKey))
-            if (this.state.resolutionFeedback) { Text(this.state.resolutionFeedback).fontSize(12).fontColor(this.theme.secondary).width('100%') }
+            if (this.state.resolutionMayIsolate) {
+              Text(tr("跟随时，电脑的实体屏幕可能暂时熄灭。")).fontSize(12).fontColor(this.theme.secondary).width('100%')
+            }
+            if (this.state.adjustingResolution && !this.state.viewOnly) {
+              this.ResolutionProgress()
+            } else if (this.state.resolutionFeedback) {
+              Text(this.state.resolutionFeedback).fontSize(12).fontColor(this.theme.secondary).width('100%')
+            }
             if (this.state.videoFailed) {
               Button(this.state.videoFeedback, { type: ButtonType.Normal }).fontSize(12).fontColor(this.theme.blue)
                 .backgroundColor(Color.Transparent).onClick(() => this.controller?.retryVideo())
@@ -1165,6 +1176,17 @@ export struct MobileRemoteView {
     .backgroundColor('#B0202024').borderRadius(14)
   }
   @Builder
+  ResolutionProgress() {
+    Row({ space: 10 }) {
+      LoadingProgress().width(16).height(16).color(this.theme.secondary).accessibilityLevel('no')
+      Text(tr("屏幕尺寸自适应调整中")).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.theme.ink)
+        .flexShrink(1)
+    }.padding({ left: 18, right: 18, top: 11, bottom: 11 }).constraintSize({ minHeight: 44, maxWidth: '100%' })
+      .backgroundColor(this.theme.dark ? '#E62C2C2E' : '#EDF9F9FB').borderRadius(22)
+      .border({ width: 0.5, color: this.theme.dark ? '#30FFFFFF' : '#80FFFFFF' })
+      .shadow({ radius: 10, color: '#24000000', offsetY: 3 }).hitTestBehavior(HitTestMode.None)
+  }
+  @Builder
   PrivacyWarning() {
     Row() {
       MobileIcon({ name: 'eye', iconExtent: 20, color: '#FFC56D' })
@@ -1183,7 +1205,7 @@ export struct MobileRemoteView {
         .width(this.videoWidth).height(this.videoHeight).position({ x: this.videoLeft, y: this.videoTop })
         .scale({ x: this.zoom, y: this.zoom }).onLoad(() => this.controller?.surface(this.surface.getXComponentSurfaceId(), this.surface))
         .onDestroy(() => this.controller?.surface('0'))
-      if (!this.state.hasFrame) {
+      if (!this.state.hasFrame && (!this.state.adjustingResolution || this.state.viewOnly)) {
         Column({ space: 12 }) {
           LoadingProgress().width(32).height(32).color(Color.White)
           Text(tr("等待远端画面…")).fontSize(14).fontColor(Color.White)
@@ -1243,6 +1265,12 @@ export struct MobileRemoteView {
         this.Cursor(false)
       }
       if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
+      else if (this.state.ready && this.state.adjustingResolution && !this.state.viewOnly && !this.menu && !this.state.modal) {
+        Row() {
+          this.ResolutionProgress()
+        }.width('100%').padding({ left: 16, right: 16 }).justifyContent(FlexAlign.Center).position({ left: 0, top: 12 })
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (this.showViewOnlyNotice) {
         Row() {
           Text(tr("当前处于仅观看模式")).fontSize(20).fontColor(Color.White).textAlign(TextAlign.Center)
@@ -1279,6 +1307,7 @@ export struct MobileRemoteView {
       .onAreaChange((_old: Area, next: Area) => {
         this.viewGlobal = { x: Number(next.globalPosition.x), y: Number(next.globalPosition.y) };
         this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit();
+        this.controller?.updateDisplayViewport(this.getUIContext().vp2px(this.viewWidth), this.getUIContext().vp2px(this.viewHeight));
         if (this.orbDragX !== undefined) this.orbDragX = clamp(this.orbDragX, 0, this.viewWidth - orbSize);
         this.orbY = clamp(this.orbY, 8, this.viewHeight - orbSize - 8);
       })

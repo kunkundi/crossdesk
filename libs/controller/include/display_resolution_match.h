@@ -1,0 +1,139 @@
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-25
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _DISPLAY_RESOLUTION_MATCH_H_
+#define _DISPLAY_RESOLUTION_MATCH_H_
+
+#include <display_resolution.h>
+#include <limits>
+
+namespace crossdesk {
+
+struct DisplayMatchContext {
+  std::optional<float> follow_scale;
+  DisplayResolution physical_mode;
+  DisplayResolution declined_virtual_mode;
+  int declined_viewport_scale = 0;
+};
+
+struct DisplayMatch {
+  DisplayResolution mode;
+  bool virtual_follow;
+  int viewport_scale;
+};
+
+inline DisplayResolution MatchControllerMode(const DisplayResolutionInfo &display,
+                                             DisplayResolution target,
+                                             float controller_scale = 1.0f,
+                                             std::optional<float> follow_scale = {}) {
+  if (!ValidDisplayResolution(target)) return {};
+  // Compare logical desktop sizes without rounding fractional DPI ratios.
+  const double ratio = double(follow_scale.value_or(display.desktop_scale)) / controller_scale;
+  const double width = target.width * ratio;
+  const double height = target.height * ratio;
+  DisplayResolution best{};
+  double best_cost = std::numeric_limits<double>::infinity();
+  std::optional<double> current_cost;
+  for (const auto &mode : display.modes) {
+    if (!ValidDisplayResolution(mode)) continue;
+
+    const double x = mode.width / width;
+    const double y = mode.height / height;
+    // After aspect-fit scaling, the longer relative axis fills the screen.
+    // The other fills min(x, y) / max(x, y) of its available length.
+    const double unused_area = 1.0 - std::min(x, y) / std::max(x, y);
+    const double cost = unused_area + (x - 1) * (x - 1) + (y - 1) * (y - 1);
+    if (mode == display.current) current_cost = cost;
+    if (cost < best_cost) {
+      best = mode;
+      best_cost = cost;
+    }
+  }
+  // Keep the active mode if its cost is within 1% of the best supported mode.
+  if (current_cost && *current_cost <= best_cost * 1.01) return display.current;
+  return best;
+}
+
+// Desktop and mobile controllers must make the same choice for the same
+// advertised capabilities. The caller owns request timing and confirmation.
+inline std::optional<DisplayMatch> MatchControllerDisplay(
+    const DisplayResolutionInfo &info, DisplayResolution target,
+    DisplayMatchContext &display, float controller_scale, bool match_viewport,
+    int viewport_scale, bool privacy_active) {
+  if (viewport_scale && info.viewport_limit && ValidVirtualFollowResolution(target)) {
+    // Xvfb cannot grow past its startup framebuffer. Fit both axes by
+    // the same factor, so a large or portrait window keeps its aspect.
+    const auto limit = *info.viewport_limit;
+    const double fit = std::min({1.0, double(limit.width) / target.width,
+                                 double(limit.height) / target.height});
+    target = {int(target.width * fit + 0.5) & ~1, int(target.height * fit + 0.5) & ~1};
+    viewport_scale = 1;
+  }
+  auto closest = MatchControllerMode(info, target, controller_scale, display.follow_scale);
+  if (!ValidDisplayResolution(closest)) return std::nullopt;
+  bool use_virtual = false;
+  if (viewport_scale) {
+    if (info.viewport_follow == ViewportFollow::none) return std::nullopt;
+    const bool headless = info.viewport_follow == ViewportFollow::headless;
+    const bool can_isolate = info.viewport_follow == ViewportFollow::isolate;
+    // Reuse a headless screen's native 1x modes. A different backing
+    // density or a nonstandard aspect needs a temporary output.
+    const bool native = std::find(info.modes.begin(), info.modes.end(), target) != info.modes.end();
+    const bool needs_backing = !info.viewport_limit && (info.virtual_follow || viewport_scale == 2);
+    // EVDI can set the exact logical size even when a physical mode
+    // has the same aspect ratio. Keep the output alive across resizes.
+    const bool needs_output =
+        (info.viewport_follow == ViewportFollow::isolate_exact &&
+         (!native || info.virtual_follow || (privacy_active && !(target == info.current)))) ||
+        (headless && (!native || needs_backing)) ||
+        (can_isolate && (info.virtual_follow || (!native && !SameDisplayAspect(closest, target) &&
+                                                !SameDisplayAspect(display.physical_mode, target))));
+    if (native && !needs_output) closest = target;
+    if (needs_output && (info.viewport_limit ? FitsVirtualFramebuffer(target, *info.viewport_limit)
+                                             : ValidVirtualFollowResolution(target))) {
+      if (display.declined_virtual_mode == target &&
+          display.declined_viewport_scale == viewport_scale) {
+        if (info.virtual_follow && !info.viewport_limit) return std::nullopt;  // Keep an isolated privacy desktop.
+      } else {
+        display.declined_virtual_mode = {};
+        closest = target;
+        use_virtual = true;
+      }
+    }
+  } else if (info.supports_virtual_follow) {
+    // Compare with the physical desktop even while the virtual output
+    // fills the stream. Comparing with the latter would undo the switch.
+    const bool mismatch = !SameDisplayAspect(display.physical_mode, target);
+    const auto native = [&](DisplayResolution mode) {
+      return std::find(info.modes.begin(), info.modes.end(), mode) != info.modes.end();
+    };
+    if (match_viewport && info.virtual_follow && ValidVirtualFollowResolution(target)) {
+      // Keep the existing VDD for a resize, including sizes that are
+      // native to the inactive physical monitor. Do not unplug a shared
+      // privacy display by following a rejected resize with a fixed mode.
+      if (display.declined_virtual_mode == target) return std::nullopt;
+      display.declined_virtual_mode = {};
+      closest = target;
+      use_virtual = true;
+    } else if (native(target)) {
+      // Preserve DPI matching when it already fills the screen. This
+      // decision must be stable after the physical mode has changed.
+      if (!SameDisplayAspect(closest, target)) closest = target;
+    } else if (mismatch && ValidVirtualFollowResolution(target) &&
+               !(display.declined_virtual_mode == target)) {
+      closest = target;
+      use_virtual = true;
+    } else if (!mismatch && !SameDisplayAspect(closest, target) && native(display.physical_mode)) {
+      // Keep a matching physical mode if one already fits the controller.
+      closest = display.physical_mode;
+    }
+  }
+  return DisplayMatch{closest, use_virtual, viewport_scale};
+}
+
+}  // namespace crossdesk
+
+#endif

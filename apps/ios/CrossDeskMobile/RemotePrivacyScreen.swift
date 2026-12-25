@@ -14,7 +14,7 @@ struct RemotePrivacyStatus: Decodable {
 }
 
 struct RemotePrivacyScreen {
-    private var userDesktop = true
+    private(set) var userDesktop = true
     var desktopAvailable: Bool {
         userDesktop || (snapshot?.supported == true && snapshot?.lockScreenSupported == true)
     }

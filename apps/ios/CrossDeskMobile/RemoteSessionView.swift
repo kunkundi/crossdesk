@@ -163,10 +163,12 @@ struct RemoteSessionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
+    @Environment(\.displayScale) private var displayScale
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
     @State private var showViewOnlyNotice = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
@@ -208,6 +210,7 @@ struct RemoteSessionView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
+                let pixels = CGSize(width: proxy.size.width * displayScale, height: proxy.size.height * displayScale)
                 ZStack(alignment: .topLeading) {
                     if let videoRect = RemoteVideoGeometry.aspectFitRect(
                         containerSize: proxy.size,
@@ -312,8 +315,12 @@ struct RemoteSessionView: View {
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
-                .onAppear { surfaceFrame = proxy.frame(in: .global) }
+                .onAppear {
+                    surfaceFrame = proxy.frame(in: .global)
+                    session.updateDisplayViewport(pixels)
+                }
                 .onValueChange(of: proxy.frame(in: .global)) { surfaceFrame = $0 }
+                .onValueChange(of: pixels) { session.updateDisplayViewport($0) }
             }
             // Remote pointer coordinates are measured from the left edge of the video.
             .environment(\.layoutDirection, .leftToRight)
@@ -343,7 +350,7 @@ struct RemoteSessionView: View {
                 transaction.disablesAnimations = true
             }
 
-            if !session.hasVideoFrame {
+            if !session.hasVideoFrame && !session.adjustingResolution {
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
@@ -394,6 +401,18 @@ struct RemoteSessionView: View {
             }
         }
         .overlay(alignment: .top) {
+            ZStack {
+                if session.adjustingResolution && !statusMenuVisible && !disconnectConfirmationVisible
+                    && !session.privacyScreen.unlockNotice && session.visiblePrivacyWarning.isEmpty
+                    && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
+                    && session.remoteUpdateMessage == nil && scenePhase == .active {
+                    ResolutionProgress()
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: session.adjustingResolution)
+            .padding(.horizontal, 16).padding(.top, 12)
+            .allowsHitTesting(false)
             if showViewOnlyNotice && session.viewOnly {
                 Text("当前处于仅观看模式")
                     .font(.title3)
@@ -2633,6 +2652,29 @@ private struct FloatingNetworkStatistics: View {
     }
 }
 
+private struct ResolutionProgress: View {
+    private var label: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small).tint(.secondary).accessibilityHidden(true)
+            Text(NSLocalizedString("屏幕尺寸自适应调整中", comment: ""))
+                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 11)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            label.glassEffect(.regular, in: Capsule())
+        } else {
+            label.background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
+        }
+    }
+}
+
 private struct FloatingVideoSettings: View {
     @ObservedObject var session: RemoteSessionModel
     @State private var showingResolutions = false
@@ -2659,8 +2701,8 @@ private struct FloatingVideoSettings: View {
                     .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
                 }
                 .disabled(!canChooseResolution)
-                if session.displayResolutions.pending {
-                    Text(NSLocalizedString("等待电脑端确认…", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
+                if session.adjustingResolution {
+                    ResolutionProgress()
                 } else if session.displayResolutions.failed {
                     Text(NSLocalizedString("调整失败，请重试。", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
                 }
@@ -2685,7 +2727,8 @@ private struct FloatingVideoSettings: View {
         .padding(.vertical, 2)
         .sheet(isPresented: $showingResolutions) {
             if let display {
-                DisplayResolutionList(display: display) { mode in
+                DisplayResolutionList(display: display,
+                    following: session.displayResolutions.following.contains(display.display_key)) { mode in
                     session.updateDisplayResolution(mode, displayID: display.display_id, displayKey: display.display_key)
                 }
             }
@@ -2712,26 +2755,45 @@ private struct FloatingVideoSettings: View {
 
 private struct DisplayResolutionList: View {
     let display: RemoteDisplayResolutionInfo
-    let select: (RemoteDisplayResolution) -> Void
+    let following: Bool
+    let select: (RemoteDisplayResolution?) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let modes = Set(display.modes).sorted { ($0.width, $0.height) > ($1.width, $1.height) }
         NavigationStack {
-            List(modes, id: \.self) { mode in
+            List {
                 Button {
-                    select(mode)
+                    select(nil)
                     dismiss()
                 } label: {
                     HStack {
-                        Text(mode.label).foregroundStyle(.primary)
-                        Spacer()
-                        if mode == display.current {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(NSLocalizedString("跟随本机屏幕", comment: "")).foregroundStyle(.primary)
+                            if display.supports_virtual_follow == true || display.viewport_follow == "isolate" {
+                                Text(NSLocalizedString("跟随时，电脑的实体屏幕可能暂时熄灭。", comment: ""))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
+                        Spacer()
+                        if following { Image(systemName: "checkmark").accessibilityHidden(true) }
                     }
                 }
-                .accessibilityAddTraits(mode == display.current ? .isSelected : [])
+                .accessibilityAddTraits(following ? .isSelected : [])
+                ForEach(modes, id: \.self) { mode in
+                    let selected = !following && mode == display.current
+                    Button {
+                        select(mode)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(mode.label).foregroundStyle(.primary)
+                            Spacer()
+                            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                        }
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
             }
             .navigationTitle(NSLocalizedString("被控端分辨率", comment: ""))
             .navigationBarTitleDisplayMode(.inline)

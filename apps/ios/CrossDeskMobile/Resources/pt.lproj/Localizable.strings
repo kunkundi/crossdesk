@@ -314,8 +314,11 @@
 "App Store 暂无可用更新" = "Nenhuma atualização disponível na App Store no momento";
 "暂时无法在当前地区的 App Store 查询到此应用" = "Este app não foi encontrado na App Store da região atual";
 "新版本需要 iOS %1$@ 或更高版本" = "A nova versão requer iOS %1$@ ou posterior";
+"跟随本机屏幕" = "Ajustar a esta tela";
+"跟随时，电脑的实体屏幕可能暂时熄灭。" = "O ajuste pode desligar temporariamente o monitor do computador.";
 "被控端分辨率" = "Resolução da tela remota";
 "设备不支持" = "Não suportado";
+"屏幕尺寸自适应调整中" = "Ajustando o tamanho da tela";
 "等待电脑端确认…" = "Aguardando confirmação do computador...";
 "将配对信息添加到被控端的可信设备列表，并核对指纹。" = "Adicione estas informações de pareamento à lista de confiança do dispositivo controlado e confira a impressão digital.";
 "本机配对信息" = "Informações deste dispositivo";

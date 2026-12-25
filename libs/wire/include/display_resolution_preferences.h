@@ -13,6 +13,9 @@
 
 namespace crossdesk {
 
+bool ReadDisplayResolutions(const nlohmann::json &values,
+                            std::vector<DisplayResolutionInfo> &result);
+
 inline nlohmann::json DisplayResolutionPreferenceJson(
     const DisplayResolutionPreference &preference) {
   nlohmann::json value{{"display_key", preference.display_key},

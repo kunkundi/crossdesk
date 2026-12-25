@@ -516,11 +516,36 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return new Rect((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2);
     }
     void capturePreview(java.util.function.Consumer<Bitmap> completion){
+        copyVideo(previewCrop(frameWidth,frameHeight), RemotePreviewStore.WIDTH, RemotePreviewStore.HEIGHT, completion);
+    }
+    void checkResizeFrame(RemoteDisplayResolutions.Request request, java.util.function.Consumer<Boolean> completion) {
+        RemoteDisplayResolutions.Mode target = request.mode;
+        // Adaptive encoding can scale the image and round each dimension to an even size.
+        if (frameDisplay != request.displayId || Math.abs((long) frameWidth * target.height -
+                (long) frameHeight * target.width) > 2L * Math.max(target.width, target.height)) {
+            completion.accept(false);
+            return;
+        }
+        copyVideo(null, 24, 16, image -> {
+            if (image == null) { completion.accept(false); return; }
+            int[] pixels = new int[24 * 16];
+            image.getPixels(pixels, 0, 24, 0, 0, 24, 16);
+            image.recycle();
+            for (int pixel : pixels) {
+                if (Color.red(pixel) > 8 || Color.green(pixel) > 8 || Color.blue(pixel) > 8) {
+                    completion.accept(true);
+                    return;
+                }
+            }
+            completion.accept(false);
+        });
+    }
+    private void copyVideo(Rect crop, int width, int height, java.util.function.Consumer<Bitmap> completion) {
         // Copy only the decoded-video Surface, excluding cursor, controls, keyboard and black margins.
         if(!isAttachedToWindow()||!video.getHolder().getSurface().isValid()){completion.accept(null);return;}
-        Bitmap image=Bitmap.createBitmap(RemotePreviewStore.WIDTH,RemotePreviewStore.HEIGHT,Bitmap.Config.ARGB_8888);
+        Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         try{
-            PixelCopy.request(video.getHolder().getSurface(),previewCrop(frameWidth,frameHeight),image,result->{
+            PixelCopy.request(video.getHolder().getSurface(),crop,image,result->{
                 if(result==PixelCopy.SUCCESS)completion.accept(image);else{image.recycle();completion.accept(null);}
             },new Handler(Looper.getMainLooper()));
         }catch(IllegalArgumentException error){image.recycle();completion.accept(null);}

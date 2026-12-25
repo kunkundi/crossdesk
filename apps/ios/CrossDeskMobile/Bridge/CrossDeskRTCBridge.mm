@@ -22,6 +22,7 @@
 #include "../../../../libs/controller/include/file_transfer_core.h"
 #include "../../../../libs/controller/include/mobile_file_browser.h"
 #include <remote_action.h>
+#include "../../../../libs/controller/include/mobile_display_resolution.h"
 #include <stream_names.h>
 #include "../../../../libs/controller/include/system_audio_stream.h"
 #include "minirtc.h"
@@ -603,6 +604,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   std::atomic<uint64_t> _networkingGeneration;
 }
 
++ (NSString *)matchDisplayResolution:(NSString *)request {
+  const auto result = crossdesk::mobile_controller::MatchDisplayResolution(request.UTF8String ?: "");
+  return [NSString stringWithUTF8String:result.c_str()];
+}
+
 + (NSString *)keyboardMapping:(NSString *)request {
   const auto result = crossdesk::mobile_controller::UpdateKeyboardMapping(request.UTF8String ?: "", true);
   return [NSString stringWithUTF8String:result.c_str()];
@@ -937,7 +943,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                   displayKey:(NSString *)displayKey
                        width:(NSInteger)width
                       height:(NSInteger)height
-                   requestID:(uint32_t)requestID {
+                   requestID:(uint32_t)requestID
+               virtualFollow:(BOOL)virtualFollow
+               viewportScale:(NSInteger)viewportScale {
   if (displayID < 0 || displayID >= crossdesk::kMaxResolutionDisplays ||
       width <= 0 || width > 32768 || height <= 0 || height > 32768 || !requestID) return;
   NSString *key = [displayKey copy];
@@ -945,11 +953,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation] ||
         !self->_state->controller_peer) return;
-    RemoteAction action{};
-    action.type = ControlType::display_resolution;
-    action.resolution_change = {int(displayID), key.UTF8String ?: "",
-                                {int(width), int(height)}, requestID, false};
-    const auto message = action.to_json();
+    if (self.viewOnly) return;
+    const auto message = crossdesk::mobile_controller::DisplayResolutionMessage(
+        int(displayID), key.UTF8String ?: "", int(width), int(height), requestID,
+        virtualFollow, int(viewportScale));
     if (message.empty() || MiniRtcSendReliableDataFrame(self->_state->controller_peer,
             message.data(), message.size(), kControlStream) != 0) {
       DispatchMain(^{

@@ -105,6 +105,8 @@ bool ReadDisplayKey(const json& object, int& id, std::string& key) {
   return true;
 }
 
+}  // namespace
+
 bool ReadDisplayResolutions(const json& values,
                             std::vector<DisplayResolutionInfo>& result) {
   result.clear();
@@ -161,6 +163,8 @@ bool ReadDisplayResolutions(const json& values,
   }
   return true;
 }
+
+namespace {
 
 void ResetHostInfo(HostInfo& info) {
   info.host_name[0] = '\0';

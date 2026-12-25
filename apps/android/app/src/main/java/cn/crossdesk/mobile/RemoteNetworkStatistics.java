@@ -58,6 +58,7 @@ final class RemoteNetworkStatistics {
         if(!Double.isFinite(value.rtt)||value.rtt<0||value.rtt>2000)return;
         averageRtt=Double.isFinite(averageRtt)&&now-rttTime<3?averageRtt+.25*(value.rtt-averageRtt):value.rtt;rttTime=now;
     }
+    synchronized long lastFrameId() { return lastFrameId; }
     synchronized void frame(long id,double latency,int width,int height,double now){
         if(id<=lastFrameId||width<=0||height<=0)return;lastFrameId=id;this.width=width;this.height=height;
         // Native code validates clock calibration before adding local decode/render waits.

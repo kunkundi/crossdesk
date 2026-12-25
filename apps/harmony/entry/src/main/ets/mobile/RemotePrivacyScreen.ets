@@ -8,6 +8,7 @@ export interface PrivacyStatus {
 
 export class RemotePrivacyScreen {
   private userDesktop: boolean = true;
+  get isUserDesktop(): boolean { return this.userDesktop; }
   get desktopAvailable(): boolean {
     return this.userDesktop || (this.snapshot?.supported === true && this.snapshot?.lock_screen_supported === true);
   }

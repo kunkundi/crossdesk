@@ -118,6 +118,7 @@ struct RemoteDisplayResolution: Codable, Equatable, Hashable {
 
 struct RemoteDisplayResolutionPreference: Codable, Equatable {
     var pixel_size: RemoteDisplayResolution?
+    var follow: Bool?
     let display_key: String
     let width: Int
     let height: Int
@@ -149,17 +150,23 @@ enum RemoteDisplayResolutionStore {
         if let data = try? JSONEncoder().encode(values) { defaults.set(data, forKey: key) }
     }
     static func message(key: String, defaults: UserDefaults = .standard) -> Data {
-        (try? JSONEncoder().encode(load(key: key, defaults: defaults))) ?? Data("[]".utf8)
+        (try? JSONEncoder().encode(load(key: key, defaults: defaults).filter { $0.follow != true })) ?? Data("[]".utf8)
     }
 }
 
-struct RemoteDisplayResolutionInfo: Decodable {
+struct RemoteDisplayResolutionInfo: Codable {
     let display_id: Int
     let display_key: String
     let width: Int
     let height: Int
     let modes: [RemoteDisplayResolution]
     let pixel_size: RemoteDisplayResolution?
+    var virtual_follow: Bool?
+    var supports_virtual_follow: Bool?
+    var viewport_follow: String?
+    var viewport_exact: Bool?
+    var viewport_limit: RemoteDisplayResolution?
+    var desktop_scale: Double?
     var preference: RemoteDisplayResolutionPreference {
         RemoteDisplayResolutionPreference(pixel_size: pixel_size, display_key: display_key,
                                           width: width, height: height)
@@ -170,6 +177,18 @@ struct RemoteDisplayResolutionInfo: Decodable {
     }
 }
 
+struct MobileDisplayQuery: Encodable {
+    let display: RemoteDisplayResolutionInfo
+    let width, height: Int
+    let mac, privacy, fallback: Bool
+}
+
+struct MobileDisplayMatch: Decodable {
+    let width, height: Int
+    let virtual_follow: Bool
+    let viewport_scale: Int
+}
+
 struct RemoteDisplayResolutionRequest: Decodable, Equatable {
     let display_id: Int
     let display_key: String
@@ -177,35 +196,103 @@ struct RemoteDisplayResolutionRequest: Decodable, Equatable {
     let height: Int
     let request_id: UInt32
     var accepted = false
+    var virtual_follow: Bool?
+    var viewport_scale: Int?
     var resolution: RemoteDisplayResolution { RemoteDisplayResolution(width: width, height: height) }
     func matches(_ other: Self) -> Bool {
         display_id == other.display_id && display_key == other.display_key &&
-            resolution == other.resolution && request_id == other.request_id
+            resolution == other.resolution && request_id == other.request_id &&
+            (virtual_follow ?? false) == (other.virtual_follow ?? false) &&
+            (viewport_scale ?? 0) == (other.viewport_scale ?? 0)
     }
 }
 
 struct RemoteDisplayResolutionState {
     private(set) var displays: [RemoteDisplayResolutionInfo] = []
     private(set) var requested: RemoteDisplayResolutionRequest?
+    var following = Set<String>()
+    private var lastKey = ""
+    private var lastSize: RemoteDisplayResolution?
+    private var automatic = false
+    private var fallback = false
+    private var canRetryResize = false
+    private var lastID: UInt32 = 0
     private(set) var pending = false
     private(set) var failed = false
 
     func display(_ id: Int) -> RemoteDisplayResolutionInfo? {
         displays.first { $0.display_id == id }
     }
-    mutating func begin(displayID: Int, resolution: RemoteDisplayResolution) -> RemoteDisplayResolutionRequest? {
-        guard !pending, let display = display(displayID), display.modes.contains(resolution),
-              display.current != resolution else { return nil }
-        let next = (requested?.request_id ?? 0) &+ 1
+    // Replacing a live virtual display can briefly restore the physical
+    // desktop, even after a successful reply. Retry once per stable size.
+    var retryingResize: Bool {
+        canRetryResize && !pending && (fallback || (!failed && displays.contains {
+            $0.display_key == lastKey && $0.virtual_follow != true
+        }))
+    }
+    mutating func invalidateViewport() {
+        lastKey = ""
+        canRetryResize = false
+    }
+    mutating func select(_ display: RemoteDisplayResolutionInfo, follow: Bool) -> RemoteDisplayResolutionPreference {
+        if follow { following.insert(display.display_key) }
+        else { following.remove(display.display_key) }
+        requested = nil
+        invalidateViewport()
+        fallback = false
+        failed = false
+        var preference = display.preference
+        if follow { preference.follow = true }
+        return preference
+    }
+    mutating func begin(displayID: Int, resolution: RemoteDisplayResolution,
+                        match: MobileDisplayMatch? = nil) -> RemoteDisplayResolutionRequest? {
+        guard !pending, let display = display(displayID), resolution.valid else { return nil }
+        let virtual = match?.virtual_follow ?? false
+        guard virtual || display.modes.contains(resolution) else { return nil }
+        if display.current == resolution && (display.virtual_follow ?? false) == virtual {
+            failed = false
+            return nil
+        }
+        lastID = lastID == .max ? 1 : lastID + 1
         let request = RemoteDisplayResolutionRequest(display_id: displayID,
-            display_key: display.display_key, width: resolution.width,
-            height: resolution.height, request_id: next == 0 ? 1 : next)
+            display_key: display.display_key, width: resolution.width, height: resolution.height,
+            request_id: lastID, virtual_follow: virtual, viewport_scale: match?.viewport_scale)
         requested = request; pending = true; failed = false
+        automatic = match != nil
+        if !automatic { canRetryResize = false }
+        fallback = false
         return request
+    }
+    mutating func match(displayID: Int, size: RemoteDisplayResolution, mac: Bool, privacy: Bool,
+                        resolve: (String) -> String) -> RemoteDisplayResolutionRequest? {
+        guard !pending, size.width >= 320, size.height >= 320, let display = display(displayID),
+              !display.modes.isEmpty, following.contains(display.display_key) else { return nil }
+        let same = lastKey == display.display_key && lastSize == size
+        let retry = same && retryingResize
+        if same && !retry && !fallback { return nil }
+        let fixedOnly = same && fallback && !retry
+        // Never repeat a declined first activation (e.g. a driver prompt).
+        canRetryResize = !same && display.virtual_follow == true
+        lastKey = display.display_key
+        lastSize = size
+        fallback = false
+        if fixedOnly && display.virtual_follow == true { return nil }
+        let query = MobileDisplayQuery(display: display, width: size.width, height: size.height,
+                                       mac: mac, privacy: privacy, fallback: fixedOnly)
+        guard let data = try? JSONEncoder().encode(query),
+              let target = try? JSONDecoder().decode(MobileDisplayMatch.self,
+                  from: Data(resolve(String(decoding: data, as: UTF8.self)).utf8)) else {
+            failed = true
+            return nil
+        }
+        return begin(displayID: displayID, resolution: .init(width: target.width, height: target.height),
+                     match: target)
     }
     mutating func expire(requestID: UInt32) {
         guard pending, requested?.request_id == requestID else { return }
         pending = false; failed = true
+        fallback = requested?.virtual_follow == true
     }
     @discardableResult
     mutating func receive(_ data: Data) -> RemoteDisplayResolutionPreference? {
@@ -231,15 +318,21 @@ struct RemoteDisplayResolutionState {
             pending = false
             let confirmed = actual.first {
                 $0.display_id == response.display_id && $0.display_key == response.display_key &&
-                    $0.current == response.resolution
+                    $0.current == response.resolution && ($0.virtual_follow ?? false) == (response.virtual_follow ?? false)
             }
             failed = !response.accepted || confirmed == nil
-            return response.accepted ? confirmed?.preference : nil
-        } else if pending, let requested, !actual.contains(where: {
-            $0.display_id == requested.display_id && $0.display_key == requested.display_key &&
-                $0.modes.contains(requested.resolution)
-        }) {
-            expire(requestID: requested.request_id)
+            fallback = failed && response.virtual_follow == true
+            if !failed, !automatic, let confirmed { return select(confirmed, follow: false) }
+            requested = nil
+        } else if pending, let request = requested {
+            let slot = display(request.display_id)
+            if let slot, slot.display_key != request.display_key {
+                pending = false
+                requested = nil
+                invalidateViewport()
+            } else if !automatic && slot?.modes.contains(request.resolution) != true {
+                expire(requestID: request.request_id)
+            }
         }
         return nil
     }

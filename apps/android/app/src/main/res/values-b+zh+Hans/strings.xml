@@ -342,8 +342,11 @@
     <string name="text_ba9a792d063a8c86" formatted="false">"，已保存密码"</string>
     <string name="text_f4c1f9d7896760a7" formatted="false">"，接收 "</string>
     <string name="text_42237b5ec70c26f3" formatted="false">"，点击重试"</string>
+    <string name="text_921c2bb28de554c2" formatted="false">"跟随本机屏幕"</string>
+    <string name="text_ace2f0f29dbbb809" formatted="false">"跟随时，电脑的实体屏幕可能暂时熄灭。"</string>
     <string name="text_59c9dca5568a6cd3" formatted="false">"被控端分辨率"</string>
     <string name="text_36e0073276c0e39f" formatted="false">"设备不支持"</string>
+    <string name="text_5bea496f18071b39" formatted="false">"屏幕尺寸自适应调整中"</string>
     <string name="text_7b3440ad0f81b811" formatted="false">"等待电脑端确认…"</string>
     <string name="text_728ea431051d269e" formatted="false">"将配对信息添加到被控端的可信设备列表，并核对指纹。"</string>
     <string name="text_56a998ff5c730e20" formatted="false">"本机配对信息"</string>

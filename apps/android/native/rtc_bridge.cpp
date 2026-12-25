@@ -739,6 +739,11 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
   if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
 }
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(matchDisplayResolution)(JNIEnv* env, jclass, jstring request) {
+  const auto result = mobile_controller::MatchDisplayResolution(String(env, request));
+  return env->NewStringUTF(result.c_str());
+}
+
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(keyboardMapping)(JNIEnv* env, jclass, jstring request) {
   const auto result = mobile_controller::UpdateKeyboardMapping(String(env, request));
   return env->NewStringUTF(result.c_str());
@@ -821,11 +826,12 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisconnectLock)(JNIEnv*, jclas
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
     JNIEnv* env, jclass, jlong handle, jint display_id, jstring display_key,
-    jint width, jint height, jlong request_id) {
+    jint width, jint height, jlong request_id, jboolean virtual_follow, jint viewport_scale) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id <= 0 || request_id > UINT32_MAX) return false;
   const auto data = mobile_controller::DisplayResolutionMessage(
-      display_id, String(env, display_key), width, height, static_cast<uint32_t>(request_id));
+      display_id, String(env, display_key), width, height, static_cast<uint32_t>(request_id),
+      virtual_follow, viewport_scale);
   return !data.empty() && MiniRtcSendReliableDataFrame(
       s->controller, data.data(), data.size(), kControlStream) == 0;
 }

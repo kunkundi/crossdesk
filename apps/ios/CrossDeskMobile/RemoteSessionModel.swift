@@ -244,6 +244,26 @@ struct RemoteVideoFrame {
     let encodedSize: CGSize
     let id: UInt64
     let captureUptime: TimeInterval
+
+    // As on desktop, allow scaled NV12 frames but ignore black display handovers.
+    func showsResolution(_ target: RemoteDisplayResolution) -> Bool {
+        let width = Int(encodedSize.width), height = Int(encodedSize.height)
+        guard width > 0, height > 0,
+              abs(width * target.height - height * target.width) <= 2 * max(target.width, target.height),
+              CVPixelBufferGetPlaneCount(pixelBuffer) > 0,
+              CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let luma = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return false }
+        let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+        let w = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), h = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+        for y in stride(from: 1, to: 32, by: 2) {
+            let row = luma.advanced(by: (y * h / 32) * rowBytes)
+            for x in stride(from: 1, to: 48, by: 2) {
+                if row.load(fromByteOffset: x * w / 48, as: UInt8.self) > 24 { return true }
+            }
+        }
+        return false
+    }
 }
 
 /// Only the native video view observes individual foreground frames.
@@ -601,6 +621,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var viewOnly = false {
         didSet {
             bridge.viewOnly = viewOnly
+            scheduleDisplayFollow()
             transfers.pauseSending(viewOnly || !isConnected)
             if viewOnly {
                 setClipboardSync(false)
@@ -714,6 +735,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var videoRecoveryTask: Task<Void, Never>?
     private var videoSettingsTimeoutTask: Task<Void, Never>?
     private var displayResolutionTimeoutTask: Task<Void, Never>?
+    @Published private var resizeNotice: RemoteDisplayResolutionRequest?
+    private var resizeFrameTask: Task<Void, Never>?
+    private var resizeFrame: RemoteVideoFrame?
+    var adjustingResolution: Bool { isConnected && !viewOnly && resizeNotice != nil }
+    private var displayFollowTask: Task<Void, Never>?
+    private var displayViewport: RemoteDisplayResolution?
     private var pendingPresenceRemoteID: String?
     private var presenceProbeGeneration: UInt64 = 0
     @Published private(set) var signalConnected = false
@@ -737,6 +764,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if videoFrames.latest?.encodedSize != frame?.encodedSize {
             objectWillChange.send()
         }
+        if !hasVideoFrame && frame != nil { scheduleDisplayFollow() }
+        if frame == nil { resizeFrame = nil }
         videoFrames.latest = frame
     }
 
@@ -813,6 +842,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         verifySignalingIfReachable()
         AppOrientation.resume()
         pictureInPicture.didBecomeActive()
+        scheduleDisplayFollow()
         appUpdates.setEnabled(hasNetworkConsent)
         privacyNotice.didBecomeActive(hasNetworkConsent: hasNetworkConsent)
         refreshRecentConnectionPresenceAfterForeground()
@@ -1028,6 +1058,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         microphoneRestorePending = appIsActive && !viewOnly
         resolutionPreferenceKey = RemoteDisplayResolutionStore.key(host: configuration.host,
             port: configuration.signalPort, remoteID: identifier)
+        displayResolutions.following = Set(RemoteDisplayResolutionStore.load(key: resolutionPreferenceKey)
+            .filter { $0.follow == true }.map(\.display_key))
         activeDisplayName = ""
         displaySizes = []
         connectionRecorded = false
@@ -1039,7 +1071,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         connectionStatus = NSLocalizedString("正在准备连接…", comment: "")
         bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential,
                        windowsUnlock: pendingRememberPassword && !viewOnly, forceRelay: forceRelay,
-                       displayResolutions: RemoteDisplayResolutionStore.message(key: resolutionPreferenceKey))
+                       displayResolutions: viewOnly ? Data() : RemoteDisplayResolutionStore.message(key: resolutionPreferenceKey))
     }
 
     private func beginPresenceProbe(_ identifier: String) {
@@ -1764,6 +1796,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func applyDisplay(_ index: Int, follow: Bool) {
         cancelTextFocus()
+        if selectedDisplay != index { clearResizeNotice() }
         selectedDisplay = index
         networkStatistics.resetVideo()
         setVideoFrame(nil)
@@ -1820,20 +1853,100 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func updateDisplayResolution(_ resolution: RemoteDisplayResolution, displayID: Int, displayKey: String) {
-        guard hasNetworkConsent, isConnected, !viewOnly, selectedDisplay == displayID,
-              let display = displayResolutions.display(displayID), display.display_key == displayKey else { return }
-        if !displayResolutions.pending, display.current == resolution, display.modes.contains(resolution) {
-            RemoteDisplayResolutionStore.remember(display.preference, key: resolutionPreferenceKey)
+    func updateDisplayResolution(_ resolution: RemoteDisplayResolution?, displayID: Int, displayKey: String) {
+        guard hasNetworkConsent, isConnected, !viewOnly, selectedDisplay == displayID, !displayResolutions.pending,
+              let display = displayResolutions.display(displayID), display.display_key == displayKey,
+              !display.modes.isEmpty else { return }
+        if let resolution {
+            guard display.modes.contains(resolution) else { return }
+            if display.virtual_follow == true || display.current != resolution {
+                if let request = displayResolutions.begin(displayID: displayID, resolution: resolution) {
+                    sendDisplayResolution(request)
+                }
+                return
+            }
+        }
+        clearResizeNotice()
+        let preference = displayResolutions.select(display, follow: resolution == nil)
+        RemoteDisplayResolutionStore.remember(preference, key: resolutionPreferenceKey)
+        scheduleDisplayFollow()
+    }
+
+    func updateDisplayViewport(_ pixels: CGSize) {
+        displayViewport = .init(width: Int(pixels.width.rounded()) & ~1, height: Int(pixels.height.rounded()) & ~1)
+        scheduleDisplayFollow()
+    }
+
+    private func scheduleDisplayFollow() {
+        displayFollowTask?.cancel()
+        guard let display = displayResolutions.display(selectedDisplay), !displayResolutions.pending,
+              displayResolutions.following.contains(display.display_key) else { return }
+        let delay: Duration = displayResolutions.retryingResize ? .seconds(1) : .milliseconds(350)
+        displayFollowTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, self.appIsActive, self.hasNetworkConsent, self.isConnected, self.sessionVisible,
+                  self.hasVideoFrame, !self.viewOnly, !self.otherControllersConnected,
+                  self.privacyScreen.userDesktop, !self.privacyScreen.unlockNotice,
+                  !self.pictureInPicture.isRendering, !self.pictureInPicture.isPaused,
+                  self.selectedDisplay == display.display_id,
+                  self.displayResolutions.display(self.selectedDisplay)?.display_key == display.display_key,
+                  let size = self.displayViewport else { return }
+            if let request = self.displayResolutions.match(displayID: self.selectedDisplay, size: size,
+                    mac: self.remotePlatform == .macos, privacy: self.privacyScreen.active,
+                    resolve: CrossDeskRTCBridge.matchDisplayResolution) {
+                self.sendDisplayResolution(request)
+            }
+        }
+    }
+
+    private func clearResizeNotice() {
+        resizeFrameTask?.cancel()
+        resizeFrameTask = nil
+        resizeFrame = nil
+        if resizeNotice != nil { resizeNotice = nil }
+    }
+
+    private func syncResizeNotice() {
+        guard let request = resizeNotice, !displayResolutions.pending else { return }
+        guard !displayResolutions.failed, let display = displayResolutions.display(selectedDisplay),
+              display.display_key == request.display_key, display.current == request.resolution,
+              (display.virtual_follow ?? false) == (request.virtual_follow ?? false) else {
+            clearResizeNotice()
             return
         }
-        guard let request = displayResolutions.begin(displayID: selectedDisplay, resolution: resolution) else { return }
+        guard resizeFrameTask == nil else { return }
+        // A successful reply can precede the first usable frame by several seconds.
+        let previousID = videoFrameID
+        let deadline = ContinuousClock.now + .seconds(5)
+        resizeFrameTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                while ContinuousClock.now < deadline {
+                    guard let self, !Task.isCancelled else { return }
+                    if let frame = self.resizeFrame, frame.id > previousID {
+                        let visible = await Task.detached { frame.showsResolution(request.resolution) }.value
+                        if visible { break }
+                    }
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                if !Task.isCancelled { self?.clearResizeNotice() }
+            } catch { return }
+        }
+    }
+
+    private func sendDisplayResolution(_ request: RemoteDisplayResolutionRequest) {
+        clearResizeNotice()
+        resizeNotice = request
         displayResolutionTimeoutTask?.cancel()
         bridge.sendDisplayResolution(displayID: request.display_id, displayKey: request.display_key,
-                                     width: request.width, height: request.height, requestID: request.request_id)
+                                     width: request.width, height: request.height, requestID: request.request_id,
+                                     virtualFollow: request.virtual_follow ?? false, viewportScale: request.viewport_scale ?? 0)
         displayResolutionTimeoutTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
+            let timeout: UInt64 = request.virtual_follow == true ? 30_000_000_000 : 10_000_000_000
+            do { try await Task.sleep(nanoseconds: timeout) } catch { return }
             self?.displayResolutions.expire(requestID: request.request_id)
+            self?.syncResizeNotice()
+            self?.scheduleDisplayFollow()
         }
     }
 
@@ -1871,21 +1984,28 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if let confirmed = displayResolutions.receive(message) {
             RemoteDisplayResolutionStore.remember(confirmed, key: resolutionPreferenceKey)
         }
+        syncResizeNotice()
         if !displayResolutions.pending {
             displayResolutionTimeoutTask?.cancel(); displayResolutionTimeoutTask = nil
+            scheduleDisplayFollow()
         }
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didFailDisplayResolutionRequest requestID: UInt32) {
         guard hasNetworkConsent, isConnected else { return }
         displayResolutions.expire(requestID: requestID)
+        syncResizeNotice()
         if !displayResolutions.pending {
             displayResolutionTimeoutTask?.cancel(); displayResolutionTimeoutTask = nil
+            scheduleDisplayFollow()
         }
     }
 
     private func resetVideoSettings() {
+        clearResizeNotice()
         displayResolutionTimeoutTask?.cancel(); displayResolutionTimeoutTask = nil
+        displayFollowTask?.cancel()
+        displayViewport = nil
         displayResolutions = RemoteDisplayResolutionState()
         privacyTimer?.invalidate(); privacyTimer = nil
         privacyScreen = RemotePrivacyScreen()
@@ -2444,6 +2564,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
                    otherControllersConnected: Bool) {
         self.lockOnDisconnect = lockOnDisconnect?.boolValue
+        if otherControllersConnected != self.otherControllersConnected {
+            displayResolutions.invalidateViewport()
+            scheduleDisplayFollow()
+        }
         self.otherControllersConnected = otherControllersConnected
         self.supportsMicrophone = supportsMicrophone
         if !supportsMicrophone && microphoneRequest != 0 { stopMicrophone() }
@@ -2540,7 +2664,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    interactiveStage stage: String) {
         guard hasNetworkConsent, isConnecting || isConnected else { return }
         remoteServiceAvailable = available
+        let wasAvailable = privacyScreen.userDesktop
         privacyScreen.setInteractiveStage(stage)
+        if wasAvailable != privacyScreen.userDesktop {
+            displayResolutions.invalidateViewport()
+            scheduleDisplayFollow()
+        }
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didSendSecureAttention success: Bool) {
@@ -2592,6 +2721,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     // accumulator unpublished: submitting pixels occurs during a SwiftUI update.
     func recordVideoFrameSubmission(id: UInt64, captureUptime: TimeInterval) {
         guard isConnected, !videoWasBackgrounded, id == videoFrames.latest?.id else { return }
+        if resizeFrameTask != nil { resizeFrame = videoFrames.latest }
         networkStatistics.recordSubmittedFrame(id: id, captureUptime: captureUptime,
                                                at: ProcessInfo.processInfo.systemUptime)
     }

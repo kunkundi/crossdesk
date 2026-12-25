@@ -5,6 +5,7 @@ import org.json.JSONObject;
 /** Host-confirmed privacy state; all access belongs to the main thread. */
 final class RemotePrivacyScreen {
     private boolean userDesktop = true, lockScreenSupported;
+    boolean isUserDesktop() { return userDesktop; }
     boolean desktopAvailable() { return userDesktop || lockScreenSupported; }
     boolean received, supported, inputBlockSupported, overlay, inputBlocked, remotePaused, pending;
     boolean unlockNotice;

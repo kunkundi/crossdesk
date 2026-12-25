@@ -189,6 +189,7 @@ typedef struct {
 @property(nonatomic) BOOL viewOnly;
 @property(nonatomic, readonly) BOOL supportsTextFocus;
 @property(atomic) BOOL windowsUnlockPending;
++ (NSString *)matchDisplayResolution:(NSString *)request NS_SWIFT_NAME(matchDisplayResolution(_:));
 + (NSString *)keyboardMapping:(NSString *)request NS_SWIFT_NAME(keyboardMapping(_:));
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
 + (NSString *)diagnosticReport:(NSString *)host port:(NSInteger)port lastFailure:(BOOL)failure
@@ -221,7 +222,9 @@ typedef struct {
                        width:(NSInteger)width
                       height:(NSInteger)height
                    requestID:(uint32_t)requestID
-    NS_SWIFT_NAME(sendDisplayResolution(displayID:displayKey:width:height:requestID:));
+               virtualFollow:(BOOL)virtualFollow
+               viewportScale:(NSInteger)viewportScale
+    NS_SWIFT_NAME(sendDisplayResolution(displayID:displayKey:width:height:requestID:virtualFollow:viewportScale:));
 - (void)requestPresenceForRemoteIDs:(NSArray<NSString *> *)remoteIDs
                          subscribe:(BOOL)subscribe
     NS_SWIFT_NAME(requestPresence(remoteIDs:subscribe:));

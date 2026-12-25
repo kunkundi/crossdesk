@@ -276,6 +276,26 @@ export class MobileStore {
     if (!path.startsWith(`${this.directory}/outgoing/`) || path.substring(this.directory.length + 10).includes('/')) return;
     try { fs.unlinkSync(path); } catch { /* Already removed. */ }
   }
+  // Only sample the decoded video surface during display handover, never the full screen.
+  static async hasVideoContent(surface: string): Promise<boolean> {
+    let frame: image.PixelMap | undefined;
+    let sample: image.PixelMap | undefined;
+    try {
+      frame = await image.createPixelMapFromSurface(surface);
+      const size = (await frame.getImageInfo()).size;
+      sample = await frame.createScaledPixelMap(24 / size.width, 16 / size.height);
+      const pixels = new Uint8Array(sample.getPixelBytesNumber());
+      await sample.readPixelsToBuffer(pixels.buffer);
+      for (let i = 0; i + 3 < pixels.length; i += 4) {
+        if (pixels[i] > 8 || pixels[i + 1] > 8 || pixels[i + 2] > 8) return true;
+      }
+    } catch { /* Surface replacement can invalidate a readback. */ }
+    finally {
+      if (sample) sample.release();
+      if (frame) frame.release();
+    }
+    return false;
+  }
   async savePreview(scope: string, id: string, raw: string, surface?: string, valid: () => boolean = () => true): Promise<boolean> {
     if (!raw.startsWith(`${this.previewDirectory}/preview-`) || !/^preview-[0-9]+-[0-9]+\.rgba$/.test(raw.substring(this.previewDirectory.length + 1))) return false;
     const epoch = this.previewEpoch;

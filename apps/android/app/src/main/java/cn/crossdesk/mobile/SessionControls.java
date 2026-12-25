@@ -28,6 +28,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         void videoSettings(int field,int value);
         void retryVideoSettings();
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
+        default void resumeDisplayFollow() { }
         void sendFile(); void saveFile(File file); void secureAttention();
         default void releasePhysicalKeys() { }
         default boolean preImeKey(KeyEvent event) { return false; }
@@ -57,6 +58,12 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private TextView videoFeedback,resolutionButton,resolutionFeedback;
     private RemoteDisplayResolutions resolutions=new RemoteDisplayResolutions();
     private int resolutionDisplay;
+    private final View resizeNotice;
+    private View menuResizeNotice;
+    private RemoteDisplayResolutions.Request resizeRequest;
+    private long resizeAfterFrame;
+    private final Runnable checkResize = this::checkResizeFrame;
+    private final Runnable endResize = this::clearResizeNotice;
     private android.app.AlertDialog resolutionDialog;
     private RemotePrivacyScreen privacy=new RemotePrivacyScreen();
     private final LinearLayout privacyNotice;
@@ -109,6 +116,10 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(sessionStatusBackground());
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
+        resizeNotice = makeResizeNotice();
+        LayoutParams resizeLayout = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        resizeLayout.setMargins(ui.dp(16), ui.dp(12), ui.dp(16), 0);
+        addView(resizeNotice, resizeLayout);
         privacyNotice = ui.row();
         android.graphics.drawable.GradientDrawable noticeBackground = ui.background(0xF224262B, 14);
         noticeBackground.setStroke(ui.dp(1), 0xFF46494F);
@@ -130,7 +141,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         dismissNotice.setScaleType(ImageView.ScaleType.FIT_CENTER);
         dismissNotice.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         dismissNotice.setContentDescription(L10n.tr("知道了"));
-        dismissNotice.setOnClickListener(v -> privacyNotice.setVisibility(GONE));
+        dismissNotice.setOnClickListener(v -> { privacyNotice.setVisibility(GONE); renderResizeNotice(); });
         privacyNotice.addView(dismissNotice, ui.size(48, 48));
         LayoutParams noticeLayout = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         noticeLayout.setMargins(ui.dp(12), 0, ui.dp(12), 0);
@@ -227,6 +238,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
         gameSession = session;
         gameVideo = video;
+        renderResizeNotice();
         video.desktopControls = this;
         inputDefaults = defaults;
         updateAutoKeyboard();
@@ -273,6 +285,8 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         closeKeyboard();
         cancelMouseInput();
         gameSession.setViewOnly(enable);
+        renderResizeNotice();
+        if(!enable)actions.resumeDisplayFollow();
         if (!enable) hideViewOnlyNotice();
         gameVideo.updateGestureExclusion();
         setGameActive(!enable && inputDefaults.getBoolean("gameMode", false));
@@ -373,7 +387,74 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
         renderVideoSettings();
     }
-    void displayResolutions(RemoteDisplayResolutions value,int display){resolutions=value;resolutionDisplay=display;renderResolutions();}
+    void displayResolutions(RemoteDisplayResolutions value, int display) {
+        resolutions = value;
+        resolutionDisplay = display;
+        RemoteDisplayResolutions.Display current = value.display(display);
+        if (value.pending && value.requested.displayId == display) {
+            if (resizeRequest != value.requested) {
+                clearResizeNotice();
+                resizeRequest = value.requested;
+            }
+        } else if (resizeRequest != null) {
+            if (value.failed || resizeRequest.displayId != display || current == null ||
+                    !current.key.equals(resizeRequest.displayKey) || !current.current.same(resizeRequest.mode) ||
+                    current.virtualFollow != resizeRequest.virtualFollow) {
+                clearResizeNotice();
+            } else if (resizeAfterFrame < 0 && gameSession != null) {
+                resizeAfterFrame = gameSession.submittedFrameId();
+                postDelayed(checkResize, 300);
+                postDelayed(endResize, 5000);
+            }
+        }
+        renderResolutions();
+    }
+    private void checkResizeFrame() {
+        RemoteDisplayResolutions.Request request = resizeRequest;
+        if (request == null || gameSession == null || gameVideo == null) return;
+        if (gameSession.submittedFrameId() <= resizeAfterFrame || pictureInPicture || !isShown()) {
+            postDelayed(checkResize, 200);
+            return;
+        }
+        gameVideo.checkResizeFrame(request, visible -> {
+            if (resizeRequest != request) return;
+            if (visible) clearResizeNotice();
+            else postDelayed(checkResize, 200);
+        });
+    }
+    private void clearResizeNotice() {
+        removeCallbacks(checkResize);
+        removeCallbacks(endResize);
+        resizeAfterFrame = -1;
+        resizeRequest = null;
+        renderResizeNotice();
+    }
+    private View makeResizeNotice() {
+        LinearLayout row = ui.row();
+        GradientDrawable background = ui.background(ui.dark ? 0xE62C2C2E : 0xEDF9F9FB, 22);
+        background.setStroke(ui.dp(.5f), ui.dark ? 0x30FFFFFF : 0x80FFFFFF);
+        row.setBackground(background);
+        row.setElevation(ui.dp(4));
+        row.setMinimumHeight(ui.dp(44));
+        row.setPadding(ui.dp(18), ui.dp(11), ui.dp(18), ui.dp(11));
+        ProgressBar spinner = new ProgressBar(getContext());
+        spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ui.secondary));
+        spinner.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams size = ui.size(16, 16);
+        size.setMarginEnd(ui.dp(10));
+        row.addView(spinner, size);
+        TextView label = ui.text(L10n.tr("屏幕尺寸自适应调整中"), 15, false);
+        label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        row.addView(label, new LinearLayout.LayoutParams(-2, -2, 1));
+        row.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        row.setVisibility(GONE);
+        return row;
+    }
+    private void renderResizeNotice() {
+        boolean active = resizeRequest != null && gameSession != null && !gameSession.isViewOnly();
+        resizeNotice.setVisibility(active && menu == null && privacyNotice.getVisibility() != VISIBLE ? VISIBLE : GONE);
+        if (menuResizeNotice != null) menuResizeNotice.setVisibility(active ? VISIBLE : GONE);
+    }
     void privacyScreen(RemotePrivacyScreen value){privacy=value;renderPrivacy();}
     void videoBottomChanged(int bottom) {
         if (bottom == videoBottom) return;
@@ -431,6 +512,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         if (remoteList != null) { remoteList.close(); remoteList = null; }
         if (resolutionDialog != null) { resolutionDialog.dismiss(); resolutionDialog = null; }
         resolutionButton = resolutionFeedback = null;
+        menuResizeNotice = null;
         if (menu != null) { removeView(menu); menu = null; menuScroll = null; }
         if (shield != null) { removeView(shield); shield = null; }
         videoFeedback = sendLabel = receiveLabel = transferButton = null;
@@ -445,7 +527,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         encryptionLock = encryptionOpen = null;
         settingRows.clear();
         orb.setContentDescription(L10n.tr("展开远程控制菜单"));
-        if (restoreMouse) positionMouse();
+        if (restoreMouse) { positionMouse(); renderResizeNotice(); }
         updateOrbIdleTimer();
     }
     private void openMenu(String page){
@@ -457,6 +539,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         shield.setOnClickListener(v->closeMenu());addView(shield,new LayoutParams(-1,-1));
         menu=ui.column();menu.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.card(menu,18);menu.setElevation(ui.dp(12));
         menu.setClickable(true);
+        renderResizeNotice();
         menu.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout header=ui.row();
@@ -591,6 +674,8 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         }else if(page.equals("video")){
             TextView resolutionTitle=ui.text(L10n.tr("被控端分辨率"),12,false);resolutionTitle.setTextColor(ui.secondary);body.addView(resolutionTitle);ui.gap(body,5);
             resolutionButton=ui.action("",ui.ink,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(ui.dark?ui.control:0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
+            menuResizeNotice = makeResizeNotice();
+            body.addView(menuResizeNotice, ui.size(-2, -2));
             resolutionFeedback=ui.text("",12,false);resolutionFeedback.setTextColor(ui.secondary);resolutionFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(resolutionFeedback);ui.gap(body,12);renderResolutions();
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
@@ -623,6 +708,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             if (!warning.isEmpty() && gameVideo != null && gameVideo.desktopMouseCaptured())
                 gameVideo.releaseMouse();
             privacyNoticeText.setText(warning);
+            renderResizeNotice();
         }
         if (privacyFeedback != null) {
             String feedback = privacy.feedback(now);
@@ -661,23 +747,41 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         }
     }
     private void renderResolutions(){
+        renderResizeNotice();
         if(resolutionButton==null)return;
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);
         boolean enabled=(gameSession == null || !gameSession.isViewOnly()) && display!=null&&!display.modes.isEmpty()&&!resolutions.pending;
+        boolean following=display!=null&&resolutions.following.contains(display.key);
         resolutionButton.setText(display==null?L10n.tr("设备不支持"):display.current.label()+" ▾");
+        resolutionButton.setContentDescription(following?L10n.tr("跟随本机屏幕")+" "+display.current.label():resolutionButton.getText());
         resolutionButton.setEnabled(enabled);resolutionButton.setAlpha(enabled?1f:.45f);
-        String feedback=resolutions.feedback();resolutionFeedback.setText(feedback);resolutionFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);
+        String feedback=resolutions.pending ? "" : resolutions.feedback();resolutionFeedback.setText(feedback);resolutionFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);
     }
     private void chooseResolution(){
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);
         if(display==null||resolutions.pending||display.modes.isEmpty())return;
-        String[] labels=new String[display.modes.size()];int selected=-1;
-        for(int i=0;i<labels.length;i++){labels[i]=display.modes.get(i).label();if(display.current.same(display.modes.get(i)))selected=i;}
-        resolutionDialog=new android.app.AlertDialog.Builder(getContext()).setTitle(L10n.tr("被控端分辨率"))
-            .setSingleChoiceItems(labels,selected,(dialog,index)->{
+        String[] labels=new String[display.modes.size()+1];
+        labels[0]=L10n.tr("跟随本机屏幕");
+        int selected=resolutions.following.contains(display.key)?0:-1;
+        for(int i=0;i<display.modes.size();i++){
+            labels[i+1]=display.modes.get(i).label();
+            if(selected<0&&display.current.same(display.modes.get(i)))selected=i+1;
+        }
+        android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(getContext());
+        if(display.snapshot.optBoolean("supports_virtual_follow")||"isolate".equals(display.snapshot.optString("viewport_follow"))){
+            LinearLayout title=ui.column();
+            title.setPadding(ui.dp(24),ui.dp(18),ui.dp(24),ui.dp(8));
+            title.addView(ui.text(L10n.tr("被控端分辨率"),18,true));
+            ui.gap(title,6);
+            TextView note=ui.text(L10n.tr("跟随时，电脑的实体屏幕可能暂时熄灭。"),13,false);
+            note.setTextColor(ui.secondary);
+            title.addView(note);
+            builder.setCustomTitle(title);
+        }else builder.setTitle(L10n.tr("被控端分辨率"));
+        resolutionDialog=builder.setSingleChoiceItems(labels,selected,(dialog,index)->{
                 dialog.dismiss();resolutionDialog=null;
                 RemoteDisplayResolutions.Display current=resolutions.display(resolutionDisplay);
-                if(current!=null&&current.id==display.id&&current.key.equals(display.key))actions.displayResolution(display.modes.get(index));
+                if(current!=null&&current.id==display.id&&current.key.equals(display.key))actions.displayResolution(index==0?null:display.modes.get(index-1));
             }).setNegativeButton(L10n.tr("取消"),null).show();
     }
     private void renderVideoSettings(){
@@ -957,7 +1061,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){clearResizeNotice();removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){super.onSizeChanged(width,height,oldWidth,oldHeight);post(this::constrainPanels);}
     private static float bound(float value,float min,float max){return Math.max(min,Math.min(value,Math.max(min,max)));}
 }
