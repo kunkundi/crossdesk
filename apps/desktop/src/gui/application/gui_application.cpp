@@ -1119,8 +1119,9 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
     MONITORINFO monitor{sizeof(MONITORINFO)};
     if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
       const auto add = [&](RECT area, float title) {
-        DisplayResolution mode{int(std::lround((area.right - area.left) / scale)) & ~1,
-                               int(std::lround((area.bottom - area.top) / scale - title)) & ~1};
+        const float density = logical_window ? 1.0f : scale;
+        DisplayResolution mode{int(std::lround((area.right - area.left) / scale * density)) & ~1,
+                               int(std::lround(((area.bottom - area.top) / scale - title) * density)) & ~1};
         if (ValidVirtualFollowResolution(mode)) desktop.viewport_modes.push_back(mode);
       };
       add(monitor.rcMonitor, 0);
@@ -7964,7 +7965,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
           const auto key = info->display_key;
           const bool logical_window = UsesLogicalViewport(*info);
           const bool exact_isolation = info->viewport_follow == ViewportFollow::isolate_exact;
-#if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
           const bool supports_vdd = info->supports_virtual_follow;
 #else
           const bool supports_vdd = false;
@@ -7980,7 +7981,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
                 (status.overlay_active || status.state == PrivacyState::on ||
                  status.state == PrivacyState::starting);
           }
-          const bool match_window = !logical_window ||
+          const bool viewport = supports_vdd || logical_window;
+          const bool match_window = !viewport ||
               (!other_controllers && view.display_windows.empty() && view.subscribed_displays.empty());
           // During recovery the old slot stays selected until the first frame
           // of the requested display arrives. Avoid changing that old screen.
@@ -7988,7 +7990,6 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
           auto target = match_window && selection.current == id && selection.pending < 0
                             ? ControllerDisplayTarget(*view.window, supports_vdd, logical_window)
                             : ControllerDesktop{};
-          const bool viewport = supports_vdd || logical_window;
           if (viewport) view.next_controller_resolution_poll = now + 100;
           // Send the first size before privacy admission. Coalesce subsequent
           // zoom, tab and backing-scale changes across two stable samples.
@@ -8009,14 +8010,15 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
               props.capture_state_ != RemoteSession::CaptureState::Live ||
               props.connection_status_ != MiniRtcConnectionConnected) return;
           display = &state.StateFor(*info);
-          if (logical_window != UsesLogicalViewport(*info)) return;
+          if (logical_window != UsesLogicalViewport(*info) ||
+              supports_vdd != info->supports_virtual_follow) return;
           if (state.BeginFollowing(*info, target.mode, now, target.scale,
                                    logical_window || !target.viewport_modes.empty(),
                                    target.viewport_scale, privacy_active)) {
             change = display->requested;
             if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
-            LOG_INFO("Display resolution: following {}x{} scale={} requested={}x{} virtual={}",
-                     target.mode.width, target.mode.height, target.scale,
+            LOG_INFO("Display resolution: following {} {}x{} scale={} requested={}x{} virtual={}",
+                     viewport ? "window" : "desktop", target.mode.width, target.mode.height, target.scale,
                      change->resolution.width, change->resolution.height, change->virtual_follow);
           }
         }

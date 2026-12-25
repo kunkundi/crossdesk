@@ -39,8 +39,10 @@ std::string MatchDisplayResolution(const std::string& request) {
     DisplayMatchContext context;
     context.physical_mode = info.current;
     const auto resolve = [&](DisplayResolution size) {
+      // Mobile supplies screen dimensions without desktop window timings.
+      // Keep an existing isolated output attached across orientation changes.
       return MatchControllerDisplay(info, size, context, info.desktop_scale,
-                                    true, scale, value.value("privacy", false));
+                                    info.virtual_follow, scale, value.value("privacy", false));
     };
     auto match = resolve(target);
     if (!match) return "{}";

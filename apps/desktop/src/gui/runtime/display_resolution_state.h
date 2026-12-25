@@ -100,7 +100,7 @@ struct DisplayResolutionState {
           (!pending && previous->scale_percentages != actual.scale_percentages))
         scale_checked = false;
       if (!previous || moved || previous->virtual_follow != actual.virtual_follow ||
-          (!pending && previous->desktop_scale != actual.desktop_scale))
+          (!pending && previous->current == actual.current && previous->desktop_scale != actual.desktop_scale))
         follow_scale.reset();
       if (!actual.virtual_follow) physical_mode = actual.current;
       if (previous && previous->virtual_follow && !actual.virtual_follow && !pending &&
@@ -264,6 +264,10 @@ struct DisplayResolutionState {
     auto &display = StateFor(info);
     if (!desktop_available || display.pending || !display.follow_enabled.value_or(false))
       return false;
+    // Match against a stable desktop density. Windows may change DPI as a
+    // consequence of our own resize, which must not trigger another resize.
+    if (!display.follow_scale && ValidDisplayResolution(target))
+      display.follow_scale = info.desktop_scale;
     const auto match = MatchControllerDisplay(info, target, display, controller_scale,
                                               match_viewport, viewport_scale, privacy_active);
     if (!match) return false;
