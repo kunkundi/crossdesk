@@ -940,6 +940,7 @@ private struct WakeEditor: View {
 }
 
 private struct RecentConnectionCard: View {
+    private static let showWakeOnLAN = false
     let connection: RecentConnection
     let thumbnail: UIImage?
     let online: Bool
@@ -1076,7 +1077,9 @@ private struct RecentConnectionCard: View {
 
     @ViewBuilder private var actions: some View {
         Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "play.fill") }
-        Button(action: wake) { Label(NSLocalizedString("远程开机", comment: ""), systemImage: "power") }
+        if Self.showWakeOnLAN {
+            Button(action: wake) { Label(NSLocalizedString("远程开机", comment: ""), systemImage: "power") }
+        }
         Button {
             nameDraft = connection.displayName
             renaming = true

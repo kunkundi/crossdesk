@@ -1,3 +1,3 @@
-"NSLocalNetworkUsageDescription" = "CrossDesk nutzt das lokale Netzwerk, um Computer zu finden, Verbindungen herzustellen und Computer aufzuwecken.";
+"NSLocalNetworkUsageDescription" = "CrossDesk nutzt das lokale Netzwerk, um Computer zu finden und eine Verbindung zu ihnen herzustellen.";
 "NSMicrophoneUsageDescription" = "Wenn du die Freigabe aktivierst, überträgt CrossDesk den Ton dieses Mikrofons an den verbundenen Computer.";
 "NSMotionUsageDescription" = "Bei aktivierter automatischer Drehung erkennt CrossDesk mit dem Beschleunigungssensor des Smartphones dessen Ausrichtung und dreht den Remotebildschirm entsprechend.";

@@ -7,6 +7,8 @@ import { SettingsButton, SettingsDialog, SettingsSelect } from "settings_control
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 
 export global WakeUi {
+    // Keep Wake-on-LAN hidden in this release without disabling other power actions.
+    out property <bool> show-wake-on-lan: false;
     in-out property <bool> available;
     in-out property <[string]> batch-names;
     in-out property <[int]> batch-status;
@@ -49,7 +51,7 @@ export global WakeUi {
     callback action(string, string);
 
     public function choose-device-action(id: string, choice: string) {
-        if self.busy { return; }
+        if self.busy || (choice == "wake" && !self.show-wake-on-lan) { return; }
         if !self.opened { self.action("open", id); }
         // An active operation opens its progress page instead of the action chooser.
         if !self.opened || self.device != id || self.page != "home" { return; }
@@ -170,15 +172,17 @@ export component WakeDialog inherits Rectangle {
                     if !WakeUi.can-send && WakeUi.feedback != 317: WakeLabel { text: GalleryStrings.texts[WakeUi.needs-pin ? 319 : 332]; color: WorkbenchStyle.muted; }
                     HorizontalLayout {
                         spacing: 8px;
-                        PowerButton { text: GalleryStrings.texts[294]; width: (parent.width - 16px) / 3;
+                        private property <length> button-width: WakeUi.show-wake-on-lan
+                            ? (self.width - 2 * self.spacing) / 3 : (self.width - self.spacing) / 2;
+                        if WakeUi.show-wake-on-lan: PowerButton { text: GalleryStrings.texts[294]; width: parent.button-width;
                             clicked => { WakeUi.choose-device-action(WakeUi.device, "wake"); } }
                         PowerButton {
-                            width: (parent.width - 16px) / 3;
+                            width: parent.button-width;
                             text: GalleryStrings.texts[314]; enabled: WakeUi.can-send;
                             clicked => { WakeUi.choose-device-action(WakeUi.device, "reboot"); }
                         }
                         PowerButton {
-                            width: (parent.width - 16px) / 3;
+                            width: parent.button-width;
                             text: GalleryStrings.texts[315]; destructive: true; enabled: WakeUi.can-send;
                             clicked => { WakeUi.choose-device-action(WakeUi.device, "shutdown"); }
                         }

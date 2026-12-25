@@ -8392,7 +8392,8 @@ void GuiApplication::OpenPowerSelection() {
     names.emplace_back(UiText(
         id + "  ·  " +
         (e.Lan() ? lan::FormatEndpoint(e.address, e.port) : e.scope) +
-        (wake_.Get(server, id).endpoint.mac.empty() ? "  ·  WoL ?" : "")));
+        (view.get_show_wake_on_lan() && wake_.Get(server, id).endpoint.mac.empty()
+             ? "  ·  WoL ?" : "")));
     ui_->power_batch.push_back({e, key, {}, proxies.contains(id)});
   }
   if (names.empty()) return;
@@ -8444,7 +8445,7 @@ void GuiApplication::PowerBatch(const std::string& action) {
     if (e.Index() != current.Index() ||
         e.pin != current.pin || item.key != power_.policy.Binding(e))
       return 317;
-    if (item.proxy) return 350;
+    if (item.proxy) return view.get_show_wake_on_lan() ? 350 : 332;
     if (e.Lan() && e.pin.empty()) return 319;
     if (!power_.Available(context, e) || !PowerControlAllowed(e.id)) return 332;
     if (auto task = power_.Find(e.id); task && task->Active()) return 330;
@@ -8696,7 +8697,7 @@ void GuiApplication::BindWakeCallbacks() {
   auto& dialog = ui_->main->global<ui::WakeUi>();
   dialog.set_available(true);
 #ifdef _WIN32
-  dialog.set_adapters_available(true);
+  dialog.set_adapters_available(dialog.get_show_wake_on_lan());
 #endif
   dialog.on_power_disabled_reason([this](slint::SharedString device) {
     const auto target = PowerTarget(std::string(device));
@@ -8733,6 +8734,7 @@ void GuiApplication::BindWakeCallbacks() {
       PowerAction(action);
       return;
     }
+    if (action != "open" && !view.get_show_wake_on_lan()) return;
     if (action == "inspect") {
       view.set_page("wake");
 #ifdef _WIN32

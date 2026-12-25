@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "%1$@ okunmamış bildirim";
 "%1$@键盘页" = "%1$@ klavye sayfası";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, alınan %2$@, gönderilen %3$@, paket kaybı %4$@";
-"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "CrossDesk, bilgisayarları bulmak, onlara bağlanmak ve onları uyandırmak için yerel ağı kullanır.";
+"CrossDesk 使用本地网络发现并连接局域网内的电脑。" = "CrossDesk, bilgisayarları bulmak ve onlara bağlanmak için yerel ağı kullanır.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del için uzak cihazda CrossDesk Windows hizmeti etkin olmalıdır";
 "GNU GPL 第 3 版" = "GNU GPL sürüm 3";
 "OpenFEC 告知" = "OpenFEC bildirimi";

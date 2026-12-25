@@ -1,3 +1,3 @@
-"NSLocalNetworkUsageDescription" = "يستخدم CrossDesk الشبكة المحلية لاكتشاف الأجهزة في شبكتك المحلية والاتصال بها وإيقاظها.";
+"NSLocalNetworkUsageDescription" = "يستخدم CrossDesk الشبكة المحلية لاكتشاف أجهزة الكمبيوتر والاتصال بها.";
 "NSMicrophoneUsageDescription" = "عند تفعيل المشاركة، يرسل CrossDesk صوت ميكروفون هذا الجهاز إلى الكمبيوتر المتصل حاليًا.";
 "NSMotionUsageDescription" = "عند تفعيل التدوير التلقائي، يستخدم CrossDesk مقياس التسارع في هذا الجهاز لمعرفة اتجاه الهاتف وتدوير الصورة البعيدة معه.";

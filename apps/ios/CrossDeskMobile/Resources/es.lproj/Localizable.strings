@@ -14,7 +14,7 @@
 "%1$@ 条未读" = "%1$@ elementos no leídos";
 "%1$@键盘页" = "Página del teclado %1$@";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, recepción de %2$@, envío de %3$@, tasa de pérdida de paquetes %4$@";
-"CrossDesk 使用本地网络发现、连接和唤醒局域网内的电脑。" = "CrossDesk utiliza la red local para encontrar equipos, conectarse a ellos y activarlos.";
+"CrossDesk 使用本地网络发现并连接局域网内的电脑。" = "CrossDesk utiliza la red local para encontrar equipos y conectarse a ellos.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del requiere activación remota de los servicios del sistema Windows";
 "GNU GPL 第 3 版" = "GNU GPL versión 3";
 "OpenFEC 告知" = "Aviso OpenFEC";

@@ -2353,20 +2353,23 @@ export component MainWindow inherits Window {
                                 private property <string> power-disabled-reason;
                                 submenu-index: connection.incoming ? -1 : 4;
                                 submenu-width: root.compact-language ? 116px : 178px;
-                                submenu-destructive-index: 2;
-                                submenu-items: [
-                                    {label: GalleryStrings.texts[294], icon-image: @image-url("icons/wake-on-lan.svg"),
-                                     icon-color: WorkbenchStyle.success, enabled: true},
-                                    {label: GalleryStrings.texts[314], icon: FontAwesomeIcons.rotate,
-                                     enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason},
-                                    {label: GalleryStrings.texts[315], icon: FontAwesomeIcons.power-off,
-                                     enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason},
-                                ];
+                                private property <GalleryMenuItem> wake-item: {
+                                    action: "wake", label: GalleryStrings.texts[294], icon-image: @image-url("icons/wake-on-lan.svg"),
+                                    icon-color: WorkbenchStyle.success, enabled: true};
+                                private property <GalleryMenuItem> reboot-item: {
+                                    action: "reboot", label: GalleryStrings.texts[314], icon: FontAwesomeIcons.rotate,
+                                    enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason};
+                                private property <GalleryMenuItem> shutdown-item: {
+                                    action: "shutdown", label: GalleryStrings.texts[315], icon: FontAwesomeIcons.power-off,
+                                    enabled: self.power-disabled-reason == "", disabled-reason: self.power-disabled-reason};
+                                submenu-items: WakeUi.show-wake-on-lan
+                                    ? [self.wake-item, self.reboot-item, self.shutdown-item]
+                                    : [self.reboot-item, self.shutdown-item];
+                                submenu-destructive-index: self.submenu-items.length - 1;
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
                                 submenu-opening => { self.power-disabled-reason = WakeUi.power-disabled-reason(connection.remote-id); }
-                                submenu-selected(action) => {
-                                    WakeUi.choose-device-action(connection.remote-id,
-                                        action == 0 ? "wake" : action == 1 ? "reboot" : "shutdown");
+                                submenu-selected(index) => {
+                                    WakeUi.choose-device-action(connection.remote-id, self.submenu-items[index].action);
                                 }
                                 selected(action) => {
                                     root.copy-feedback = CopyFeedback.idle;

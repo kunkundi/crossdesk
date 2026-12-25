@@ -11,6 +11,8 @@ import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText'
 import { util } from '@kit.ArkTS';
 import { ColorMetrics, KeyboardAvoidMode, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 
+const SHOW_WAKE_ON_LAN: boolean = false;
+
 interface LicenseDocument { title: string; asset: string; sha256?: string; }
 interface LicenseComponent { id: string; name: string; license: string; version: string; sourceURL: string; documents: LicenseDocument[]; }
 interface LicenseCatalog { components: LicenseComponent[]; }
@@ -1051,8 +1053,10 @@ struct Mobile {
       this.Rule()
       this.Action(tr("仅观看"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId, true); })
       this.Rule()
-      this.Action(tr("远程开机"), () => this.controller?.openWake(this.recentDevice()))
-      this.Rule()
+      if (SHOW_WAKE_ON_LAN) {
+        this.Action(tr("远程开机"), () => this.controller?.openWake(this.recentDevice()))
+        this.Rule()
+      }
       this.Action(tr("修改名称"), () => this.editRecent(false))
       this.Rule()
       this.Action(tr("修改分组"), () => this.editRecent(true))

@@ -7,7 +7,7 @@ import { WorkbenchTooltip } from "workbench_controls.slint";
 
 export struct GalleryMenuItem {
     label: string, icon: string, icon-image: image, icon-color: color,
-    enabled: bool, disabled-reason: string,
+    enabled: bool, disabled-reason: string, action: string,
 }
 
 component GalleryMenuPanel inherits FlatSurface {
