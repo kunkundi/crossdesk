@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "../virtual_display/vdd_display.h"
+#include "../virtual_display/windows_display_layout.h"
 #include "../windows_thread_dpi.h"
 #include "display_info.h"
 #include "display_label.h"
@@ -398,6 +398,7 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     info.current = {int(current.dmPelsWidth), int(current.dmPelsHeight)};
     if (!ValidDisplayResolution(info.current))
       continue;
+    info.independent_resize = info.display_key.find(kVddExtendedKey) == 0;
     info.supports_virtual_follow = current.dmPosition.x == 0 && current.dmPosition.y == 0 &&
         !GetSystemMetrics(SM_REMOTESESSION) && !IsManagedVddKey(info.display_key) &&
         !IsVddDisplayDevice(device);
@@ -439,14 +440,24 @@ ApplyWindowsDisplayResolution(const std::vector<DisplayInfo> &displays,
       defer_verification, fps, [&] { return SameWindowsResolutionDevice(device, key, adapter); });
 }
 
-inline bool AcquireWindowsExtendedDisplay(VddDisplay& lease, const std::vector<DisplayInfo>& displays,
-                                          const std::vector<DisplayResolutionInfo>& modes,
-                                          const std::atomic<bool>& cancelled, std::string& error) {
-  VirtualDisplaySettings settings{kDefaultVirtualDisplayMode};
+inline bool AcquireWindowsExtendedDisplay(VddDisplay& lease, const std::atomic<bool>& cancelled,
+                                          std::string& error,
+                                          VirtualDisplayMode size = kDefaultVirtualDisplayMode) {
+  windows_display::Layout desktop;
+  if (!desktop.Read() || desktop.VddPath(kVddExtendedInstance)) {
+    error = "vdd_original_desktop_unavailable";
+    return false;
+  }
+  VirtualDisplaySettings settings{size};
   settings.extended_output = true;
   if (!lease.Acquire(settings, false, &error, cancelled) || cancelled.load()) return false;
 
   std::lock_guard lock(windows_display_mode_mutex);
+  windows_display::Layout applied;
+  if (!desktop.Extend(applied, [&] { return cancelled.load(); }, size)) {
+    error = "vdd_extend_desktop_failed";
+    return false;
+  }
   const auto device = FindExtendedVddDeviceName();
   LUID adapter{};
   const auto key = ManagedVddKey(device, &adapter);
@@ -454,16 +465,7 @@ inline bool AcquireWindowsExtendedDisplay(VddDisplay& lease, const std::vector<D
     error = "vdd_extension_not_independent";
     return false;
   }
-  // Hotplug can load a different saved resolution on the original screens.
-  // Reapply their pre-connection sizes by device key. Windows can report a
-  // 59.94 Hz timing as either 59 or 60, so verify dimensions, not rounded Hz.
-  for (const auto& mode : modes) {
-    if (cancelled.load() || !ApplyWindowsDisplayResolution(
-        displays, {mode.display_id, mode.display_key, mode.current})) {
-      error = "vdd_original_mode_restore_failed";
-      return false;
-    }
-  }
+  // The original desktop was verified by connector, including its timings.
   // Some drivers initially attach at 800x600 regardless of EDID preference.
   const auto current = [&] {
     return !cancelled.load() && SameWindowsResolutionDevice(device, key, adapter);

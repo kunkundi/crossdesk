@@ -146,14 +146,16 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, VddRole role, DWORD owner) {
     return;
   }
 
-  // Only the guard holding the original privacy lease may create a second
-  // output. Reuse the same elevated owner, including in portable builds.
+  // Reuse the portable owner's single elevation for both optional
+  // connectors. The service already has a separate extension broker.
   Handle finished;
-  std::thread secondary;
+  std::thread secondary, extension;
   if (privacy && !viewport) {
     finished.value = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (finished.value)
+    if (finished.value) {
       secondary = std::thread(RunBroker, finished.value, VddRole::viewport, GetProcessId(client.value));
+      if (owner) extension = std::thread(RunBroker, finished.value, VddRole::extended, owner);
+    }
   }
   // Explicit release closes the pipe. Also watch the original process so a
   // crash or an inherited pipe handle cannot strand a display.
@@ -161,13 +163,17 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, VddRole role, DWORD owner) {
   OVERLAPPED op{};
   op.hEvent = event;
   ResetEvent(event);
+  // For the portable extension, stop only closes admission. The active
+  // lease can outlive the primary and still ends on pipe or process exit.
+  const bool portable_extension = owner && role == VddRole::extended;
   if (!ReadFile(pipe, &end, 1, &bytes, &op) && GetLastError() == ERROR_IO_PENDING)
-    WaitForIo(pipe, op, stop, client.value, INFINITE);
+    WaitForIo(pipe, op, portable_extension ? nullptr : stop, client.value, INFINITE);
   if (secondary.joinable()) {
     SetEvent(finished.value);
     secondary.join();
   }
   if (!display.Release(&error)) LOG_WARN("VDD broker: {}", error);
+  if (extension.joinable()) extension.join();
 }
 
 bool LaunchOwner(VddRole role, Handle& child, std::string* error) {
@@ -279,6 +285,21 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
     // That service rejects this client. Use our elevated helper instead.
     if (pipe.value != INVALID_HANDLE_VALUE && !MatchingService(pipe.value))
       CloseHandle(std::exchange(pipe.value, INVALID_HANDLE_VALUE));
+  }
+  if (pipe.value == INVALID_HANDLE_VALUE && settings.extended_output && privacy) {
+    // Reserving a dormant connector must never show a UAC prompt.
+    pipe.value = Connect(role, GetCurrentProcessId());
+    ULONG server = 0;
+    if (GetNamedPipeServerProcessId(pipe.value, &server)) {
+      Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, server));
+      if (!RunsSiblingExecutable(process.value, L"crossdesk_session_helper.exe")) {
+        *error = "vdd_unexpected_extension_owner";
+        return false;
+      }
+    } else {
+      *error = "vdd_extension_unavailable";
+      return false;
+    }
   }
   if (pipe.value == INVALID_HANDLE_VALUE) {
     if (cancelled.load() || !LaunchOwner(role, child, error)) return false;

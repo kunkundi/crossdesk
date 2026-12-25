@@ -56,6 +56,11 @@ inline bool ResolveMacResolutionDisplay(const DisplayInfo &display,
   // UUID then produces an "Invalid display" error in SkyLight on every poll.
   if (!id || CGDisplayIsOnline(id) != 1 || CGDisplayIsActive(id) != 1)
     return false;
+  if (MacHeadlessDisplay::IsExtension(id)) {
+    // WindowServer assigns a new UUID when the mode table is replaced.
+    key = "CrossDeskMac/Extended";
+    return true;
+  }
   CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(id);
   if (!uuid)
     return false;

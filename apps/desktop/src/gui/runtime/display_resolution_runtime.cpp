@@ -37,8 +37,6 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 #ifdef _WIN32
   std::lock_guard lock(native_display_resolution_mutex);
   auto displays = QueryWindowsDisplayResolutions(devices_.display_info_list());
-  if (devices_.ExtendedDisplaySlot() >= 0)
-    for (auto& display : displays) display.supports_virtual_follow = false;
   const auto &source = virtual_follow_.source;
   if (source) {
     for (auto &display : displays) {
@@ -54,11 +52,13 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
   }
   return displays;
 #elif defined(__APPLE__)
+  const bool privacy = privacy_.Engaged();
   std::lock_guard lock(native_display_resolution_mutex);
   const auto native = devices_.display_info_list();
   auto displays = QueryMacDisplayResolutions(native);
   const auto& source = mac_follow_.source;
-  const auto target = GetMacPrivacyCaptureState().follow_target;
+  const auto capture = GetMacPrivacyCaptureState();
+  const auto target = capture.follow_target;
   for (auto& display : displays) {
     const auto id = static_cast<CGDirectDisplayID>(
         reinterpret_cast<uintptr_t>(native[display.display_id].handle));
@@ -69,10 +69,18 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
       display.modes = source->modes;
       display.viewport_follow = source->viewport_follow;
       display.virtual_follow = true;
+    } else if (MacHeadlessDisplay::IsExtension(id)) {
+      display.viewport_follow = ViewportFollow::modes;
+      display.independent_resize = true;
+    } else if (capture.display_off_target == id && MacHeadlessDisplay::IsPrivacyDisplay(id)) {
+      // Privacy can already own the guard when matching is first enabled.
+      display.viewport_follow = ViewportFollow::isolate;
+      display.virtual_follow = true;
     } else if (CGDisplayIsMain(id) == 1 && CGDisplayIsInMirrorSet(id) == 0) {
       display.viewport_follow = ViewportFollow::modes;
-      if (devices_.ExtendedDisplaySlot() < 0 && MacDisplayLease::Supported() &&
-          !MacHeadlessDisplay::IsPrivacyDisplay(id)) {
+      // Keep covers in place during a resize. A new isolation guard
+      // cannot replace a desktop already protected by privacy.
+      if (!privacy && MacDisplayLease::Supported() && !MacHeadlessDisplay::IsPrivacyDisplay(id)) {
         display.viewport_follow = MacHeadlessDisplay::NameFor(id)
             ? ViewportFollow::headless : ViewportFollow::isolate;
       }
@@ -322,14 +330,29 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
 }
 
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot) {
-  if (selected_display_.load() != slot || extension_.pending || devices_.ExtendedDisplaySlot() >= 0)
-    return false;
+bool GuiRuntime::CanFollowDisplay(const std::string &owner, int slot, bool allow_extension_view) {
+  const int extension = devices_.ExtendedDisplaySlot();
+  if (slot < 0 || (selected_display_.load() != slot && slot != extension)) return false;
+#if defined(__linux__) && !defined(__OHOS__)
+  // The two EVDI layouts share a single output and X11 framebuffer.
+  if (extension_.pending || extension >= 0) return false;
+#endif
   std::shared_lock lock(connection_status_mutex_);
   const auto viewer = controller_displays_.find(owner);
-  return !HasOtherLockControllers() && disconnect_lock_.IsOnlyController(owner) &&
-         viewer != controller_displays_.end() && viewer->second.main_slot == slot &&
-         viewer->second.windows.empty();
+  if (HasOtherLockControllers() || !disconnect_lock_.IsOnlyController(owner) ||
+      viewer == controller_displays_.end()) return false;
+  const auto& sub = viewer->second;
+  // Each output accepts new sizes only from a viewer subscribed to it.
+  // A hidden primary may keep its lease while the extension tab is active.
+  if (slot == extension) return sub.Wants(slot);
+  const bool viewing_extension = extension >= 0 && sub.main_slot == extension;
+  if (sub.main_slot != slot && !(viewing_extension && (allow_extension_view || sub.Wants(slot))))
+    return false;
+  // A controller with detached windows also pins its visible main slot
+  // in the subscription. This duplicate is not another physical screen.
+  return std::all_of(sub.windows.begin(), sub.windows.end(), [&](int window) {
+    return window == slot || (extension >= 0 && window == extension);
+  });
 }
 #endif
 
@@ -757,7 +780,10 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
                change.request_id, change.display_id, change.resolution.width,
                change.resolution.height, change.virtual_follow, change.viewport_scale);
 #ifdef _WIN32
-      if (change.virtual_follow || command.virtual_started) {
+      if (command.extension_started) {
+        // Verify the extension's native mode, independently of primary capture.
+        command.verify_until = SDL_GetTicks() + kVerificationTimeoutMs;
+      } else if (change.virtual_follow || command.virtual_started) {
         const auto &session = virtual_follow_;
         change.accepted = command.virtual_started && session.phase == VirtualFollow::Phase::live &&
             session.owner == command.remote_id && session.target == change.resolution &&

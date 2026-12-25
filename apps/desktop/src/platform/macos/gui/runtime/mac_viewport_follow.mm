@@ -108,7 +108,7 @@ bool GuiRuntime::PollMacFollow() {
   const auto peer = session.peer.lock();
   if ((!peer || !peer->IsActive() || ControllerEvents(session.owner) != peer ||
        !IsAuthorizedController(session.owner) ||
-       !CanFollowDisplay(session.owner, change.display_id)) && !shared) {
+       !CanFollowDisplay(session.owner, change.display_id, true)) && !shared) {
     StopMacFollow();
     return !session.pending;
   }
@@ -196,6 +196,73 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
     }
     return true;
   }
+  if (change.display_id >= 0 && change.display_id == devices_.ExtendedDisplaySlot()) {
+    if (change.virtual_follow) return true;
+    if (!change.viewport_scale) {
+      accepted = ApplyHostDisplayResolution(change);
+      return true;
+    }
+    auto& ext = extension_;
+    const auto now = SDL_GetTicks();
+    const auto available = QueryHostDisplayResolutions();
+    const auto* info = FindResolutionDisplay(available, change);
+    const auto id = ext.display.ExtensionId();
+    if (!id || !info || !info->independent_resize || !ValidMacViewport(change.resolution, 1) ||
+        !CanFollowDisplay(command.remote_id, change.display_id) ||
+        PrivacySessionPolicy::IsWebController(command.remote_id)) {
+      ext.replacement.Release();
+      return true;
+    }
+    const int scale = ValidMacViewport(change.resolution, change.viewport_scale)
+                          ? change.viewport_scale : 1;
+    const auto select = [&](CGDirectDisplayID output, bool allow_fallback = false) {
+      std::lock_guard lock(mac_display_mode_mutex);
+      return SetMacViewportMode(output, change.resolution, scale) ||
+             (allow_fallback && scale == 2 && SetMacViewportMode(output, change.resolution, 1));
+    };
+    if (!command.mac_replaced) {
+      ext.replacement.Release();
+      if (select(id)) {
+        accepted = true;
+        ext.next_probe = 0;
+        return true;
+      }
+      ext.resize_deadline = now + 6000;
+      command.mac_replaced = true;
+    }
+    if (now >= ext.resize_deadline) {
+      ext.replacement.Release();
+      return true;
+    }
+    if (const auto output = ext.replacement.ExtensionId()) {
+      if (CGDisplayIsMain(output) || !select(output, true)) return false;
+      const auto bounds = CGDisplayBounds(output);
+      if (CGRectGetWidth(bounds) != change.resolution.width ||
+          CGRectGetHeight(bounds) != change.resolution.height) return false;
+      // Keep the slot and its subscribers through the change of native ID.
+      DisplayInfo next{reinterpret_cast<void*>(uintptr_t(output)), kCrossDeskVirtualDisplayName,
+                       false, int(CGRectGetMinX(bounds)), int(CGRectGetMinY(bounds)),
+                       int(CGRectGetMaxX(bounds)), int(CGRectGetMaxY(bounds))};
+      if (!devices_.SetExtendedDisplay(next)) return false;
+      ext.history.Remember(info->current);
+      ext.display.Swap(ext.replacement);
+      ext.resize_deadline = 0;
+      ext.replacement.Release();
+      ext.next_probe = 0;
+      accepted = true;
+      return true;
+    }
+    // A recently retired serial may still be registered with WindowServer.
+    MacViewportConfig config;
+    config.requested = change.resolution;
+    config.scale = scale;
+    config.history = ext.history;
+    config.history.Remember(info->current);
+    config.hints = {DisplayResolution{1920, 1080}, DisplayResolution{1280, 720}};
+    ext.replacement.CreateReplacement(id, config);
+    command.next_check = now + 100;
+    return false;
+  }
   if (session.source && (session.owner != command.remote_id ||
       session.source->display_key != change.display_key ||
       session.source->display_id != change.display_id)) return true;
@@ -215,8 +282,7 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
     }
     return true;
   }
-  if ((privacy_.Engaged() && !MacDisplayLease::PrivacyActive()) ||
-      PrivacySessionPolicy::IsWebController(command.remote_id) ||
+  if (PrivacySessionPolicy::IsWebController(command.remote_id) ||
       !CanFollowDisplay(command.remote_id, change.display_id)) return true;
   const auto displays = devices_.display_info_list();
   if (change.display_id < 0 || size_t(change.display_id) >= displays.size()) return true;
@@ -276,8 +342,25 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
         LOG_INFO("macOS viewport request={} reused display={} desktop={}x{} scale={}",
                  change.request_id, id, change.resolution.width, change.resolution.height, scale);
       } else {
-        // Never detach an output held by privacy, even for a fixed choice.
-        if (MacDisplayLease::PrivacyActive() || privacy_.Engaged() || command.mac_replaced) {
+        // A shared guard retains the physical snapshot and replaces just
+        // its virtual output. Wait for its new ID before requesting a frame.
+        if (MacDisplayLease::PrivacyActive()) {
+          MacViewportConfig config;
+          config.source = id;
+          config.scale = scale;
+          config.refresh = preview_subscriptions_.CaptureFrameRate(ConnectedControllers());
+          config.requested = change.resolution;
+          config.history = session.history;
+          config.history.Remember(info->current);
+          if (session.guard.Resize(config)) {
+            session.deadline = SDL_GetTicks() + 11000;
+            command.mac_started = true;
+            return false;
+          }
+          session.pending = false;
+          return true;
+        }
+        if (privacy_.Engaged() || command.mac_replaced) {
           session.pending = false;
           return true;
         }
@@ -292,9 +375,11 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
         return false;
       }
     } else {
+      const bool shared = info->virtual_follow && MacDisplayLease::PrivacyActive() &&
+                          GetMacPrivacyCaptureState().display_off_target == id;
       if (id != CGMainDisplayID() || CGDisplayIsInMirrorSet(id) != 0 ||
-          privacy_.Engaged() || MacDisplayLease::PrivacyActive() ||
-          (!headless && !command.mac_replaced &&
+          (!shared && (privacy_.Engaged() || MacDisplayLease::PrivacyActive())) ||
+          (!shared && !headless && !command.mac_replaced &&
            (SameDisplayAspect(info->current, change.resolution) ||
             SupportsDisplayResolution(*info, change)))) return true;
       if (!session.windows.Capture(id)) return false;

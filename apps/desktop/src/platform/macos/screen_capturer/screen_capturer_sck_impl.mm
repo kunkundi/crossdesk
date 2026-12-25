@@ -745,7 +745,12 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
     for (SCDisplay *display in content.displays) {
       if (!is_online(display.displayID)) continue;
       if (privacy_display) {
-        if (privacy_ && display.displayID == privacy_display) { captured_display = display; break; }
+        if (privacy_ ? display.displayID == privacy_display :
+            (current_display_ == display.displayID && MacHeadlessDisplay::IsExtension(current_display_) &&
+             !CGDisplayIsInMirrorSet(current_display_))) {
+          captured_display = display;
+          break;
+        }
         continue;
       }
       if (MacHeadlessDisplay::IsPrivacyDisplay(display.displayID) ||

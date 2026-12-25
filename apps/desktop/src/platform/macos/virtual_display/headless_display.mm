@@ -44,6 +44,8 @@ constexpr uint32_t kProduct = 1;
 constexpr uint32_t kHeadlessSerial = 1;
 constexpr uint32_t kPrivacySerial = 2;
 constexpr uint32_t kExtensionSerial = 3;
+constexpr uint32_t kAlternateExtensionSerial = 4;
+constexpr uint32_t kAlternatePrivacySerial = 5;
 constexpr uint32_t kMaxDisplayWidth = 3840;
 
 bool MatchesDisplay(CGDirectDisplayID id, uint32_t serial) {
@@ -196,7 +198,8 @@ bool CanCreateMacVirtualDisplay() {
 }
 
 bool SetMacViewportMode(CGDirectDisplayID id, DisplayResolution size, int scale) {
-  if (!ValidMacViewport(size, scale) || !MacHeadlessDisplay::IsPrivacyDisplay(id)) return false;
+  if (!ValidMacViewport(size, scale) ||
+      (!MacHeadlessDisplay::IsPrivacyDisplay(id) && !MacHeadlessDisplay::IsExtension(id))) return false;
   MacResolutionModes available(id);
   const DisplayResolution pixels{size.width * scale, size.height * scale};
   const auto matches = [&](CGDisplayModeRef mode) {
@@ -214,7 +217,8 @@ bool SetMacViewportMode(CGDirectDisplayID id, DisplayResolution size, int scale)
 }
 
 CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id, const MacViewportConfig& config) {
-  auto* screen = CreateDisplay(kPrivacySerial, config);
+  auto* screen = CreateDisplay(config.source && MatchesDisplay(config.source, kPrivacySerial)
+                                   ? kAlternatePrivacySerial : kPrivacySerial, config);
   if (!screen) return nullptr;
   id = screen.displayID;
   return CFBridgingRetain(screen);
@@ -227,17 +231,32 @@ const char* MacHeadlessDisplay::NameFor(CGDirectDisplayID id) {
 }
 
 bool MacHeadlessDisplay::IsPrivacyDisplay(CGDirectDisplayID id) {
-  return MatchesDisplay(id, kPrivacySerial);
+  return MatchesDisplay(id, kPrivacySerial) || MatchesDisplay(id, kAlternatePrivacySerial);
 }
 
 bool MacHeadlessDisplay::IsExtension(CGDirectDisplayID id) {
-  return MatchesDisplay(id, kExtensionSerial);
+  return MatchesDisplay(id, kExtensionSerial) || MatchesDisplay(id, kAlternateExtensionSerial);
 }
 
 bool MacHeadlessDisplay::CreateExtension() {
-  if (display_) return false;
+  return CreateReplacement(0, {});
+}
+
+void MacHeadlessDisplay::Swap(MacHeadlessDisplay& other) {
+  std::swap(display_, other.display_);
+  std::swap(display_id_, other.display_id_);
+  std::swap(release_after_, other.release_after_);
+}
+
+bool MacHeadlessDisplay::CreateReplacement(CGDirectDisplayID current, const MacViewportConfig& config) {
+  if (display_ || (current && !IsExtension(current))) return false;
+  const auto serial = current && MatchesDisplay(current, kExtensionSerial)
+                          ? kAlternateExtensionSerial : kExtensionSerial;
+  std::vector<CGDirectDisplayID> online;
+  if (!GetMacOnlineDisplays(online) || std::any_of(online.begin(), online.end(),
+      [serial](auto id) { return MatchesDisplay(id, serial); })) return false;
   @autoreleasepool {
-    auto* screen = CreateDisplay(kExtensionSerial);
+    auto* screen = CreateDisplay(serial, config);
     if (!screen) return false;
     display_ = CFBridgingRetain(screen);
     display_id_ = screen.displayID;

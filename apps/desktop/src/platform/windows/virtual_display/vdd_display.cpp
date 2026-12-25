@@ -579,7 +579,8 @@ std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const DISPLAYCONFIG_PATH_TARGET
         (restoring && !SameScaleTarget(path.targetInfo, *restoring))) continue;
     const auto instance = VddInstance(path.targetInfo);
     if (_wcsicmp(instance.c_str(), kVddHeadlessInstance) &&
-        !IsPrivacyVddInstance(instance.c_str())) continue;
+        !IsPrivacyVddInstance(instance.c_str()) &&
+        !(restoring && !_wcsicmp(instance.c_str(), kVddExtendedInstance))) continue;
     if (IsClonedSource(paths, path.sourceInfo)) return std::nullopt;
     return path;
   }
@@ -613,7 +614,7 @@ bool VddScaleOverride::Change(const std::wstring& device, int current, int perce
 
 void VddScaleOverride::Apply(int percent, const DISPLAYCONFIG_PATH_TARGET_INFO* expected) {
   if (!percent || applied_) return;
-  const auto path = ScalePath();
+  const auto path = ScalePath(expected);
   if (!path || (expected && !SameScaleTarget(path->targetInfo, *expected))) return;
   const auto scale = ReadSourceScale(path->sourceInfo);
   if (!scale) {
@@ -910,8 +911,9 @@ VddDisplay::~VddDisplay() {
 
 bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled) {
   return WaitUntil(10000, [&] {
-    return cancelled.load() || (for_privacy ? Connected(instance_) :
-                                              !FindVddSource({instance_.c_str()}).empty());
+    const bool activate_explicitly = for_privacy || !_wcsicmp(instance_.c_str(), kVddExtendedInstance);
+    return cancelled.load() || (activate_explicitly ? Connected(instance_) :
+                                                      !FindVddSource({instance_.c_str()}).empty());
   }) && !cancelled.load();
 }
 
@@ -997,7 +999,8 @@ bool VddDisplay::Release(std::string* error) {
       // A fast replacement deactivates the IDD first. If DWM still has
       // the output open, give it the normal drain interval and try once
       // more, without imposing that delay on an already idle output.
-      if (result == CR_REMOVE_VETOED && IsPrivacyVddInstance(instance_.c_str())) {
+      if (result == CR_REMOVE_VETOED &&
+          (IsPrivacyVddInstance(instance_.c_str()) || !_wcsicmp(instance_.c_str(), kVddExtendedInstance))) {
         Sleep(500);
         result = CM_Request_Device_EjectW(node, &veto, veto_name, MAX_PATH, 0);
       }

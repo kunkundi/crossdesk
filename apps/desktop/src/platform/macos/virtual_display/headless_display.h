@@ -16,6 +16,8 @@
 
 namespace crossdesk {
 
+struct MacViewportConfig;
+
 // Owned by the desktop device manager. All operations run on its UI thread.
 class MacHeadlessDisplay {
  public:
@@ -29,6 +31,9 @@ class MacHeadlessDisplay {
   static bool IsExtension(CGDirectDisplayID id);
   void Update(bool enabled, bool capturing, int frame_rate = 60);
   bool CreateExtension();
+  // Stage a new mode table before releasing the currently captured output.
+  bool CreateReplacement(CGDirectDisplayID current, const MacViewportConfig& config);
+  void Swap(MacHeadlessDisplay& other);
   CGDirectDisplayID ExtensionId() const;
   void Release();
 

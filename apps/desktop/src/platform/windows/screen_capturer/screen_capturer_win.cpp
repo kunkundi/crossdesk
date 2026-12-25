@@ -87,7 +87,7 @@ const char* CaptureBackendName(const ScreenCapturer* capturer) {
   return "unavailable";
 }
 
-bool CapturesVddOutput(ScreenCapturer* capturer) {
+bool CapturesVddOutput(ScreenCapturer* capturer, const std::string& expected = {}) {
   if (!capturer) return false;
   const auto displays = capturer->GetDisplayInfoList();
   const int selected = capturer->GetCurrentMonitorIndex();
@@ -96,6 +96,7 @@ bool CapturesVddOutput(ScreenCapturer* capturer) {
   info.cbSize = sizeof(info);
   return displays[selected].handle &&
          GetMonitorInfoW(static_cast<HMONITOR>(displays[selected].handle), &info) &&
+         (expected.empty() || GetDisplayLabel(info.szDevice) == expected) &&
          IsVddDisplayDevice(info.szDevice);
 }
 
@@ -984,7 +985,7 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
   if (start_capture) {
     privacy_virtual_capture_.store(!required_display.empty() &&
         GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated &&
-        CapturesVddOutput(impl_.get()));
+        CapturesVddOutput(impl_.get(), required_display));
   }
   delivery->committed.store(true, std::memory_order_release);
   if (start_capture) LOG_INFO("Windows capturer: started {}", name);
@@ -1619,7 +1620,7 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
     prefer_closed_panel_gdi_ = false;
     const auto name = isolation == PrivacyOutputState::isolated
         ? GetDisplayLabel(FindVddDisplayDeviceName(true)) : std::string{};
-    const bool capturing_target = !name.empty() && CapturesVddOutput(impl_.get());
+    const bool capturing_target = !name.empty() && CapturesVddOutput(impl_.get(), name);
     std::lock_guard lock(alias_mutex_);
     SavePrivacyStreamMappingLocked();
     privacy_virtual_capture_.store(capturing_target && replacement_display_name_ == name);

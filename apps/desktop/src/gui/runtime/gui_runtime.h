@@ -583,6 +583,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     uint64_t verify_until = 0;
     DisplayResolutionRestoration::Restore rollback;
     bool virtual_started = false;
+    bool extension_started = false;
 #endif
   };
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -593,6 +594,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   VddScaleOverride vdd_scale_override_;
   bool VerifyWindowsDisplayResolution(PendingDisplayResolution& command, RemoteAction& reply);
   bool PrepareVirtualFollow(PendingDisplayResolution& command);
+  void StartExtensionWorker(DisplayResolution target = {}, DisplayResolution previous = {});
   void SyncPrivacyDisplay();
   bool PreparePrivacyDisplay(const std::string& owner);
   bool StartVirtualFollow(const std::string& owner, const DisplayResolutionInfo& source,
@@ -624,7 +626,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   } virtual_follow_;
 #endif
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  bool CanFollowDisplay(const std::string& owner, int slot);
+  bool CanFollowDisplay(const std::string& owner, int slot, bool allow_extension_view = false);
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
   LinuxScaleOverride linux_scale_;
@@ -687,7 +689,16 @@ class GuiRuntime : protected gui_detail::GuiState {
     uint64_t next_probe = 0;
 #ifdef __APPLE__
     MacHeadlessDisplay display;
+    MacHeadlessDisplay replacement;
+    MacViewportHistory history;
+    uint64_t resize_deadline = 0;
 #elif defined(_WIN32)
+    std::shared_ptr<void> isolated_lease;
+    std::shared_ptr<void> pending_lease;
+    std::shared_ptr<void> handoff;
+    std::atomic<DisplayResolution> resize{};
+    bool resizing = false;
+    VddScaleOverride scale;
     std::atomic<bool> cancelled{false};
     std::atomic<bool> ready{false};
     std::future<void> worker;

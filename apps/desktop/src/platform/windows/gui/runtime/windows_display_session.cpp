@@ -46,7 +46,10 @@ bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange &change) {
   const auto options = WindowsDisplayScaleOptions(device, current);
   if (!std::binary_search(options.begin(), options.end(), percent)) return false;
   if (current == percent) return true;
-  if (IsManagedVddKey(key)) return vdd_scale_override_.Change(device, current, percent);
+  if (IsManagedVddKey(key)) {
+    auto& scale = key.starts_with(kVddExtendedKey) ? extension_.scale : vdd_scale_override_;
+    return scale.Change(device, current, percent);
+  }
 
   // Windows persists per-monitor scaling. Journal physical outputs before
   // changing them so an interrupted session can also restore the original.
@@ -103,7 +106,7 @@ void GuiRuntime::PollVirtualFollow() {
   // While privacy shares this guard, a change of viewer must not light up
   // the physical outputs. The last disconnect still stops the owner above.
   if (!health.failure.empty() ||
-      (!reserved && (!session.following || !CanFollowDisplay(session.owner, session.source->display_id)))) {
+      (!reserved && (!session.following || !CanFollowDisplay(session.owner, session.source->display_id, true)))) {
     LOG_INFO("Display resolution: virtual follow ended, reason={}",
              !health.failure.empty() ? health.failure : "session changed");
     StopVirtualFollow();
@@ -159,7 +162,7 @@ void GuiRuntime::SyncPrivacyDisplay() {
     privacy_display_.state = State::idle;
     return;
   }
-  if (state != State::requested) return;
+  if (state != State::requested || extension_.pending || extension_.resizing) return;
   const auto controllers = ConnectedControllers();
   if (!session.guard.active() && controllers.size() == 1 && IsAuthorizedController(controllers.front())) {
     const auto &owner = controllers.front();
@@ -191,9 +194,10 @@ bool GuiRuntime::StartVirtualFollow(const std::string &owner, const DisplayResol
                                     const DisplayResolutionChange *follow) {
   auto &session = virtual_follow_;
   if (!IsCurrentSessionUserDesktopActive() || UsesHostMirror(owner) ||
-      PrivacySessionPolicy::IsWebController(owner) || !CanFollowDisplay(owner, source.display_id) ||
+      PrivacySessionPolicy::IsWebController(owner) || !CanFollowDisplay(owner, source.display_id, !follow) ||
       GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive ||
-      (follow && (privacy_.Engaged() || frontend_preparing_display_off_))) return false;
+      extension_.pending ||
+      (follow && (privacy_.PreparingDisplayOff() || frontend_preparing_display_off_))) return false;
   std::wstring device;
   std::string key;
   if (!QueryAttachedPhysicalDisplayMode(&device).width ||
@@ -225,8 +229,47 @@ bool GuiRuntime::StartVirtualFollow(const std::string &owner, const DisplayResol
 // matching, or return to the physical desktop for a fixed choice.
 bool GuiRuntime::PrepareVirtualFollow(PendingDisplayResolution &command) {
   if (command.virtual_started || command.verify_until) return true;
+  // Serialize topology mutations without dropping the requested viewport.
+  if (extension_.pending || extension_.resizing) return false;
   auto &session = virtual_follow_;
   const auto &change = command.change;
+  if (command.extension_started) return true;
+  if (change.display_id >= 0 && change.display_id == devices_.ExtendedDisplaySlot()) {
+    const auto available = QueryHostDisplayResolutions();
+    const auto* info = FindResolutionDisplay(available, change);
+    if (!info || !info->independent_resize || change.virtual_follow || change.viewport_scale ||
+        SupportsDisplayResolution(*info, change) || !ValidVirtualFollowResolution(change.resolution) ||
+        !CanFollowDisplay(command.remote_id, change.display_id) ||
+        PrivacySessionPolicy::IsWebController(command.remote_id) ||
+        !IsCurrentSessionUserDesktopActive()) return true;
+    auto& ext = extension_;
+    if (session.guard.active()) {
+      if (session.phase != VirtualFollow::Phase::live || session.owner != command.remote_id ||
+          GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated) return true;
+      ext.scale.Restore();
+      ext.pending_lease = session.guard.Extend(change.resolution, &ext.handoff);
+      if (!ext.pending_lease) {
+        ext.handoff.reset();
+        return true;
+      }
+    } else {
+      if (GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) return true;
+      ext.scale.Restore();
+      if (ext.isolated_lease) {
+        ext.isolated_lease.reset();
+        StartExtensionWorker(change.resolution, info->current);
+      } else {
+        ext.ready = false;
+        ext.resize = change.resolution;
+        ext.resize.notify_all();
+      }
+    }
+    ext.resizing = true;
+    ext.next_probe = 0;
+    ext.deadline = SDL_GetTicks() + 20000;
+    command.extension_started = true;
+    return false;
+  }
   if (!session.guard.active()) {
     if (!change.virtual_follow || !ValidVirtualFollowResolution(change.resolution)) return true;
     const auto available = QueryHostDisplayResolutions();

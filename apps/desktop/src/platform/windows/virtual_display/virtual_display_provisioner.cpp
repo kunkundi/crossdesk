@@ -67,7 +67,8 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplaySettings settings,
   }
   active_.store(true, std::memory_order_relaxed);
   LOG_INFO("VDD: {} monitor ready in {} ms (requested {}x{})",
-           for_privacy ? "privacy" : "headless", GetTickCount64() - started, mode.width, mode.height);
+           settings.extended_output ? "extension" : for_privacy ? "privacy" : "headless",
+           GetTickCount64() - started, mode.width, mode.height);
   return true;
 }
 

@@ -50,6 +50,7 @@ struct DisplayResolutionState {
     bool failed = false;
     bool automatic = false;
     bool fixed_on_virtual_display = false;
+    bool independent_resize = false;
     uint64_t request_tick = 0;
     std::optional<FollowTarget> follow;
     bool ShowFailure() const { return failed && !(follow && follow->retry_at); }
@@ -65,10 +66,13 @@ struct DisplayResolutionState {
       declined_virtual_mode = {};
     }
 
-    void RetryableFailure(uint64_t now) {
+    void RetryableFailure(uint64_t now, bool isolated = false) {
       if (!pending) return;
       pending = false;
-      if (requested.virtual_follow && !requested.scale_percent) {
+      // A live primary can be temporarily unavailable while the host
+      // changes topology. Retry only on an already acquired Windows VDD.
+      if (requested.virtual_follow && !requested.scale_percent &&
+          !(isolated && follow && follow->retries == 0)) {
         // A driver failure or declined elevation should not repeatedly
         // interrupt the session. Try the best physical mode instead.
         declined_virtual_mode = requested.resolution;
@@ -84,7 +88,8 @@ struct DisplayResolutionState {
     }
 
     bool Expire(uint64_t now) {
-      const bool may_rebuild = (automatic && requested.virtual_follow) || fixed_on_virtual_display;
+      const bool may_rebuild = (automatic && (requested.virtual_follow || independent_resize)) ||
+                               fixed_on_virtual_display;
       if (!pending || now - request_tick < (may_rebuild ? 30000 : 10000))
         return false;
       RetryableFailure(now);
@@ -102,6 +107,13 @@ struct DisplayResolutionState {
       if (!previous || moved || previous->virtual_follow != actual.virtual_follow ||
           (!pending && previous->current == actual.current && previous->desktop_scale != actual.desktop_scale))
         follow_scale.reset();
+      // Privacy can move the same logical screen onto a fresh output. A
+      // declined size or a settled physical match must not suppress a retry.
+      if (actual.supports_virtual_follow && actual.virtual_follow &&
+          (!previous || !previous->virtual_follow) && !pending) {
+        declined_virtual_mode = {};
+        follow.reset();
+      }
       if (!actual.virtual_follow) physical_mode = actual.current;
       if (previous && previous->virtual_follow && !actual.virtual_follow && !pending &&
           follow && follow->virtual_follow) {
@@ -111,9 +123,9 @@ struct DisplayResolutionState {
         declined_viewport_scale = follow->viewport_scale;
         follow.reset();
       }
-      if (moved || (!previous && automatic && pending)) {
-        // Retire in-flight automatic requests across a topology gap even
-        // when the same native screen returns in its original slot.
+      if (moved || (!previous && automatic && pending && !actual.independent_resize)) {
+        // An independent rebuild deliberately removes its native connector.
+        // Keep the request only when its original slot and key still match.
         RetryableFailure(now);
         requested = {};
       }
@@ -129,7 +141,7 @@ struct DisplayResolutionState {
       }
       // Windows VDD uses pixel sizes (scale zero), but still requires a
       // captured-frame acknowledgement. Geometry can arrive before the reply.
-      if (pending && (requested.virtual_follow || requested.viewport_scale)) return;
+      if (pending && (requested.virtual_follow || requested.viewport_scale || actual.independent_resize)) return;
       if (!automatic || !follow || (!pending && !failed)) return;
       if ((actual.current == follow->mode && actual.virtual_follow == follow->virtual_follow) ||
           (!follow->virtual_follow && !(actual.current == follow->original))) {
@@ -229,7 +241,8 @@ struct DisplayResolutionState {
           : info.supports_virtual_follow;
       if (!automatic || !can_create || !ValidVirtualFollowResolution(mode))
         return false;
-    } else if (std::find(info.modes.begin(), info.modes.end(), mode) == info.modes.end()) {
+    } else if (!(automatic && info.independent_resize && ValidVirtualFollowResolution(mode)) &&
+               std::find(info.modes.begin(), info.modes.end(), mode) == info.modes.end()) {
       return false;
     }
     auto &request = StartRequest(info, now, automatic);
@@ -315,7 +328,8 @@ struct DisplayResolutionState {
     // the physical panel off. Only a verified reply can confirm that choice.
     const bool kept_virtual = display->fixed_on_virtual_display && found && found->virtual_follow &&
                               found->supports_virtual_follow && SupportsDisplayResolution(*found, response);
-    const bool needs_capture = response.virtual_follow || response.viewport_scale || kept_virtual;
+    const bool needs_capture = response.virtual_follow || response.viewport_scale || kept_virtual ||
+                               (found && found->independent_resize);
     const bool matched = found && (found->virtual_follow == response.virtual_follow || kept_virtual) &&
         (response.scale_percent ? found->SupportsScale(response.scale_percent) &&
                                   found->ScalePercent() == response.scale_percent
@@ -332,6 +346,7 @@ struct DisplayResolutionState {
         info.scale_percent = found->scale_percent;
         info.scale_percentages = found->scale_percentages;
         info.supports_virtual_follow = found->supports_virtual_follow;
+        info.independent_resize = found->independent_resize;
         info.virtual_follow = found->virtual_follow;
         info.viewport_follow = found->viewport_follow;
         info.viewport_limit = found->viewport_limit;
@@ -344,8 +359,8 @@ struct DisplayResolutionState {
       return std::nullopt;  // Never save a scale change as a fixed resolution.
     }
     if (display->automatic && !matched &&
-        (response.virtual_follow || response.accepted || !found || found->modes.empty())) {
-      display->RetryableFailure(now);
+        (response.virtual_follow || response.accepted || !found || found->independent_resize || found->modes.empty())) {
+      display->RetryableFailure(now, found && found->supports_virtual_follow && found->virtual_follow);
       return std::nullopt;
     }
     display->requested.accepted = response.accepted;
@@ -373,6 +388,7 @@ private:
     if (display.follow) display.follow->retry_at.reset();
     display.automatic = automatic;
     display.fixed_on_virtual_display = false;
+    display.independent_resize = info.independent_resize;
     display.restoring_scale = false;
     display.pending = true;
     display.failed = false;

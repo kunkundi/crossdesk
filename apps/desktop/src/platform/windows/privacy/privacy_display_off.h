@@ -25,6 +25,8 @@ class WindowsPrivacyDisplayOff {
   // Shared replacements must use the guard's isolated secondary output.
   bool Replace(DisplayResolution follow, const std::vector<DisplayResolution>& viewport_modes,
                bool shared);
+  // Retain the extension independently of the primary desktop lease.
+  std::shared_ptr<void> Extend(DisplayResolution size = {}, std::shared_ptr<void>* handoff = nullptr);
   void ConfirmFollowCapture();
   PrivacyHealth Poll();
   void Stop(DWORD wait_ms = 100);

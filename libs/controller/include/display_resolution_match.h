@@ -63,6 +63,10 @@ inline std::optional<DisplayMatch> MatchControllerDisplay(
     const DisplayResolutionInfo &info, DisplayResolution target,
     DisplayMatchContext &display, float controller_scale, bool match_viewport,
     int viewport_scale, bool privacy_active) {
+  // An extension has its own output. Its requested size is already in
+  // host units, even when the default desktop uses a different DPI.
+  if (info.independent_resize && match_viewport && ValidVirtualFollowResolution(target))
+    return DisplayMatch{target, false, viewport_scale};
   if (viewport_scale && info.viewport_limit && ValidVirtualFollowResolution(target)) {
     // Xvfb cannot grow past its startup framebuffer. Fit both axes by
     // the same factor, so a large or portrait window keeps its aspect.

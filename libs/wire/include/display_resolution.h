@@ -94,6 +94,9 @@ struct DisplayResolutionInfo {
   // the ratio used to match controller resolutions.
   int scale_percent = 0;
 
+  // Independent virtual desktop. Changing its size never isolates a panel.
+  bool independent_resize = false;
+
   int ScalePercent() const { return scale_percent ? scale_percent : int(desktop_scale * 100 + 0.5f); }
   bool SupportsScale(int percent) const {
     return std::binary_search(scale_percentages.begin(), scale_percentages.end(), percent);
@@ -109,7 +112,7 @@ struct DisplayResolutionInfo {
            supports_virtual_follow == other.supports_virtual_follow &&
            virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow &&
            viewport_limit == other.viewport_limit && scale_percentages == other.scale_percentages &&
-           scale_percent == other.scale_percent;
+           scale_percent == other.scale_percent && independent_resize == other.independent_resize;
   }
 };
 

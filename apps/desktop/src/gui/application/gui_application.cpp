@@ -1086,6 +1086,11 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 #endif
 }
 
+int ExtensionSlot(const std::vector<DisplayInfo>& displays) {
+  return !displays.empty() && displays.back().name == kCrossDeskVirtualDisplayName
+      ? int(displays.size() - 1) : -1;
+}
+
 bool UsesLogicalViewport(const DisplayResolutionInfo& info) {
 #if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   return info.viewport_follow != ViewportFollow::none;
@@ -1101,7 +1106,8 @@ struct ControllerDesktop {
   int viewport_scale = 0;
 };
 
-ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindow& stream,
+template <typename Window>
+ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const Window& stream,
                                           [[maybe_unused]] bool supports_vdd,
                                           [[maybe_unused]] bool logical_window) {
   ControllerDesktop desktop;
@@ -1109,10 +1115,15 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
   if (logical_window || supports_vdd) {
     const auto& native = stream.window();
     const float scale = native.scale_factor();
-    if (!ValidDesktopScale(scale) || stream.get_fullscreen_transitioning()) return {};
+    if (!ValidDesktopScale(scale)) return {};
+    const float title_height = [&] {
+      if constexpr (requires { stream.get_windowed_titlebar_height(); })
+        return stream.get_windowed_titlebar_height();
+      else
+        return stream.get_video_area_top();
+    }();
 #ifdef __APPLE__
-    if (!MacStreamViewportModes(native.appkit_view(), stream.get_windowed_titlebar_height(),
-                                logical_window, desktop.viewport_modes)) return {};
+    if (!MacStreamViewportModes(native.appkit_view(), title_height, logical_window, desktop.viewport_modes)) return {};
 #elif defined(_WIN32)
     const auto hwnd = native.win32_hwnd();
     if (!hwnd || IsIconic(hwnd)) return {};
@@ -1125,7 +1136,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
         if (ValidVirtualFollowResolution(mode)) desktop.viewport_modes.push_back(mode);
       };
       add(monitor.rcMonitor, 0);
-      add(monitor.rcWork, stream.get_windowed_titlebar_height());
+      add(monitor.rcWork, title_height);
     }
 #else
     // The Slint video rectangle works on both X11 and Wayland. Only a
@@ -1142,7 +1153,7 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
           desktop.viewport_modes.push_back(mode);
       };
       if (SDL_GetDisplayBounds(display, &bounds)) add(0);
-      if (SDL_GetDisplayUsableBounds(display, &bounds)) add(stream.get_windowed_titlebar_height());
+      if (SDL_GetDisplayUsableBounds(display, &bounds)) add(title_height);
     }
 #endif
     // Slint supplies logical lengths. Only Windows VDD expects backing pixels.
@@ -1160,7 +1171,6 @@ ControllerDesktop ControllerDisplayTarget([[maybe_unused]] const ui::StreamWindo
 #if defined(__APPLE__)
   // Hosts limited to physical modes should also match the screen containing
   // the fullscreen window. AppKit already excluded the camera housing.
-  if (stream.get_fullscreen_transitioning()) return {};
   if (stream.get_fullscreen_enabled()) {
     desktop.scale = stream.window().scale_factor();
     if (!ValidDesktopScale(desktop.scale)) return {};
@@ -1642,9 +1652,12 @@ struct GuiApplication::StreamView {
   StreamResizeNotice resize_notice;
   int resolution_language = -1;
   bool resolution_follow = false;
-  uint64_t next_controller_resolution_poll = 0;
-  DisplayResolution last_viewport;
-  int last_viewport_scale = 0;
+  struct ViewportPoll {
+    uint64_t next = 0;
+    DisplayResolution size;
+    int scale = 0;
+  };
+  ViewportPoll viewport;
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
         : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
@@ -1652,6 +1665,7 @@ struct GuiApplication::StreamView {
         if (auto frame = weak.lock()) frame->MarkDirty();
       });
     }
+    ViewportPoll viewport;
     slint::ComponentHandle<ui::DisplayWindow> window = ui::DisplayWindow::create();
     std::shared_ptr<gui_detail::DisplayWindowFrame> frame;
     gui_detail::DisplayWindowFrame::Presenter presenter;
@@ -4370,9 +4384,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
             props->device_preference_key_, info->CurrentPreference(), follow);
         if (!saved) LOG_WARN("Could not save remote display resolution");
         display.SetPreference(follow, saved);
-        view.last_viewport = {};
-        view.last_viewport_scale = 0;
-        view.next_controller_resolution_poll = 0;
+        view.viewport = {};
         return;
       }
       if (!state.Begin(*info, view.resolution_choices.modes[index - 1], SDL_GetTicks())) return;
@@ -7655,7 +7667,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       ReleasePressedInput(InputReset::DisplaySwitch);
     session.selected_display_ = selection.current;
     view.resolution_choices = {};
-    view.next_controller_resolution_poll = 0;
+    view.viewport = {};
     view.window->global<ui::RemoteCursor>().invoke_reset();
     std::lock_guard lock(session.remote_cursor_state_mutex_);
     session.cursor_presentation_ = {};
@@ -7669,16 +7681,18 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     }
   }
   if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
-  bool physical_displays_off;
+  bool isolated;
   {
     std::lock_guard lock(session.privacy_status_mutex_);
-    physical_displays_off = session.privacy_status_received_ &&
+    isolated = session.privacy_status_received_ &&
         session.privacy_status_.physical_displays_off && SDL_GetTicks() - session.privacy_status_tick_ <= 5000;
   }
   size_t count;
+  int extension = -1;
   {
     std::lock_guard lock(session.remote_version_mutex_);
     count = session.display_info_list_.size();
+    extension = ExtensionSlot(session.display_info_list_);
   }
   const int active = session.selected_display_.load();
   const int selected = active < int(count) ? active : 0;
@@ -7729,6 +7743,14 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       display.first_frame_retry = {};
     }
     if (visible && (display.presenter.EnsureAttached() || !was_visible)) frame.MarkDirty();
+    bool physical_displays_off = isolated && slot != extension;
+    if (physical_displays_off) {
+      // The main window can show the extension while the isolated
+      // primary desktop is detached into a separate window.
+      std::lock_guard lock(session.display_resolution_mutex_);
+      const auto* info = session.display_resolution_.Find(slot);
+      if (info && info->virtual_follow) physical_displays_off = false;
+    }
     if (!physical_displays_off && !display.window->get_display_off_text().empty()) {
       display.visible_since = now;
       display.first_frame_retry = {};
@@ -7840,7 +7862,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   const bool interactive = connected && !props->closing_ && props->control_mouse_ && !props->view_only_ &&
       !view.detach_after_switch && view.pending_dock < 0 && !stream->get_modal_visible();
   if (created_slot >= 0 && interactive) SwitchStreamDisplay(view, created_slot);
-  const auto create_label = can_create && interactive && !display_info.empty() && !stream->get_privacy_active()
+  const auto create_label = can_create && interactive && !display_info.empty()
       ? UiText(localization::Literal("创建虚拟屏", localization_language_index_)) : slint::SharedString{};
   stream->set_create_display_error(now < view.create_display_error_until
       ? UiText(localization::Literal("无法创建虚拟屏，请稍后重试。", localization_language_index_))
@@ -7936,109 +7958,134 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
   const auto now = SDL_GetTicks();
   const bool connected = !props.closing_ && props.peer_ &&
                          props.connection_status_ == MiniRtcConnectionConnected;
-  const bool active = view.Visible() && !view.waiting_for_peer && view.restore_display < 0 &&
-                      props.capture_state_ == RemoteSession::CaptureState::Live;
-  const int id = props.selected_display_;
-  std::optional<DisplayResolutionChange> change;
+  const int selected = props.selected_display_;
+  const bool live = connected && !view.waiting_for_peer && view.restore_display < 0 &&
+                    props.capture_state_ == RemoteSession::CaptureState::Live;
+  const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
+  int extension = -1;
+  {
+    std::lock_guard lock(props.remote_version_mutex_);
+    extension = ExtensionSlot(props.display_info_list_);
+  }
+  const auto sync_window = [&](int id, const auto& window, StreamView::ViewportPoll& poll, bool visible) {
+    std::unique_lock lock(props.display_resolution_mutex_);
+    auto& state = props.display_resolution_;
+    const auto* info = connected ? state.Find(id) : nullptr;
+    if (!info) {
+      poll = {};
+      return;
+    }
+    // Only the selected tab or a subscribed independent window owns a size.
+    // Isolating a physical panel is unsafe with other physical views open.
+    const bool viewport_capable = info->supports_virtual_follow || UsesLogicalViewport(*info) ||
+                                  info->independent_resize || id == extension;
+    const auto compatible = [&](int slot) { return slot == id || slot == extension; };
+    const bool can_match = id == extension ||
+        (std::all_of(view.display_windows.begin(), view.display_windows.end(),
+                     [&](const auto& item) { return compatible(item.first); }) &&
+         std::all_of(view.subscribed_displays.begin(), view.subscribed_displays.end(), compatible));
+    const bool active = live && visible && selection.current == selected && selection.pending < 0 &&
+                        (!viewport_capable || can_match);
+    std::optional<DisplayResolutionChange> change;
+    auto* display = &state.StateFor(*info);
+    if (display->Expire(now)) {
+      const auto& request = display->requested;
+      LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
+               request.request_id, request.display_id, request.resolution.width,
+               request.resolution.height, request.accepted ? "matching mode" : "host reply");
+    }
+    if (!display->follow_enabled.has_value())
+      display->follow_enabled = remote_display_settings_.FollowsController(
+          props.device_preference_key_, info->display_key);
+    if (!info->modes.empty() && *display->follow_enabled && state.desktop_available &&
+        !props.view_only_ && active && (!other_controllers || !viewport_capable)) {
+      if (!display->pending && now >= poll.next) {
+        poll.next = now + 500;
+        const auto key = info->display_key;
+        const bool logical_window = UsesLogicalViewport(*info);
+        const bool exact_isolation = info->viewport_follow == ViewportFollow::isolate_exact;
+        const bool supports_vdd = info->supports_virtual_follow;
+        const bool independent = info->independent_resize;
+        lock.unlock();
+        // Linux cannot change a physical mode while its privacy guard
+        // owns the gamma ramp, even for a native size such as 1920x1080.
+        bool privacy_active = false;
+        if (exact_isolation) {
+          std::lock_guard privacy_lock(props.privacy_status_mutex_);
+          const auto& status = props.privacy_status_;
+          privacy_active = props.privacy_status_received_ &&
+              (status.overlay_active || status.state == PrivacyState::on ||
+               status.state == PrivacyState::starting);
+        }
+        const bool pixel_window = supports_vdd || ((independent || id == extension) && !logical_window);
+        auto target = ControllerDisplayTarget(window, pixel_window, logical_window);
+        if (viewport_capable) poll.next = now + 100;
+        // Send the first size before privacy admission. Coalesce subsequent
+        // zoom, tab and backing-scale changes across two stable samples.
+        if (viewport_capable && target.mode.width &&
+            (poll.size != target.mode || poll.scale != target.viewport_scale)) {
+          poll.scale = target.viewport_scale;
+          const auto previous = std::exchange(poll.size, target.mode);
+          if (previous.width) {
+            poll.next = now + 150;
+            target = {};
+          }
+        }
+        lock.lock();
+        // A topology update or a reply can arrive during the native query.
+        info = state.Find(id);
+        if (!info || info->display_key != key || props.selected_display_ != selected ||
+            props.closing_ || props.view_only_ || !props.peer_ ||
+            props.capture_state_ != RemoteSession::CaptureState::Live ||
+            props.connection_status_ != MiniRtcConnectionConnected) return;
+        display = &state.StateFor(*info);
+        if (logical_window != UsesLogicalViewport(*info) ||
+            supports_vdd != info->supports_virtual_follow || independent != info->independent_resize) return;
+        if (state.BeginFollowing(*info, target.mode, now, target.scale, viewport_capable,
+                                 target.viewport_scale, privacy_active)) {
+          change = display->requested;
+          if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
+          LOG_INFO("Display resolution: following slot={} {} {}x{} scale={} requested={}x{} virtual={}",
+                   id, viewport_capable ? "window" : "desktop", target.mode.width, target.mode.height, target.scale,
+                   change->resolution.width, change->resolution.height, change->virtual_follow);
+        }
+      }
+    } else {
+      poll = {};
+    }
+    // Let resolution matching select the actual output first. Use its
+    // current capabilities and the same acknowledgement path as a drag.
+    const bool waiting_for_follow = display->follow_enabled.value_or(false) && !info->modes.empty() &&
+        !display->follow;
+    if (!waiting_for_follow && !display->scale_checked && !display->pending && !display->failed &&
+        info->scale_percentages.size() > 1 && active && state.desktop_available &&
+        !props.view_only_ && !other_controllers) {
+      const int saved = remote_display_settings_.GetScale(props.device_preference_key_, *info);
+      if (state.BeginScale(*info, saved, now, /*restoring=*/true))
+        change = display->requested;
+    }
+    lock.unlock();
+    if (change) SendDisplayResolution(props, *change);
+  };
+  sync_window(selected, *view.window, view.viewport,
+              view.Visible() && !view.window->get_fullscreen_transitioning());
+  for (auto& [slot, display] : view.display_windows) {
+    if (slot == selected || (slot != extension && selected != extension)) continue;
+    const bool subscribed = std::find(view.subscribed_displays.begin(), view.subscribed_displays.end(),
+                                      slot) != view.subscribed_displays.end();
+    sync_window(slot, *display.window, display.viewport,
+                subscribed && display.frame->visible && !display.position_attempts);
+  }
+
+  const int id = selected;
   auto& notice = view.resize_notice;
   bool enabled = false, failed = false, save_failed = false;
   bool rebuild = false;
   {
-    std::unique_lock lock(props.display_resolution_mutex_);
+    std::lock_guard lock(props.display_resolution_mutex_);
     auto& state = props.display_resolution_;
-    const auto* info = connected ? state.Find(id) : nullptr;
-    if (info) {
+    if (const auto* info = connected ? state.Find(id) : nullptr) {
       auto* display = &state.StateFor(*info);
-      if (display->Expire(now)) {
-        const auto& request = display->requested;
-        LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
-                 request.request_id, request.display_id, request.resolution.width,
-                 request.resolution.height, request.accepted ? "matching mode" : "host reply");
-      }
-      if (!display->follow_enabled.has_value())
-        display->follow_enabled = remote_display_settings_.FollowsController(
-            props.device_preference_key_, info->display_key);
-      if (!info->modes.empty() && *display->follow_enabled && state.desktop_available &&
-          !props.view_only_ && active) {
-        if (!display->pending && now >= view.next_controller_resolution_poll) {
-          view.next_controller_resolution_poll = now + 500;
-          const auto key = info->display_key;
-          const bool logical_window = UsesLogicalViewport(*info);
-          const bool exact_isolation = info->viewport_follow == ViewportFollow::isolate_exact;
-#if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-          const bool supports_vdd = info->supports_virtual_follow;
-#else
-          const bool supports_vdd = false;
-#endif
-          lock.unlock();
-          // Linux cannot change a physical mode while its privacy guard
-          // owns the gamma ramp, even for a native size such as 1920x1080.
-          bool privacy_active = false;
-          if (exact_isolation) {
-            std::lock_guard privacy_lock(props.privacy_status_mutex_);
-            const auto& status = props.privacy_status_;
-            privacy_active = props.privacy_status_received_ &&
-                (status.overlay_active || status.state == PrivacyState::on ||
-                 status.state == PrivacyState::starting);
-          }
-          const bool viewport = supports_vdd || logical_window;
-          const bool match_window = !viewport ||
-              (!other_controllers && view.display_windows.empty() && view.subscribed_displays.empty());
-          // During recovery the old slot stays selected until the first frame
-          // of the requested display arrives. Avoid changing that old screen.
-          const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
-          auto target = match_window && selection.current == id && selection.pending < 0
-                            ? ControllerDisplayTarget(*view.window, supports_vdd, logical_window)
-                            : ControllerDesktop{};
-          if (viewport) view.next_controller_resolution_poll = now + 100;
-          // Send the first size before privacy admission. Coalesce subsequent
-          // zoom, tab and backing-scale changes across two stable samples.
-          if (viewport && target.mode.width &&
-              (view.last_viewport != target.mode || view.last_viewport_scale != target.viewport_scale)) {
-            view.last_viewport_scale = target.viewport_scale;
-            const auto previous = std::exchange(view.last_viewport, target.mode);
-            if (previous.width) {
-              view.next_controller_resolution_poll = now + 150;
-              target = {};
-            }
-          }
-          lock.lock();
-          // A topology update or a reply can arrive during the native query.
-          info = state.Find(id);
-          if (!info || info->display_key != key || props.selected_display_ != id ||
-              props.closing_ || props.view_only_ || !props.peer_ ||
-              props.capture_state_ != RemoteSession::CaptureState::Live ||
-              props.connection_status_ != MiniRtcConnectionConnected) return;
-          display = &state.StateFor(*info);
-          if (logical_window != UsesLogicalViewport(*info) ||
-              supports_vdd != info->supports_virtual_follow) return;
-          if (state.BeginFollowing(*info, target.mode, now, target.scale,
-                                   logical_window || !target.viewport_modes.empty(),
-                                   target.viewport_scale, privacy_active)) {
-            change = display->requested;
-            if (change->virtual_follow) change->viewport_modes = std::move(target.viewport_modes);
-            LOG_INFO("Display resolution: following {} {}x{} scale={} requested={}x{} virtual={}",
-                     viewport ? "window" : "desktop", target.mode.width, target.mode.height, target.scale,
-                     change->resolution.width, change->resolution.height, change->virtual_follow);
-          }
-        }
-      } else {
-        view.next_controller_resolution_poll = 0;
-      }
-      // Let resolution matching select the actual output first. Use its
-      // current capabilities and the same acknowledgement path as a drag.
-      const bool waiting_for_follow = display->follow_enabled.value_or(false) && !info->modes.empty() &&
-          !display->follow && view.display_windows.empty() && view.subscribed_displays.empty();
-      if (!waiting_for_follow && !display->scale_checked && !display->pending && !display->failed &&
-          info->scale_percentages.size() > 1 && active && state.desktop_available &&
-          !props.view_only_ && !other_controllers) {
-        const auto selection = props.display_windows_.Poll(std::chrono::steady_clock::now());
-        if (selection.current == id && selection.pending < 0) {
-          const int saved = remote_display_settings_.GetScale(props.device_preference_key_, *info);
-          if (state.BeginScale(*info, saved, now, /*restoring=*/true))
-            change = display->requested;
-        }
-      }
       enabled = state.desktop_available && !props.view_only_ && !display->pending;
       notice.Sync(*display, *info, now);
       failed = display->ShowFailure();
@@ -8053,7 +8100,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
       }
     } else {
       notice.Reset();
-      view.next_controller_resolution_poll = 0;
+      view.viewport = {};
       rebuild = view.resolution_language != -1;
       if (rebuild) {
         view.resolution_choices = {};
@@ -8062,7 +8109,6 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
       }
     }
   }
-  if (change) SendDisplayResolution(props, *change);
   if (notice.deadline) {
     if (view.window->get_has_frame() && props.received_display_ == id)
       notice.CheckFrame(now, props.remote_id_, view.renderer);

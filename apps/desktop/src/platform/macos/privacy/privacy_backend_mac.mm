@@ -594,16 +594,19 @@ void RetryMacPrivacyCoverDiscovery(uint64_t revision, const std::vector<uint32_t
 }
 std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged) {
   std::lock_guard lock(capture_mutex);
-  // Display-off privacy exposes only the isolated virtual desktop. Physical
-  // display streams can coexist with privacy once the main cover filter is ready.
-  if (capture_state.IsolatedTarget() ||
-      (privacy_engaged && (capture_state.excluded_windows.empty() ||
-                           capture_state.applied_revision != capture_state.revision)))
+  // The capture manager checks the slot during isolation. Cover privacy
+  // requires a settled exclusion filter for every independent stream.
+  if (privacy_engaged && !capture_state.display_off_target &&
+      (capture_state.excluded_windows.empty() ||
+       capture_state.applied_revision != capture_state.revision))
     return std::nullopt;
   return capture_state.revision;
 }
 uint64_t RequestMacViewportCapture(uint32_t follow_target, uint32_t expected_display) {
   std::lock_guard lock(capture_mutex);
+  // Both leases name the same isolated output after a guard-side swap.
+  if (capture_state.display_off_target && follow_target)
+    capture_state.display_off_target = follow_target;
   capture_state.follow_target = follow_target;
   capture_state.expected_display = expected_display;
   capture_state.requested_at = mach_absolute_time();

@@ -6,6 +6,8 @@
 
 #include "privacy_display_off.h"
 
+#import <AppKit/AppKit.h>
+
 #include <IOKit/IOKitLib.h>
 #include <IOKit/pwr_mgt/IOPM.h>
 #include <crt_externs.h>
@@ -56,7 +58,8 @@ bool GetEnabledDisplays(std::vector<MacPrivacyOutput>& displays,
   std::vector<CGDirectDisplayID> online;
   if (!OnlineDisplays(online)) return false;
   for (auto id : online) {
-    if (id == exclude || CGDisplayIsOnline(id) != 1) continue;
+    if (id == exclude || CGDisplayIsOnline(id) != 1 ||
+        (MacHeadlessDisplay::IsExtension(id) && !CGDisplayIsInMirrorSet(id))) continue;
     const bool asleep = CGDisplayIsAsleep(id) == 1;
     if (asleep || CGDisplayIsActive(id) == 1 || CGDisplayIsInMirrorSet(id) == 1)
       displays.push_back({id, CGDisplayIsBuiltin(id) == 1, asleep, CGDisplayBounds(id).origin});
@@ -92,8 +95,9 @@ void RemoveRestoredDisplays(std::vector<MacPrivacyOutput>& displays, bool check_
 }
 
 CGError SetDisplaysEnabled(const std::vector<MacPrivacyOutput>& displays,
-                           bool enabled, CGConfigureOption scope) {
-  if (displays.empty()) return kCGErrorSuccess;
+                           bool enabled, CGConfigureOption scope,
+                           CGDirectDisplayID promote = 0) {
+  if (displays.empty() && !promote) return kCGErrorSuccess;
   using SetEnabled = CGError (*)(CGDisplayConfigRef, CGDirectDisplayID, bool);
   static const auto set_enabled = reinterpret_cast<SetEnabled>(
       dlsym(RTLD_DEFAULT, "CGSConfigureDisplayEnabled"));
@@ -109,6 +113,21 @@ CGError SetDisplaysEnabled(const std::vector<MacPrivacyOutput>& displays,
     if (result != kCGErrorSuccess) {
       CGCancelDisplayConfiguration(config);
       return result;
+    }
+  }
+  if (promote) {
+    // Keep the extension to the right when WindowServer elects a new main
+    // display. Moving the new primary alone can leave both at the origin.
+    std::vector<CGDirectDisplayID> online;
+    if (!OnlineDisplays(online)) result = kCGErrorFailure;
+    for (auto id : online) {
+      if (result != kCGErrorSuccess) break;
+      if (!MacHeadlessDisplay::IsExtension(id) || CGDisplayIsActive(id) != 1) continue;
+      result = CGConfigureDisplayOrigin(config, id, int(CGDisplayBounds(promote).size.width), 0);
+    }
+    if (result != kCGErrorSuccess || CGConfigureDisplayOrigin(config, promote, 0, 0) != kCGErrorSuccess) {
+      CGCancelDisplayConfiguration(config);
+      return kCGErrorFailure;
     }
   }
   return CGCompleteDisplayConfiguration(config, scope);
@@ -139,28 +158,36 @@ void FinishDisplayRestore(std::vector<MacPrivacyOutput>& displays) {
     LOG_WARN("Could not confirm recovery of {} macOS privacy outputs", displays.size());
 }
 
-bool Isolated(CGDirectDisplayID target) {
+bool Isolated(CGDirectDisplayID target, bool replacing = false) {
   std::vector<CGDirectDisplayID> displays;
-  if (!target || !OnlineDisplays(displays) || CGDisplayIsActive(target) != 1 ||
-      CGDisplayIsInMirrorSet(target) != 0) return false;
+  if (!target || !OnlineDisplays(displays)) return false;
+  if (!replacing && (CGDisplayIsActive(target) != 1 || CGDisplayIsInMirrorSet(target) != 0))
+    return false;
   const auto session = CGSessionCopyCurrentDictionary();
   if (!session) return false;
   const bool on_console = CFDictionaryGetValue(session, kCGSessionOnConsoleKey) == kCFBooleanTrue;
   CFRelease(session);
   if (!on_console) return false;
   for (auto id : displays) {
-    if (id != target && (CGDisplayIsActive(id) || CGDisplayIsInMirrorSet(id))) return false;
+    if (!replacing && id == target) continue;
+    if (replacing && MacHeadlessDisplay::IsPrivacyDisplay(id) && !CGDisplayIsInMirrorSet(id)) continue;
+    if (CGDisplayIsInMirrorSet(id) ||
+        (CGDisplayIsActive(id) && !MacHeadlessDisplay::IsExtension(id))) return false;
   }
-  return true;
+  // WindowServer can briefly make the existing extension main. Every
+  // active output must still be one of our non-mirrored virtual displays.
+  return !replacing || std::any_of(displays.begin(), displays.end(), [](auto id) {
+    return CGDisplayIsActive(id) == 1 && MacHeadlessDisplay::IsPrivacyDisplay(id);
+  });
 }
 
-bool GuardConnected(int socket) {
+bool GuardConnected(int socket, bool awaiting_reply = false) {
   pollfd channel{socket, POLLIN, 0};
   int result;
   do {
     result = poll(&channel, 1, 0);
   } while (result < 0 && errno == EINTR);
-  return result == 0;
+  return result == 0 || (awaiting_reply && result == 1 && channel.revents == POLLIN);
 }
 
 // Either a normal socket close or the original owner's death ends privacy.
@@ -180,12 +207,14 @@ int WatchGuardOwner() {
   return events;
 }
 
-bool GuardReleased(int events, const timespec* timeout) {
+bool GuardReleased(int events, const timespec* timeout, bool* resize = nullptr) {
   struct kevent event{};
   int count;
   do {
     count = kevent(events, nullptr, 0, &event, 1, timeout);
   } while (count < 0 && errno == EINTR);
+  if (resize) *resize = count == 1 && event.filter == EVFILT_READ &&
+                        !(event.flags & (EV_EOF | EV_ERROR)) && event.data > 0;
   return count != 0;
 }
 
@@ -196,9 +225,69 @@ bool AwaitDisplay(int events, Clock::time_point deadline, Predicate ready) {
   while (!GuardReleased(events, &no_wait)) {
     if (ready()) return true;
     if (Clock::now() >= deadline) break;
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.025, false);
+    // CoreGraphics can keep the previous generation of display IDs until
+    // the application has consumed WindowServer's reconfiguration events.
+    @autoreleasepool {
+      NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                         untilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]
+                                            inMode:NSDefaultRunLoopMode dequeue:YES];
+      if (event) [NSApp sendEvent:event];
+    }
   }
   return false;
+}
+
+// The same process retains the original panel snapshot across mode-table
+// replacements. Only a verified virtual output can replace the live one.
+void ServeViewports(int events, CGDirectDisplayID& target, CFTypeRef& owned,
+                    Clock::time_point& release_after) {
+  while (write(kGuardSocket, &target, sizeof(target)) == sizeof(target)) {
+    bool resize = false;
+    GuardReleased(events, nullptr, &resize);
+    if (!resize) break;
+    MacViewportConfig config{};
+    if (recv(kGuardSocket, &config, sizeof(config), MSG_WAITALL) != sizeof(config)) break;
+    if (config.source != target || !ValidMacViewport(config.requested, config.scale) ||
+        !Isolated(target)) continue;
+    // A previous descriptor cannot be retired during registration.
+    if (!AwaitDisplay(events, release_after + std::chrono::milliseconds(50),
+                      [&] { return Clock::now() >= release_after; })) break;
+    CGDirectDisplayID next = 0;
+    auto candidate = CreateMacPrivacyVirtualDisplay(next, config);
+    if (!candidate) continue;
+    const auto ready_at = Clock::now() + std::chrono::milliseconds(2500);
+    const auto deadline = Clock::now() + std::chrono::seconds(4);
+    const auto select = [&] {
+      return SetMacViewportMode(next, config.requested, config.scale) ||
+             (config.scale == 2 && SetMacViewportMode(next, config.requested, 1));
+    };
+    const bool ready = AwaitDisplay(events, deadline, [&] {
+      return CGDisplayIsActive(next) == 1 && !CGDisplayIsInMirrorSet(next) && select();
+    });
+    if (ready && Isolated(target, true) &&
+        SetDisplaysEnabled({{target, false, false, {}}}, false, kCGConfigureForAppOnly, next) == kCGErrorSuccess) {
+      CFRelease(owned);
+      owned = candidate;
+      target = next;
+      release_after = ready_at;
+      // The new target is already verified. A failed mode selection after
+      // promotion must not release the isolation lease.
+      bool positioned = false;
+      AwaitDisplay(events, deadline, [&] {
+        if (!Isolated(target)) return false;
+        if (!positioned && CGMainDisplayID() != target) {
+          positioned = true;
+          SetDisplaysEnabled({}, false, kCGConfigureForAppOnly, target);
+          return false;
+        }
+        return CGMainDisplayID() == target && select();
+      });
+    } else {
+      std::this_thread::sleep_until(ready_at);
+      CFRelease(candidate);
+      AwaitDisplay(events, deadline, [&] { return Isolated(target); });
+    }
+  }
 }
 }  // namespace
 
@@ -211,8 +300,8 @@ int RunMacPrivacyDisplayGuard() {
     return 1;
   int no_sigpipe = 1;
   if (setsockopt(kGuardSocket, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe))) return 1;
-  // Only the initial descriptor crosses this socket. After that, a read
-  // event always means release, including during asynchronous startup.
+  // One descriptor per request. The owner waits for a target before
+  // sending another descriptor, so EOF still cancels asynchronous setup.
   MacViewportConfig config{};
   static_assert(std::is_trivially_copyable_v<MacViewportConfig>);
   if (recv(kGuardSocket, &config, sizeof(config), MSG_WAITALL) != sizeof(config)) return 1;
@@ -232,6 +321,9 @@ int RunMacPrivacyDisplayGuard() {
     close(events);
     return 1;
   }
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+  [NSApp finishLaunching];
   const auto deadline = Clock::now() + kSetupTimeout;
   CGDirectDisplayID target = 0;
   CFTypeRef owned_display = CreateMacPrivacyVirtualDisplay(target, config);
@@ -239,7 +331,7 @@ int RunMacPrivacyDisplayGuard() {
     close(events);
     return 1;
   }
-  const auto release_after = Clock::now() + std::chrono::milliseconds(2500);
+  auto release_after = Clock::now() + std::chrono::milliseconds(2500);
   std::vector<MacPrivacyOutput> displays;
   bool ready = AwaitDisplay(events, deadline, [&] {
     if (CGDisplayIsOnline(target) != 1) return false;
@@ -280,13 +372,12 @@ int RunMacPrivacyDisplayGuard() {
     const auto isolated = [&] {
       return Isolated(target) && (!selected_scale || CGMainDisplayID() == target);
     };
-    if (SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly) == kCGErrorSuccess &&
+    if (SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly, target) == kCGErrorSuccess &&
         AwaitDisplay(events, deadline, isolated) &&
         (!selected_scale || (SetMacViewportMode(target, config.requested, selected_scale) &&
                              isolated())) &&
-        !GuardReleased(events, &no_wait) &&
-        write(kGuardSocket, &target, sizeof(target)) == sizeof(target))
-      GuardReleased(events, nullptr);
+        !GuardReleased(events, &no_wait))
+      ServeViewports(events, target, owned_display, release_after);
     RestoreDisplays(displays);
   }
   // Match the headless manager's registration grace period. A fast resize
@@ -323,7 +414,9 @@ bool MacPrivacyDisplayOff::Start(std::string& error, const MacViewportConfig& co
     error = "Cannot prepare macOS display guard";
     return false;
   }
-  if (send(sockets[0], &config, sizeof(config), 0) != sizeof(config) ||
+  const int no_sigpipe = 1;
+  if (setsockopt(sockets[0], SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) ||
+      send(sockets[0], &config, sizeof(config), 0) != sizeof(config) ||
       fcntl(sockets[0], F_SETFD, FD_CLOEXEC) < 0 ||
       fcntl(sockets[1], F_SETFD, FD_CLOEXEC) < 0) {
     close(sockets[0]);
@@ -380,11 +473,21 @@ bool MacPrivacyDisplayOff::PollStart() {
   if (!guard_target_ || !GuardConnected(socket_)) return false;
   if (!Isolated(guard_target_)) return Clock::now() < start_deadline_;
   target_ = guard_target_;
+  resizing_ = false;
+  return true;
+}
+
+bool MacPrivacyDisplayOff::Resize(const MacViewportConfig& config) {
+  if (resizing_ || config.source != target_ || !ValidMacViewport(config.requested, config.scale) ||
+      !Healthy() || send(socket_, &config, sizeof(config), MSG_DONTWAIT) != sizeof(config)) return false;
+  resizing_ = true;
+  target_bytes_ = 0;
+  start_deadline_ = Clock::now() + kSetupTimeout;
   return true;
 }
 
 bool MacPrivacyDisplayOff::Healthy() const {
-  return running() && GuardConnected(socket_) && Isolated(target_);
+  return running() && GuardConnected(socket_, resizing_) && Isolated(target_, resizing_);
 }
 
 void MacPrivacyDisplayOff::Stop(bool wait) {
@@ -392,6 +495,7 @@ void MacPrivacyDisplayOff::Stop(bool wait) {
     shutdown(socket_, SHUT_RDWR);
     close(socket_);
     socket_ = -1;
+    resizing_ = false;
     target_ = 0;
     target_bytes_ = 0;
     stop_deadline_ = Clock::now() + std::chrono::seconds(6);
@@ -447,11 +551,16 @@ bool MacDisplayLease::Supported() {
 bool MacDisplayLease::Start(std::string& error, const MacViewportConfig* follow) {
   auto& shared = Shared();
   std::lock_guard lock(shared.mutex);
-  if (acquired_ || shared.privacy || (follow && shared.follow)) {
+  if (acquired_ || (follow ? shared.follow : shared.privacy)) {
     error = "Another display transition is already active";
     return false;
   }
-  if (!shared.follow) {
+  if (follow && shared.privacy) {
+    if (!shared.guard.Resize(*follow)) {
+      error = "The isolated desktop is not available for window matching";
+      return false;
+    }
+  } else if (!shared.follow) {
     if (!shared.guard.recovered()) shared.guard.Stop(false);
     if (!shared.guard.Start(error, follow ? *follow : MacViewportConfig{})) return false;
   }
@@ -469,10 +578,18 @@ bool MacDisplayLease::PollStart() {
   return true;
 }
 
+bool MacDisplayLease::Resize(const MacViewportConfig& config) {
+  auto& shared = Shared();
+  std::lock_guard lock(shared.mutex);
+  if (!acquired_ || !follow_ || !shared.guard.Resize(config)) return false;
+  target_ = 0;
+  return true;
+}
+
 bool MacDisplayLease::Healthy() const {
   auto& shared = Shared();
   std::lock_guard lock(shared.mutex);
-  return acquired_ && target_ && target_ == shared.guard.target() && shared.guard.Healthy();
+  return acquired_ && target_ && (!follow_ || target_ == shared.guard.target()) && shared.guard.Healthy();
 }
 
 void MacDisplayLease::Stop(bool wait) {
