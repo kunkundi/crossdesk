@@ -939,28 +939,23 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     };
     // A first click may activate a higher-integrity window. Avoid hit testing and
     // copying the display list on the ordinary mouse-move path.
-    const bool has_target = mouse.flag != MouseFlag::move &&
+    const bool motion = mouse.flag == MouseFlag::move;
+    const bool has_target = !motion &&
                             (mouse.relative ? GetPhysicalCursorPos(&target) != FALSE
                                             : map_position());
     std::string response;
-    bool attempted_user_input = false;
     const bool delivered = DispatchDesktopInput(
         [&] {
-          return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
-                                           local_service_available_.load(),
-                                           WindowsInputKind::mouse,
-                                           has_target ? &target : nullptr);
+          return SelectWindowsInputRoute(
+              windows_consent_ui_.load(), local_service_available_.load(),
+              motion ? WindowsInputKind::mouse_move
+                     : WindowsInputKind::mouse_button_or_wheel,
+              has_target ? &target : nullptr);
         },
         [&] {
-          attempted_user_input = true;
           SetLastError(ERROR_SUCCESS);
           const bool sent = devices_.SendMouseCommand(remote_action, display);
-          const DWORD error = GetLastError();
-          const bool blocked =
-              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE ||
-              error == ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
-          return DesktopInputResult{
-              sent, IsDesktopTransitionInputError(error) || blocked, blocked};
+          return LocalInputResult(sent, 1, GetLastError());
         },
         [&]() -> DesktopInputResult {
           int x = 0, y = 0;
@@ -993,16 +988,16 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
             LOG_INFO("Secure desktop pointer injection succeeded: stage='{}', desktop='{}'",
                      WindowsInputStage(), json.value("desktop", ""));
           }
+          if (sent) return {true};
           const std::string error =
               json.is_object() ? json.value("error", "") : "";
           // An older service explicitly rejected the new command before injection.
-          if (!attempted_user_input &&
-              ((mouse.relative && error == "unknown_command") ||
+          if (((mouse.relative && error == "unknown_command") ||
                (IsSideButton(mouse.flag) && error == "invalid_mouse_flag")) &&
               PreferUserDesktopInput(IsCurrentSessionUserDesktopActive(),
                                      windows_consent_ui_.load()))
-            return {devices_.SendMouseCommand(remote_action, display)};
-          return {sent, IsDesktopInputSetupPending(error)};
+            return {false, DesktopInputRetry::local};
+          return DesktopInputResult::ServiceFailure(error);
         });
     if (!delivered && !response.empty() && ShouldLogWindowsInputFailure()) {
       LOG_WARN(

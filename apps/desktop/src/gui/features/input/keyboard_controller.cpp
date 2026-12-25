@@ -823,19 +823,14 @@ bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
   if (owner_.is_server_mode_ || !owner_.WindowsInputStage().empty()) {
     return DispatchDesktopInput(
         [&] {
-          return ShouldTryUserDesktopInput(owner_.windows_consent_ui_.load(),
-                                           owner_.local_service_available_.load());
+          return SelectWindowsInputRoute(owner_.windows_consent_ui_.load(),
+                                         owner_.local_service_available_.load());
         },
         [&] {
           SetLastError(ERROR_SUCCESS);
           const bool sent = owner_.devices_.SendKeyboardCommand(
               key_code, is_down, scan_code, extended);
-          const DWORD error = GetLastError();
-          const bool blocked =
-              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE ||
-              error == ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
-          return DesktopInputResult{
-              sent, IsDesktopTransitionInputError(error) || blocked, blocked};
+          return LocalInputResult(sent, 1, GetLastError());
         },
         [&]() -> DesktopInputResult {
           const std::string response = SendCrossDeskSecureDesktopKeyInput(
@@ -844,9 +839,8 @@ bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
           if (!json.is_object() || !json.value("ok", false)) {
             const std::string error =
                 json.is_object() ? json.value("error", "") : "";
-            if (IsDesktopInputSetupPending(error)) {
-              return {false, true};
-            }
+            const auto failure = DesktopInputResult::ServiceFailure(error);
+            if (failure.retry == DesktopInputRetry::on_change) return failure;
             if (IsTransientSecureDesktopInputFailure(json, is_down)) {
               LOG_INFO(
                   "Secure desktop keyboard injection transient failure, "
@@ -854,15 +848,15 @@ bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
                   key_code, is_down, response);
               // The release was not injected. Keep it tracked so cleanup can
               // retry on the ordinary desktop after the transition.
-              return {false, false};
+              return {};
             }
 
             if (ShouldLogWindowsInputFailure())
               LOG_WARN("Windows service keyboard injection failed, stage={}, "
                        "is_down={}, response={}", owner_.WindowsInputStage(), is_down, response);
-            return {};
+            return failure;
           }
-          return {true, false};
+          return {true};
         });
   }
 #endif
@@ -1012,34 +1006,26 @@ InputOutcome KeyboardController::InjectRemoteText(const std::string& text) {
     owner_.privacy_.SuspendForDesktop();
   const bool injected = DispatchDesktopInput(
       [&] {
-        return ShouldTryUserDesktopInput(owner_.windows_consent_ui_.load(),
-                                         owner_.local_service_available_.load());
+        return SelectWindowsInputRoute(owner_.windows_consent_ui_.load(),
+                                       owner_.local_service_available_.load());
       },
       [&] {
         const UINT sent = SendWindowsTextInputs(
             inputs, [](INPUT* batch, UINT count) {
               return SendInputOnUserDesktop(batch, count);
             });
-        const DWORD error = GetLastError();
-        const bool blocked =
-            error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE ||
-              error == ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
-        // A text commit is a batch: only zero insertion permits a retry.
-        return DesktopInputResult{
-            sent == inputs.size(),
-            sent == 0 && (IsDesktopTransitionInputError(error) || blocked),
-            sent == 0 && blocked};
+        return LocalInputResult(sent, inputs.size(), GetLastError());
       },
       [&]() -> DesktopInputResult {
         const auto response = SendCrossDeskSecureDesktopTextInput(text, 1000);
         const auto json = nlohmann::json::parse(response, nullptr, false);
-        if (json.is_object() && json.value("ok", false)) return {true, false};
+        if (json.is_object() && json.value("ok", false)) return {true};
         const std::string error =
             json.is_object() ? json.value("error", "") : "invalid_response";
         // No text or raw reply in diagnostics; commits may be passwords.
         if (ShouldLogWindowsInputFailure())
           LOG_WARN("Secure desktop text injection failed: error={}", error);
-        return {false, IsDesktopInputSetupPending(error)};
+        return DesktopInputResult::ServiceFailure(error);
       });
   return injected ? InputOutcome::applied : InputOutcome::failed;
 #else
