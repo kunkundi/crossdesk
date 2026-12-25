@@ -73,7 +73,7 @@ bool CurrentMode(sd_bus_message* m, const std::string& output, DisplayResolution
             !ReadProperty(m, "is-current", "b", &active))
           return false;
         if (active) {
-          if (!state.mode.empty() || (size.width && size != DisplayResolution{width, height}))
+          if (!state.mode.empty() || (size.width && !(size == DisplayResolution{width, height})))
             return false;
           state.output = name;
           state.mode = id;
@@ -187,7 +187,7 @@ LinuxScaleControl QueryMutterScale(const std::string& output, DisplayResolutionI
   MonitorState state;
   if (!bus || !ReadState(bus.get(), output, info.current, state) ||
       state.steps.size() < 2 || state.steps.size() > kMaxDisplayScaleOptions ||
-      !state.steps.contains(state.Percent())) return {};
+      state.steps.find(state.Percent()) == state.steps.end()) return {};
   const auto identity = state.identity;
   if (stream) {
     if (!MatchesStream(state, stream)) return {};

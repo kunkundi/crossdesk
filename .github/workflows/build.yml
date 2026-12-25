@@ -389,7 +389,14 @@ jobs:
       - name: Build CrossDesk
         run: |
           if [[ "${{ steps.objects.outcome }}" == "success" ]]; then
-            XMAKE_ACTION_BUILD_CACHE=1 xmake b -vDy crossdesk
+            XMAKE_ACTION_BUILD_CACHE=1 xmake b -vDy crossdesk || {
+              status=$?
+              if [[ "$status" -ne 139 ]]; then
+                exit "$status"
+              fi
+              echo "::warning::Xmake crashed with SIGSEGV. Rebuilding once without the compiler cache or parallel jobs."
+              xmake b -r -j 1 -vy crossdesk
+            }
           else
             xmake b -vy crossdesk
           fi

@@ -2,11 +2,12 @@
 
 #include <systemd/sd-bus.h>
 
-#include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <locale>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string_view>
 
 #include "../headless/headless_session.h"
@@ -16,6 +17,8 @@ namespace crossdesk {
 namespace {
 using namespace randr;
 
+constexpr std::string_view kDpiPrefix = "Xft.dpi:";
+
 struct XftDpi {
   std::string resources;
   bool present = false;
@@ -24,6 +27,20 @@ struct XftDpi {
 
   std::string Line() const { return resources.substr(offset, length); }
 };
+
+std::optional<int> ParseDpiPercent(std::string_view text) {
+  const auto first = text.find_first_not_of(" \t");
+  const auto last = text.find_last_not_of(" \t\r\n");
+  if (first == text.npos || last == text.npos || text[first] == '+') return {};
+
+  // GCC 10 lacks floating-point from_chars. Xft uses a decimal point in every locale.
+  std::istringstream input{std::string(text.substr(first, last - first + 1))};
+  input.imbue(std::locale::classic());
+  double dpi = 0;
+  if (!(input >> std::noskipws >> dpi) || !input.eof() || !ValidDesktopScale(dpi / 96))
+    return {};
+  return int(std::lround(dpi * 100 / 96));
+}
 
 // Keep the rest of the user's resource database byte-for-byte intact, even
 // when another program edits unrelated settings during the remote session.
@@ -45,21 +62,14 @@ std::optional<XftDpi> ReadDpi(const RandrSession& session) {
   for (size_t pos = 0; pos < count;) {
     const auto end = dpi.resources.find('\n', pos);
     const auto next = end == std::string::npos ? count : end + 1;
-    auto line = std::string_view(dpi.resources).substr(pos, next - pos);
-    if (line.starts_with("Xft.dpi:")) {
+    const auto line = std::string_view(dpi.resources).substr(pos, next - pos);
+    if (line.substr(0, kDpiPrefix.size()) == kDpiPrefix) {
       if (dpi.length) return {};
+      const auto percent = ParseDpiPercent(line.substr(kDpiPrefix.size()));
+      if (!percent) return {};
       dpi.offset = pos;
       dpi.length = line.size();
-      line.remove_prefix(8);
-      const auto start = line.find_first_not_of(" \t");
-      if (start == line.npos) return {};
-      const auto end = line.data() + line.size();
-      double value = 0;
-      const auto [tail, error] = std::from_chars(line.data() + start, end, value);
-      if (error != std::errc{} || !ValidDesktopScale(value / 96) ||
-          std::string_view(tail, end - tail).find_first_not_of(" \t\r\n") != line.npos)
-        return {};
-      dpi.percent = int(std::lround(value * 100 / 96));
+      dpi.percent = *percent;
     }
     pos = next;
   }
@@ -87,7 +97,7 @@ bool SingleOutput(const RandrSession& session, RROutput id, std::string& name, s
 int DpiValue(int percent) { return (percent * 96 + 50) / 100; }
 
 std::string DpiLine(int percent) {
-  return "Xft.dpi:\t" + std::to_string(DpiValue(percent)) + "\n";
+  return std::string(kDpiPrefix) + "\t" + std::to_string(DpiValue(percent)) + "\n";
 }
 
 bool WriteDpi(RROutput output, const std::string& key, const std::string& expected,
