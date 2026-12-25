@@ -1695,6 +1695,8 @@ struct GuiApplication::StreamView {
     return Visible() || std::any_of(display_windows.begin(), display_windows.end(),
         [](const auto& entry) { return entry.second.frame->visible.load(); });
   }
+  bool creating_display = false;
+  uint64_t create_display_error_until = 0;
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
   struct PendingDetach {
     int slot = -1;
@@ -4234,6 +4236,33 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_tab_drag([this, &view](int tab, bool drop) {
     HandleDisplayTabDrag(view, -1, tab, drop);
+  });
+  stream->on_create_virtual_display([&view] {
+    auto& session = *view.session;
+    if (!session.peer_ || session.closing_ || session.view_only_ || !session.control_mouse_ ||
+        session.connection_status_ != MiniRtcConnectionConnected || view.window->get_modal_visible() ||
+        view.window->get_create_display_label().empty()) return;
+    RemoteAction action{};
+    action.type = ControlType::create_virtual_display;
+    const auto now = SDL_GetTicks();
+    {
+      std::lock_guard lock(session.remote_version_mutex_);
+      auto& request = session.virtual_display_;
+      if (!request.available || request.id || session.fixed_display_) return;
+      if (++session.next_virtual_display_request_ == 0) ++session.next_virtual_display_request_;
+      request.result.reset();
+      request.id = action.virtual_display_request = session.next_virtual_display_request_;
+      // Windows may need to wait for the host to approve driver installation.
+      request.deadline = now + (session.remote_platform_ == HostPlatform::Windows ? 150000 : 20000);
+    }
+    view.create_display_error_until = 0;
+    const auto message = action.to_json();
+    if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                                     session.control_data_label_.c_str()) != 0) {
+      std::lock_guard lock(session.remote_version_mutex_);
+      if (session.virtual_display_.id == action.virtual_display_request)
+        session.virtual_display_.result = -1;
+    }
   });
   stream->on_switch_display([this, &view](int tab) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
@@ -7780,6 +7809,9 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   std::vector<DisplayInfo> display_info;
   std::optional<int> fixed_display;
   bool linux_host = false;
+  const auto now = SDL_GetTicks();
+  bool can_create = false;
+  int created_slot = -1;
   {
     std::lock_guard lock(props->remote_version_mutex_);
     const char* reason = props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。";
@@ -7788,7 +7820,30 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     display_info = props->display_info_list_;
     fixed_display = props->fixed_display_;
     linux_host = props->remote_platform_ == HostPlatform::Linux;
+    auto& request = props->virtual_display_;
+    // Wait for both the matching reply and the published, usable output.
+    const int slot = request.result.value_or(-1);
+    const bool ready = slot >= 0 && size_t(slot) < display_info.size() &&
+        display_info[slot].name == kCrossDeskVirtualDisplayName &&
+        display_info[slot].width > 0 && display_info[slot].height > 0;
+    if (request.id && (ready || (request.result && slot < 0) || now >= request.deadline)) {
+      if (ready) created_slot = slot;
+      else view.create_display_error_until = now + 4500;
+      request.id = 0;
+      request.result.reset();
+    }
+    view.creating_display = request.id != 0;
+    can_create = request.available && !view.creating_display && !fixed_display;
   }
+  if (!connected) view.create_display_error_until = 0;
+  const bool interactive = connected && !props->closing_ && props->control_mouse_ && !props->view_only_ &&
+      !view.detach_after_switch && view.pending_dock < 0 && !stream->get_modal_visible();
+  if (created_slot >= 0 && interactive) SwitchStreamDisplay(view, created_slot);
+  const auto create_label = can_create && interactive && !display_info.empty() && !stream->get_privacy_active()
+      ? UiText(localization::Literal("创建虚拟屏", localization_language_index_)) : slint::SharedString{};
+  stream->set_create_display_error(now < view.create_display_error_until
+      ? UiText(localization::Literal("无法创建虚拟屏，请稍后重试。", localization_language_index_))
+      : slint::SharedString{});
   const bool can_drag = connected && !props->closing_ && props->display_windows_supported_ &&
       !view.detach_after_switch && view.pending_dock < 0 && CanDragDisplayTabs(stream->window());
   stream->set_tab_drag_enabled(can_drag);
@@ -7833,6 +7888,11 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
 #if defined(__APPLE__)
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
   const bool native_tabs = metal && metal->IsAttached();
+  if (native_tabs && (!stream->get_native_display_tabs() || stream->get_create_display_label() != create_label)) {
+    metal->SetCreateDisplayButton(std::string(create_label), [weak = slint::ComponentWeakHandle(stream)] {
+      if (auto window = weak.lock()) (*window)->invoke_create_virtual_display();
+    });
+  }
   const auto& strings = stream->global<ui::StreamStrings>();
   const auto open_label = strings.get_open_display_window();
   const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_tooltip();
@@ -7864,6 +7924,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   stream->set_native_display_hint_label(hover.label_index);
   stream->set_native_display_tabs(native_tabs);
 #endif
+  stream->set_create_display_label(create_label);
   ui::UpdateModelRows(*view.display_model, std::move(displays));
   ui::UpdateModelRows(*view.display_tab_model, std::move(tab_labels));
   stream->set_selected_display(selected);
@@ -8040,7 +8101,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
     view.window->set_remote_scale_index(current == options.end() ? 0 : int(current - options.begin()));
   }
   view.window->set_remote_resolution_enabled(enabled);
-  view.window->set_resizing_text(UiText(notice.request_id
+  view.window->set_resizing_text(UiText(view.creating_display
+      ? localization::Literal("正在创建虚拟屏…", localization_language_index_) : notice.request_id
       ? localization::screen_size_adjusting[localization_language_index_] : ""));
   view.window->set_remote_resolution_feedback(UiText(
       failed ? localization::video_settings_failed[localization_language_index_] :

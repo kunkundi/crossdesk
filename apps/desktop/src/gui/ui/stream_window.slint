@@ -504,7 +504,9 @@ component DisplayTabs inherits Rectangle {
     private property <bool> moved-away;
     private property <length> press-x: 0px;
     private property <length> press-y: 0px;
-    private property <bool> fullscreen-hovered;
+    in property <string> create-display-label;
+    callback create-virtual-display();
+    private property <bool> action-hovered;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
@@ -559,11 +561,13 @@ component DisplayTabs inherits Rectangle {
     background: root.drop-target ? UiTheme.pick(#dbeafe, #24344d)
         : root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active)
         : root.multiple ? UiTheme.pick(#edf0f5, #1d1f24) : LinuxTitlebarStyle.background;
-    private property <length> fullscreen-space: root.show-fullscreen-button ? 28px : 0px;
-    preferred-width: strip.preferred-width + 12px + root.fullscreen-space;
+    private property <string> action-hint: root.show-fullscreen-button ? StreamStrings.fullscreen-window : root.create-display-label;
+    changed action-hint => { root.action-hovered = false; }
+    private property <length> action-space: root.show-fullscreen-button || root.create-display-label != "" ? 28px : 0px;
+    preferred-width: strip.preferred-width + 12px + root.action-space;
     scroll := ScrollView {
         x: 6px;
-        width: max(0px, parent.width - 12px - root.fullscreen-space);
+        width: max(0px, parent.width - 12px - root.action-space);
         height: parent.height;
         horizontal-scrollbar-policy: as-needed;
         vertical-scrollbar-policy: always-off;
@@ -690,36 +694,47 @@ component DisplayTabs inherits Rectangle {
             }
         }
     }
-    if root.show-fullscreen-button: Rectangle {
+    if root.action-space > 0px: Rectangle {
         x: scroll.x + min(strip.preferred-width, scroll.width) + 4px;
         y: (root.height - self.height) / 2;
         width: 24px; height: min(23px, root.height); border-radius: 5px;
         background: enter.has-hover ? (root.windows-titlebar && WindowsTitlebarTheme.high-contrast
             ? WindowsTitlebarTheme.highlight : root.caption-text.with-alpha(0.18)) : transparent;
         accessible-role: button;
-        accessible-label: StreamStrings.fullscreen-window;
-        accessible-action-default => { root.toggle-fullscreen(); }
-        Text {
+        accessible-label: root.action-hint;
+        accessible-action-default => { enter.clicked(); }
+        private property <color> glyph-color: enter.has-hover && root.high-contrast
+            ? WindowsTitlebarTheme.highlight-text : root.caption-text;
+        if !root.show-fullscreen-button: Path {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 14px; height: 14px;
+            viewbox-width: 14; viewbox-height: 14;
+            commands: "M 1 7 H 13 M 7 1 V 13";
+            stroke: parent.glyph-color; stroke-width: 1.6px;
+        }
+        if root.show-fullscreen-button: Text {
             text: FontAwesomeIcons.expand;
             font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 14px;
-            color: enter.has-hover && root.windows-titlebar && WindowsTitlebarTheme.high-contrast
-                ? WindowsTitlebarTheme.highlight-text : root.caption-text;
+            color: parent.glyph-color;
             horizontal-alignment: center; vertical-alignment: center;
         }
         enter := TouchArea {
             mouse-cursor: pointer;
             changed has-hover => {
-                root.fullscreen-hovered = self.has-hover;
+                root.action-hovered = self.has-hover;
                 if self.has-hover {
                     root.tooltip-x = self.absolute-position.x - root.absolute-position.x + self.width / 2;
                 }
             }
-            clicked => { root.toggle-fullscreen(); }
+            clicked => {
+                if root.show-fullscreen-button { root.toggle-fullscreen(); }
+                else { root.create-virtual-display(); }
+            }
         }
     }
-    if !root.drag-active && (root.fullscreen-hovered || (root.hovered-open >= 0 && root.hovered-open < root.labels.length)
+    if !root.drag-active && (root.action-hovered || (root.hovered-open >= 0 && root.hovered-open < root.labels.length)
         || (root.hovered-label >= 0 && root.hovered-label < root.labels.length)): HoverTooltip {
-        text: root.fullscreen-hovered ? StreamStrings.fullscreen-window
+        text: root.action-hovered ? root.action-hint
             : root.hovered-open >= 0 ? root.open-tooltip : root.full-names[root.hovered-label];
         available-width: root.window-width - 8px;
         x: clamp(root.absolute-position.x + root.tooltip-x - self.width / 2,
@@ -766,6 +781,8 @@ component StreamTitlebar inherits Rectangle {
     in property <[string]> display-full-names;
     in property <int> selected-display;
     in property <bool> display-windows-supported;
+    in property <string> create-display-label;
+    callback create-virtual-display();
     in property <bool> can-drag-tabs;
     in property <bool> tab-drop-target;
     in property <bool> tab-detach-preview;
@@ -872,6 +889,8 @@ component StreamTitlebar inherits Rectangle {
         selected: root.selected-display;
         can-open: root.display-windows-supported;
         can-drag: root.can-drag-tabs;
+        create-display-label: root.create-display-label;
+        create-virtual-display => { root.create-virtual-display(); }
         show-fullscreen-button: root.show-fullscreen-button;
         toggle-fullscreen => { root.toggle-fullscreen(); }
         open-tooltip: root.display-window-tooltip;
@@ -1382,6 +1401,7 @@ export component StreamWindow inherits Window {
     }
     private property <string> warning-text: root.disconnect-lock-pending && !root.disconnect-menu-open
         ? StreamStrings.requesting-lock
+        : root.create-display-error != "" ? root.create-display-error
         : root.drop-error != "" ? root.drop-error
         : root.video-warning != "" ? root.video-warning
         : root.input-warning != "" ? root.input-warning
@@ -1478,6 +1498,9 @@ export component StreamWindow inherits Window {
     in property <bool> file-transfer-visible: false;
     in property <[FileTransferEntry]> file-transfers;
 
+    in property <string> create-display-label;
+    in property <string> create-display-error;
+    callback create-virtual-display();
     callback switch-display(int);
     public function activate-display-tab(index: int, open-window: bool) {
         if root.modal-visible || index < 0 || index >= root.displays.length { return; }
@@ -2075,6 +2098,8 @@ export component StreamWindow inherits Window {
             display-full-names: root.display-full-names;
             selected-display: root.selected-display;
             display-windows-supported: root.display-windows-supported;
+            create-display-label: root.create-display-label;
+            create-virtual-display => { root.create-virtual-display(); }
             can-drag-tabs: root.tab-drag-enabled && root.display-windows-supported && !root.modal-visible;
             tab-drop-target: root.tab-drop-target;
             tab-detach-preview: root.tab-detach-preview;

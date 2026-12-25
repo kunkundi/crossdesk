@@ -150,6 +150,7 @@
 - (instancetype)initWithWindow:(NSWindow*)window;
 - (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab;
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated;
+- (void)setCreateDisplayLabel:(NSString*)label action:(std::function<void()>)create;
 - (void)addDetachedFullscreenButton:(NSString*)label;
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
@@ -208,6 +209,8 @@
   std::function<void(int, bool)> _activateDisplay;
   NSView* _titlebarBackground;
   NSButton* _detachedFullscreenButton;
+  NSButton* _createDisplayButton;
+  std::function<void()> _createDisplay;
   __weak NSWindow* _streamWindow;
 }
 
@@ -254,7 +257,12 @@
 }
 
 - (void)layoutDisplayTabs {
-  _displayTabs.frame = self.bounds;
+  NSRect tabs = self.bounds;
+  if (_createDisplayButton) {
+    tabs.size.width = std::max<CGFloat>(0, NSWidth(tabs) - 28);
+    _createDisplayButton.frame = NSMakeRect(NSMaxX(tabs), (NSHeight(tabs) - 24) / 2, 24, 24);
+  }
+  _displayTabs.frame = tabs;
   if (_displayGroups.count < 2) return;
   // AppKit can resize the accessory independently of the stream window.
   // A shorter document in this unflipped scroll view sits at the bottom.
@@ -272,7 +280,7 @@
 
 - (void)sizeTitleContent {
   const CGFloat width = _displayTabs
-      ? std::min(NSWidth(_displayTabs.documentView.frame), std::max<CGFloat>(140, NSWidth(_streamWindow.frame) - 140))
+      ? std::min(NSWidth(_displayTabs.documentView.frame) + (_createDisplayButton ? 28 : 0), std::max<CGFloat>(140, NSWidth(_streamWindow.frame) - 140))
       : 1;
   if (NSWidth(self.frame) != width) [self setFrameSize:NSMakeSize(width, NSHeight(self.frame))];
   [self layoutDisplayTabs];
@@ -299,6 +307,30 @@
 
 - (void)openDisplay:(NSButton*)button {
   if (button.enabled && _activateDisplay) _activateDisplay(static_cast<int>(button.tag), true);
+}
+
+- (void)createDisplay:(NSButton*)button {
+  if (_createDisplay) _createDisplay();
+}
+
+- (void)setCreateDisplayLabel:(NSString*)label action:(std::function<void()>)create {
+  [_createDisplayButton removeFromSuperview];
+  _createDisplayButton = nil;
+  _createDisplay = std::move(create);
+  if (label.length) {
+    NSButton* button = [NSButton buttonWithTitle:@"+" target:self action:@selector(createDisplay:)];
+    button.bordered = NO;
+    button.toolTip = label;
+    button.accessibilityLabel = label;
+    button.font = [NSFont systemFontOfSize:18 weight:NSFontWeightMedium];
+    if (@available(macOS 11.0, *)) {
+      button.image = [NSImage imageWithSystemSymbolName:@"plus" accessibilityDescription:label];
+      button.imagePosition = NSImageOnly;
+    }
+    _createDisplayButton = button;
+    [self addSubview:button];
+  }
+  [self sizeTitleContent];
 }
 
 - (void)addDetachedFullscreenButton:(NSString*)label {
@@ -329,7 +361,7 @@
   NSView* hit = [self hitTest:[self.superview convertPoint:point fromView:nil]];
   if (![hit isKindOfClass:NSButton.class]) return nil;
   NSButton* button = (NSButton*)hit;
-  if (button.target != self) return nil;
+  if (button.target != self || button == _createDisplayButton) return nil;
   *screen = [window convertPointToScreen:point];
   return [NSWindow windowNumberAtPoint:*screen belowWindowWithWindowNumber:0] == window.windowNumber ? button : nil;
 }
@@ -1717,6 +1749,11 @@ void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& label
   auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
   [title setDisplays:labels fullNames:full_names selected:selected canOpen:can_open openLabel:open_label
             openHelp:open_help activate:std::move(activate) pointer:std::move(pointer)];
+}
+
+void MacMetalVideoRenderer::SetCreateDisplayButton(const std::string& label, std::function<void()> create) {
+  auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
+  [title setCreateDisplayLabel:[NSString stringWithUTF8String:label.c_str()] action:std::move(create)];
 }
 
 void MacMetalVideoRenderer::SetSelectedDisplayTab(int selected) {
