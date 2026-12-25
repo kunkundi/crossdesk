@@ -879,6 +879,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
                 "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
                 "apps/desktop/src/platform/linux/gui/wayland_activation.cpp",
+                "apps/desktop/src/platform/linux/gui/wayland_restore_shortcut.cpp",
                 "apps/desktop/src/platform/linux/input/wayland_keyboard_state.cpp",
                 "apps/desktop/src/platform/linux/gui/cuda_graphics.cpp",
                 "apps/desktop/src/platform/common/gui/opengl_video_renderer.cpp",

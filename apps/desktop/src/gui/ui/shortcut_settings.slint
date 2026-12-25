@@ -1,0 +1,98 @@
+import { GalleryStrings } from "device_strings.slint";
+import { ToggleSwitch } from "common.slint";
+import { SettingsGroup, SettingsRow, SettingsButton } from "settings_controls.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export struct ShortcutBinding {
+    text: string,
+    active: bool,
+}
+
+component ShortcutRow inherits SettingsRow {
+    in property <ShortcutBinding> binding;
+    in property <bool> recording;
+    callback edit();
+    callback toggle();
+    enabled: root.recording || root.binding.active || root.binding.text == "";
+    label-reserve: editor.width + toggle-button.width + 44px;
+    editor := SettingsButton {
+        x: toggle-button.x - self.width - 10px; y: 4px;
+        width: min(parent.width * 0.53, max(142px, self.label-width)); height: 28px;
+        text-size: 11px;
+        text: root.recording ? GalleryStrings.texts[361]
+            : root.binding.text == "" ? GalleryStrings.texts[364] : root.binding.text;
+        quiet: !root.enabled;
+        primary: root.recording;
+        accessible-label: root.label + " " + self.text;
+        clicked => { root.edit(); }
+    }
+    toggle-button := ToggleSwitch {
+        x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2;
+        checked: root.binding.active;
+        toggle-on-click: false;
+        accessible-role: switch;
+        accessible-label: root.label;
+        accessible-checked: self.checked;
+        accessible-action-default => { root.toggle(); }
+        clicked => { root.toggle(); }
+    }
+}
+
+export component ShortcutSettings inherits ScrollView {
+    in property <[ShortcutBinding]> bindings;
+    in property <int> recording: -1;
+    in property <length> gutter;
+    in property <string> session-title;
+    callback edit(int);
+    callback toggle(int);
+    content-width: self.visible-width;
+    content-height: content.preferred-height;
+    horizontal-scrollbar-policy: always-off;
+    vertical-scrollbar-policy: as-needed;
+    content := VerticalLayout {
+        width: root.content-width; height: root.content-height;
+        padding: 0px; padding-right: root.gutter; padding-bottom: 2px; spacing: 5px;
+        SettingsGroup {
+            title: root.session-title; rows: root.bindings.length > 5 ? 5 : 4;
+            ShortcutRow {
+                label: GalleryStrings.texts[185]; binding: root.bindings[0];
+                recording: root.recording == 0;
+                edit => { root.edit(0); }
+                toggle => { root.toggle(0); }
+            }
+            if root.bindings.length > 5: ShortcutRow {
+                label: GalleryStrings.texts[367]; binding: root.bindings[5];
+                recording: root.recording == 5;
+                edit => { root.edit(5); }
+                toggle => { root.toggle(5); }
+            }
+            ShortcutRow {
+                label: GalleryStrings.texts[359]; binding: root.bindings[1];
+                recording: root.recording == 1;
+                edit => { root.edit(1); }
+                toggle => { root.toggle(1); }
+            }
+            ShortcutRow {
+                label: GalleryStrings.texts[365]; binding: root.bindings[3];
+                recording: root.recording == 3;
+                edit => { root.edit(3); }
+                toggle => { root.toggle(3); }
+            }
+            ShortcutRow {
+                label: GalleryStrings.texts[366]; binding: root.bindings[4]; divider: false;
+                recording: root.recording == 4;
+                edit => { root.edit(4); }
+                toggle => { root.toggle(4); }
+            }
+        }
+        SettingsGroup {
+            title: GalleryStrings.texts[54];
+            ShortcutRow {
+                label: GalleryStrings.texts[177]; binding: root.bindings[2]; divider: false;
+                recording: root.recording == 2;
+                edit => { root.edit(2); }
+                toggle => { root.toggle(2); }
+            }
+        }
+    }
+}

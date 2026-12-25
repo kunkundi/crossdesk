@@ -931,6 +931,16 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"启用开机自启且服务运行时，登录 Windows 前也可操作。", {"启用开机自启且服务运行时，登录 Windows 前也可操作。", "With autostart on and the service running, this also works before Windows sign-in.", "При включённом автозапуске и работающей службе функция доступна до входа в Windows.", "啟用開機自動啟動且服務執行時，登入 Windows 前也可操作。", "自動起動が有効でサービスが実行中なら、Windows へのサインイン前も操作できます。", "자동 시작이 켜져 있고 서비스가 실행 중이면 Windows 로그인 전에도 사용할 수 있습니다.", "Bei aktiviertem Autostart und laufendem Dienst auch vor der Windows-Anmeldung verfügbar.", "Si le démarrage automatique est activé et le service en cours d’exécution, cette fonction est disponible avant la connexion à Windows.", "Con el inicio automático activado y el servicio en ejecución, también funciona antes de iniciar sesión en Windows.", "Com o início automático ativado e o serviço em execução, também funciona antes do login no Windows.", "Otomatik başlatma açıkken ve hizmet çalışırken Windows oturumu açılmadan önce de kullanılabilir.", "כשהפעלה אוטומטית פעילה והשירות פועל, התכונה זמינה גם לפני הכניסה ל-Windows.", "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows.", "إذا كان التشغيل عند بدء النظام مفعّلًا والخدمة تعمل، يمكن التحكم أيضًا قبل تسجيل الدخول إلى Windows."}},
   {"跟随控制窗口", {"跟随控制窗口", "Match window", "По размеру окна", "跟隨控制視窗", "ウインドウに合わせる", "창 크기에 맞춤", "An Fenster anpassen", "Adapter à la fenêtre", "Ajustar a la ventana", "Ajustar à janela", "Pencereye sığdır", "התאמה לחלון", "Khớp cửa sổ", "مطابقة النافذة"}},
   {"请输入连接密码", {"请输入连接密码", "Enter the connection password", "Введите пароль подключения", "請輸入連線密碼", "接続パスワードを入力してください", "연결 비밀번호를 입력하세요", "Verbindungspasswort eingeben", "Saisissez le mot de passe de connexion", "Introduce la contraseña de conexión", "Digite a senha de conexão", "Bağlantı parolasını girin", "יש להזין את סיסמת החיבור", "Nhập mật khẩu kết nối", "أدخل كلمة مرور الاتصال"}},
+  {"快捷键", {"快捷键", "Shortcuts", "Сочетания клавиш", "快速鍵", "ショートカット", "단축키", "Tastenkürzel", "Raccourcis", "Atajos", "Atalhos", "Kısayollar", "קיצורי מקשים", "Phím tắt", "الاختصارات"}},
+  {"按下新快捷键", {"按下新快捷键", "Press new shortcut", "Нажмите сочетание", "按下新快捷鍵", "新しいキーを押す", "새 단축키 누르기", "Tasten drücken", "Appuyez sur les touches", "Pulsa el atajo", "Pressione o atalho", "Kısayola basın", "הקלידו קיצור חדש", "Nhấn phím tắt mới", "اضغط الاختصار الجديد"}},
+  {"请使用组合键或 F1–F12。", {"请使用组合键或 F1–F12。", "Use a key combination or F1–F12.", "Используйте сочетание клавиш или F1–F12.", "請使用組合鍵或 F1–F12。", "キーの組み合わせまたは F1～F12 を使用してください。", "키 조합 또는 F1–F12를 사용하세요.", "Tastenkombination oder F1–F12 verwenden.", "Utilisez une combinaison de touches ou F1–F12.", "Usa una combinación de teclas o F1–F12.", "Use uma combinação de teclas ou F1–F12.", "Tuş birleşimi veya F1–F12 kullanın.", "השתמשו בצירוף מקשים או ב־F1–F12.", "Dùng tổ hợp phím hoặc F1–F12.", "استخدم مجموعة مفاتيح أو F1–F12."}},
+  {"已有相同组合的快捷键", {"已有相同组合的快捷键", "This combination already exists", "Такое сочетание уже существует", "已有相同組合的快捷鍵", "この組み合わせは登録済みです", "이미 등록된 키 조합입니다", "Diese Kombination ist bereits vorhanden", "Cette combinaison existe déjà", "Esta combinación ya existe", "Esta combinação já existe", "Bu tuş birleşimi için zaten bir kısayol var", "הצירוף הזה כבר קיים", "Tổ hợp phím này đã có", "هذا الاختصار موجود مسبقًا"}},
+  {"未设置", {"未设置", "Not set", "Не задано", "未設定", "未設定", "미설정", "Nicht festgelegt", "Non défini", "Sin asignar", "Não definido", "Ayarlanmadı", "לא הוגדר", "Chưa đặt", "غير معيّن"}},
+  {"切换窗口可退出游戏模式", {"切换窗口可退出游戏模式", "Switch windows to exit game mode", "Смените окно для выхода из игрового режима", "切換視窗可退出遊戲模式", "ウィンドウを切り替えるとゲームモードを終了します", "창을 전환하여 게임 모드 종료", "Zum Beenden des Spielmodus das Fenster wechseln", "Changez de fenêtre pour quitter le mode jeu", "Cambia de ventana para salir del modo de juego", "Alterne a janela para sair do modo de jogo", "Oyun modundan çıkmak için pencere değiştirin", "עברו לחלון אחר כדי לצאת ממצב משחק", "Chuyển cửa sổ để thoát chế độ trò chơi", "بدّل النافذة للخروج من وضع اللعب"}},
+  {"上一个显示器标签", {"上一个显示器标签", "Previous display tab", "Предыдущая вкладка", "上一個顯示器標籤", "前のディスプレイタブ", "이전 디스플레이 탭", "Vorheriger Bildschirmtab", "Onglet d’écran précédent", "Pestaña de pantalla anterior", "Aba de tela anterior", "Önceki ekran sekmesi", "כרטיסיית התצוגה הקודמת", "Thẻ màn hình trước", "علامة تبويب الشاشة السابقة"}},
+  {"下一个显示器标签", {"下一个显示器标签", "Next display tab", "Следующая вкладка", "下一個顯示器標籤", "次のディスプレイタブ", "다음 디스플레이 탭", "Nächster Bildschirmtab", "Onglet d’écran suivant", "Pestaña de pantalla siguiente", "Próxima aba de tela", "Sonraki ekran sekmesi", "כרטיסיית התצוגה הבאה", "Thẻ màn hình tiếp theo", "علامة تبويب الشاشة التالية"}},
+  {"隐藏或恢复窗口", {"隐藏或恢复窗口", "Hide or restore window", "Скрыть или вернуть окно", "隱藏或還原視窗", "ウィンドウを隠す／戻す", "창 숨기기 또는 복원", "Fenster aus-/einblenden", "Masquer ou rétablir", "Ocultar o restaurar", "Ocultar ou restaurar", "Pencereyi gizle / geri aç", "הסתרה או שחזור של החלון", "Ẩn hoặc khôi phục cửa sổ", "إخفاء النافذة أو استعادتها"}},
+  {"无法注册窗口恢复快捷键，请在设置中更换组合键。", {"无法注册窗口恢复快捷键，请在设置中更换组合键。", "Cannot register the restore shortcut. Choose another shortcut in Settings.", "Не удалось назначить сочетание для восстановления окна. Измените его в настройках.", "無法註冊視窗還原快捷鍵，請在設定中更換組合鍵。", "ウィンドウを戻すショートカットを登録できません。設定で別のキーを選んでください。", "창 복원 단축키를 등록할 수 없습니다. 설정에서 다른 키를 선택하세요.", "Tastenkürzel zum Wiederherstellen nicht verfügbar. Bitte in den Einstellungen ändern.", "Impossible d’enregistrer le raccourci de restauration. Choisissez-en un autre dans les paramètres.", "No se puede registrar el atajo para restaurar la ventana. Elige otro en Ajustes.", "Não foi possível registrar o atalho para restaurar a janela. Escolha outro nas configurações.", "Pencereyi geri yükleme kısayolu kaydedilemedi. Ayarlar’dan başka bir kısayol seçin.", "לא ניתן לרשום את קיצור הדרך לשחזור החלון. בחרו קיצור אחר בהגדרות.", "Không thể đăng ký phím tắt khôi phục cửa sổ. Hãy chọn tổ hợp khác trong Cài đặt.", "تعذّر تسجيل اختصار استعادة النافذة. اختر اختصارًا آخر في الإعدادات."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1730,6 +1740,16 @@ inline constexpr const char* kSlintLiterals[] = {
   "正在等待",
   "启用开机自启且服务运行时，登录 Windows 前也可操作。",
   "请输入连接密码",
+  "快捷键",
+  "退出游戏模式",
+  "恢复默认",
+  "按下新快捷键",
+  "请使用组合键或 F1–F12。",
+  "已有相同组合的快捷键",
+  "未设置",
+  "上一个显示器标签",
+  "下一个显示器标签",
+  "隐藏或恢复窗口",
 };
 }  // namespace detail
 

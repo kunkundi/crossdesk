@@ -18,6 +18,7 @@ import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint"
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
 import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
+import { ShortcutBinding, ShortcutSettings } from "shortcut_settings.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -652,6 +653,7 @@ export component MainWindow inherits Window {
     public function reset-gallery-transient() { gallery.reset-transient(); root.menu-open = false; root.gallery-network-open = false; }
     in property <bool> custom-titlebar: false;
     in property <bool> window-active: true;
+    changed window-active => { if !root.window-active { root.stop-recording(); } }
     private property <length> titlebar-height:
         root.custom-titlebar && !root.gallery-fullscreen ? LinuxTitlebarStyle.height : 0px;
     // The native client can be smaller than the layout. Software rendering
@@ -1221,6 +1223,16 @@ export component MainWindow inherits Window {
     private property <bool> menu-open: false;
     in-out property <bool> settings-open: false;
     in-out property <int> settings-tab: 0;
+    in property <[ShortcutBinding]> shortcut-bindings;
+    callback record-shortcut(int, string, bool, bool, bool, bool) -> int;
+    callback toggle-shortcut(int) -> int;
+    callback reset-shortcuts();
+    private property <int> recording-shortcut: -1;
+    private property <int> shortcut-error: 0;
+    function stop-recording() {
+        root.recording-shortcut = -1;
+        root.shortcut-error = 0;
+    }
     private property <length> settings-scroll-y: 0px;
     private property <string> settings-toggle-hint;
     function update-toggle-hint(hint: string, visible: bool, px: length, py: length) {
@@ -1234,7 +1246,7 @@ export component MainWindow inherits Window {
     private property <bool> settings-toggle-hint-visible: false;
     private property <length> settings-toggle-hint-x: 0px;
     private property <length> settings-toggle-hint-y: 0px;
-    changed settings-tab => { root.settings-toggle-hint-visible = false; }
+    changed settings-tab => { root.stop-recording(); root.settings-toggle-hint-visible = false; }
     changed settings-scroll-y => { root.settings-toggle-hint-visible = false; }
     in-out property <bool> self-host-settings-open: false;
     changed self-host-settings-open => {
@@ -1421,6 +1433,7 @@ export component MainWindow inherits Window {
     changed connection-dialog-open => { if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
+        root.stop-recording();
         root.clear-proxy-check();
         root.settings-toggle-hint-visible = false;
         if root.settings-open {
@@ -1523,6 +1536,7 @@ export component MainWindow inherits Window {
 
         focus-sink := FocusScope {
             x: 0px; y: 0px; width: 0px; height: 0px;
+            focus-lost => { root.stop-recording(); }
             key-pressed(event) => {
                 if root.feedback-open {
                     if event.text == Key.Escape { root.feedback-open = false; }
@@ -1562,6 +1576,14 @@ export component MainWindow inherits Window {
                     return accept;
                 }
                 if root.settings-open && !root.self-host-settings-open && !root.trusted-devices-open {
+                    if root.recording-shortcut >= 0 {
+                        if event.repeat { return accept; }
+                        let result = root.record-shortcut(root.recording-shortcut, event.text,
+                            event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+                        if result == 0 { root.stop-recording(); }
+                        else if result > 0 { root.shortcut-error = result; }
+                        return accept;
+                    }
                     if event.text == Key.Escape { root.cancel-settings(); root.settings-open = false; }
                     return accept;
                 }
@@ -3747,7 +3769,7 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Both tabs share one draft and the same save/cancel actions.
+    // All tabs share one draft and the same save/cancel actions.
     if root.settings-open: Rectangle {
         background: UiTheme.scrim(#15223850);
         z: 45;
@@ -3776,26 +3798,30 @@ export component MainWindow inherits Window {
                 background: WorkbenchStyle.field-surface; border-radius: UiRadius.control;
                 border-width: 1px; border-color: WorkbenchStyle.accent;
                 outline-color: UiSurface.edge;
+                // Keep the original General and DeskHub page IDs and their left/right positions.
+                private property <int> selected-index: root.settings-tab == 1 ? 2 : root.settings-tab == 2 ? 1 : 0;
                 Rectangle {
-                    x: root.settings-tab == 1 ? parent.width / 2 + 1px : 2px;
-                    y: 2px; width: (parent.width - 6px) / 2; height: parent.height - 4px;
+                    x: 2px + parent.selected-index * (self.width + 2px);
+                    y: 2px; width: (parent.width - 8px) / 3; height: parent.height - 4px;
                     background: ButtonStyle.selected; border-radius: UiRadius.control;
                     animate x { duration: 180ms; easing: ease-in-out; }
                 }
-                for label[index] in [GalleryStrings.texts[113], GalleryStrings.texts[54]]: Rectangle {
-                    x: index == 1 ? parent.width / 2 + 1px : 2px;
-                    y: 2px; width: (parent.width - 6px) / 2; height: parent.height - 4px;
-                    accessible-role: button; accessible-label: label;
+                for tab[index] in [{page: 0, label: GalleryStrings.texts[113]},
+                                   {page: 2, label: GalleryStrings.texts[358]},
+                                   {page: 1, label: GalleryStrings.texts[54]}]: Rectangle {
+                    x: 2px + index * (self.width + 2px);
+                    y: 2px; width: (parent.width - 8px) / 3; height: parent.height - 4px;
+                    accessible-role: button; accessible-label: tab.label;
                     accessible-action-default => { tab-touch.clicked(); }
                     Text {
-                        text: label; font-size: 12px; font-weight: 500;
-                        color: root.settings-tab == index ? white : WorkbenchStyle.muted-text;
+                        text: tab.label; overflow: elide; font-size: 12px; font-weight: 500;
+                        color: root.settings-tab == tab.page ? white : WorkbenchStyle.muted-text;
                         animate color { duration: 180ms; }
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                     tab-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.settings-tab = index; focus-sink.focus(); }
+                        clicked => { root.settings-tab = tab.page; focus-sink.focus(); }
                     }
                 }
             }
@@ -4192,11 +4218,37 @@ export component MainWindow inherits Window {
                 bandwidth-index <=> root.gallery-bandwidth-draft;
                 error: root.gallery-settings-error;
             }
+            if root.settings-tab == 2: ShortcutSettings {
+                x: settings-dialog.content-inset; y: 100px;
+                width: parent.width - 2 * settings-dialog.content-inset + settings-dialog.scrollbar-gutter;
+                height: max(0px, parent.height - self.y - 66px - settings-dialog.error-space);
+                gutter: settings-dialog.scrollbar-gutter;
+                session-title: UiStrings.remote-desktop;
+                bindings: root.shortcut-bindings;
+                recording: root.recording-shortcut;
+                edit(i) => {
+                    focus-sink.focus();
+                    root.shortcut-error = 0;
+                    root.recording-shortcut = root.recording-shortcut == i ? -1 : i;
+                }
+                toggle(i) => {
+                    focus-sink.focus();
+                    root.stop-recording();
+                    if root.shortcut-bindings[i].text == "" {
+                        root.recording-shortcut = i;
+                    } else {
+                        root.shortcut-error = root.toggle-shortcut(i);
+                    }
+                }
+            }
             settings-error := Text {
-                visible: root.settings-save-error != "" || root.host-proxy-save-pending;
+                visible: self.text != "";
                 x: settings-dialog.content-inset; y: parent.height - 68px - self.height;
                 width: parent.width - 2 * settings-dialog.content-inset; height: self.preferred-height;
-                text: root.host-proxy-save-pending ? UiStrings.proxy-host-pending : root.settings-save-error; font-size: 11px; color: UiTheme.error-text(#c53e3e); wrap: word-wrap;
+                text: root.host-proxy-save-pending ? UiStrings.proxy-host-pending
+                    : root.shortcut-error == 2 ? GalleryStrings.texts[363]
+                    : root.shortcut-error == 1 ? GalleryStrings.texts[362] : root.settings-save-error;
+                font-size: 11px; color: UiTheme.error-text(#c53e3e); wrap: word-wrap;
             }
             SurfaceSeparator {
                 x: settings-dialog.content-inset; y: parent.height - 64px;
@@ -4205,6 +4257,11 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 x: settings-dialog.content-inset; y: parent.height - 50px;
                 width: parent.width - 2 * settings-dialog.content-inset; height: 32px; spacing: 10px;
+                if root.settings-tab == 2: SettingsButton {
+                    width: min(130px, self.label-width);
+                    text: GalleryStrings.texts[360];
+                    clicked => { root.stop-recording(); root.reset-shortcuts(); focus-sink.focus(); }
+                }
                 Rectangle { horizontal-stretch: 1; }
                 SettingsButton {
                     width: max(80px, self.label-width); text: UiStrings.cancel;
@@ -4213,7 +4270,7 @@ export component MainWindow inherits Window {
                 SettingsButton {
                     width: max(92px, self.label-width); primary: true;
                     text: GalleryStrings.texts[34];
-                    enabled: !root.receive-folder-pending && !root.host-proxy-save-pending;
+                    enabled: root.recording-shortcut < 0 && !root.receive-folder-pending && !root.host-proxy-save-pending;
                     clicked => { if root.save-settings() { root.settings-open = false; root.self-host-settings-open = false; } }
                 }
             }

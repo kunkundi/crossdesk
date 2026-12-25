@@ -391,6 +391,28 @@ int ConfigCenter::Load(LoadMode mode) {
   }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true));
+  const auto shortcut = [&](shortcuts::Action action, const char* name) {
+    const long value = ini_->GetLongValue(section_, name, shortcuts::kDefaults[action]);
+    return value >= 0 && value <= 0x1fff && shortcuts::Valid(action, static_cast<int>(value))
+               ? static_cast<int>(value) : shortcuts::kDefaults[action];
+  };
+  local_shortcuts_.bindings = {
+      shortcut(shortcuts::Fullscreen, "shortcut_fullscreen"),
+      shortcut(shortcuts::ExitGame, "shortcut_exit_game"),
+      shortcut(shortcuts::ReleaseGallery, "shortcut_release_gallery"),
+      shortcut(shortcuts::PreviousTab, "shortcut_previous_tab"),
+      shortcut(shortcuts::NextTab, "shortcut_next_tab"),
+      shortcut(shortcuts::ToggleWindow, "shortcut_toggle_window")};
+  const long disabled = ini_->GetLongValue(section_, "shortcut_disabled_mask", 0);
+  local_shortcuts_.disabled = disabled > 0 ? disabled : 0;
+  // Preserve existing custom shortcuts if an older profile already uses the new default.
+  if (shortcuts::Conflict(LocalShortcuts())) {
+    local_shortcuts_.disabled.set(shortcuts::ToggleWindow);
+    if (shortcuts::Conflict(LocalShortcuts())) {
+      local_shortcuts_.bindings = shortcuts::kDefaults;
+      local_shortcuts_.disabled = disabled > 0 ? disabled : 0;
+    }
+  }
 #ifdef _WIN32
   global_keyboard_hook_.store(ini_->GetBoolValue(section_, "global_keyboard_hook", true));
 #endif
@@ -1347,6 +1369,24 @@ int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
     return -1;
   }
   swap_macos_ctrl_cmd_.store(enabled);
+  return 0;
+}
+
+int ConfigCenter::SetLocalShortcuts(const shortcuts::Settings& settings) {
+  if (local_shortcuts_ == settings) return 0;
+  const auto& values = settings.bindings;
+  for (int i = 0; i < shortcuts::Count; ++i)
+    if (!shortcuts::Valid(static_cast<shortcuts::Action>(i), values[i])) return -1;
+  if (shortcuts::Conflict(settings.Active()) ||
+      StoreValues({{"shortcut_fullscreen", std::to_string(values[shortcuts::Fullscreen])},
+                   {"shortcut_exit_game", std::to_string(values[shortcuts::ExitGame])},
+                   {"shortcut_release_gallery", std::to_string(values[shortcuts::ReleaseGallery])},
+                   {"shortcut_previous_tab", std::to_string(values[shortcuts::PreviousTab])},
+                   {"shortcut_next_tab", std::to_string(values[shortcuts::NextTab])},
+                   {"shortcut_toggle_window", std::to_string(values[shortcuts::ToggleWindow])},
+                   {"shortcut_disabled_mask", std::to_string(settings.disabled.to_ulong())}}) != 0)
+    return -1;
+  local_shortcuts_ = settings;
   return 0;
 }
 

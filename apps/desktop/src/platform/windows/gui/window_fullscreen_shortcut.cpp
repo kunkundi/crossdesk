@@ -16,7 +16,7 @@ WindowFullscreenShortcut::~WindowFullscreenShortcut() {
   }
 }
 
-bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request,
+bool WindowFullscreenShortcut::Start(std::function<bool(HWND, int)> request,
                                     std::function<void(const MSG&)> observe_release) {
   if (active_) return false;
   hook_ = SetWindowsHookExW(WH_GETMESSAGE, Filter, nullptr, GetCurrentThreadId());
@@ -62,13 +62,15 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
   if (IsKeyboardLock(key) && lock_key_ && lock_key_(message.hwnd, key, down, repeat)) return true;
   if (key == VK_CONTROL) key = (flags & KF_EXTENDED) ? VK_RCONTROL : VK_LCONTROL;
   if (key == VK_MENU) key = (flags & KF_EXTENDED) ? VK_RMENU : VK_LMENU;
-  if (target_ != message.hwnd || (key == 'F' && down && !repeat && shortcut_.InProgress())) {
+  if (target_ != message.hwnd || (down && !repeat && shortcut_.Owns(key, flags & KF_EXTENDED))) {
     // Focus may have moved to another process, taking the previous key-up.
     target_ = message.hwnd;
     shortcut_.Reset(held(VK_LCONTROL) && held(VK_RMENU));
   }
-  return shortcut_.Handle(key, down, repeat, message.time, held,
-                          [&] { return request_(message.hwnd); });
+  return shortcut_.HandlePress(key, down, repeat, message.time, flags & KF_EXTENDED, [&] {
+    return key > 0 && key <= shortcuts::kKeyMask && !IsKeyboardModifier(key) &&
+           request_(message.hwnd, key | shortcuts::HeldModifiers(held));
+  });
 }
 
 }  // namespace crossdesk

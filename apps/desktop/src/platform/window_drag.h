@@ -67,6 +67,7 @@ float StreamWindowVideoTransitionInset(void* view, float content_width, float co
 bool IsStreamWindowActive(void* slint_view);
 bool IsMacStreamKeyboardTarget(void* slint_view);
 bool IsMacCrossDeskKeyboardEvent();
+int MacWindowShortcut(int fallback);
 // Zero until the window first becomes key. Newer activations have larger values.
 std::uint64_t StreamWindowActivationOrder(void* slint_view);
 bool MacFileDragScreenPoint(void* slint_view, float x, float y, int& screen_x, int& screen_y);

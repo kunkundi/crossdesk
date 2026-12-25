@@ -55,6 +55,7 @@
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
 #include "features/input/stream_keyboard_focus.h"
+#include "features/input/stream_restore_shortcut.h"
 #include "drop_directory.h"
 #include "filesystem_utf8.h"
 #include "keyboard_layout_mode.h"
@@ -829,6 +830,22 @@ int SlintKeyToWindowsVk(const std::string& text) {
   }
 }
 
+int WindowShortcut(const std::string& text, bool control, bool alt, bool shift, bool meta) {
+  const int vk = SlintKeyToWindowsVk(text);
+  if (IsKeyboardModifier(vk)) return 0;
+#ifdef __APPLE__
+  // Slint calls Command "control" and the physical Control key "meta".
+  std::swap(control, meta);
+#endif
+  const int chord = vk <= 0 || vk > shortcuts::kKeyMask
+                        ? -1 : vk | shortcuts::Modifiers(control, alt, shift, meta);
+#ifdef __APPLE__
+  return MacWindowShortcut(chord);
+#else
+  return chord;
+#endif
+}
+
 struct WindowDragState {
   bool active = false;
   bool use_global_pointer = false;
@@ -1588,6 +1605,7 @@ struct GuiApplication::StreamView {
 #endif
   RelativeMouseMotion game_motion;
   bool game_exit_requested = false;
+  std::chrono::steady_clock::time_point restore_warning_until{};
   enum class SensitivityCapture { Ready, Active, Unavailable, Handoff, HandoffInside, WarpedEdge };
   SensitivityCapture sensitivity_capture = SensitivityCapture::Ready;
   std::optional<VideoEdge> sensitivity_exit_edge;
@@ -1890,6 +1908,20 @@ struct GuiApplication::SlintUi {
   std::shared_ptr<slint::VectorModel<ui::GalleryActionDevice>> gallery_selected_model =
       std::make_shared<slint::VectorModel<ui::GalleryActionDevice>>();
   int input_display = -1;  // Detached window owning input, or -1 for the main view.
+  int queued_tab_display = -1;
+  bool window_toggle_requested = false;
+  int view_only_toggle_key = 0;
+  struct HiddenStream {
+    std::weak_ptr<RemoteSession> session;
+    std::unique_ptr<StreamRestoreShortcut> shortcut;
+    int chord = 0;
+    std::chrono::steady_clock::time_point minimize_deadline{};
+    bool minimized = false;
+    bool restore_requested = false;
+#ifdef __APPLE__
+    std::chrono::steady_clock::time_point retry_at = std::chrono::steady_clock::time_point::max();
+#endif
+  } hidden_stream;
   int pointer_display = -1;  // Target of the last sent position, also used for forced button-up.
   int PointerDisplay(const RemoteSession& session) const {
     if (!session.display_input_supported_) return -1;
@@ -1909,6 +1941,17 @@ struct GuiApplication::SlintUi {
   slint::ComponentHandle<ui::MainWindow> main = ui::MainWindow::create();
   slint::ComponentHandle<ui::MainWindow> wall = ui::MainWindow::create();
   auto& Window(bool gallery) { return gallery ? wall : main; }
+  shortcuts::Settings shortcut_drafts[2];
+  void SetShortcutDraft(bool gallery, const shortcuts::Settings& settings) {
+    shortcut_drafts[gallery] = settings;
+    const auto active = settings.Active();
+    std::vector<ui::ShortcutBinding> rows;
+    for (int i = 0; i < shortcuts::kAvailableCount; ++i)
+      rows.push_back({UiText(shortcuts::Label(settings.bindings[i])), active[i] != 0});
+    Window(gallery)->set_shortcut_bindings(
+        std::make_shared<slint::VectorModel<ui::ShortcutBinding>>(rows));
+  }
+
   std::shared_ptr<slint::VectorModel<ui::ReleaseNoteBlock>>
       release_note_blocks_model =
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
@@ -2451,11 +2494,25 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_scale_supported(main_error != slint::SetRenderingNotifierError::Unsupported);
   ui_->wall->set_scale_supported(wall_error != slint::SetRenderingNotifierError::Unsupported);
   ApplyWindowThemes();
-  keyboard_.SetGameModeExitHandler([this] {
-    if (!focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty())
-      return false;
+  shortcuts::native_fullscreen = config_center_->LocalShortcuts()[shortcuts::Fullscreen];
+  keyboard_.SetLocalShortcutHandler([this](shortcuts::Action action) {
+    if (action == shortcuts::Fullscreen) {
+      if (!focus_on_stream_window_ || !ui_->gallery_control_id.empty()) return false;
+      devices_.RequestFullscreenToggle();
+      return true;
+    }
     auto* view = FindStreamView(controlled_remote_id_);
-    if (!view || !view->window->get_game_mode_enabled()) return false;
+    if (!view) return false;
+    if (action == shortcuts::ToggleWindow) {
+      if (!focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty() ||
+          view->window->get_local_input_active() || ui_->releasing_input) return false;
+      ui_->window_toggle_requested = true;
+      return true;
+    }
+    if (action == shortcuts::PreviousTab || action == shortcuts::NextTab)
+      return QueueDisplayTab(*view, action == shortcuts::NextTab ? 1 : -1);
+    if (action != shortcuts::ExitGame || !focus_on_stream_window_ || ui_->input_display >= 0 ||
+        !ui_->gallery_control_id.empty() || !view->window->get_game_mode_enabled()) return false;
     // SyncPointerShift can drain the keyboard in the middle of a button
     // press. Finish that input before releasing the captured mouse.
     view->game_exit_requested = true;
@@ -2548,11 +2605,14 @@ void GuiApplication::InitializeUi() {
         if (!repeat) keyboard_.SendKeyCommand(key, down);
         return true;
       });
-  if (!ui_->window_shortcut.Start([this](HWND target) {
+  if (!ui_->window_shortcut.Start([this](HWND target, int chord) {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
+        const auto bindings = config_center_->LocalShortcuts();
+        const bool toggle = chord == bindings[shortcuts::ToggleWindow];
+        if (!toggle && chord != bindings[shortcuts::Fullscreen]) return false;
         for (auto& [_, view] : ui_->streams) {
           if (view.Visible() && target == view.window->window().win32_hwnd())
-            return RequestWindowFullscreen(view);
+            return RequestWindowShortcut(view, toggle ? shortcuts::ToggleWindow : shortcuts::Fullscreen);
         }
         return false;
       }, [this](const MSG& release) { devices_.ObserveWindowKeyRelease(release); })) {
@@ -2825,6 +2885,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   }
 #endif
   auto& main = ui_->Window(gallery_window);
+  ui_->SetShortcutDraft(gallery_window, config_center_->LocalShortcutSettings());
   main->set_language_index(language_button_value_);
   main->set_theme_index(static_cast<int>(config_center_->GetThemePreference()));
   main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
@@ -2944,8 +3005,19 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_gallery_key([this](slint::SharedString text, bool pressed,
                              bool ctrl, bool alt, bool shift, bool meta) {
-    if (SyncGalleryInputFocus())
-      SendKeyInput(std::string(text), pressed, ctrl, alt, shift, meta);
+    if (pressed && !ui_->gallery_control_id.empty()) {
+      const int binding = config_center_->LocalShortcuts()[shortcuts::ReleaseGallery];
+      const int chord = WindowShortcut(std::string(text), ctrl, alt, shift, meta);
+      // Older clients accepted either Control or Meta for the default release.
+      const bool legacy = binding == shortcuts::kDefaults[shortcuts::ReleaseGallery] &&
+          (chord == (shortcuts::kCtrl | shortcuts::kShift | 0x1B) ||
+           chord == (shortcuts::kMeta | shortcuts::kShift | 0x1B));
+      if (binding && (binding == chord || legacy)) {
+        ReleaseControl();
+        return;
+      }
+    }
+    if (SyncGalleryInputFocus()) SendKeyInput(std::string(text), pressed, ctrl, alt, shift, meta);
   });
   main->on_open_gallery([this] { ShowGalleryWindow(); });
   main->on_connection_mode_changed([this, main](bool lan_mode) {
@@ -3448,6 +3520,32 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), user.c_str(), password.c_str()};
       return MiniRtcCheckNetworkProxy(&proxy, host.c_str(), port);
     });
+  });
+  main->on_reset_shortcuts([this, gallery_window] {
+    ui_->SetShortcutDraft(gallery_window, {});
+  });
+  main->on_toggle_shortcut([this, gallery_window](int index) {
+    if (index < 0 || index >= shortcuts::Count) return 1;
+    auto draft = ui_->shortcut_drafts[gallery_window];
+    draft.disabled.flip(index);
+    if (shortcuts::Conflict(draft.Active())) return 2;
+    ui_->SetShortcutDraft(gallery_window, draft);
+    return 0;
+  });
+  main->on_record_shortcut([this, gallery_window](int index, slint::SharedString text,
+                                                  bool ctrl, bool alt, bool shift, bool meta) {
+    if (index < 0 || index >= shortcuts::Count) return 1;
+    const auto chord = WindowShortcut(std::string(text), ctrl, alt, shift, meta);
+    if (!chord) return -1;  // Modifier only, keep recording.
+    if (chord == 0x1B) return 0;  // Escape cancels this edit.
+    const int value = chord == 0x08 ? 0 : chord;
+    if (!shortcuts::Valid(static_cast<shortcuts::Action>(index), value)) return 1;
+    auto draft = ui_->shortcut_drafts[gallery_window];
+    if (!value || !draft.bindings[index]) draft.disabled.reset(index);
+    draft.bindings[index] = value;
+    if (shortcuts::Conflict(draft.Active())) return 2;
+    ui_->SetShortcutDraft(gallery_window, draft);
+    return 0;
   });
   main->on_save_settings([this, main] {
     return SaveSettingsFromUi(main->get_gallery_mode());
@@ -4361,6 +4459,35 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
                               bool control, bool alt, bool shift, bool meta) {
+    // View-only sessions have no captured keyboard or remote input path.
+    if (!view.session->control_mouse_ || view.session->view_only_) {
+      const int chord = WindowShortcut(std::string(text), control, alt, shift, meta);
+      if (chord <= 0) return;
+      if (!pressed) {
+        if (ui_->view_only_toggle_key && controlled_remote_id_ == view.session->remote_id_ &&
+            (chord & shortcuts::kKeyMask) == ui_->view_only_toggle_key) {
+          ui_->view_only_toggle_key = 0;
+          ui_->window_toggle_requested = true;
+        }
+        return;
+      }
+      const auto& bindings = config_center_->LocalShortcuts();
+      if (chord == bindings[shortcuts::ToggleWindow]) {
+        SetStreamKeyboardFocus(view, true);
+        if (focus_on_stream_window_ && ui_->gallery_control_id.empty() &&
+            ui_->input_display < 0 && controlled_remote_id_ == view.session->remote_id_)
+          ui_->view_only_toggle_key = chord & shortcuts::kKeyMask;
+        return;
+      }
+      if (chord == bindings[shortcuts::PreviousTab] || chord == bindings[shortcuts::NextTab]) {
+        SetStreamKeyboardFocus(view, true);
+        QueueDisplayTab(view, chord == bindings[shortcuts::NextTab] ? 1 : -1);
+      }
+#if !defined(_WIN32) && !defined(__APPLE__)
+      if (chord == bindings[shortcuts::Fullscreen]) RequestWindowShortcut(view, shortcuts::Fullscreen);
+#endif
+      return;
+    }
 #ifndef __OHOS__
     if (pressed && text == slint::platform::key_codes::Escape) CancelFileDrag(view, true);
 #endif
@@ -4791,6 +4918,12 @@ void GuiApplication::Tick() {
   devices_.UpdateInteractions(WindowFullscreenKeyDown(),
                               !ui_->gallery_control_id.empty() && !controlled_remote_id_.empty() &&
                                   !ui_->gallery_transition.Active());
+  SyncStreamWindowShortcut();
+  // Switching releases pressed input. Finish draining the keyboard batch first.
+  if (const int slot = std::exchange(ui_->queued_tab_display, -1); slot >= 0) {
+    if (auto* view = FindStreamView(controlled_remote_id_); view && !view->detach_after_switch)
+      SwitchStreamDisplay(*view, slot);
+  }
   // Let newly captured input cancel a delayed file paste before replay.
   keyboard_.FlushFilePaste();
   if (devices_.TakeLocalMuteFailure())
@@ -5637,7 +5770,9 @@ void GuiApplication::UpdateLocalization() {
   }
 #endif
   for (auto& [_, view] : ui_->streams) {
-    ui_localization::ApplyStreamWindowStrings(view.window, language);
+    view.window->set_fullscreen_shortcut_label(UiText(
+        shortcuts::Label(config_center_->LocalShortcuts()[shortcuts::Fullscreen])));
+    ui_localization::ApplyStreamWindowStrings(view.window, language, config_center_->LocalShortcuts());
     for (auto& [slot, display] : view.display_windows) {
       ui_localization::ApplyStreamWindowStrings(display.window, language);
 #if defined(__APPLE__)
@@ -6242,6 +6377,7 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   const bool visible = window.is_visible() && !window.is_minimized();
   const bool local_ui = !display && view.window->get_local_input_active();
   focused = focused && visible && props->stream_window_open_ && !props->closing_ &&
+      (display || !ui_->hidden_stream.chord || ui_->hidden_stream.session.lock() != props) &&
       props->capture_state_ == RemoteSession::CaptureState::Live &&
       !props->recovery_from_ && !view.waiting_for_peer && !local_ui &&
       props->connection_status_ == MiniRtcConnectionConnected &&
@@ -6408,14 +6544,17 @@ bool GuiApplication::AcceptStreamInput(StreamView& view, int slot) {
          controlled_remote_id_ == view.session->remote_id_;
 }
 
-bool GuiApplication::RequestWindowFullscreen(StreamView& view) {
+bool GuiApplication::RequestWindowShortcut(StreamView& view, shortcuts::Action action) {
   // A shortcut can be the first input after switching between session windows.
   SetStreamKeyboardFocus(view, true);
   if (ui_->releasing_input || !focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty() ||
       controlled_remote_id_ != view.session->remote_id_ || view.window->get_local_input_active() ||
       !view.window->invoke_keyboard_pointer_inside() ||
       (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)) return false;
-  devices_.RequestFullscreenToggle();
+  if (action == shortcuts::ToggleWindow)
+    ui_->window_toggle_requested = true;
+  else
+    devices_.RequestFullscreenToggle();
   return true;
 }
 
@@ -6471,6 +6610,96 @@ bool GuiApplication::SyncGalleryInputFocus() {
     RestoreClipboardFocus(*viewer);
   }
   return !controlled_remote_id_.empty() && controlled_remote_id_ == ui_->gallery_control_id;
+}
+
+void GuiApplication::SyncStreamWindowShortcut() {
+  auto& hidden = ui_->hidden_stream;
+  if (!hidden.chord && !ui_->window_toggle_requested) return;
+  const int chord = config_center_->LocalShortcuts()[shortcuts::ToggleWindow];
+  if (!chord) {
+    hidden = {};
+    ui_->window_toggle_requested = false;
+    return;
+  }
+
+  // Wait for the trigger key to come up before changing focus. This also
+  // prevents its auto-repeat from immediately restoring the window.
+  const bool toggle = ui_->window_toggle_requested && !WindowFullscreenKeyDown() &&
+                      !keyboard_.ShortcutHeld(chord & shortcuts::kKeyMask);
+  if (toggle) ui_->window_toggle_requested = false;
+  const auto now = std::chrono::steady_clock::now();
+  const auto register_restore = [&] {
+    return StreamRestoreShortcut::Register(chord,
+        localization::Literal("隐藏或恢复窗口", localization_language_index_));
+  };
+  if (hidden.chord) {
+    auto session = hidden.session.lock();
+    auto* view = session ? FindStreamView(session->remote_id_) : nullptr;
+    if (!view || view->session != session || session->closing_ || !session->stream_window_open_) {
+      hidden = {};
+      return;
+    }
+    // Fullscreen macOS windows exit their Space before minimizing. Keep a
+    // second press during this transition, and detect manual Dock restores.
+    auto& window = view->window->window();
+    bool minimized = window.is_minimized();
+#if defined(__linux__) && !defined(__OHOS__)
+    // Native Wayland does not report a minimized state. The compositor
+    // returns keyboard focus when the window is restored from the taskbar.
+    if (window.wayland_surface()) minimized = !view->window->get_video_input_focused();
+#endif
+    if (minimized) {
+      hidden.minimized = true;
+    } else if (hidden.minimized || now > hidden.minimize_deadline) {
+      hidden = {};
+      return;
+    }
+    if (chord != hidden.chord) {
+      hidden.shortcut = register_restore();
+      hidden.chord = chord;
+    }
+    using State = StreamRestoreShortcut::State;
+    const auto state = hidden.shortcut ? hidden.shortcut->Poll() : State::Unavailable;
+    if (state == State::Unavailable) view->restore_warning_until = now + 5s;
+    if (toggle || state != State::Waiting) hidden.restore_requested = true;
+    if (hidden.restore_requested && hidden.minimized) {
+      auto token = hidden.shortcut ? hidden.shortcut->ActivationToken() : std::string{};
+      ShowStreamWindow(session, token);
+    }
+#ifdef __APPLE__
+    // AppKit can ignore miniaturize while the previous Dock restore is
+    // animating. Only retry a windowed request that has never minimized.
+    else if (!hidden.minimized && now >= hidden.retry_at) {
+      if (hidden.restore_requested || !IsStreamWindowActive(window.appkit_view())) {
+        hidden = {};
+        return;
+      }
+      hidden.retry_at = now + 150ms;
+      view->window->invoke_minimize_stream_window();
+    }
+#endif
+    return;
+  }
+
+  if (!toggle || !focus_on_stream_window_ || ui_->input_display >= 0 ||
+      !ui_->gallery_control_id.empty() || ui_->releasing_input) return;
+  auto* view = FindStreamView(controlled_remote_id_);
+  if (!view || !view->Visible() || view->window->get_local_input_active() ||
+      view->window->get_fullscreen_transitioning() || view->session->closing_) return;
+  auto restore = register_restore();
+  if (!restore) {
+    view->restore_warning_until = now + 5s;
+    return;
+  }
+  hidden = {view->session, std::move(restore), chord, now + 4s};
+#ifdef __APPLE__
+  if (!IsStreamWindowFullscreen(view->window->window().appkit_view())) {
+    hidden.retry_at = now + 150ms;
+    hidden.minimize_deadline = now + 1s;
+  }
+#endif
+  ReleaseControl();
+  view->window->invoke_minimize_stream_window();
 }
 
 void GuiApplication::SyncStreamKeyboardFocus() {
@@ -6936,13 +7165,12 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
 #endif
 #if defined(_WIN32)
   InitializeWindowsStreamTitlebar(stream);
-  stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
-#elif defined(__APPLE__)
-  stream->set_fullscreen_shortcut_label("Globe+F");
 #endif
+  stream->set_fullscreen_shortcut_label(UiText(
+      shortcuts::Label(config_center_->LocalShortcuts()[shortcuts::Fullscreen])));
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
   RegisterFontAwesome(stream->window());
-  ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
+  ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_, config_center_->LocalShortcuts());
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
   stream->set_remote_resolutions(view.resolution_model);
@@ -7127,6 +7355,27 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   });
 }
 
+bool GuiApplication::QueueDisplayTab(StreamView& view, int direction) {
+  const auto& tabs = view.tab_displays;
+  if (tabs.size() < 2 || view.detach_after_switch || view.window->get_local_input_active() ||
+      ui_->releasing_input || !focus_on_stream_window_ || ui_->input_display >= 0 ||
+      !ui_->gallery_control_id.empty() || controlled_remote_id_ != view.session->remote_id_)
+    return false;
+
+  // Video confirmation can lag several key presses. Advance from the most
+  // recent request, following the visible tab order (which excludes pop-outs).
+  const auto selection = view.session->display_windows_.Poll(std::chrono::steady_clock::now());
+  const int requested = selection.pending >= 0 ? selection.pending : selection.current;
+  const int from = ui_->queued_tab_display >= 0 ? ui_->queued_tab_display : requested;
+  const auto current = std::find(tabs.begin(), tabs.end(), from);
+  if (current == tabs.end()) return false;
+  const int count = static_cast<int>(tabs.size());
+  const int index = static_cast<int>(current - tabs.begin());
+  const int target = tabs[(index + count + direction) % count];
+  ui_->queued_tab_display = target == requested ? -1 : target;
+  return true;
+}
+
 bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
   const auto& props = view.session;
   if (!props->peer_ || props->closing_ ||
@@ -7142,7 +7391,7 @@ bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
     // Legacy hosts announce their displays and receive display_id on "data".
     reliable = props->remote_host_info_received_;
   }
-  if (controlled_remote_id_ == props->remote_id_) ReleasePressedInput();
+  if (controlled_remote_id_ == props->remote_id_) ReleasePressedInput(InputReset::DisplaySwitch);
   RemoteAction action{};
   action.type = ControlType::display_id;
   action.d = slot;
@@ -7178,7 +7427,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   const auto selection = session.display_windows_.Poll(now);
   if (session.selected_display_ != selection.current) {
     if (controlled_remote_id_ == session.remote_id_ && ui_->input_display < 0)
-      ReleasePressedInput();
+      ReleasePressedInput(InputReset::DisplaySwitch);
     session.selected_display_ = selection.current;
     view.resolution_choices = {};
     view.next_controller_resolution_poll = 0;
@@ -7617,7 +7866,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               return false;
             }, [this, id = props->remote_id_] {
               auto* view = FindStreamView(id);
-              return view && RequestWindowFullscreen(*view);
+              return view && RequestWindowShortcut(*view, shortcuts::Fullscreen);
             })) {
       view.chrome_attempts = 0;
     } else {
@@ -7728,7 +7977,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_shortcuts_visible(windows_host);
   stream->set_secure_attention_available(windows_host && remote_service_available == true);
   stream->set_input_warning(UiText(
-      windows_host && elevated_input_blocked && !props->view_only_
+      std::chrono::steady_clock::now() < view.restore_warning_until
+          ? localization::Literal("无法注册窗口恢复快捷键，请在设置中更换组合键。", localization_language_index_)
+          : windows_host && elevated_input_blocked && !props->view_only_
           ? localization::remote_elevated_input_blocked[localization_language_index_]
           : std::string{}));
   stream->set_service_warning(UiText(
@@ -10203,6 +10454,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     other_window->set_auto_switch_microphone_input(switch_input);
   }
 #endif
+  const auto previous = config_center_->LocalShortcutSettings();
+  const auto& draft = ui_->shortcut_drafts[gallery_window];
+  if (draft != previous) {
+    if (config_center_->SetLocalShortcuts(draft) != 0) {
+      main->set_settings_tab(2);
+      main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    shortcuts::native_fullscreen = config_center_->LocalShortcuts()[shortcuts::Fullscreen];
+    if (ui_->shortcut_drafts[!gallery_window] == previous)
+      ui_->SetShortcutDraft(!gallery_window, draft);
+    ui_->localized_language = -1;
+  }
   return true;
 }
 
@@ -10379,7 +10643,9 @@ void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& se
   session->enable_mouse_control_ = !view_only;
 }
 
-void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session) {
+void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session,
+                                      [[maybe_unused]] const std::string& activation_token) {
+  if (ui_->hidden_stream.session.lock() == session) ui_->hidden_stream = {};
   session->stream_window_open_ = true;
   if (auto* view = FindStreamView(session->remote_id_)) {
     // Let the initial presentation install the display tabs and position the window.
@@ -10393,7 +10659,7 @@ void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& sess
     SetForegroundWindow(window.win32_hwnd());
 #elif defined(__linux__) && !defined(__OHOS__)
     if (window.wayland_surface()) {
-      platform::ActivateWaylandWindow(window.wayland_display(), window.wayland_surface(), {});
+      platform::ActivateWaylandWindow(window.wayland_display(), window.wayland_surface(), activation_token);
     } else {
       if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
       X11ActivateWindow(ui_->x11_focus_display, std::string(view->window->get_session_title()));
@@ -11327,7 +11593,7 @@ void GuiApplication::SyncAudioPlayback() {
   }
 }
 
-void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
+void GuiApplication::ReleasePressedInput(InputReset reset) {
   ui_->pending_move.reset();
   ui_->pointer_timer.stop();
   ui_->next_pointer_send = {};
@@ -11336,7 +11602,7 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
     for (const auto& [_, session] : remote_sessions_) session->scroll_ = {};
   }
   ResetPointerMotion();
-  keyboard_.ForceReleasePressedKeys();
+  keyboard_.ForceReleasePressedKeys(reset == InputReset::DisplaySwitch);
   auto* view = FindStreamView(controlled_remote_id_);
 #ifndef __OHOS__
   if (view) view->file_drag.reset();
@@ -11344,7 +11610,7 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
   if (view && ui_->gallery_control_id.empty()) EndGameMouse(*view);
   ReleasePressedMouseButtons();
   if (view && ui_->gallery_control_id.empty()) {
-    if (preserve_local_ui) view->window->invoke_reset_pressed_input();
+    if (reset == InputReset::KeepLocalUi) view->window->invoke_reset_pressed_input();
     else view->window->invoke_reset_input_state();
   }
 }
@@ -11378,7 +11644,7 @@ void GuiApplication::ReleaseInput(bool preserve_local_ui) {
   keyboard_.SetWaylandSurface(nullptr);
   devices_.SetXWaylandKeyboardWindow(0);
 #endif
-  ReleasePressedInput(preserve_local_ui);
+  ReleasePressedInput(preserve_local_ui ? InputReset::KeepLocalUi : InputReset::All);
   if (auto props = FindRemoteSession(controlled_remote_id_)) {
     ++props->input_generation_;
     props->legacy_display_input_.DiscardPending();
@@ -11386,6 +11652,9 @@ void GuiApplication::ReleaseInput(bool preserve_local_ui) {
   }
   controlled_remote_id_.clear();
   ui_->input_display = -1;
+  ui_->queued_tab_display = -1;
+  ui_->window_toggle_requested = false;
+  ui_->view_only_toggle_key = 0;
   start_keyboard_capturer_ = false;
   ui_->releasing_input = false;
 }

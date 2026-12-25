@@ -25,6 +25,7 @@
 #include "keep_awake_mode.h"
 #include "proxy_settings.h"
 #include "network/https_proxy.h"
+#include "platform/common/input/local_shortcuts.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
 #include "theme_preference.h"
@@ -168,6 +169,9 @@ class ConfigCenter {
   std::optional<std::string> KeyboardMapping(const std::string& scope) const;
   int SetKeyboardMapping(const std::string& scope, std::optional<std::string> profile);
   int SetSwapMacosCtrlCmd(bool enabled);
+  const shortcuts::Settings& LocalShortcutSettings() const { return local_shortcuts_; }
+  shortcuts::Bindings LocalShortcuts() const { return local_shortcuts_.Active(); }
+  int SetLocalShortcuts(const shortcuts::Settings& settings);
 #ifdef _WIN32
   int SetGlobalKeyboardHook(bool enabled);
   bool IsGlobalKeyboardHookEnabled() const { return global_keyboard_hook_.load(); }
@@ -317,6 +321,7 @@ class ConfigCenter {
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> swap_macos_ctrl_cmd_{true};
+  shortcuts::Settings local_shortcuts_;
 #ifdef _WIN32
   std::atomic<bool> global_keyboard_hook_{true};
 #endif

@@ -10,11 +10,22 @@
 #include <Carbon/Carbon.h>
 #include <optional>
 
+#include "local_shortcuts.h"
+
 namespace crossdesk {
 
 class MacFullscreenShortcut {
  public:
   bool InProgress() const { return owned_key_.has_value(); }
+
+  static int Chord(int vk, CGEventRef event) {
+    const auto flags = CGEventGetFlags(event);
+    int mods = shortcuts::Modifiers(flags & kCGEventFlagMaskControl, flags & kCGEventFlagMaskAlternate,
+                                    flags & kCGEventFlagMaskShift, flags & kCGEventFlagMaskCommand);
+    // AppKit also marks standard F1–F12 events as function-key events.
+    if ((flags & kCGEventFlagMaskSecondaryFn) && !shortcuts::FunctionKey(vk)) mods |= shortcuts::kGlobe;
+    return mods | vk;
+  }
 
   template <typename Request>
   bool Handle(CGKeyCode key, CGEventRef event, bool down, const Request& request) {
@@ -25,10 +36,11 @@ class MacFullscreenShortcut {
       owned_key_.reset();
       if (!down) return true;
     }
-    constexpr CGEventFlags modifiers = kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskShift |
-        kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand;
-    if (!down || repeat || (CGEventGetFlags(event) & modifiers) != kCGEventFlagMaskSecondaryFn ||
-        !IsLayoutF(key, event) || !request()) return false;
+    if (!down || repeat || owned_key_) return false;
+    const int binding = shortcuts::native_fullscreen.load();
+    if (!binding) return false;
+    const int vk = binding & shortcuts::kKeyMask;
+    if (Chord(vk, event) != binding || !MatchesKey(key, event, vk) || !request()) return false;
     owned_key_ = key;
     return true;
   }
@@ -36,7 +48,14 @@ class MacFullscreenShortcut {
  private:
   // Resolve the letter once, before an IME or Globe shortcut transforms it.
   // The physical key continues to own its repeat/up if the layout changes.
-  static bool IsLayoutF(CGKeyCode key, CGEventRef event) {
+  static bool MatchesKey(CGKeyCode key, CGEventRef event, int vk) {
+    static constexpr CGKeyCode function_keys[]{kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6,
+                                               kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12};
+    if (shortcuts::FunctionKey(vk)) return key == function_keys[vk - 0x70];
+    if (vk == 0x09) return key == kVK_Tab;
+    if (vk == 0x0D) return key == kVK_Return || key == kVK_ANSI_KeypadEnter;
+    if (vk == 0x1B) return key == kVK_Escape;
+    if (vk == 0x20) return key == kVK_Space;
     auto source = TISCopyCurrentKeyboardLayoutInputSource();
     if (!source) return false;
     auto data = static_cast<CFDataRef>(
@@ -51,7 +70,9 @@ class MacFullscreenShortcut {
                      kUCKeyTranslateNoDeadKeysMask, &dead, 4, &count, chars);
     }
     CFRelease(source);
-    return count == 1 && (chars[0] == 'f' || chars[0] == 'F');
+    if (count != 1) return false;
+    const auto ch = chars[0];
+    return (ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch) == vk;
   }
 
   std::optional<CGKeyCode> owned_key_;

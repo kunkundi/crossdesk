@@ -192,7 +192,8 @@ private:
   bool RenameGroup(const std::string& old_name, const std::string& new_name,
                    bool gallery_window);
   bool DeleteGroup(const std::string& name);
-  void ReleasePressedInput(bool preserve_local_ui = false);
+  enum class InputReset { All, KeepLocalUi, DisplaySwitch };
+  void ReleasePressedInput(InputReset reset = InputReset::All);
   void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
   void EndGameMouse(StreamView& view);
   bool FlushGameMouseMotion(StreamView& view);
@@ -215,10 +216,12 @@ private:
   void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
   void BindDisplayWindowInput(StreamView& view, int slot);
+  bool QueueDisplayTab(StreamView& view, int direction);
   bool SwitchStreamDisplay(StreamView& view, int slot);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
-  void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
+  void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session,
+                        const std::string& activation_token = {});
 #if defined(__APPLE__)
   void ShowWindowForDockReopen();
 #endif
@@ -232,7 +235,8 @@ private:
   void RequestVideoPresent();
   void UpdateVideoFrameScheduler();
   void SyncStreamKeyboardFocus();
-  bool RequestWindowFullscreen(StreamView& view);
+  void SyncStreamWindowShortcut();
+  bool RequestWindowShortcut(StreamView& view, shortcuts::Action action);
   bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused, int slot = -1);
   void CaptureClipboard(const std::shared_ptr<RemoteSession>& viewer,

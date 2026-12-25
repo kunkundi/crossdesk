@@ -13,6 +13,7 @@
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
+#include "../../platform/common/input/local_shortcuts.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
 
@@ -360,7 +361,8 @@ inline int ApplyMainWindowStrings(
 
 template <typename Window>
 inline int ApplyStreamWindowStrings(
-    const slint::ComponentHandle<Window>& window, int language_index) {
+    const slint::ComponentHandle<Window>& window, int language_index,
+    const shortcuts::Bindings& bindings = shortcuts::kDefaults) {
   const int language =
       localization::detail::ClampLanguageIndex(language_index);
   auto& strings = window->template global<ui::StreamStrings>();
@@ -387,13 +389,10 @@ inline int ApplyStreamWindowStrings(
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
-#ifdef __APPLE__
-  constexpr auto exit_shortcut = "Control+Option+Return";
-#else
-  constexpr auto exit_shortcut = "Ctrl+Alt+Enter";
-#endif
-  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) + " (" + exit_shortcut + ")"));
-  auto exit_hint = localization::Literal("按 {0} 退出游戏模式", language);
+  const auto exit_shortcut = shortcuts::Label(bindings[shortcuts::ExitGame]);
+  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) +
+      (exit_shortcut.empty() ? "" : " (" + exit_shortcut + ")")));
+  auto exit_hint = localization::Literal(exit_shortcut.empty() ? "切换窗口可退出游戏模式" : "按 {0} 退出游戏模式", language);
   if (const auto pos = exit_hint.find("{0}"); pos != std::string::npos)
     exit_hint.replace(pos, 3, exit_shortcut);
   strings.set_game_mode_exit_hint(Text(exit_hint));

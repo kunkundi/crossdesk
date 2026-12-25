@@ -922,6 +922,22 @@ float StreamWindowVideoTransitionInset(void* opaque_view, float width, float hei
   return [delegate videoInsetForContentSize:NSMakeSize(width, height) inWindow:view.window];
 }
 
+int MacWindowShortcut(int fallback) {
+  // The window text may already contain an Option character. Resolve the
+  // original letter and modifiers from the same event as the session hook.
+  NSEvent* event = NSApp.currentEvent;
+  if (event.type != NSEventTypeKeyDown && event.type != NSEventTypeKeyUp) return fallback;
+  int vk = fallback > 0 ? fallback & shortcuts::kKeyMask : 0;
+  NSString* plain = [event charactersByApplyingModifiers:0];
+  if (plain.length == 1) {
+    const auto c = [plain characterAtIndex:0];
+    if (c >= 'a' && c <= 'z') vk = c - 'a' + 'A';
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) vk = c;
+  }
+  if (!vk || !event.CGEvent) return fallback;
+  return MacFullscreenShortcut::Chord(vk, event.CGEvent);
+}
+
 bool IsMacCrossDeskKeyboardEvent() {
   NSEvent* event = NSApp.currentEvent;
   if (!event || (event.type != NSEventTypeKeyDown &&

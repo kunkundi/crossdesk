@@ -127,16 +127,6 @@ export component GroupFilter inherits FlatSurface {
             return accept;
         }
         if event.text == Key.Escape && popup.is-open { popup.close(); return accept; }
-        if event.text == Key.F2 && popup.is-open && root.rename-label != ""
-            && root.current-index >= root.system-count && root.current-index < root.model.length {
-            let current = root.model[root.current-index];
-            root.rename-requested(current); popup.close(); return accept;
-        }
-        if event.text == Key.Delete && popup.is-open && root.delete-label != ""
-            && root.current-index >= root.system-count && root.current-index < root.model.length {
-            let current = root.model[root.current-index];
-            root.delete-requested(current); popup.close(); return accept;
-        }
         return reject;
     }
     Text {

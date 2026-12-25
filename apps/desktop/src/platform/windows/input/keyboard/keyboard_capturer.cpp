@@ -620,8 +620,10 @@ void PlatformKeyboardCapturer::Capture::ObserveWindowKeyRelease(const MSG& messa
 
 void PlatformKeyboardCapturer::Capture::RecoverWindowKeyRelease(size_t slot, DWORD time) {
   if (slot >= captured_keys_.size()) return;
-  const auto& press = slot == 'F' && fullscreen_shortcut_.InProgress()
-                    ? fullscreen_press_ : captured_keys_[slot];
+  const auto& local = fullscreen_press_.key;
+  const bool fullscreen = fullscreen_shortcut_.InProgress() &&
+      slot == static_cast<size_t>(CaptureSlot(local.key_code, local.extended));
+  const auto& press = fullscreen ? fullscreen_press_ : captured_keys_[slot];
   if (!press.ConfirmsRelease(time)) return;
   // The normal hook path consumes the press. On focus loss it releases the
   // whole chord, so this key must still be present when that path runs.
@@ -661,9 +663,9 @@ bool PlatformKeyboardCapturer::Capture::HandleKeyboardInput(
   if (foreground_window != capture_window_ || !CaptureAllowed()) {
     // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;
-    if (is_down && key_code == 'F' && fullscreen_shortcut_.InProgress())
+    if (is_down && fullscreen_shortcut_.Owns(key_code, extended))
       fullscreen_press_.last_down = keyboard.time;
-    if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
+    if (!fullscreen_shortcut_.InProgress() || (!is_down && fullscreen_shortcut_.Owns(key_code, extended)))
       fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
     return false;
@@ -683,7 +685,7 @@ bool PlatformKeyboardCapturer::Capture::HandleKeyboardInput(
                                     Event event;
                                     event.fullscreen = true;
                                     return fullscreen_enabled_ && Enqueue(event);
-                                  })) {
+                                  }, extended)) {
     fullscreen_press_ = {is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
                                  : KeyboardKey{}, keyboard.time};
     return true;

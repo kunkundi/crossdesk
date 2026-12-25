@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -38,7 +39,6 @@ namespace {
 constexpr uint32_t kHeartbeatIntervalMs = 500;
 constexpr uint32_t kRemoteReleaseTimeoutMs = 2500;
 constexpr uint32_t kReleaseRetryIntervalMs = 250;
-constexpr int kVkReturn = 0x0D;
 
 #if defined(__linux__) && !defined(__OHOS__)
 bool IsSingleLayoutCharacter(const std::string& text) {
@@ -114,7 +114,7 @@ void KeyboardController::TrackPressedKey(int key_code, bool is_down,
 
 bool KeyboardController::HasPressedKeys() {
   std::lock_guard lock(pressed_keys_mutex_);
-  return !pressed_keys_.empty() || consumed_game_enter_.any();
+  return !pressed_keys_.empty() || !consumed_shortcuts_.empty();
 }
 
 bool KeyboardController::IsKeyPressed(int key_code) {
@@ -129,7 +129,7 @@ bool KeyboardController::HasWindowPress(int key_code) {
     const auto* event = std::get_if<CapturedKeyboardQueue::Event>(&*it);
     if (event && event->key.key_code == key_code) return event->key.is_down;
   }
-  return (key_code == kVkReturn && consumed_game_enter_[0]) ||
+  return consumed_shortcuts_.count({key_code, false}) ||
          key_code == suppressed_paste_key_ || IsKeyPressed(key_code);
 }
 
@@ -198,12 +198,15 @@ void KeyboardController::SendText(const std::string& text, const std::string& re
   owner_.SendRemoteInput(std::move(action), 0, false, relay_target);
 }
 
-void KeyboardController::ForceReleasePressedKeys() {
+void KeyboardController::ForceReleasePressedKeys(bool switching_display) {
   file_paste_.reset();
   auto cancelled = std::exchange(paste_queue_, {});
   paste_receipt_.reset();
   suppressed_paste_key_ = 0;
-  consumed_game_enter_.reset();
+  if (!switching_display) {
+    consumed_shortcuts_.clear();
+    window_shift_ = {};
+  }
   for (const auto& event : cancelled) {
     const auto* pointer = std::get_if<DeferredPointer>(&event);
     if (pointer && IsMouseButtonUp(pointer->mouse.flag)) ReplayPointer(*pointer);
@@ -211,7 +214,6 @@ void KeyboardController::ForceReleasePressedKeys() {
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();
 #endif
-  window_shift_ = {};  // The inferred key, if any, is in pressed_keys_ too.
   PressedKeys pressed_keys;
   {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
@@ -222,7 +224,11 @@ void KeyboardController::ForceReleasePressedKeys() {
 #endif
   }
 
-  for (const auto& [_, key] : pressed_keys) {
+  for (const auto& [id, key] : pressed_keys) {
+    // Release the old display's keys, but keep a held Ctrl local so another
+    // Tab cycles again. A focus change still clears all shortcut state.
+    if (switching_display && !key.preserve_metadata && IsKeyboardModifier(key.key_code))
+      consumed_shortcuts_.insert(id);
     ForwardKey({key.key_code, false, key.scan_code, key.extended,
                 key.preserve_metadata});
   }
@@ -230,11 +236,8 @@ void KeyboardController::ForceReleasePressedKeys() {
 }
 
 void KeyboardController::RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch) {
-  // A locally consumed Enter is absent from pressed_keys_. Its release may
-  // have been dropped along with the rest of the captured event queue.
-  for (bool extended : {false, true}) {
-    if (!batch.pressed.count({kVkReturn, extended})) consumed_game_enter_[extended] = false;
-  }
+  // A local release can be lost when the captured input queue overflows.
+  std::erase_if(consumed_shortcuts_, [&](const auto& key) { return !batch.pressed.count(key); });
   std::vector<KeyboardInput> changes;
   {
     std::lock_guard lock(pressed_keys_mutex_);
@@ -291,13 +294,15 @@ void KeyboardController::SendHeartbeat(bool force, KeyboardLocks locks) {
 
 WindowShiftState::Held KeyboardController::HeldShift() {
   std::lock_guard lock(pressed_keys_mutex_);
+  const auto held = [&](int key) {
+    if (consumed_shortcuts_.count({key, false})) return true;
 #ifdef __APPLE__
-  return {modifier_holds_.Local(WindowShiftState::kLeft),
-          modifier_holds_.Local(WindowShiftState::kRight)};
+    return modifier_holds_.Local(key);
 #else
-  return {pressed_keys_.count({WindowShiftState::kLeft, false}) != 0,
-          pressed_keys_.count({WindowShiftState::kRight, false}) != 0};
+    return pressed_keys_.count({key, false}) != 0;
 #endif
+  };
+  return {held(WindowShiftState::kLeft), held(WindowShiftState::kRight)};
 }
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -400,7 +405,7 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
     return 0;
   }
   if (is_down) file_paste_.reset();
-  if (key_code == kVkReturn && !preserve_metadata && HandleGameModeEnter(is_down, extended))
+  if (!preserve_metadata && HandleLocalShortcut(key_code, is_down, extended))
     return 0;
   if (is_down && IsPasteShortcut(key_code)) {
     const auto sample = owner_.clipboard_.PreparePaste();
@@ -437,25 +442,41 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   return 0;
 }
 
-bool KeyboardController::HandleGameModeEnter(bool down, bool extended) {
-  // Keep repeats and the matching release local even after game mode ends.
-  if (consumed_game_enter_[extended]) {
-    if (!down) consumed_game_enter_[extended] = false;
+bool KeyboardController::HandleLocalShortcut(int key, bool down, bool extended) {
+  // Keep repeats and the release local even after the setting or mode changes.
+  const auto id = KeyboardKey{key, 0, extended}.Id();
+  if (consumed_shortcuts_.count(id)) {
+    if (!down) consumed_shortcuts_.erase(id);
     return true;
   }
-  if (!down || !exit_game_mode_) return false;
+  if (!down || !local_shortcut_ || !owner_.config_center_ || key <= 0 || key > 255) return false;
+  const auto& bindings = owner_.config_center_->LocalShortcuts();
+  constexpr shortcuts::Action actions[]{
+      shortcuts::ExitGame, shortcuts::PreviousTab, shortcuts::NextTab, shortcuts::ToggleWindow,
+#if !defined(_WIN32) && !defined(__APPLE__)
+      // Windows and macOS handle fullscreen before IME / text conversion.
+      shortcuts::Fullscreen,
+#endif
+  };
+  if (std::none_of(std::begin(actions), std::end(actions), [&](auto action) {
+        return (bindings[action] & shortcuts::kKeyMask) == key;
+      })) return false;
+  int chord;
   {
     std::lock_guard lock(pressed_keys_mutex_);
-    const auto held = [&](int vk) { return pressed_keys_.count({vk, false}) != 0; };
-    const bool ctrl = held(0x11) || held(0xA2) || held(0xA3);
-    const bool alt = held(0x12) || held(0xA4) || held(0xA5);
-    const bool shift = held(0x10) || held(0xA0) || held(0xA1);
-    if (!ctrl || !alt || shift || held(0x5B) || held(0x5C) ||
-        pressed_keys_.count({kVkReturn, extended})) return false;
+    if (pressed_keys_.count(id)) return false;
+    const auto held = [&](int vk) {
+      return pressed_keys_.count({vk, false}) || consumed_shortcuts_.count({vk, false});
+    };
+    chord = shortcuts::HeldModifiers(held) | key;
   }
-  if (!exit_game_mode_()) return false;
-  consumed_game_enter_[extended] = true;
-  return true;
+  for (auto action : actions) {
+    if (chord == bindings[action] && local_shortcut_(action)) {
+      consumed_shortcuts_.insert(id);
+      return true;
+    }
+  }
+  return false;
 }
 
 bool KeyboardController::IsPasteShortcut(int key_code, bool plain_only) {

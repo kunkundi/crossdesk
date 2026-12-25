@@ -2010,7 +2010,7 @@ export component StreamWindow inherits Window {
                         return reject;
                     }
                     if !root.modal-visible && !root.control-menu-open {
-                        if event.repeat && root.ignore-inherited-key(event.text) { return accept; }
+                        if event.repeat && (!root.mouse-control-enabled || root.ignore-inherited-key(event.text)) { return accept; }
                         root.key-input(event.text, true, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
                     accept
@@ -2032,7 +2032,7 @@ export component StreamWindow inherits Window {
                     } else if !root.keyboard-pointer-inside() {
                         return reject;
                     } else if !root.control-menu-open {
-                        if root.ignore-inherited-key(event.text) { return accept; }
+                        if root.mouse-control-enabled && root.ignore-inherited-key(event.text) { return accept; }
                         root.key-input(event.text, false, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
                     accept
