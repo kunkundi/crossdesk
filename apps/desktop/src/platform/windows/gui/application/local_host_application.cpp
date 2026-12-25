@@ -65,6 +65,25 @@ bool GuiRuntime::SendLocalHostCommand(Json message) {
   return local_host_ && local_host_->Send(message);
 }
 
+// A mirrored session's capture owner must create the resizable output. Use
+// the existing admission epoch and fall back to local isolation on old hosts.
+bool GuiRuntime::RequestHostPrivacyDisplay(const std::string& owner) {
+  if (!local_host_status_.values.value("shared_privacy_output", false)) return false;
+  const auto now = GetTickCount64();
+  if (privacy_output_request_) return now - privacy_output_request_ < 3000;
+  uint64_t epoch;
+  {
+    std::lock_guard lock(local_host_state_mutex_);
+    const auto it = mirrored_controllers_.find(owner);
+    if (it == mirrored_controllers_.end()) return false;
+    epoch = it->second;
+  }
+  if (!SendLocalHostCommand({{"op", "privacy_output"}, {"request", now},
+                             {"id", owner}, {"epoch", epoch}})) return false;
+  privacy_output_request_ = now;
+  return true;
+}
+
 void GuiRuntime::SendLocalHostHello() {
   bool lan_controller;
   {
@@ -216,6 +235,7 @@ void GuiRuntime::PublishLocalHostStatus() {
       {"capture", screen_capturer_is_started_ && host_capture_tick_ != 0 &&
                   SDL_GetTicks() - host_capture_tick_.load() < 2000},
       {"privacy_virtual_frame", privacy_.DisplayOffFrameTime()},
+      {"shared_privacy_output", true},
       {"cursor_owned", devices_.OwnsNativeCursor()},
       {"password_pending", password_pending || settings_.HasPendingPasswordChange()}, {"identity_rejected", CanRegisterDevice()}};
   // Read the lock before checking the routes. Once locked, new ID and LAN
@@ -458,7 +478,7 @@ void GuiApplication::TickLocalHost() {
           }
           continue;
         }
-        if (op == "data" || op == "audio" || op == "disconnect") {
+        if (op == "data" || op == "audio" || op == "disconnect" || op == "privacy_output") {
           const auto id = message.at("id").get<std::string>();
           if (!IsAuthorizedController(id)) continue;
           {
@@ -468,6 +488,12 @@ void GuiApplication::TickLocalHost() {
                 message.at("epoch") != found->second.at("epoch")) continue;
           }
           if (op == "disconnect") { CloseServerController(id); continue; }
+          if (op == "privacy_output") {
+            const bool shared = frontend_preparing_display_off_ && PreparePrivacyDisplay(id);
+            local_host_->Send({{"op", "privacy_output"}, {"request", message.at("request")},
+                               {"shared", shared}});
+            continue;
+          }
           const auto& bytes = message.at("bytes").get_binary();
           const auto stream = message.at("stream").get<std::string>();
           if (bytes.empty()) continue;
@@ -747,6 +773,13 @@ void GuiApplication::TickLocalHost() {
         }
         retired_mirrors_.clear();  // The replacement host has its own epoch sequence.
         privacy_.Disconnected();
+      } else if (op == "privacy_output" && privacy_output_request_ &&
+                 message.at("request") == privacy_output_request_) {
+        using State = WindowsPrivacyDisplay::State;
+        auto expected = State::requested;
+        privacy_display_.state.compare_exchange_strong(expected,
+            message.at("shared").get<bool>() ? State::shared : State::standalone);
+        privacy_output_request_ = 0;
       } else if (op == "switch_result" && server_switching_ && server_switch_.sent &&
                  message.at("request") == server_switch_.request) {
         const int state = message.at("state").get<int>();

@@ -66,8 +66,9 @@ BOOL CALLBACK EnumMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM data) {
 }
 
 class WindowsPrivacyBackend final : public PrivacyBackend {
+  using DisplayState = WindowsPrivacyDisplay::State;
  public:
-  WindowsPrivacyBackend() {
+  explicit WindowsPrivacyBackend(WindowsPrivacyDisplay* display) : display_(display) {
     wake_event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!wake_event_) wake_error_ = Error("CreateEventW privacy commands");
   }
@@ -143,7 +144,12 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
-    if (text.display_off) return display_off_.Start(error);
+    if (text.display_off) {
+      if (!display_) return display_off_.StartPrivacy(error);
+      // Only request isolation once local input and emergency recovery are ready.
+      display_->state = DisplayState::requested;
+      return true;
+    }
     if (!band_guard_.Start(text, error)) return false;
     return ReconcileMonitors(error);
   }
@@ -154,6 +160,12 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   }
   void Recover() override {
     display_off_.Stop();
+    if (display_) {
+      auto state = display_->state.load();
+      while (state != DisplayState::idle && state != DisplayState::releasing &&
+             !display_->state.compare_exchange_weak(state, state == DisplayState::shared
+                 ? DisplayState::releasing : DisplayState::idle)) {}
+    }
     std::string band_error;
     band_guard_.Stop(band_error);
     if (band_guard_.stopped()) windows_.clear();
@@ -187,10 +199,12 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     cursor_guard_.Stop(cursor_error);
   }
 
-  bool RecoveryPending() const override { return display_off_.active(); }
+  bool RecoveryPending() const override {
+    return display_off_.active() || (display_ && display_->state == DisplayState::releasing);
+  }
 
   bool IsRecovered() const override {
-    return !display_off_.active() && band_guard_.stopped() && windows_.empty() &&
+    return !RecoveryPending() && band_guard_.stopped() && windows_.empty() &&
            input_guard_.stopped() && !hotkey_ &&
            cursor_guard_.stopped();
   }
@@ -219,6 +233,16 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (block_input_) {
       std::string error;
       if (!input_guard_.Healthy(error)) return {error, false};
+    }
+    if (display_ && !display_off_.active()) {
+      const auto state = display_->state.load();
+      if (state == DisplayState::requested || state == DisplayState::releasing)
+        return {{}, false, false};
+      if (state == DisplayState::standalone || state == DisplayState::shared) {
+        std::string error;
+        if (!display_off_.StartPrivacy(error, state == DisplayState::shared))
+          return {error, false};
+      }
     }
     if (display_off_.active()) {
       if (!health_error_.empty()) return {health_error_, false};
@@ -468,6 +492,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   std::string wake_error_;
   PrivacyInputGuard input_guard_;
   bool block_input_ = false;
+  WindowsPrivacyDisplay* display_;
   WindowsPrivacyDisplayOff display_off_;
   PrivacyCursorGuard cursor_guard_;
   PrivacyBandGuard band_guard_;
@@ -528,8 +553,8 @@ bool IsWindowsPrivacyDesktopAvailable(bool display_off, bool* locked) {
                                          : PrivacyDesktopUse::cover, locked);
 }
 
-std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend() {
-  return std::make_unique<WindowsPrivacyBackend>();
+std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend(WindowsPrivacyDisplay* display) {
+  return std::make_unique<WindowsPrivacyBackend>(display);
 }
 
 }  // namespace crossdesk

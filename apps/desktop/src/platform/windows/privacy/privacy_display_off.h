@@ -17,9 +17,10 @@ namespace crossdesk {
 class WindowsPrivacyDisplayOff {
  public:
   ~WindowsPrivacyDisplayOff();
-  // A follow request uses only the output guard, without the privacy
-  // overlay, cursor changes, or input blocking.
-  bool Start(std::string& error, DisplayResolution follow = {},
+  // The capture owner starts one resizable output. Privacy claims that
+  // guard, including when the capture owner runs in the host service.
+  bool StartPrivacy(std::string& error, bool require_shared = false);
+  bool Start(std::string& error, DisplayResolution follow,
              const std::vector<DisplayResolution>& viewport_modes = {});
   // Shared replacements must use the guard's isolated secondary output.
   bool Replace(DisplayResolution follow, const std::vector<DisplayResolution>& viewport_modes,

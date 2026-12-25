@@ -7,6 +7,7 @@
 #ifndef _PRIVACY_BACKEND_H_
 #define _PRIVACY_BACKEND_H_
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -63,7 +64,13 @@ class PrivacyBackend {
 };
 
 #ifdef _WIN32
-std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend();
+// The privacy worker owns input protection. The capture thread owns the
+// resizable desktop and decides whether the guard can be shared.
+struct WindowsPrivacyDisplay {
+  enum class State { idle, requested, shared, standalone, releasing };
+  std::atomic<State> state{State::idle};
+};
+std::unique_ptr<PrivacyBackend> CreateWindowsPrivacyBackend(WindowsPrivacyDisplay* display = nullptr);
 bool IsWindowsPrivacyDesktopAvailable(bool display_off = false, bool* locked = nullptr);
 #endif
 #ifdef __APPLE__

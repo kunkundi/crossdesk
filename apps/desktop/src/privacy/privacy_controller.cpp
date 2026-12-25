@@ -17,7 +17,7 @@ PrivacyController::PrivacyController(Factory factory) {
   status_.state = PrivacyState::unsupported;
   std::strcpy(status_.reason, "Privacy screen is not available on this platform");
 #ifdef _WIN32
-  if (!factory) factory = CreateWindowsPrivacyBackend;
+  if (!factory) factory = [] { return CreateWindowsPrivacyBackend(); };
 #elif defined(__APPLE__)
   if (!factory) factory = CreateMacPrivacyBackend;
 #elif (defined(__linux__) && !defined(__OHOS__))
@@ -203,13 +203,19 @@ void PrivacyController::CaptureDisplayLost() {
   capture_running_ = false;
   WakeLocked();
 }
+bool PrivacyController::WaitingForCaptureLocked() const {
+  if (!enable_pending_ || capture_running_) return false;
+#ifdef _WIN32
+  // A controller can restore display-off privacy between losing the physical
+  // capture and binding the window-follow VDD. Keep that request pending too.
+  if (text_.display_off) return true;
+#endif
+  return automatic_enable_;
+}
 void PrivacyController::CaptureChanged(bool running) {
   std::lock_guard lock(mutex_);
-  // Windows announces a stopped capture while preparing the first session.
-  // Keep automatic privacy pending until capture starts, within its deadline.
   // Once capture was running or backend enable began, a stop remains a fault.
-  const bool waiting_for_initial_capture =
-      automatic_enable_ && enable_pending_ && !capture_running_;
+  const bool waiting_for_initial_capture = WaitingForCaptureLocked();
   capture_running_ = running;
   if (!running && !waiting_for_initial_capture &&
       !(preparing_display_off_ && status_.state == PrivacyState::starting))
@@ -306,7 +312,7 @@ void PrivacyController::Run(Factory factory) {
         if (!caps.overlay || (block_requested_ && !caps.block_input)) {
           FailLocked("Privacy screen unavailable: " + caps.reason);
         } else if (!capture_running_ && !caps.prepare_before_capture) {
-          if (!automatic_enable_ || Now() - started_ > 10000)
+          if (!WaitingForCaptureLocked() || Now() - started_ > 10000)
             FailLocked("No desktop capture available for privacy screen");
         } else {
           enable_pending_ = false;

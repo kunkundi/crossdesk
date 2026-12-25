@@ -79,6 +79,7 @@ class PrivacyController {
   void WakeLocked();
   void SetState(PrivacyState state, const std::string& reason);
   void FailLocked(const std::string& reason);
+  bool WaitingForCaptureLocked() const;
   void EnableOnConnectionLocked();
   void DisableLocked();
   static uint64_t Now();

@@ -843,6 +843,7 @@ function setup_targets()
                 "apps/desktop/src/platform/common/gui/cuda_opengl_interop.cpp",
                 "apps/desktop/src/platform/common/gui/video_renderer_factory_opengl.cpp",
                 "apps/desktop/src/platform/windows/gui/runtime/windows_service_runtime.cpp",
+                "apps/desktop/src/platform/windows/gui/runtime/windows_display_session.cpp",
                 "apps/desktop/src/platform/windows/gui/runtime/vb_cable_setup.cpp",
                 "apps/desktop/src/platform/windows/gui/runtime/session_microphone_defaults.cpp",
                 "apps/desktop/src/platform/windows/gui/application/portable_service_integration.cpp")

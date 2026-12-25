@@ -409,7 +409,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool EnsureMacAccessibilityPermission();
 #endif
 
+#ifdef _WIN32
+  WindowsPrivacyDisplay privacy_display_;
+  PrivacyController privacy_{[this] { return CreateWindowsPrivacyBackend(&privacy_display_); }};
+#else
   PrivacyController privacy_;
+#endif
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
 #if defined(__linux__) && !defined(__OHOS__)
@@ -489,6 +494,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::atomic<bool> frontend_auto_display_off_{false};
   std::atomic<bool> frontend_preparing_display_off_{false};
   std::optional<bool> local_display_off_pending_sent_;
+  uint64_t privacy_output_request_ = 0;
+  bool RequestHostPrivacyDisplay(const std::string& owner);
   // Accessed only by the serialized remote input worker.
   std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
@@ -586,7 +593,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   VddScaleOverride vdd_scale_override_;
   bool VerifyWindowsDisplayResolution(PendingDisplayResolution& command, RemoteAction& reply);
   bool PrepareVirtualFollow(PendingDisplayResolution& command);
-  bool StartVirtualFollow(const PendingDisplayResolution& command, const DisplayResolutionInfo& source);
+  void SyncPrivacyDisplay();
+  bool PreparePrivacyDisplay(const std::string& owner);
+  bool StartVirtualFollow(const std::string& owner, const DisplayResolutionInfo& source,
+                          const DisplayResolutionChange* follow);
   void PollVirtualFollow();
   void StopVirtualFollow();
   // The application thread owns the guard. Native queries on transport
@@ -594,10 +604,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   struct VirtualFollow {
     // A shared resize can time out after isolation succeeds. Its request
     // may be rejected, but frames must wait for capture confirmation.
-    enum class Phase { inactive, starting, resizing, awaiting_frame, live, replacing, restoring };
+    enum class Phase { inactive, starting, resizing, awaiting_frame, live, restoring };
     std::atomic<Phase> phase{Phase::inactive};
     static bool WaitingForVdd(Phase current) {
-      return current == Phase::starting || current == Phase::resizing || current == Phase::replacing;
+      return current == Phase::starting || current == Phase::resizing;
     }
     bool Transitioning() const {
       const auto current = phase.load();
@@ -605,7 +615,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     }
     WindowsPrivacyDisplayOff guard;
     std::optional<DisplayResolutionInfo> source;
-    std::optional<PendingDisplayResolution> replacement;
+    bool following = false;  // Keep the output after privacy only for an active window match.
     std::string owner;
     DisplayResolution target;
     uint32_t previous_frame = 0;

@@ -435,15 +435,14 @@ struct FullscreenLayout {
       }
       if (!database.Read(QDC_DATABASE_CURRENT)) continue;
       if (SavedIsolated(database)) {
-        // On reconnect Windows can already have the other owned IDD saved
-        // at the last session's size. Its old timing need not exist in the
-        // new mode table. No replay is needed to isolate this desktop.
         if (companion.targetAvailable) {
-          LOG_INFO("Privacy display: reusing isolated layout, live=[{}] saved=[{}]",
+          LOG_INFO("Privacy display: checking isolated layout, live=[{}] saved=[{}]",
                    current.Outputs(), database.Outputs());
-          // Don't let fullscreen exit select an obsolete custom size. Only
-          // the owned pair can supply that timing again on its next attach.
-          if (!active.SameDesktop(active.paths.front(), database, database.paths.front())) {
+          // Windows can activate the saved companion after hotplug, even at
+          // the same size. Keep the primary active until we explicitly switch
+          // outputs. Retain the pair's previous layout for teardown.
+          if (!database.Isolated(target) ||
+              !active.SameDesktop(active.paths.front(), database, database.paths.front())) {
             validated = true;
             break;
           }
@@ -1255,6 +1254,18 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
   }
 }
 
+bool WindowsPrivacyDisplayOff::StartPrivacy(std::string& error, bool require_shared) {
+  Handle existing{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
+  if (!existing.value && !require_shared) return Start(error, {});
+  if (!existing.value || active() || !(borrowed_ = CreateOutputEvent(kFollowPrivacy))) {
+    error = "Cannot claim the matched virtual display";
+    return false;
+  }
+  borrow_deadline_ = GetTickCount64() + 20000;
+  LOG_INFO("Privacy display: requesting reuse of the virtual follow guard");
+  return true;
+}
+
 bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow,
                                      const std::vector<DisplayResolution>& viewport_modes) {
   if (active() || (follow.width && !ValidVirtualFollowResolution(follow)) ||
@@ -1262,20 +1273,6 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
       (!follow.width && !viewport_modes.empty())) {
     error = "Invalid display guard request";
     return false;
-  }
-  if (!follow.width) {
-    Handle existing{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
-    if (existing.value) {
-      Handle claim{CreateOutputEvent(kFollowPrivacy)};
-      if (!claim.value) {
-        error = "Cannot claim the matched virtual display";
-        return false;
-      }
-      borrowed_ = std::exchange(claim.value, nullptr);
-      borrow_deadline_ = GetTickCount64() + 20000;
-      LOG_INFO("Privacy display: requesting reuse of the virtual follow guard");
-      return true;
-    }
   }
   // Do not pass the named event to the child. Its post-restore window checks
   // can outlive the capture owner and overlap the next follow request.
@@ -1293,7 +1290,7 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
   if (follow.width) {
     if (!CreatePipe(&reader.value, &writer.value, &security, 0)) {
       reader.value = writer.value = nullptr;
-      LOG_WARN("Virtual follow: resize channel unavailable, using separate display guards");
+      LOG_WARN("Virtual follow: resize channel unavailable, limited to advertised modes");
     } else {
       SetHandleInformation(writer.value, HANDLE_FLAG_INHERIT, 0);
     }
