@@ -499,15 +499,63 @@ component DisplayTabs inherits Rectangle {
     private property <int> hovered-label: -1;
     private property <int> hovered-tab: root.hovered-open >= 0 ? root.hovered-open : root.hovered-label;
     private property <int> pressed-index: -1;
-    private property <bool> drag-active: false;
+    out property <bool> drag-active: false;
+    private property <string> pressed-label;
+    private property <bool> moved-away;
     private property <length> press-x: 0px;
     private property <length> press-y: 0px;
     private property <bool> fullscreen-hovered;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
-    callback tab-drag(int, int);
+    callback tab-drag(int, bool);
     callback toggle-fullscreen();
+    function cancel-drag() {
+        root.pressed-index = -1;
+        if root.drag-active {
+            root.drag-active = false;
+            root.tab-drag(-1, false);
+        }
+    }
+    // AppKit and Slint report the same gesture in logical points relative to the tab.
+    // A drag on an unsupported backend must never turn into a tab click.
+    public function tab-pointer(index: int, kind: PointerEventKind, x: length, y: length, inside: bool) {
+        if kind == PointerEventKind.down {
+            root.cancel-drag();
+            if index < 0 || index >= root.labels.length { return; }
+            root.pressed-index = index;
+            root.pressed-label = root.full-names[index];
+            root.press-x = x;
+            root.press-y = y;
+            root.moved-away = false;
+            return;
+        }
+        if root.pressed-index != index { return; }
+        if kind == PointerEventKind.cancel || index >= root.labels.length
+            || root.full-names[index] != root.pressed-label {
+            root.cancel-drag();
+            return;
+        }
+        if abs(x - root.press-x) > 6px || abs(y - root.press-y) > 6px {
+            root.moved-away = true;
+        }
+        if kind == PointerEventKind.move && root.moved-away && root.can-drag {
+            root.drag-active = true;
+            root.hovered-label = -1;
+            root.tab-drag(index, false);
+        } else if kind == PointerEventKind.up {
+            if root.moved-away && !root.can-drag {
+                root.cancel-drag();
+                return;
+            }
+            root.pressed-index = -1;
+            root.drag-active = false;
+            if root.moved-away { root.tab-drag(index, true); }
+            else if inside { root.select(index); }
+        }
+    }
+    changed can-drag => { if !root.can-drag && root.drag-active { root.cancel-drag(); } }
+    changed window-active => { if !root.window-active { root.cancel-drag(); } }
     background: root.drop-target ? UiTheme.pick(#dbeafe, #24344d)
         : root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active)
         : root.multiple ? UiTheme.pick(#edf0f5, #1d1f24) : LinuxTitlebarStyle.background;
@@ -591,32 +639,15 @@ component DisplayTabs inherits Rectangle {
                         } else if root.hovered-label == index { root.hovered-label = -1; }
                     }
                     pointer-event(event) => {
-                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                            root.pressed-index = index;
-                            root.drag-active = false;
-                            root.press-x = self.mouse-x;
-                            root.press-y = self.mouse-y;
-                            root.tab-drag(index, 1);
-                        } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                            if root.pressed-index == index {
-                                root.pressed-index = -1;
-                                root.drag-active = false;
-                                root.tab-drag(index, 0);
-                            }
-                        } else if event.kind == PointerEventKind.cancel && root.pressed-index == index {
-                            root.pressed-index = -1;
-                            root.drag-active = false;
-                            root.tab-drag(index, 3);
+                        if event.button == PointerEventButton.left || event.kind == PointerEventKind.cancel {
+                            root.tab-pointer(index, event.kind, self.mouse-x, self.mouse-y,
+                                self.mouse-x >= 0px && self.mouse-x < self.width
+                                && self.mouse-y >= 0px && self.mouse-y < self.height);
                         }
                     }
                     moved => {
-                        if self.pressed && root.pressed-index == index {
-                            if root.can-drag && !root.drag-active
-                                && (abs(self.mouse-x - root.press-x) > 6px || abs(self.mouse-y - root.press-y) > 6px) {
-                                root.drag-active = true;
-                                root.hovered-label = -1;
-                            }
-                            root.tab-drag(index, 2);
+                        if self.pressed {
+                            root.tab-pointer(index, PointerEventKind.move, self.mouse-x, self.mouse-y, false);
                         }
                     }
                 }
@@ -744,13 +775,18 @@ component StreamTitlebar inherits Rectangle {
     private property <length> caption-controls-width: root.windows-titlebar
         ? root.windows-buttons-width : LinuxTitlebarStyle.controls-width(true);
     out property <length> tabs-width: title-tabs.visible ? title-tabs.width : 0px;
+    out property <bool> tab-dragging: title-tabs.drag-active;
     callback stream-title-drag(int, length, length);
     callback minimize-stream-window();
     callback toggle-maximize-stream-window();
     callback close-stream-window();
     callback activate-display-tab(int, bool);
-    callback tab-drag(int, int);
+    callback tab-drag(int, bool);
     callback toggle-fullscreen();
+
+    public function tab-pointer(index: int, kind: PointerEventKind, x: length, y: length, inside: bool) {
+        title-tabs.tab-pointer(index, kind, x, y, inside);
+    }
 
     // Paint the full caption over the video surface, including the button area.
     if root.windows-titlebar: Rectangle {
@@ -841,14 +877,15 @@ component StreamTitlebar inherits Rectangle {
         open-tooltip: root.display-window-tooltip;
         select(index) => { root.activate-display-tab(index, false); }
         open(index) => { root.activate-display-tab(index, true); }
-        tab-drag(index, phase) => { root.tab-drag(index, phase); }
+        tab-drag(index, drop) => { root.tab-drag(index, drop); }
     }
 
     if (root.tab-detach-preview || root.tab-drop-target)
         && root.width - root.tabs-width - root.caption-controls-width > 120px: Rectangle {
         x: root.tabs-width + 8px;
         y: (parent.height - 22px) / 2;
-        width: min(210px, max(100px, drag-badge-text.preferred-width + 18px));
+        width: min(210px, root.width - root.tabs-width - root.caption-controls-width - 16px,
+            max(100px, drag-badge-text.preferred-width + 18px));
         height: 22px;
         border-radius: 11px;
         background: UiTheme.pick(#dce8fc, #243b5e);
@@ -949,8 +986,6 @@ export component DisplayWindow inherits Window {
     in property <bool> windows-titlebar;
     in property <bool> window-maximized;
     in property <bool> fullscreen-enabled;
-    in property <bool> tab-drop-target;
-    in property <bool> tab-detach-preview;
     in property <length> windows-caption-height: 30px;
     in property <length> windows-buttons-width: 138px;
     out property <length> windows-tabs-width: titlebar.visible ? titlebar.tabs-width : 0px;
@@ -961,7 +996,12 @@ export component DisplayWindow inherits Window {
     callback toggle-maximize-stream-window();
     callback toggle-fullscreen();
     callback close-stream-window();
-    callback tab-drag(int, int);
+    in property <bool> tab-drag-enabled;
+    out property <bool> tab-dragging: titlebar.tab-dragging;
+    public function tab-pointer(index: int, kind: PointerEventKind, x: length, y: length, inside: bool) {
+        titlebar.tab-pointer(index, kind, x, y, inside);
+    }
+    callback tab-drag(int, bool);
     in property <bool> control-enabled;
     in property <bool> owns-pointer;
     in property <bool> suppress-local-cursor;
@@ -1037,11 +1077,9 @@ export component DisplayWindow inherits Window {
             displays: [root.display-label];
             display-full-names: [root.display-full-name];
             show-fullscreen-button: true;
-            can-drag-tabs: true;
-            tab-drop-target: root.tab-drop-target;
-            tab-detach-preview: root.tab-detach-preview;
+            can-drag-tabs: root.tab-drag-enabled;
             toggle-fullscreen => { root.toggle-fullscreen(); }
-            tab-drag(index, phase) => { root.tab-drag(index, phase); }
+            tab-drag(index, drop) => { root.tab-drag(index, drop); }
             selected-display: 0;
             stream-title-drag(phase, x, y) => { root.stream-title-drag(phase, x, y); }
             minimize-stream-window => { root.minimize-stream-window(); }
@@ -1140,7 +1178,12 @@ export component StreamWindow inherits Window {
     out property <length> windows-tabs-width: titlebar.visible ? titlebar.tabs-width : 0px;
     in property <bool> tab-drop-target;
     in property <bool> tab-detach-preview;
-    callback tab-drag(int, int);
+    in property <bool> tab-drag-enabled;
+    out property <bool> tab-dragging: titlebar.tab-dragging;
+    public function tab-pointer(index: int, kind: PointerEventKind, x: length, y: length, inside: bool) {
+        titlebar.tab-pointer(index, kind, x, y, inside);
+    }
+    callback tab-drag(int, bool);
     in property <bool> native-display-tabs;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
@@ -1437,9 +1480,9 @@ export component StreamWindow inherits Window {
 
     callback switch-display(int);
     public function activate-display-tab(index: int, open-window: bool) {
-        if root.unlock-dialog-visible || index < 0 || index >= root.displays.length { return; }
+        if root.modal-visible || index < 0 || index >= root.displays.length { return; }
         if open-window {
-            if root.display-windows-supported && !root.modal-visible { root.open-display-window(index); }
+            if root.display-windows-supported { root.open-display-window(index); }
         } else {
             root.switch-display(index);
         }
@@ -2032,19 +2075,27 @@ export component StreamWindow inherits Window {
             display-full-names: root.display-full-names;
             selected-display: root.selected-display;
             display-windows-supported: root.display-windows-supported;
-            can-drag-tabs: root.display-windows-supported && root.displays.length > 1;
+            can-drag-tabs: root.tab-drag-enabled && root.display-windows-supported && !root.modal-visible;
             tab-drop-target: root.tab-drop-target;
             tab-detach-preview: root.tab-detach-preview;
             display-window-tooltip: root.display-window-tooltip;
             activate-display-tab(index, open) => { root.activate-display-tab(index, open); }
-            tab-drag(index, phase) => { root.tab-drag(index, phase); }
+            tab-drag(index, drop) => { root.tab-drag(index, drop); }
             stream-title-drag(phase, x, y) => { root.stream-title-drag(phase, x, y); }
             minimize-stream-window => { root.minimize-stream-window(); }
             toggle-maximize-stream-window => { root.toggle-maximize-stream-window(); }
             close-stream-window => { root.close-stream-window(); }
         }
 
-        if root.native-display-tabs && !root.fullscreen-transitioning && root.native-display-hint-x >= 0px: HoverTooltip {
+        if !titlebar.visible && (root.tab-drop-target || root.tab-detach-preview): HoverTooltip {
+            z: 102;
+            text: root.tab-drop-target ? StreamStrings.release-to-merge : StreamStrings.release-to-detach;
+            available-width: parent.width - 8px;
+            x: (parent.width - self.width) / 2;
+            y: 8px;
+        }
+        if root.native-display-tabs && !root.fullscreen-transitioning && !root.tab-drop-target
+            && !root.tab-dragging && root.native-display-hint-x >= 0px: HoverTooltip {
             z: 102;
             text: root.native-display-hint-label >= 0
                 ? root.display-full-names[root.native-display-hint-label] : root.display-window-tooltip;

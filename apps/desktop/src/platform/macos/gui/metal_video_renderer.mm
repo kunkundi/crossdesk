@@ -40,6 +40,60 @@
 - (NSSize)updateViewport;
 @end
 
+// NSButton normally runs a private tracking loop and only sends a click.
+// Forward the complete gesture, retaining the button action for accessibility.
+@interface CrossDeskTabButton : NSButton {
+ @public
+  crossdesk::MacTabPointer pointer;
+}
+@end
+
+@implementation CrossDeskTabButton {
+  BOOL _trackingTab;
+}
+
+- (BOOL)mouseDownCanMoveWindow { return NO; }
+
+- (BOOL)sendTabEvent:(crossdesk::MacTabEvent)kind event:(NSEvent*)event {
+  const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+  // A drop can replace the titlebar and its buttons.
+  auto notify = pointer;
+  return notify && notify(static_cast<int>(self.tag), kind, point.x, point.y,
+                          NSPointInRect(point, self.bounds));
+}
+
+- (void)mouseDown:(NSEvent*)event {
+  if (!pointer) {
+    [super mouseDown:event];
+    return;
+  }
+  _trackingTab = YES;
+  [self sendTabEvent:crossdesk::MacTabEvent::Down event:event];
+}
+
+- (void)mouseDragged:(NSEvent*)event {
+  if (!_trackingTab) return;
+  if ([self sendTabEvent:crossdesk::MacTabEvent::Move event:event]) [NSCursor.closedHandCursor set];
+}
+
+- (void)mouseUp:(NSEvent*)event {
+  if (!_trackingTab) return;
+  _trackingTab = NO;
+  [NSCursor.arrowCursor set];
+  [self sendTabEvent:crossdesk::MacTabEvent::Up event:event];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow*)window {
+  if (!window && _trackingTab) {
+    _trackingTab = NO;
+    [NSCursor.arrowCursor set];
+    if (pointer) pointer(static_cast<int>(self.tag), crossdesk::MacTabEvent::Cancel, 0, 0, false);
+  }
+  [super viewWillMoveToWindow:window];
+}
+
+@end
+
 @interface CrossDeskDisplayTab : NSView
 @property(nonatomic, strong) NSButton* selectorButton;
 @property(nonatomic, strong) NSButton* openButton;
@@ -99,7 +153,7 @@
 - (void)addDetachedFullscreenButton:(NSString*)label;
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
-          activate:(std::function<void(int, bool)>)activate;
+          activate:(std::function<void(int, bool)>)activate pointer:(crossdesk::MacTabPointer)pointer;
 @end
 
 @implementation CrossDeskMetalVideoView
@@ -353,7 +407,7 @@
 
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
-          activate:(std::function<void(int, bool)>)activate {
+          activate:(std::function<void(int, bool)>)activate pointer:(crossdesk::MacTabPointer)pointer {
   const CGFloat oldOffset = _displayTabs.contentView.bounds.origin.x;
   [_displayTabs removeFromSuperview];
   _displayTabs = nil;
@@ -374,7 +428,11 @@
     for (size_t i = 0; i < labels.size(); ++i) {
       NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
       NSString* fullName = [NSString stringWithUTF8String:fullNames[i].c_str()];
-      NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
+      CrossDeskTabButton* tab = [[CrossDeskTabButton alloc] initWithFrame:NSZeroRect];
+      tab.title = label;
+      tab.target = self;
+      tab.action = @selector(selectDisplay:);
+      tab->pointer = pointer;
       tab.tag = i;
       tab.accessibilityLabel = fullName;
       if (!_activateDisplay) tab.toolTip = fullName;
@@ -980,8 +1038,25 @@ fragment half4 edge_fragment(EdgeVertex in [[stage_in]]) {
 
 }  // namespace
 
+MacTabHit MacDisplayTabHit(void* slint_view, int x, int y, float tab_height) {
+  NSWindow* window = ((__bridge NSView*)slint_view).window;
+  if (!window.isVisible || window.isMiniaturized || !NSScreen.screens.count) return MacTabHit::Outside;
+  NSPoint point = NSMakePoint(x, NSMaxY(NSScreen.screens.firstObject.frame) - y);
+  if (!NSPointInRect(point, window.frame)) return MacTabHit::Outside;
+  // In fullscreen AppKit may move the tab strip to a separate toolbar window.
+  NSInteger top = [NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0];
+  for (NSTitlebarAccessoryViewController* controller in window.titlebarAccessoryViewControllers) {
+    NSWindow* owner = controller.view.window;
+    if (owner && owner != window && owner.windowNumber == top) return MacTabHit::Titlebar;
+  }
+  if (top != window.windowNumber) return MacTabHit::Outside;
+  NSRect content = [window convertRectToScreen:window.contentLayoutRect];
+  return point.y >= NSMaxY(content) - tab_height ? MacTabHit::Titlebar : MacTabHit::Content;
+}
+
 bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label,
-                                 const std::string& full_name, const std::string& fullscreen_label) {
+                                 const std::string& full_name, const std::string& fullscreen_label,
+                                 MacTabPointer pointer) {
   @autoreleasepool {
     NSWindow* window = ((__bridge NSView*)slint_view).window;
     if (!window.contentView.superview || !(window.styleMask & NSWindowStyleMaskTitled)) return false;
@@ -996,7 +1071,8 @@ bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label,
       ConfigureStreamWindowChrome(window);
       title = static_cast<CrossDeskStreamTitleView*>(InstallStreamTitlebar(window).view);
     }
-    [title setDisplays:{label} fullNames:{full_name} selected:0 canOpen:NO openLabel:{} openHelp:{} activate:{}];
+    [title setDisplays:{label} fullNames:{full_name} selected:0 canOpen:NO openLabel:{} openHelp:{}
+              activate:{} pointer:std::move(pointer)];
     [title addDetachedFullscreenButton:[NSString stringWithUTF8String:fullscreen_label.c_str()]];
     return true;
   }
@@ -1637,10 +1713,10 @@ void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& label
                                            const std::vector<std::string>& full_names, int selected,
                                            bool can_open, const std::string& open_label,
                                            const std::string& open_help,
-                                           std::function<void(int, bool)> activate) {
+                                           std::function<void(int, bool)> activate, MacTabPointer pointer) {
   auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
   [title setDisplays:labels fullNames:full_names selected:selected canOpen:can_open openLabel:open_label
-            openHelp:open_help activate:std::move(activate)];
+            openHelp:open_help activate:std::move(activate) pointer:std::move(pointer)];
 }
 
 void MacMetalVideoRenderer::SetSelectedDisplayTab(int selected) {

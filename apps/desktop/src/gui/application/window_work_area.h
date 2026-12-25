@@ -166,10 +166,31 @@ class WindowFit {
     return area;
   }
 
+  // Center on an explicit display without anchoring to a window on another monitor.
+  template <typename Component>
+  bool CenterOnDisplay(const Component& component, SDL_DisplayID display, Size size) {
+    if (!display || !CanPosition(component->window())) return false;
+    const auto area = Query(display, SDL_GetDisplayContentScale(display));
+    if (!area) return false;
+    Remember(display, *area);
+    Apply(component, *area, size, nullptr, false);
+    return true;
+  }
+
   // Open centered, or keep the current anchor when moving between displays.
   template <typename Component>
   void Fit(const Component& component, const WorkArea& area, Size requested,
            const slint::Window* center_on = nullptr) {
+    Apply(component, area, requested, center_on, !center_on);
+  }
+
+  SDL_DisplayID target_display = 0;
+  PreferredSizeKeeper preferred;
+
+ private:
+  template <typename Component>
+  void Apply(const Component& component, const WorkArea& area, Size requested,
+             [[maybe_unused]] const slint::Window* center_on, bool keep_position) {
     auto& window = component->window();
     PlacementRequest request;
     bool custom_titlebar = false;
@@ -177,7 +198,7 @@ class WindowFit {
       custom_titlebar = component->get_custom_titlebar();
     request.frame = NativeFrame(window, custom_titlebar);
     request.client = requested;
-    if (!center_on && CanPosition(window)) {
+    if (keep_position && CanPosition(window)) {
       const auto position = window.position();
       request.position = Point{position.x / area.scale, position.y / area.scale};
     }
@@ -200,10 +221,6 @@ class WindowFit {
     SetPosition(window, fitted.position);
   }
 
-  SDL_DisplayID target_display = 0;
-  PreferredSizeKeeper preferred;
-
- private:
   std::chrono::steady_clock::time_point next_check_{};
   std::optional<slint::PhysicalPosition> last_position_;
   std::optional<WorkArea> last_area_;

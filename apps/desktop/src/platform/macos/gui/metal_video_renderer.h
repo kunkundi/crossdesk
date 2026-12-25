@@ -13,9 +13,17 @@
 
 namespace crossdesk {
 
+enum class MacTabEvent { Down, Move, Up, Cancel };
+// Returns whether the gesture has crossed the drag threshold.
+using MacTabPointer = std::function<bool(int, MacTabEvent, float, float, bool)>;
+
+enum class MacTabHit { Outside, Titlebar, Content };
+MacTabHit MacDisplayTabHit(void* slint_view, int x, int y, float tab_height);
+
 // Apply the stream titlebar to a detached display, including software-rendered windows.
 bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label,
-                                 const std::string& full_name, const std::string& fullscreen_label);
+                                 const std::string& full_name, const std::string& fullscreen_label,
+                                 MacTabPointer pointer);
 void ToggleMacDisplayWindowFullscreen(void* slint_view);
 
 // macOS video compositor used by CrossDesk only. VideoToolbox CVPixelBuffers
@@ -67,7 +75,7 @@ class MacMetalVideoRenderer final : public VideoRenderer {
                       const std::vector<std::string>& full_names, int selected,
                       bool can_open, const std::string& open_label,
                       const std::string& open_help,
-                      std::function<void(int, bool)> activate);
+                      std::function<void(int, bool)> activate, MacTabPointer pointer);
   void SetSelectedDisplayTab(int selected);
   struct DisplayTabHover {
     float x = -1;
