@@ -35,6 +35,8 @@ struct VirtualDisplaySettings {
   int scale_percent = 0;  // Unknown on older records or unsupported desktops.
   VddViewportModes viewport_modes{};
   VddViewportModes recent_modes{};  // Session-local, never persisted.
+  // A separate, replaceable IDD while Privacy retains the isolated desktop.
+  bool viewport_output = false;
 };
 
 // Remember the physical display's pixel mode and scale for GUI/SYSTEM startup.

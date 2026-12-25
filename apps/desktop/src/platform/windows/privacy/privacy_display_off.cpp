@@ -33,6 +33,7 @@ constexpr wchar_t kRenewRestoreHold[] = L"Local\\CrossDesk.PrivacyRenewRestoreHo
 // Only the original guard owns the device and the pre-plug desktop snapshot.
 constexpr wchar_t kFollowReady[] = L"Local\\CrossDesk.VirtualFollowReady";
 constexpr wchar_t kFollowPrivacy[] = L"Local\\CrossDesk.VirtualFollowPrivacy";
+constexpr wchar_t kFollowViewport[] = L"Local\\CrossDesk.VirtualFollowViewport";
 constexpr UINT32 kSuppliedPaths = SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE;
 
 bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
@@ -92,6 +93,24 @@ struct Layout {
 
   bool Isolated(const DISPLAYCONFIG_PATH_TARGET_INFO& target) const {
     return paths.size() == 1 && ConnectedPathTo(target);
+  }
+
+  std::string Outputs() const {
+    std::string result;
+    for (const auto& path : paths) {
+      const auto& to = path.targetInfo;
+      const auto instance = VddInstance(to);
+      if (!result.empty()) result += ", ";
+      result += !_wcsicmp(instance.c_str(), kVddPrivacyInstance) ? "Privacy" :
+                !_wcsicmp(instance.c_str(), kVddViewportInstance) ? "Viewport" : "other";
+      result += "@" + std::to_string(to.adapterId.HighPart) + "/" +
+                std::to_string(to.adapterId.LowPart) + "/" + std::to_string(to.id);
+      if (!to.targetAvailable) result += "(unavailable)";
+      if (const auto* source = SourceMode(path))
+        result += " " + std::to_string(source->sourceMode.width) + "x" +
+                  std::to_string(source->sourceMode.height);
+    }
+    return result.empty() ? "none" : result;
   }
 
   const DISPLAYCONFIG_PATH_INFO* VddPath(const wchar_t* instance) const {
@@ -329,6 +348,7 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
 struct FullscreenLayout {
   Layout previous;
   DISPLAYCONFIG_PATH_TARGET_INFO target{};
+  DISPLAYCONFIG_PATH_TARGET_INFO companion{};
   VddScaleOverride scale;
   enum class RestoreMode { exact, topology, sources };
   RestoreMode restore_mode = RestoreMode::exact;
@@ -358,11 +378,44 @@ struct FullscreenLayout {
         return true;
       }
       if (attempt == 0)
-        LOG_WARN("Privacy display: saved layout validation failed, method={} error={} paths={}",
-                 method, result, layout.paths.size());
+        LOG_WARN("Privacy display: saved layout validation failed, method={} error={} saved=[{}]",
+                 method, result, layout.Outputs());
       if (result == ERROR_ACCESS_DENIED || result == ERROR_NOT_SUPPORTED) break;
       if (mode == RestoreMode::exact && result != ERROR_GEN_FAILURE &&
           result != ERROR_BAD_CONFIGURATION) break;
+    }
+    return false;
+  }
+
+  // Two identical IDDs can share a monitor model, serial and target number.
+  // Live modes must always match the selected adapter. The fullscreen restore
+  // path must be a single connected output belonging to this exact pair.
+  bool SavedIsolated(const Layout& saved) const {
+    if (saved.Isolated(target)) return true;
+    if (!companion.targetAvailable || !saved.Isolated(companion)) return false;
+    const auto first = VddInstance(target);
+    const auto second = VddInstance(companion);
+    return IsPrivacyVddInstance(first.c_str()) && IsPrivacyVddInstance(second.c_str()) &&
+           _wcsicmp(first.c_str(), second.c_str()) != 0;
+  }
+
+  bool Confirm(const Layout& requested, HANDLE (&watched)[2], Layout& actual) const {
+    Layout saved;
+    // CCD may still report the previous database entry just after a hotplug.
+    // Poll reads only, preserving the original snapshot across retries.
+    for (int i = 0; i < 12; ++i) {
+      if (WaitForMultipleObjects(2, watched, FALSE, i ? 75 : 0) != WAIT_TIMEOUT) return false;
+      const bool live = actual.Read() && requested.Matches(actual);
+      const bool isolated = saved.Read(QDC_DATABASE_CURRENT) && SavedIsolated(saved);
+      if (live && isolated) {
+        if (i || !saved.Isolated(target))
+          LOG_INFO("Privacy display: verified after {} retries, live=[{}], saved=[{}]",
+                   i, actual.Outputs(), saved.Outputs());
+        return true;
+      }
+      if (!i || i == 11)
+        LOG_WARN("Privacy display: verify attempt={} requested=[{}] live=[{}] saved=[{}]",
+                 i + 1, requested.Outputs(), actual.Outputs(), saved.Outputs());
     }
     return false;
   }
@@ -375,9 +428,29 @@ struct FullscreenLayout {
       if (WaitForMultipleObjects(2, watched, FALSE, attempt ? 150 : 0) != WAIT_TIMEOUT)
         return Result::failed;
       Layout current;
-      if (!current.Read() || !active.Matches(current)) return Result::failed;
+      if (!current.Read() || !active.Matches(current)) {
+        LOG_WARN("Privacy display: live layout changed during isolation, expected=[{}] live=[{}]",
+                 active.Outputs(), current.Outputs());
+        return Result::failed;
+      }
       if (!database.Read(QDC_DATABASE_CURRENT)) continue;
-      if (database.Isolated(target)) return Result::isolated;
+      if (SavedIsolated(database)) {
+        // On reconnect Windows can already have the other owned IDD saved
+        // at the last session's size. Its old timing need not exist in the
+        // new mode table. No replay is needed to isolate this desktop.
+        if (companion.targetAvailable) {
+          LOG_INFO("Privacy display: reusing isolated layout, live=[{}] saved=[{}]",
+                   current.Outputs(), database.Outputs());
+          // Don't let fullscreen exit select an obsolete custom size. Only
+          // the owned pair can supply that timing again on its next attach.
+          if (!active.SameDesktop(active.paths.front(), database, database.paths.front())) {
+            validated = true;
+            break;
+          }
+          previous = std::move(database);
+        }
+        return Result::isolated;
+      }
       // Never overwrite a layout we cannot reapply to these connectors.
       if (ValidateSaved(database, attempt)) {
         validated = true;
@@ -393,10 +466,8 @@ struct FullscreenLayout {
       return Result::failed;
     }
     previous = std::move(database);
-    Layout saved, actual;
-    if (!saved.Read(QDC_DATABASE_CURRENT) || !saved.Isolated(target) ||
-        !actual.Read() || !active.Matches(actual)) return Result::failed;
-    return Result::isolated;
+    Layout verified;
+    return Confirm(active, watched, verified) ? Result::isolated : Result::failed;
   }
 
   void Restore() {
@@ -409,7 +480,7 @@ struct FullscreenLayout {
       if (previous.Matches(current)) return;
       // A hotplug or an explicit settings change can select a different
       // database entry. Only undo our own single-output override.
-      if (!current.Isolated(target)) break;
+      if (!SavedIsolated(current)) break;
       const auto mode = attempt % 2 == 0 ? restore_mode : RestoreMode::exact;
       if (SetSaved(previous, mode, SDC_APPLY) == ERROR_SUCCESS &&
           current.Read(QDC_DATABASE_CURRENT) && previous.Matches(current)) {
@@ -417,7 +488,8 @@ struct FullscreenLayout {
         return;
       }
     }
-    LOG_WARN("Privacy display: could not verify restoration of the saved display layout");
+    LOG_WARN("Privacy display: could not verify saved layout restoration, before=[{}] saved=[{}]",
+             previous.Outputs(), current.Outputs());
   }
 };
 
@@ -451,8 +523,10 @@ struct FollowUpdate {
   VirtualDisplayMode mode;
   VddViewportModes viewports{};
   int fps = 0;
+  bool shared = false;
 
-  VirtualDisplaySettings NextSettings(const VirtualDisplaySettings& previous) const {
+  VirtualDisplaySettings NextSettings(const VirtualDisplaySettings& previous,
+                                      VirtualDisplayMode restore = {}) const {
     VirtualDisplaySettings result{mode, 0, viewports};
     // Retain recent custom sizes for this guard only. The controller's
     // fullscreen, zoom and immediate return sizes always take priority.
@@ -464,6 +538,7 @@ struct FollowUpdate {
           std::find(recent.begin(), recent.end(), size) != recent.end()) return;
       recent[count++] = size;
     };
+    remember(restore);
     remember(previous.mode);
     for (auto size : previous.viewport_modes) remember(size);
     for (auto size : previous.recent_modes) remember(size);
@@ -471,9 +546,213 @@ struct FollowUpdate {
   }
 };
 
+bool AcquireOutput(VirtualDisplayProvisioner& display, VirtualDisplaySettings settings,
+                   HANDLE (&watched)[2], std::string& error) {
+  Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+  if (!finished.value) return false;
+  display.PrepareAcquire();
+  std::thread cancellation([&] {
+    HANDLE handles[] = {finished.value, watched[0], watched[1]};
+    if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
+      display.RequestCancel();
+  });
+  const bool acquired = display.Acquire(settings, &error, /*for_privacy=*/true);
+  SetEvent(finished.value);
+  cancellation.join();
+  return acquired;
+}
+
+// Windows selects a different fullscreen restore layout for each set of
+// connected monitors. Prepare BOTH sets before admitting privacy. Privacy
+// remains plugged for the whole session. Only PrivacyViewport is replaceable.
+struct SharedViewport {
+  VirtualDisplayProvisioner output;
+  FullscreenLayout pair;
+  Layout anchor;
+  DISPLAYCONFIG_PATH_TARGET_INFO viewport{};
+  Handle prepared;
+
+  bool Verify(const DISPLAYCONFIG_PATH_TARGET_INFO& target, Layout& active) const {
+    Layout saved;
+    return active.Read() && active.Isolated(target) &&
+           IsPrivacyVddInstance(VddInstance(target).c_str()) && saved.Read(QDC_DATABASE_CURRENT) &&
+           (saved.Isolated(target) || (pair.SavedIsolated(active) && pair.SavedIsolated(saved))) &&
+           active.SourceMode(active.paths.front());
+  }
+
+  // Reserve the original companion timing on every replacement, even if
+  // normal window-size history would have evicted it before teardown.
+  VirtualDisplayMode RestoreMode() const {
+    if (!viewport.targetAvailable || !pair.previous.Isolated(viewport)) return {};
+    const auto* source = pair.previous.SourceMode(pair.previous.paths.front());
+    if (!source) return {};
+    VirtualDisplayMode mode{int(source->sourceMode.width), int(source->sourceMode.height)};
+    return ValidVirtualFollowResolution({mode.width, mode.height}) ? mode : VirtualDisplayMode{};
+  }
+
+  bool Attach(VirtualDisplaySettings settings, HANDLE (&watched)[2], Layout& all,
+              std::string& error) {
+    settings.viewport_output = true;
+    if (!AcquireOutput(output, settings, watched, error)) return false;
+    for (int i = 0; i < 10; ++i) {
+      if (WaitForMultipleObjects(2, watched, FALSE, i ? 50 : 0) != WAIT_TIMEOUT) break;
+      if (!all.Read(QDC_ALL_PATHS)) continue;
+      const auto* second = all.VddPath(kVddViewportInstance);
+      if (!second || SameTarget(second->targetInfo, anchor.paths.front().targetInfo)) continue;
+      if (viewport.targetAvailable) Rebind(second->targetInfo);
+      viewport = second->targetInfo;
+      pair.companion = viewport;
+      return true;
+    }
+    error = "companion path not found";
+    return false;
+  }
+
+  bool Prepare(const Layout& active, VirtualDisplaySettings settings, HANDLE (&watched)[2]) {
+    anchor = active;
+    const auto& target = anchor.paths.front().targetInfo;
+    const auto* source = anchor.SourceMode(anchor.paths.front());
+    if (!source || _wcsicmp(VddInstance(target).c_str(), kVddPrivacyInstance)) return false;
+    settings.mode = {int(source->sourceMode.width), int(source->sourceMode.height)};
+    std::string error;
+    Layout all, current;
+    if (Attach(settings, watched, all, error)) {
+      if (!(current.Read() && anchor.Matches(current)) && !anchor.Apply()) {
+        error = "cannot isolate original VDD";
+      } else if (pair.Isolate(anchor, watched) != FullscreenLayout::Result::isolated) {
+        error = "fullscreen layout not isolated";
+      } else if (!Verify(target, current)) {
+        error = "post-attach verification failed";
+      } else {
+        prepared.value = CreateOutputEvent(kFollowViewport);
+        if (prepared.value) {
+          LOG_INFO("Virtual follow: prepared isolated viewport replacement, live=[{}] companion={}/{}",
+                   current.Outputs(), viewport.adapterId.LowPart, viewport.id);
+          return true;
+        }
+        error = "cannot reserve viewport event";
+      }
+    }
+    // No claim has been acknowledged yet. Older brokers and drivers with
+    // only one IDD can still share the original output for in-place changes.
+    LOG_WARN("Virtual follow: isolated replacement unavailable, keeping single VDD ({})", error);
+    Restore();
+    return ((current.Read() && anchor.Matches(current)) || anchor.Apply()) &&
+           Verify(target, current);
+  }
+
+  // Replugging the same software adapter changes its LUID. Only rebind the
+  // companion's original paths, never physical adapters or foreign IDDs.
+  void Rebind(const DISPLAYCONFIG_PATH_TARGET_INFO& next) {
+    const auto rebind = [&](LUID& id) {
+      if (id.HighPart == viewport.adapterId.HighPart && id.LowPart == viewport.adapterId.LowPart)
+        id = next.adapterId;
+    };
+    for (auto& path : pair.previous.paths) {
+      rebind(path.sourceInfo.adapterId);
+      rebind(path.targetInfo.adapterId);
+    }
+    for (auto& mode : pair.previous.modes) rebind(mode.adapterId);
+  }
+
+  // Persist only a verified single virtual path. DXGI may restore the
+  // database at any point, including between removal and re-enumeration.
+  bool Select(Layout layout, Layout& active, HANDLE (&watched)[2]) {
+    if (layout.paths.size() != 1) return false;
+    const auto& target = layout.paths.front().targetInfo;
+    if (!IsPrivacyVddInstance(VddInstance(target).c_str()) ||
+        layout.Set(SDC_APPLY | SDC_SAVE_TO_DATABASE) != ERROR_SUCCESS) return false;
+    pair.target = target;
+    pair.companion = SameTarget(target, viewport) ? anchor.paths.front().targetInfo : viewport;
+    // Confirm already checks both the exact live modes and the saved layout.
+    // Recheck the device identity after the modeset, using that same snapshot.
+    return pair.Confirm(layout, watched, active) && IsPrivacyVddInstance(VddInstance(target).c_str());
+  }
+
+  bool Recover(HANDLE (&watched)[2], DISPLAYCONFIG_PATH_TARGET_INFO& target, Layout& active) {
+    // A failed eject, PnP notification or late modeset can make CCD
+    // temporarily unavailable. Recover exclusively onto our permanent IDD.
+    const auto& primary = anchor.paths.front().targetInfo;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+      if (WaitForMultipleObjects(2, watched, FALSE, attempt ? 100 : 0) != WAIT_TIMEOUT)
+        return false;
+      if (Verify(primary, active) || Select(anchor, active, watched) ||
+          (anchor.Apply() && Verify(primary, active))) {
+        target = primary;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool Replace(const VirtualDisplaySettings& settings, HANDLE (&watched)[2],
+               DISPLAYCONFIG_PATH_TARGET_INFO& target, Layout& active) {
+    if (!prepared.value) return Verify(target, active);
+    if (!Verify(target, active)) return Recover(watched, target, active);
+    const auto primary = anchor.paths.front().targetInfo;
+    pair.scale.Restore();
+    if (SameTarget(primary, target)) {
+      anchor = active;
+    } else if (!Select(anchor, active, watched)) {
+      return Verify(target, active) || Recover(watched, target, active);
+    }
+    target = primary;
+    output.Release();
+    if (output.NeedsRelease() || !Verify(primary, active))
+      return Recover(watched, target, active);
+    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return false;
+
+    std::string error;
+    Layout all, candidate;
+    if (Attach(settings, watched, all, error)) {
+      // A remembered single-IDD topology may activate the new companion
+      // as soon as it arrives. Only proceed if both layouts are still
+      // confined to our two devices. The final live target remains exact.
+      if (!Verify(primary, active) && !Verify(viewport, active)) {
+        error = "primary not isolated after replug";
+      } else if (!IsolateAtExactMode(all, viewport, settings.mode, watched)) {
+        error = "driver declined mode";
+      } else if (!candidate.Read() || !candidate.Isolated(viewport)) {
+        error = "new output not isolated";
+      } else {
+        const auto* source = candidate.SourceMode(candidate.paths.front());
+        if (!source || source->sourceMode.width != UINT32(settings.mode.width) ||
+            source->sourceMode.height != UINT32(settings.mode.height)) {
+          error = "driver substituted mode";
+        } else if (!Select(candidate, active, watched)) {
+          error = "cannot save isolated viewport";
+        } else {
+          target = viewport;
+          pair.scale.Apply(settings.scale_percent, &target);
+          LOG_INFO("Virtual follow: isolated viewport replaced at {}x{}",
+                   settings.mode.width, settings.mode.height);
+          return Verify(target, active) || Recover(watched, target, active);
+        }
+      }
+    }
+    LOG_WARN("Virtual follow: cannot apply {}x{}, retaining isolated primary VDD ({}) live=[{}]",
+             settings.mode.width, settings.mode.height, error, active.Outputs());
+    // Never restore the physical layout to satisfy a failed resize.
+    return Recover(watched, target, active);
+  }
+
+  void Restore() {
+    prepared.Close();
+    if (output.active()) {
+      pair.Restore();
+      Layout current;
+      if (current.Read() && current.Isolated(viewport)) anchor.Apply();
+    }
+    output.Release();
+    pair = {};
+    viewport = {};
+  }
+};
+
 struct FollowUpdates {
   HANDLE reader = nullptr;
   FollowUpdate next{};
+  SharedViewport shared;
 
   bool Receive() {
     DWORD available = 0, bytes = 0;
@@ -491,7 +770,7 @@ struct FollowUpdates {
   }
 };
 
-DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplaySettings settings,
+DWORD HoldIsolatedDisplay(DISPLAYCONFIG_PATH_TARGET_INFO target, VirtualDisplaySettings settings,
                           HANDLE (&watched)[2], HANDLE state, HANDLE ready, FullscreenLayout& fullscreen,
                           FollowUpdates* updates = nullptr) {
   const auto expected = settings.mode;
@@ -532,10 +811,34 @@ DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualD
            VddTargetFrameRate());
   if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
   ULONGLONG retry_promotion = 0;
+  bool prepare_companion = updates && updates->reader;
   while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT) {
     if (!active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
     if (updates && WaitForSingleObject(ready, 0) == WAIT_TIMEOUT) {
-      if (updates->Receive()) return ERROR_SUCCESS;
+      if (!updates->Receive()) continue;
+      if (!updates->next.shared) return ERROR_SUCCESS;
+      if (!ResetEvent(state)) return GetLastError();
+      auto next = updates->next.NextSettings(settings, updates->shared.RestoreMode());
+      next.scale_percent = settings.scale_percent;
+      SetVddTargetFrameRate(updates->next.fps);
+      updates->next = {};
+      bool isolated = updates->shared.Replace(next, watched, target, active);
+      if (!isolated && WindowsPrivacyUsesVirtualFollow())
+        LOG_WARN("Virtual follow: waiting for isolation before resuming capture");
+      // A temporarily inaccessible CCD database must not send a shared
+      // resize through the physical teardown path. Stay cancellable even
+      // when the active desktop is locked or the driver is still settling.
+      while (!isolated && WindowsPrivacyUsesVirtualFollow() &&
+             WaitForMultipleObjects(2, watched, FALSE, 500) == WAIT_TIMEOUT)
+        isolated = updates->shared.Recover(watched, target, active);
+      // A disconnect during PnP is still an ordinary stop. Let the original
+      // guard honor a pending lock/restore hold before touching any panel.
+      if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_SUCCESS;
+      if (!isolated) return ERROR_INVALID_STATE;
+      const auto& actual = active.SourceMode(active.paths.front())->sourceMode;
+      next.mode = {int(actual.width), int(actual.height)};
+      settings = next;
+      if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
       continue;
     }
     windows.Poll();
@@ -555,9 +858,19 @@ DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualD
       isolation = fullscreen.Isolate(active, watched);
       if (isolation == Result::failed) return ERROR_INVALID_STATE;
     }
+    if (isolation == Result::isolated && prepare_companion) {
+      prepare_companion = false;
+      if (!ResetEvent(state)) return GetLastError();
+      const bool prepared = updates->shared.Prepare(active, settings, watched);
+      if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_SUCCESS;
+      if (!prepared || !active.Read() || !active.Isolated(target)) return ERROR_INVALID_STATE;
+      if (!SetEvent(state)) return GetLastError();
+    }
     Layout saved, confirmed;
     if (isolation == Result::isolated && saved.Read(QDC_DATABASE_CURRENT) &&
-        saved.Isolated(target) && confirmed.Read() && confirmed.Isolated(target) &&
+        (saved.Isolated(target) || (updates->shared.prepared.value &&
+                                    updates->shared.pair.SavedIsolated(saved))) &&
+        confirmed.Read() && confirmed.Isolated(target) &&
         active.Matches(confirmed)) {
       // The controller may have switched this same output to another
       // advertised viewport since the guard was started.
@@ -623,16 +936,7 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     const bool can_borrow = target != nullptr;
     if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
     std::string error;
-    Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    if (!finished.value) return GetLastError();
-    std::thread cancellation([&] {
-      HANDLE handles[] = {finished.value, watched[0], watched[1]};
-      if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
-        display.RequestCancel();
-    });
-    const bool acquired = display.Acquire(settings, &error, /*for_privacy=*/true);
-    SetEvent(finished.value);
-    cancellation.join();
+    const bool acquired = AcquireOutput(display, settings, watched, error);
     if (!acquired && !can_borrow) {
       LOG_ERROR("Privacy virtual display: {}", error);
       return ERROR_DEVICE_NOT_AVAILABLE;
@@ -778,14 +1082,17 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   HANDLE restored_event = ParseHandle(argv[5]);
   if (!ready || !restored_event || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
     return ERROR_INVALID_HANDLE;
-  // A previous guard may still be finishing an unplug on rapid reconnect.
+  // A previous guard can have released its outputs but still be repairing
+  // window placements. Wait for that snapshot to finish on rapid reconnect.
   Handle owner;
   const auto until = GetTickCount64() + 5000;
   for (;;) {
     owner.value = CreateMutexW(nullptr, TRUE, L"Local\\CrossDesk.PrivacyDisplayOff");
     if (owner.value && GetLastError() != ERROR_ALREADY_EXISTS) break;
     owner.Close();
-    if (follow.mode.width || GetTickCount64() >= until) return ERROR_BUSY;
+    if (GetTickCount64() >= until ||
+        (follow.mode.width && GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive))
+      return ERROR_BUSY;
     if (WaitForMultipleObjects(2, watched, FALSE, 50) != WAIT_TIMEOUT) return ERROR_CANCELLED;
   }
   Layout original;
@@ -819,6 +1126,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
     // snapshot nor the baseline signal timing is taken from an interim mode.
     ResetEvent(state.value);
     const auto started = GetTickCount64();
+    updates.shared.Restore();
     fullscreen.Restore();
     fullscreen = {};
     if (!display.active() || !original.DeactivateForSwap(unplug_layout)) {
@@ -870,6 +1178,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   const auto captured_windows = maximized.size();
   maximized.BeforeRestore(/*leaving_virtual_display=*/true);
   // Restore the database after any lock hold, while the IDD is still connected.
+  updates.shared.Restore();
   fullscreen.Restore();
   // DWM can veto ejection while it still presents to the IDD. Take an
   // owned output off the desktop first so duplication and the driver's
@@ -906,17 +1215,27 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   // fast reconnect can take its snapshot, then let Explorer finish settling.
   OffscreenWindowRecovery windows;
   bool settling = windows.Poll();
-  if (!display.NeedsRelease()) {
+  const bool released = !display.NeedsRelease() && !updates.shared.output.NeedsRelease();
+  if (released) {
     renew.Close();
     restore.Close();
     state.Close();
-    owner.Close();
+    // Resume physical capture immediately. Keep only the snapshot lock so
+    // the next guard cannot save transient Restore Down coordinates.
     SetEvent(restored_event);
   }
   for (;;) {
     const bool checking_maximized = restored && maximized.Poll();
-    if (!checking_maximized && !settling) break;
-    Sleep(100);
+    if (released && !checking_maximized) owner.Close();
+    // A delayed reopen must not hold up the next session or outlive the
+    // capture owner. All virtual outputs have already been released here.
+    const bool watching = released && restored && !checking_maximized && maximized.PollReopened();
+    if (!checking_maximized && !settling && !watching) break;
+    if (watching && !settling) {
+      if (WaitForSingleObject(watched[0], 200) != WAIT_TIMEOUT) break;
+    } else {
+      Sleep(100);
+    }
     if (!owner.value && GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
       LOG_INFO("Window recovery: superseded by another privacy session");
       break;
@@ -953,8 +1272,7 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
         return false;
       }
       borrowed_ = std::exchange(claim.value, nullptr);
-      borrow_deadline_ = GetTickCount64() +
-          (WaitForSingleObject(existing.value, 0) == WAIT_OBJECT_0 ? 5000 : 20000);
+      borrow_deadline_ = GetTickCount64() + 20000;
       LOG_INFO("Privacy display: requesting reuse of the virtual follow guard");
       return true;
     }
@@ -1035,13 +1353,16 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
 }
 
 bool WindowsPrivacyDisplayOff::Replace(DisplayResolution follow,
-                                       const std::vector<DisplayResolution>& viewport_modes) {
-  FollowUpdate update{{follow.width, follow.height}, {}, VddTargetFrameRate()};
+                                       const std::vector<DisplayResolution>& viewport_modes,
+                                       bool shared) {
+  FollowUpdate update{{follow.width, follow.height}, {}, VddTargetFrameRate(), shared};
   if (!updates_ || !matched_ || !ValidVirtualFollowResolution(follow) ||
       viewport_modes.size() > update.viewports.size() ||
       WaitForSingleObject(matched_, 0) != WAIT_OBJECT_0) return false;
   const auto health = Poll();
   if (!health.failure.empty() || !health.ready) return false;
+  Handle companion{shared ? OpenEventW(SYNCHRONIZE, FALSE, kFollowViewport) : nullptr};
+  if (shared && !companion.value) return false;
   for (size_t i = 0; i < viewport_modes.size(); ++i) {
     const auto mode = viewport_modes[i];
     if (!ValidVirtualFollowResolution(mode)) return false;
@@ -1050,7 +1371,10 @@ bool WindowsPrivacyDisplayOff::Replace(DisplayResolution follow,
   // Block new privacy admission before checking for an existing lease.
   // A request arriving after this check must wait for the next fresh frame.
   if (!ResetEvent(matched_)) return false;
-  if (!ResetEvent(ready_) || WindowsPrivacyUsesVirtualFollow()) {
+  const bool reset = ResetEvent(ready_);
+  Handle claim{OpenEventW(SYNCHRONIZE, FALSE, kFollowPrivacy)};
+  const bool confirmed = claim.value && WaitForSingleObject(claim.value, 0) == WAIT_OBJECT_0;
+  if (!reset || (shared ? !confirmed : claim.value != nullptr)) {
     SetEvent(ready_);
     SetEvent(matched_);
     return false;
@@ -1067,19 +1391,30 @@ void WindowsPrivacyDisplayOff::ConfirmFollowCapture() {
   if (matched_) SetEvent(matched_);
 }
 
-PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
+PrivacyHealth WindowsPrivacyDisplayOff::Poll() {
   if (borrowed_) {
     Handle follow{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
     if (!follow.value) return {"Virtual follow ended during privacy", false};
-    if (WaitForSingleObject(borrowed_, 0) != WAIT_OBJECT_0 ||
-        WaitForSingleObject(follow.value, 0) != WAIT_OBJECT_0) {
+    const bool claimed = WaitForSingleObject(borrowed_, 0) == WAIT_OBJECT_0;
+    const auto output = GetWindowsPrivacyOutputState();
+    const bool matched = WaitForSingleObject(follow.value, 0) == WAIT_OBJECT_0;
+    if (claimed && !matched && borrowed_ready_ && output != PrivacyOutputState::inactive) {
+      // The guard retains the isolated primary. Do not apply the initial
+      // admission deadline to later changes of the shared viewport.
+      return {{}, false, false, true};
+    }
+    if (!claimed || !matched) {
       if (GetTickCount64() >= borrow_deadline_)
         return {"Cannot verify fullscreen isolation on the matched virtual display", false};
       return {{}, false, false};
     }
-    if (GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated)
+    // The capture owner may have signalled follow between the two reads.
+    // In that case the earlier output snapshot can still be transitioning.
+    if (output != PrivacyOutputState::isolated &&
+        GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated)
       return {"Shared virtual display isolation interrupted", false};
     PrivacyHealth health;
+    borrowed_ready_ = true;
     health.reusing_captured_output = true;
     return health;
   }
@@ -1093,6 +1428,7 @@ PrivacyHealth WindowsPrivacyDisplayOff::Poll() const {
 
 void WindowsPrivacyDisplayOff::Stop(DWORD wait_ms) {
   if (borrowed_) {
+    borrowed_ready_ = false;
     CloseHandle(std::exchange(borrowed_, nullptr));
     LOG_INFO("Privacy display: released shared output, keeping virtual follow");
     return;

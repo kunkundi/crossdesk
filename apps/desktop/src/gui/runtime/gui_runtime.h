@@ -578,18 +578,24 @@ class GuiRuntime : protected gui_detail::GuiState {
   // The application thread owns the guard. Native queries on transport
   // threads also read the slot snapshot under windows_display_mode_mutex.
   struct VirtualFollow {
-    enum class Phase { inactive, starting, live, replacing, restoring };
+    // A shared resize can time out after isolation succeeds. Its request
+    // may be rejected, but frames must wait for capture confirmation.
+    enum class Phase { inactive, starting, resizing, awaiting_frame, live, replacing, restoring };
     std::atomic<Phase> phase{Phase::inactive};
+    static bool WaitingForVdd(Phase current) {
+      return current == Phase::starting || current == Phase::resizing || current == Phase::replacing;
+    }
     bool Transitioning() const {
       const auto current = phase.load();
-      return current == Phase::starting || current == Phase::replacing || current == Phase::restoring;
+      return WaitingForVdd(current) || current == Phase::restoring;
     }
     WindowsPrivacyDisplayOff guard;
     std::optional<DisplayResolutionInfo> source;
     std::optional<PendingDisplayResolution> replacement;
     std::string owner;
     DisplayResolution target;
-    uint64_t previous_frame = 0;
+    uint32_t previous_frame = 0;
+    uint64_t next_fallback_probe = 0;
     uint64_t deadline = 0;
   } virtual_follow_;
 #endif

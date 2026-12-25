@@ -32,6 +32,20 @@ bool Covers(const RECT& outer, const RECT& inner) {
          outer.right >= inner.right && outer.bottom >= inner.bottom;
 }
 
+RECT MonitorInWorkspace(const MONITORINFO& monitor) {
+  RECT frame = monitor.rcMonitor;
+  OffsetRect(&frame, monitor.rcMonitor.left - monitor.rcWork.left,
+             monitor.rcMonitor.top - monitor.rcWork.top);
+  return frame;
+}
+
+bool IsExpandedFrame(const RECT& normal, const RECT& frame, UINT dpi) {
+  const LONG dx = frame.left - normal.left, dy = frame.top - normal.top;
+  const LONG limit = MulDiv(24, dpi, 96);
+  return dx > 0 && dy > 0 && dx <= limit && dy <= limit &&
+         normal.right - frame.right == dx && normal.bottom - frame.bottom == dy;
+}
+
 bool ExclusivePresentation() {
   QUERY_USER_NOTIFICATION_STATE state{};
   return FAILED(SHQueryUserNotificationState(&state)) ||
@@ -50,8 +64,8 @@ bool OffscreenWindowRecovery::Poll() {
     next_ = now;
     deadline_ = now + 3000;
   }
+  if (now >= deadline_ || next_ > deadline_) return false;
   if (now < next_) return true;
-  if (next_ > deadline_) return false;
   next_ = now + 300;
   if (coordinates.active() && width > 0 && height > 0)
     EnumWindows(Check, reinterpret_cast<LPARAM>(this));
@@ -76,7 +90,7 @@ BOOL CALLBACK OffscreenWindowRecovery::Check(HWND hwnd, LPARAM context) {
   DWORD pid = 0;
   const DWORD thread = GetWindowThreadProcessId(hwnd, &pid);
   GUITHREADINFO gui{sizeof(gui)};
-  if (!thread || (GetGUIThreadInfo(thread, &gui) && gui.hwndMoveSize == hwnd)) return TRUE;
+  if (!thread || !GetGUIThreadInfo(thread, &gui) || gui.hwndMoveSize == hwnd) return TRUE;
   MONITORINFO monitor{sizeof(monitor)};
   if (!GetMonitorInfoW(MonitorFromRect(&visible, MONITOR_DEFAULTTONEAREST), &monitor) ||
       IsRectEmpty(&monitor.rcWork)) return TRUE;
@@ -97,10 +111,11 @@ BOOL CALLBACK OffscreenWindowRecovery::Check(HWND hwnd, LPARAM context) {
   } else if ((info.dwStyle & WS_CAPTION) == WS_CAPTION) {
     InflateRect(&dest, info.cxWindowBorders, info.cyWindowBorders);
   }
-  // Never activate, unminimize or change the maximized state of another app.
-  // Recheck the position after querying DWM in case the shell just moved it.
+  // Recheck identity and geometry in case the shell moved or replaced it.
   RECT latest{};
-  if (!GetWindowRect(hwnd, &latest) || !EqualRect(&old, &latest) ||
+  DWORD current_pid = 0;
+  if (GetWindowThreadProcessId(hwnd, &current_pid) != thread || current_pid != pid ||
+      !GetWindowRect(hwnd, &latest) || !EqualRect(&old, &latest) ||
       IsIconic(hwnd) || !IsWindowVisible(hwnd) || (IsZoomed(hwnd) != FALSE) != zoomed)
     return TRUE;
   ++attempts;
@@ -114,12 +129,12 @@ BOOL CALLBACK OffscreenWindowRecovery::Check(HWND hwnd, LPARAM context) {
   return TRUE;
 }
 
-// A display change also produces LOCATIONCHANGE events. Only explicit
-// move/size and minimize operations should veto a later correction. The
-// privacy guard blocks on process handles, so it has no GUI message pump.
+// A drag permanently invalidates the snapshot. Minimization is reversible:
+// check the live show state instead of remembering a past minimize event.
+// The privacy guard blocks on process handles, so it has no GUI message pump.
 struct MaximizedWindowRecovery::UserActivity {
   inline static thread_local UserActivity* current = nullptr;
-  std::map<HWND, std::atomic<DWORD>> events;
+  std::map<HWND, std::atomic<bool>> moved;
   HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   std::atomic<bool> watching{false};
@@ -127,16 +142,13 @@ struct MaximizedWindowRecovery::UserActivity {
 
   explicit UserActivity(const std::vector<Candidate>& windows) {
     if (!stop || !ready) return;
-    for (const auto& item : windows) events[item.original.hwnd] = 0;
+    for (const auto& item : windows) moved[item.original.hwnd] = false;
     try {
       worker = std::thread([this] {
         current = this;
-        auto hook = [](DWORD event) {
-          return SetWinEventHook(event, event, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
-        };
-        const auto move = hook(EVENT_SYSTEM_MOVESIZESTART);
-        const auto minimize = hook(EVENT_SYSTEM_MINIMIZESTART);
-        watching = move && minimize;
+        const auto move = SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZESTART,
+                                          nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
+        watching = move != nullptr;
         SetEvent(ready);
         while (watching && MsgWaitForMultipleObjects(1, &stop, FALSE, INFINITE, QS_ALLINPUT) ==
                                WAIT_OBJECT_0 + 1) {
@@ -145,7 +157,6 @@ struct MaximizedWindowRecovery::UserActivity {
         }
         watching = false;
         if (move) UnhookWinEvent(move);
-        if (minimize) UnhookWinEvent(minimize);
         current = nullptr;
       });
       WaitForSingleObject(ready, 500);
@@ -161,26 +172,23 @@ struct MaximizedWindowRecovery::UserActivity {
     if (ready) CloseHandle(ready);
   }
 
-  static void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+  static void CALLBACK OnEvent(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
     if (!current) return;
-    const auto it = current->events.find(hwnd);
-    if (it != current->events.end()) it->second = event;
+    const auto it = current->moved.find(hwnd);
+    if (it != current->moved.end()) it->second = true;
   }
 
   const char* Veto(HWND hwnd) const {
     if (!watching) return "observer-unavailable";
-    const auto event = events.at(hwnd).load();
-    if (event == EVENT_SYSTEM_MOVESIZESTART) return "user-move-size";
-    if (event == EVENT_SYSTEM_MINIMIZESTART) return "minimized";
-    return nullptr;
+    return moved.at(hwnd).load() ? "user-move-size" : nullptr;
   }
 };
 
-const char* MaximizedWindowRecovery::Window::Read(HWND window) {
+const char* MaximizedWindowRecovery::Window::Read(HWND window, const Window* original) {
   hwnd = window;
   thread = GetWindowThreadProcessId(hwnd, &process);
   if (!thread || !IsWindowVisible(window)) return "closed-or-hidden";
-  if (IsIconic(window)) return "minimized";
+  if (!original && IsIconic(window)) return "minimized";
   WINDOWINFO info{sizeof(info)};
   if (!GetWindowInfo(hwnd, &info)) {
     retryable = true;
@@ -210,12 +218,14 @@ const char* MaximizedWindowRecovery::Window::Read(HWND window) {
     retryable = true;
     return "layout-unavailable";
   }
-  // Custom title bars can drop WS_CAPTION only while maximized. Accept that
-  // style solely when both rectangles match the reserved desktop work area.
-  if ((style & WS_CAPTION) != WS_CAPTION &&
-      ((style & WS_CAPTION) || !zoomed || !EqualRect(&bounds, &monitor.rcWork) ||
-       !EqualRect(&client, &monitor.rcWork)))
-    return "window-style";
+  // Only admit a captionless window on a verified maximized work area.
+  // During recovery its DPI, frame and work area can settle independently.
+  if ((style & WS_CAPTION) != WS_CAPTION) {
+    if (style & WS_CAPTION) return "window-style";
+    const bool tracked_custom = original && original->CustomMaximized();
+    if (!tracked_custom && (!zoomed || !EqualRect(&bounds, &monitor.rcWork) ||
+                            !EqualRect(&client, &monitor.rcWork))) return "window-style";
+  }
   return nullptr;
 }
 
@@ -224,17 +234,32 @@ void MaximizedWindowRecovery::Window::Log(const char* stage, const char* reason)
   const auto& screen = monitor.rcMonitor;
   LOG_INFO("Window recovery: {} {}, pid={} hwnd={} zoomed={} style={:#x} dpi={} display={} "
            "bounds=({},{},{},{}) client=({},{},{},{}) frame={}x{} "
-           "screen=({},{},{},{}) work=({},{},{},{})",
+           "screen=({},{},{},{}) work=({},{},{},{}) show={} flags={:#x} normal=({},{},{},{})",
            stage, reason, process, reinterpret_cast<uintptr_t>(hwnd), zoomed, static_cast<DWORD>(style), dpi,
            GetDisplayLabel(monitor.szDevice), bounds.left, bounds.top, bounds.right, bounds.bottom,
            client.left, client.top, client.right, client.bottom, border_x, border_y,
-           screen.left, screen.top, screen.right, screen.bottom, work.left, work.top, work.right, work.bottom);
+           screen.left, screen.top, screen.right, screen.bottom, work.left, work.top, work.right, work.bottom,
+           placement.showCmd, placement.flags, placement.rcNormalPosition.left, placement.rcNormalPosition.top,
+           placement.rcNormalPosition.right, placement.rcNormalPosition.bottom);
 }
 
 bool MaximizedWindowRecovery::Window::SameWindow(const Window& current) const {
   if (current.thread != thread || current.process != process) return false;
   return current.style == style ||
          (zoomed != current.zoomed && (style ^ current.style) == WS_CAPTION);
+}
+
+// Compare what will actually be repaired. An iconic window's on-screen
+// rectangle says nothing about its placement the next time it is opened.
+bool MaximizedWindowRecovery::Window::SameState(const Window& current) const {
+  if (!SameWindow(current) || zoomed != current.zoomed || dpi != current.dpi ||
+      placement.showCmd != current.placement.showCmd ||
+      lstrcmpiW(monitor.szDevice, current.monitor.szDevice) ||
+      !EqualRect(&monitor.rcMonitor, &current.monitor.rcMonitor) ||
+      !EqualRect(&monitor.rcWork, &current.monitor.rcWork)) return false;
+  if (!EqualRect(&placement.rcNormalPosition, &current.placement.rcNormalPosition)) return false;
+  if (Minimized()) return placement.flags == current.placement.flags;
+  return EqualRect(&bounds, &current.bounds) && EqualRect(&client, &current.client);
 }
 
 bool MaximizedWindowRecovery::Window::Fullscreen() const {
@@ -263,14 +288,35 @@ bool MaximizedWindowRecovery::Window::HasMonitorFrame() const {
   return EqualRect(&bounds, &expected);
 }
 
-bool MaximizedWindowRecovery::Window::OverlapsTaskbar(const Window& current) const {
+bool MaximizedWindowRecovery::Window::HasMinimizedMonitorFrame() const {
+  // The iconic rectangle is unrelated to the desktop. Compare its normal
+  // placement in workspace coordinates, using the monitor it belongs to.
+  const auto& screen = monitor.rcMonitor;
+  const auto& work = monitor.rcWork;
+  if (!Minimized() || EqualRect(&screen, &work)) return false;
+  return IsExpandedFrame(placement.rcNormalPosition, MonitorInWorkspace(monitor), dpi);
+}
+
+bool MaximizedWindowRecovery::Window::NeedsRepair(const Window& current) const {
   // A broken maximization uses the *monitor* plus the original frame margins.
   // Exact monitor bounds are common in fullscreen games and must be left alone.
   const auto& screen = current.monitor.rcMonitor;
   const auto& work = monitor.rcWork;
-  if (EqualRect(&screen, &current.monitor.rcWork) || current.Fullscreen() ||
-      Covers(current.monitor.rcWork, current.client))
-    return false;
+  if (current.Minimized()) {
+    if (!CoversWorkArea() || EqualRect(&screen, &work)) return false;
+    const auto& normal = current.placement.rcNormalPosition;
+    if (EqualRect(&normal, &placement.rcNormalPosition)) return false;
+    return (current.placement.flags & WPF_RESTORETOMAXIMIZED) || current.HasMinimizedMonitorFrame();
+  }
+  if (EqualRect(&screen, &work) || current.Fullscreen()) return false;
+  // Custom maximized frames can retain the virtual size or include the
+  // system resize margins in their client area after maximizing again.
+  if (CustomMaximized() && current.zoomed) {
+    if (current.bounds.left == work.left && current.bounds.top == work.top &&
+        !EqualRect(&current.bounds, &work)) return true;
+    if (current.CoversWorkArea() && !Covers(work, current.client)) return true;
+  }
+  if (Covers(work, current.client)) return false;
   if (current.HasMonitorFrame()) return true;
   if (!CoversWorkArea()) return false;
   const RECT overflow{screen.left + bounds.left - work.left,
@@ -280,9 +326,25 @@ bool MaximizedWindowRecovery::Window::OverlapsTaskbar(const Window& current) con
   return EqualRect(&current.bounds, &overflow);
 }
 
+// A DPI change can shrink the Restore Down rectangle even when Windows
+// correctly maximizes the visible frame on return to the original screen.
+bool MaximizedWindowRecovery::Window::NeedsNormalPlacement(const Window& current) const {
+  return CoversWorkArea() && current.CoversWorkArea() &&
+         current.placement.showCmd == SW_SHOWMAXIMIZED && Covers(monitor.rcWork, current.client) &&
+         !IsRectEmpty(&placement.rcNormalPosition) &&
+         !EqualRect(&placement.rcNormalPosition, &current.placement.rcNormalPosition);
+}
+
 bool MaximizedWindowRecovery::Window::Repair(const Window& current, bool fallback) const {
   BOOL result;
-  if (!fallback && !current.zoomed && GetForegroundWindow() == hwnd) {
+  if (current.Minimized()) {
+    // Keep it minimized. Restore the original normal rectangle and let
+    // Windows maximize it only when the user opens it again.
+    auto saved = placement;
+    saved.flags = WPF_ASYNCWINDOWPLACEMENT | WPF_RESTORETOMAXIMIZED;
+    saved.showCmd = SW_SHOWMINIMIZED;
+    result = SetWindowPlacement(hwnd, &saved);
+  } else if (!fallback && !current.zoomed && GetForegroundWindow() == hwnd) {
     // Preserve the user's normal (unmaximized) placement. Maximizing can
     // activate a window, so only do this for the existing foreground window.
     auto saved = placement;
@@ -353,7 +415,7 @@ void MaximizedWindowRecovery::BeforeRestore(bool leaving_virtual_display) {
   const auto stage = leaving_virtual_display ? "before-vdd-release" : "before-mode-restore";
   // The virtual work area, DPI and maximize flag can all be transient here.
   // Never require the virtual desktop to match the physical snapshot.
-  windows_.erase(std::remove_if(windows_.begin(), windows_.end(), [&](const Candidate& item) {
+  const auto discard = [&](Candidate& item) {
     const auto& original = item.original;
     if (const auto* reason = activity_->Veto(original.hwnd)) {
       original.Log(stage, reason);
@@ -364,7 +426,7 @@ void MaximizedWindowRecovery::BeforeRestore(bool leaving_virtual_display) {
       original.Log(stage, "waiting-for-dpi");
       return false;
     }
-    if (const auto* reason = current.Read(original.hwnd)) {
+    if (const auto* reason = current.Read(original.hwnd, &original)) {
       current.Log(stage, reason);
       return !current.retryable;
     }
@@ -376,8 +438,23 @@ void MaximizedWindowRecovery::BeforeRestore(bool leaving_virtual_display) {
       current.Log(stage, "other-monitor");
       return true;
     }
+    if (current.Minimized()) {
+      // On unplug Windows may keep the IDD's expanded frame as the normal
+      // rectangle and clear WPF_RESTORETOMAXIMIZED. It can only be recognized
+      // against the virtual monitor while that monitor is still attached.
+      if (leaving_virtual_display && original.CoversWorkArea() &&
+          current.HasMinimizedMonitorFrame() &&
+          !EqualRect(&current.placement.rcNormalPosition, &original.placement.rcNormalPosition)) {
+        item.virtual_restore_frame = MonitorInWorkspace(current.monitor);
+        current.Log(stage, "minimized-virtual-frame");
+        return false;
+      }
+      current.Log(stage, "retained-minimized");
+      return false;
+    }
     if (!EqualRect(&current.monitor.rcWork, &current.monitor.rcMonitor)) {
       if (current.Fullscreen()) {
+        if (leaving_virtual_display && original.CustomMaximized() && current.zoomed) return false;
         current.Log(stage, "fullscreen");
         return true;
       }
@@ -389,7 +466,12 @@ void MaximizedWindowRecovery::BeforeRestore(bool leaving_virtual_display) {
     }
     current.Log(stage, "retained");
     return false;
-  }), windows_.end());
+  };
+  for (auto it = windows_.begin(); it != windows_.end();) {
+    if (discard(*it)) it = windows_.erase(it);
+    else ++it;
+  }
+  if (windows_.empty()) activity_.reset();
 }
 
 bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
@@ -399,6 +481,8 @@ bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
     for (const auto& item : windows_)
       LOG_INFO("Window recovery: timeout pid={} reason={} requests={}",
                item.original.process, item.waiting, item.requests);
+    windows_.clear();
+    if (waiting_for_open_.empty()) activity_.reset();
     return false;
   }
   if (now < next_poll_) return true;
@@ -421,8 +505,9 @@ bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
       return false;
     };
     if (!desktop_ready || !coordinates.active()) return wait("desktop");
+    if (!tray_ready) return wait("taskbar");
     Window current;
-    if (const auto* reason = current.Read(original.hwnd)) {
+    if (const auto* reason = current.Read(original.hwnd, &original)) {
       if (current.retryable) return wait(reason);
       current.Log("skip", reason);
       return true;
@@ -431,31 +516,54 @@ bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
       current.Log("skip", "identity-or-style-changed");
       return true;
     }
-    if (!tray_ready) return wait("taskbar");
-    if (current.dpi != original.dpi) return wait("dpi");
+    const bool minimized = current.Minimized();
+    if (!minimized && current.dpi != original.dpi) return wait("dpi");
     if (lstrcmpiW(current.monitor.szDevice, original.monitor.szDevice)) return wait("monitor");
     if (!EqualRect(&current.monitor.rcMonitor, &original.monitor.rcMonitor) ||
         !EqualRect(&current.monitor.rcWork, &original.monitor.rcWork)) return wait("work-area");
-    if (current.Fullscreen()) {
+    if (!minimized && current.Fullscreen()) {
+      if (current.zoomed && original.CustomMaximized()) return wait("fullscreen");
       current.Log("skip", "fullscreen");
       return true;
     }
 
-    if (!item.stable_since || item.last_zoomed != current.zoomed ||
-        !EqualRect(&item.last_bounds, &current.bounds) || !EqualRect(&item.last_client, &current.client)) {
-      item.last_bounds = current.bounds;
-      item.last_client = current.client;
-      item.last_zoomed = current.zoomed;
+    if (!item.stable_since || !item.last.SameState(current)) {
+      // A pending restore-on-open request is not a failed visible resize.
+      if (item.last.Minimized() != minimized) {
+        item.requests = 0;
+        item.normal_requested = false;
+      }
+      item.last = current;
       item.stable_since = now;
       item.waiting = "window-settling";
       return false;
     }
     const auto stable = now - item.stable_since;
     if (stable < 200) return false;
-    if (!original.OverlapsTaskbar(current)) {
-      if (!item.requests && stable < 800) return false;
+    // The frame thickness may change with DPI (e.g. 9 to 8 px). Require
+    // symmetric margins around the same IDD, not identical border pixels.
+    const bool retained_frame = !current.zoomed && !IsRectEmpty(&item.virtual_restore_frame) &&
+        !EqualRect(&current.placement.rcNormalPosition, &original.placement.rcNormalPosition) &&
+        IsExpandedFrame(current.placement.rcNormalPosition, item.virtual_restore_frame, current.dpi);
+    const bool repair = retained_frame || original.NeedsRepair(current);
+    const bool normal_only = !repair && original.NeedsNormalPlacement(current);
+    const bool requested = item.requests || item.normal_requested;
+    if (!repair && !requested && stable < 800) return false;
+    if (!repair && !normal_only) {
+      if (minimized) {
+        // A custom title bar may drop its caption only after Windows
+        // computed the maximized bounds, leaving the resize margins visible.
+        if (item.requests && original.CustomMaximized() &&
+            !IsRectEmpty(&item.virtual_restore_frame) &&
+            EqualRect(&current.placement.rcNormalPosition, &original.placement.rcNormalPosition)) {
+          waiting_for_open_.push_back(original);
+          reopen_deadline_ = now + 30000;
+        }
+        current.Log(item.requests ? "verified" : "skip", "kept-minimized");
+        return true;
+      }
       const bool fits = Covers(current.monitor.rcWork, current.client);
-      current.Log(item.requests && fits ? "verified" : "skip",
+      current.Log(requested && fits ? "verified" : "skip",
                   fits ? "inside-work-area" : "not-maximized-frame");
       return true;
     }
@@ -465,19 +573,39 @@ bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
     }
     // Both placement APIs are asynchronous. Verify the actual client area
     // and allow one non-activating resize if the original request was ignored.
-    if (item.requests && now - item.requested_at < 500) return false;
-    if (item.requests >= 2) {
-      current.Log("unresolved", "still-overlapping");
+    if (requested && now - item.requested_at < 500) return false;
+    if (normal_only ? item.normal_requested : item.requests >= 2) {
+      current.Log("unresolved", normal_only ? "restore-down" : "still-overlapping");
       return true;
     }
     const bool fallback = item.requests != 0;
+    // The foreground/shell check above may have dispatched messages since
+    // the snapshot. Never apply an old placement to a different window or
+    // re-minimize a window that the user just opened.
+    Window latest;
+    if (latest.Read(original.hwnd, &original) || !current.SameState(latest) ||
+        minimized != (IsIconic(original.hwnd) != FALSE)) return wait("window-changed");
     if (const auto* reason = activity_->Veto(original.hwnd)) {
       current.Log("skip", reason);
       return true;
     }
-    current.Log("request", fallback ? "retry-fit" : "taskbar-overlap");
-    if (!original.Repair(current, fallback)) return true;
-    ++item.requests;
+    if (normal_only) {
+      // Preserve the current maximized state and the shell's current
+      // min/max positions. Both normal rectangles use workspace coordinates.
+      auto saved = latest.placement;
+      saved.flags = WPF_ASYNCWINDOWPLACEMENT;
+      saved.rcNormalPosition = original.placement.rcNormalPosition;
+      current.Log("request", "restore-down");
+      if (!SetWindowPlacement(original.hwnd, &saved)) {
+        LOG_WARN("Window recovery: placement failed, pid={}, error={}", original.process, GetLastError());
+        return true;
+      }
+      item.normal_requested = true;
+    } else {
+      current.Log("request", minimized ? "restore-on-open" : fallback ? "retry-fit" : "taskbar-overlap");
+      if (!original.Repair(current, fallback)) return true;
+      ++item.requests;
+    }
     item.requested_at = now;
     return wait("verification");
   };
@@ -485,7 +613,26 @@ bool MaximizedWindowRecovery::Poll(bool desktop_ready) {
     if (finished(*it)) it = windows_.erase(it);
     else ++it;
   }
+  if (windows_.empty() && waiting_for_open_.empty()) activity_.reset();
   return !windows_.empty();
+}
+
+bool MaximizedWindowRecovery::PollReopened() {
+  if (waiting_for_open_.empty() || GetTickCount64() >= reopen_deadline_) return false;
+  for (auto it = waiting_for_open_.begin(); it != waiting_for_open_.end();) {
+    if (IsIconic(it->hwnd)) {
+      ++it;
+      continue;
+    }
+    // Reuse the ordinary identity, drag, DPI and taskbar checks. Never
+    // restore a minimized window just to measure its client rectangle.
+    if (IsWindowVisible(it->hwnd) && !activity_->Veto(it->hwnd)) {
+      windows_.push_back({*it});
+      deadline_ = next_poll_ = 0;
+    }
+    it = waiting_for_open_.erase(it);
+  }
+  return !waiting_for_open_.empty() || !windows_.empty();
 }
 
 }  // namespace crossdesk

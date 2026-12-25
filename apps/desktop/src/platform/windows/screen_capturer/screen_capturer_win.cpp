@@ -639,7 +639,7 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       }
     }
     if (fresh_frame && privacy_ && privacy_virtual_capture_.load() &&
-        !mapped_stream_id.empty()) privacy_->NoteDisplayOffFrame();
+        !mapped_stream_id.empty()) privacy_->NoteDisplayOffFrame(w, h);
     if (privacy_ && privacy_->Engaged() && !IsWindowsPrivacyDesktopAvailable())
       privacy_->SuspendForDesktop();
     if (mapped_stream_id.empty()) {
@@ -1269,6 +1269,10 @@ void ScreenCapturerWin::MaybeAdoptVirtualDisplay() {
     }
     // Retain the stopped instance for Stop() and the next ordered retry.
   }
+  // A failed first bind to a replacement IDD is recoverable. CaptureDisplayLost
+  // above already retired the old frame. Keep the privacy lease during retries.
+  if (!on_desktop && WindowsPrivacyUsesVirtualFollow() &&
+      GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) return;
   NotifyPrivacyCapture(on_desktop);
 }
 
@@ -2562,7 +2566,7 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       }
       if (privacy_ && isolated_mode.width && captured_width == width && captured_height == height &&
           GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated)
-        privacy_->NoteDisplayOffFrame();
+        privacy_->NoteDisplayOffFrame(captured_width, captured_height);
       EmitCapturedFrame(secure_frame.data(),
                         static_cast<int>(secure_frame.size()), captured_width,
                         captured_height, display_name.c_str(), nullptr, true);

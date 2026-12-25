@@ -294,9 +294,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
     windows->EnableWebCursorFrames();
     windows->SetCaptureNeeded([demand = capture_demand_] { return demand->Needed(true); });
     windows->SetWaitingForVdd([this] {
-      const auto phase = owner_.virtual_follow_.phase.load();
-      return phase == GuiRuntime::VirtualFollow::Phase::replacing ||
-             phase == GuiRuntime::VirtualFollow::Phase::starting;
+      return GuiRuntime::VirtualFollow::WaitingForVdd(owner_.virtual_follow_.phase.load());
     });
     windows->SetUnattendedHost(owner_.unattended_host_);
     windows->SetNativeCursorPolicy(owner_.host_cursor_default_, owner_.host_cursor_preference_);
@@ -351,7 +349,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
 #ifdef _WIN32
         // Backend progress, including the isolated-frame acknowledgement,
         // must continue while we withhold transitional desktop frames.
-        if (!from_secure_desktop && owner_.DeferDisplayPublication()) return;
+        if (!from_secure_desktop &&
+            (owner_.virtual_follow_.phase == GuiRuntime::VirtualFollow::Phase::awaiting_frame ||
+             owner_.DeferDisplayPublication())) return;
 #elif defined(__APPLE__)
         if (owner_.mac_follow_.pending) return;
 #endif

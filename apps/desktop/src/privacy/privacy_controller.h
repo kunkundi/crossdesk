@@ -42,7 +42,29 @@ class PrivacyController {
   bool Requested() const;
   bool PreparingDisplayOff() const;
   void CaptureChanged(bool running);
+#ifdef _WIN32
+  // A final frame from the old IDD can arrive after a resize was requested.
+  // Publish the local frame number and its dimensions as one observation.
+  // The frontend's mirrored timestamp is only for privacy admission.
+  struct DisplayFrame {
+    uint32_t sequence;
+    uint16_t width;
+    uint16_t height;
+    bool Matches(DisplayResolution mode) const {
+      return width == mode.width && height == mode.height;
+    }
+  };
+  DisplayFrame LocalDisplayFrame() const { return local_frame_.load(std::memory_order_relaxed); }
+  void NoteDisplayOffFrame(int width, int height) {
+    if (!ValidDisplayResolution({width, height})) return;
+    auto old = LocalDisplayFrame();
+    while (!local_frame_.compare_exchange_weak(
+        old, {old.sequence + 1, uint16_t(width), uint16_t(height)}, std::memory_order_relaxed)) {}
+    display_off_frame_.store(Now(), std::memory_order_relaxed);
+  }
+#else
   void NoteDisplayOffFrame() { display_off_frame_.store(Now(), std::memory_order_relaxed); }
+#endif
   uint64_t DisplayOffFrameTime() const { return display_off_frame_.load(std::memory_order_relaxed); }
   void NoteHostDisplayOffFrame(uint64_t tick);
   void IdleCaptureStopped();
@@ -79,6 +101,9 @@ class PrivacyController {
   bool resume_after_unlock_ = false;
   bool capture_running_ = false;
   bool preparing_display_off_ = false;
+#ifdef _WIN32
+  std::atomic<DisplayFrame> local_frame_{DisplayFrame{}};
+#endif
   std::atomic<uint64_t> display_off_frame_{0};
   std::string failure_;
   uint64_t started_ = 0;

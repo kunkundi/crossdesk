@@ -14,10 +14,12 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "rd_log.h"
@@ -91,36 +93,53 @@ bool IsVddAdapter(const DISPLAY_DEVICEW& adapter) {
           _wcsnicmp(adapter.DeviceID, L"ROOT\\DISPLAY\\", 13) == 0);
 }
 
-std::vector<std::wstring> VddSources(const wchar_t* expected = nullptr) {
-  std::vector<std::wstring> sources;
+struct VddSource {
+  std::wstring instance;
+  std::wstring device;
+};
+
+std::vector<VddSource> VddSources(bool managed_only) {
+  std::vector<VddSource> sources;
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
   if (ReadWindowsDisplayConfig(QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE, paths, modes)) {
     // Enumerating the primary output first is not a stable connector order.
-    if (expected) std::sort(paths.begin(), paths.end(), [](const auto& a, const auto& b) {
+    if (managed_only) std::sort(paths.begin(), paths.end(), [](const auto& a, const auto& b) {
       return a.targetInfo.id < b.targetInfo.id;
     });
     for (const auto& path : paths) {
       if (!path.targetInfo.targetAvailable) continue;
-      const auto instance = VddInstance(path.targetInfo);
-      if (instance.empty() || (expected && _wcsicmp(instance.c_str(), expected))) continue;
+      auto instance = VddInstance(path.targetInfo);
+      if (instance.empty()) continue;
+      if (managed_only && !IsPrivacyVddInstance(instance.c_str()) &&
+          _wcsicmp(instance.c_str(), kVddHeadlessInstance)) continue;
       DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
       name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
                      path.sourceInfo.adapterId, path.sourceInfo.id};
       if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS)
-        sources.emplace_back(name.viewGdiDeviceName);
+        sources.push_back({std::move(instance), name.viewGdiDeviceName});
     }
-    if (!sources.empty() || expected) return sources;
+    if (!sources.empty() || managed_only) return sources;
   }
   // A secure desktop can deny CCD queries while GDI still sees the adapter.
   for (DWORD i = 0;; ++i) {
     DISPLAY_DEVICEW adapter{sizeof(adapter)};
     if (!EnumDisplayDevicesW(nullptr, i, &adapter, 0)) break;
-    if ((adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && IsVddAdapter(adapter) &&
-        (!expected || _wcsicmp(adapter.DeviceID, expected) == 0))
-      sources.emplace_back(adapter.DeviceName);
+    if ((adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && IsVddAdapter(adapter))
+      sources.push_back({adapter.DeviceID, adapter.DeviceName});
   }
   return sources;
+}
+
+// Resolve all roles from one topology snapshot. During a swap, enumerating
+// separately for each role could miss both the old and the new output.
+std::wstring FindVddSource(std::initializer_list<const wchar_t*> preferred) {
+  const auto sources = VddSources(/*managed_only=*/true);
+  for (const auto* instance : preferred) {
+    for (const auto& source : sources)
+      if (!_wcsicmp(source.instance.c_str(), instance)) return source.device;
+  }
+  return {};
 }
 
 // Waits until |predicate| holds or the deadline passes.
@@ -508,6 +527,9 @@ bool ReadWindowsDisplayConfig(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>
     modes.resize(m);
     return true;
   }
+  // Do not expose a partially populated or previous topology to diagnostics.
+  paths.clear();
+  modes.clear();
   if (topology_id)
     LOG_WARN("Privacy display: cannot read saved display layout, Windows error={}", result);
   return false;
@@ -531,7 +553,7 @@ std::optional<DISPLAYCONFIG_PATH_INFO> ScalePath(const DISPLAYCONFIG_PATH_TARGET
         (restoring && !SameScaleTarget(path.targetInfo, *restoring))) continue;
     const auto instance = VddInstance(path.targetInfo);
     if (_wcsicmp(instance.c_str(), kVddHeadlessInstance) &&
-        _wcsicmp(instance.c_str(), kVddPrivacyInstance)) continue;
+        !IsPrivacyVddInstance(instance.c_str())) continue;
     if (IsClonedSource(paths, path.sourceInfo)) return std::nullopt;
     return path;
   }
@@ -565,18 +587,15 @@ void VddScaleOverride::Restore() {
 }
 
 std::wstring FindVddDisplayDeviceName(bool for_privacy) {
-  if (for_privacy) {
-    const auto sources = VddSources(kVddPrivacyInstance);
-    if (!sources.empty()) return sources.front();
-  }
   // The guard may reuse our existing headless output.
-  const auto sources = VddSources(kVddHeadlessInstance);
-  return sources.empty() ? std::wstring{} : sources.front();
+  if (for_privacy)
+    return FindVddSource({kVddPrivacyInstance, kVddViewportInstance, kVddHeadlessInstance});
+  return FindVddSource({kVddHeadlessInstance});
 }
 
 bool IsVddDisplayDevice(const std::wstring& device_name) {
-  for (const auto& source : VddSources()) {
-    if (_wcsicmp(device_name.c_str(), source.c_str()) == 0) return true;
+  for (const auto& source : VddSources(/*managed_only=*/false)) {
+    if (_wcsicmp(device_name.c_str(), source.device.c_str()) == 0) return true;
   }
   return false;
 }
@@ -629,7 +648,7 @@ bool ApplyVddMode(const std::wstring& device, VirtualDisplayMode size, int fps,
   DISPLAYCONFIG_PATH_TARGET_INFO target{};
   const auto instance = IndependentVddInstance(device, &target);
   if (_wcsicmp(instance.c_str(), kVddHeadlessInstance) != 0 &&
-      (!for_privacy || _wcsicmp(instance.c_str(), kVddPrivacyInstance) != 0)) {
+      (!for_privacy || !IsPrivacyVddInstance(instance.c_str()))) {
     SetError(error, "vdd_source_unavailable_or_shared");
     return false;
   }
@@ -660,7 +679,7 @@ std::string ManagedVddKey(const std::wstring& device, LUID* adapter) {
   const auto instance = IndependentVddInstance(device, &target);
   const char* role = nullptr;
   if (!_wcsicmp(instance.c_str(), kVddHeadlessInstance)) role = kVddHeadlessKey;
-  if (!_wcsicmp(instance.c_str(), kVddPrivacyInstance)) role = kVddPrivacyKey;
+  if (IsPrivacyVddInstance(instance.c_str())) role = kVddPrivacyKey;
   if (!role) return {};
   if (adapter) *adapter = target.adapterId;
   return std::string(role) + "/" + std::to_string(target.id);
@@ -684,7 +703,7 @@ bool SyncVddRefreshRate(bool for_privacy, std::string* error) {
 bool ResizeFollowDisplay(VirtualDisplayMode requested) {
   std::lock_guard lock(windows_display_mode_mutex);
   const auto device = FindVddDisplayDeviceName(true);
-  if (_wcsicmp(IndependentVddInstance(device, nullptr).c_str(), kVddPrivacyInstance)) return false;
+  if (!IsPrivacyVddInstance(IndependentVddInstance(device).c_str())) return false;
   VirtualDisplayMode chosen;
   if (!ChooseVddDisplayMode(device, requested, &chosen) || !(chosen == requested)) return false;
   std::string error;
@@ -834,7 +853,8 @@ VddDisplay::~VddDisplay() {
 
 bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled) {
   return WaitUntil(10000, [&] {
-    return cancelled.load() || (for_privacy ? Connected(instance_) : !VddSources(instance_.c_str()).empty());
+    return cancelled.load() || (for_privacy ? Connected(instance_) :
+                                              !FindVddSource({instance_.c_str()}).empty());
   }) && !cancelled.load();
 }
 
@@ -851,7 +871,8 @@ bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privac
   if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
       !CheckTokenMembership(nullptr, sid, &admin) || !admin)
     return AcquireRemote(settings, for_privacy, error, cancelled);
-  if (InstallVddDriver(error) != ERROR_SUCCESS || cancelled.load()) return false;
+  if ((!settings.viewport_output && InstallVddDriver(error) != ERROR_SUCCESS) ||
+      cancelled.load()) return false;
   return Create(settings, for_privacy, error, [&](const std::wstring&) {
     return WaitForTarget(for_privacy, cancelled);
   });
@@ -869,7 +890,8 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   }
   SW_DEVICE_CREATE_INFO info{};
   info.cbSize = sizeof(info);
-  info.pszInstanceId = for_privacy ? L"Privacy" : L"Headless";
+  info.pszInstanceId = !for_privacy ? L"Headless" :
+      settings.viewport_output ? L"PrivacyViewport" : L"Privacy";
   info.pszzHardwareIds = L"MttVDD\0";
   info.pszDeviceDescription = L"CrossDesk Virtual Display";
   info.CapabilityFlags = SWDeviceCapabilitiesRemovable | SWDeviceCapabilitiesSilentInstall |
@@ -917,7 +939,7 @@ bool VddDisplay::Release(std::string* error) {
       // A fast replacement deactivates the IDD first. If DWM still has
       // the output open, give it the normal drain interval and try once
       // more, without imposing that delay on an already idle output.
-      if (result == CR_REMOVE_VETOED && !_wcsicmp(instance_.c_str(), kVddPrivacyInstance)) {
+      if (result == CR_REMOVE_VETOED && IsPrivacyVddInstance(instance_.c_str())) {
         Sleep(500);
         result = CM_Request_Device_EjectW(node, &veto, veto_name, MAX_PATH, 0);
       }

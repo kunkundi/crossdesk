@@ -278,7 +278,7 @@ std::optional<std::vector<std::wstring>> DisplayNodes(bool legacy) {
         if (!_wcsicmp(hw, L"usbmmIdd")) matches = true;
       if (!matches) continue;
     } else if (_wcsicmp(id, kVddHeadlessInstance) != 0 &&
-               _wcsicmp(id, kVddPrivacyInstance) != 0) {
+               !IsPrivacyVddInstance(id)) {
       continue;
     }
     nodes.emplace_back(id);

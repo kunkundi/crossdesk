@@ -227,8 +227,8 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       const auto now = GetTickCount64();
       if (!last_check_ || now - last_check_ >= 100) {
         last_check_ = now;
-        const auto use = health.ready ? PrivacyDesktopUse::keep_isolation
-                                      : PrivacyDesktopUse::start_isolation;
+        const auto use = health.ready || health.verification_pending
+            ? PrivacyDesktopUse::keep_isolation : PrivacyDesktopUse::start_isolation;
         if (!CheckPrivacyDesktop(use))
           return {"The local Windows desktop is no longer available", false};
       }

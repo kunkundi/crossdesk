@@ -117,9 +117,9 @@ struct DisplayResolutionState {
           failed = false;
         }
       }
-      // A viewport change also waits for a fresh captured frame. A native
-      // snapshot alone may still represent the previous backing density.
-      if (pending && requested.viewport_scale) return;
+      // Windows VDD uses pixel sizes (scale zero), but still requires a
+      // captured-frame acknowledgement. Geometry can arrive before the reply.
+      if (pending && (requested.virtual_follow || requested.viewport_scale)) return;
       if (!automatic || !follow || (!pending && !failed)) return;
       if ((actual.current == follow->mode && actual.virtual_follow == follow->virtual_follow) ||
           (!follow->virtual_follow && !(actual.current == follow->original))) {
@@ -370,7 +370,8 @@ struct DisplayResolutionState {
     auto *display = RequestedDisplay(response);
     if (!display) return std::nullopt;
     const auto *found = FindResolutionDisplay(actual, response);
-    const bool matched = found && (!response.viewport_scale || response.accepted) &&
+    const bool needs_capture = response.virtual_follow || response.viewport_scale;
+    const bool matched = found && (!needs_capture || response.accepted) &&
                          found->current == response.resolution &&
                          found->virtual_follow == response.virtual_follow;
     if (found && (display->pending || matched)) {

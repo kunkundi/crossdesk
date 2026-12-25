@@ -36,6 +36,9 @@ class MaximizedWindowRecovery {
   explicit MaximizedWindowRecovery(const std::string& display = {});
   void BeforeRestore(bool leaving_virtual_display);
   bool Poll(bool desktop_ready = true);
+  // After releasing the display and snapshot lock, recheck a repaired
+  // custom frame once if the user opens it during the handoff.
+  bool PollReopened();
   size_t size() const { return windows_.size(); }
 
  private:
@@ -51,22 +54,28 @@ class MaximizedWindowRecovery {
     bool zoomed{};
     bool retryable{};
 
-    const char* Read(HWND window);
+    const char* Read(HWND window, const Window* original = nullptr);
     bool SameWindow(const Window& current) const;
+    bool SameState(const Window& current) const;
+    bool Minimized() const { return placement.showCmd == SW_SHOWMINIMIZED; }
+    bool CustomMaximized() const { return zoomed && !(style & WS_CAPTION); }
     bool Fullscreen() const;
     bool CoversWorkArea() const;
     bool HasMonitorFrame() const;
-    bool OverlapsTaskbar(const Window& current) const;
+    bool HasMinimizedMonitorFrame() const;
+    bool NeedsRepair(const Window& current) const;
+    bool NeedsNormalPlacement(const Window& current) const;
     bool Repair(const Window& current, bool fallback) const;
     void Log(const char* stage, const char* reason) const;
   };
 
   struct Candidate {
     Window original;
-    RECT last_bounds{}, last_client{};
-    bool last_zoomed{};
+    Window last;
+    RECT virtual_restore_frame{};
     ULONGLONG stable_since{}, requested_at{};
     unsigned requests{};
+    bool normal_requested{};
     const char* waiting = "desktop";
   };
 
@@ -74,6 +83,8 @@ class MaximizedWindowRecovery {
   static BOOL CALLBACK Save(HWND window, LPARAM context);
   std::shared_ptr<UserActivity> activity_;
   std::vector<Candidate> windows_;
+  std::vector<Window> waiting_for_open_;
+  ULONGLONG reopen_deadline_ = 0;
   RECT taskbar_{};
   ULONGLONG next_poll_ = 0;
   ULONGLONG deadline_ = 0;

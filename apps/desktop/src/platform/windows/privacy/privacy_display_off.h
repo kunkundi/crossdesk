@@ -21,11 +21,11 @@ class WindowsPrivacyDisplayOff {
   // overlay, cursor changes, or input blocking.
   bool Start(std::string& error, DisplayResolution follow = {},
              const std::vector<DisplayResolution>& viewport_modes = {});
-  // Reprovision only an unshared follow output. Keep the original desktop
-  // snapshot and the same owner until the last disconnect.
-  bool Replace(DisplayResolution follow, const std::vector<DisplayResolution>& viewport_modes);
+  // Shared replacements must use the guard's isolated secondary output.
+  bool Replace(DisplayResolution follow, const std::vector<DisplayResolution>& viewport_modes,
+               bool shared);
   void ConfirmFollowCapture();
-  PrivacyHealth Poll() const;
+  PrivacyHealth Poll();
   void Stop(DWORD wait_ms = 100);
   bool active() const { return process_ || borrowed_; }
 
@@ -37,6 +37,7 @@ class WindowsPrivacyDisplayOff {
   HANDLE matched_ = nullptr;
   HANDLE updates_ = nullptr;
   HANDLE borrowed_ = nullptr;
+  bool borrowed_ready_ = false;
   ULONGLONG borrow_deadline_ = 0;
 };
 
