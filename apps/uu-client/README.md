@@ -8,6 +8,7 @@ A Windows WinForms shell for the CrossDesk engine, styled after a modern remote-
 
 - 全高左侧栏：本机可被协助卡片、我的设备、全部设备、远程协助、设置。
 - 我的设备：设备详情、右键菜单（重命名 / 收藏 / 复制 ID / 删除）、对方最近一次远程桌面缩略图预览；使用设备 ID + 验证码成功连接后自动保存验证码，之后点“进入远程桌面 →”可直接连接。
+- 同账号免口令远控：登录同一账户的客户端每 10 秒同步账户下的全部设备（在线/离线）到“我的设备”和“全部设备”，重命名会跨端同步；同账号在线设备可免验证码直连。远程会话窗口标题会自动同步“我的设备”里的命名（例如“客厅电脑”），连接期间重命名也会实时刷新。
 - 全部设备：快捷启动卡片网格，背景使用对应设备的真实远程桌面缩略图，支持右键菜单、删除、一键直连。
 - 连接页：设备 ID / 6 位验证码输入、剪贴板识别、最近连接、本机协助卡。
 - 本机协助：本机 ID/验证码显示、刷新、手动修改、复制分享、允许协助开关。
@@ -18,6 +19,18 @@ A Windows WinForms shell for the CrossDesk engine, styled after a modern remote-
   - **网络**：TURN 中继、IP 直连、实时码率、代理设置、文件路径、远程开机协助（枚举网卡 MAC/IP）。
   - **公网服务端**：信令服务器、更新清单 latest.json、TURN 模式、自定义根证书、保存并重启引擎、恢复默认、TCP 连通性测试、⚠ 填写说明弹窗。
 - 白天 / 黑夜双皮肤，应用内 Toast 提示，托盘单图标，无官方默认界面闪现。
+
+## 界面预览
+
+截图使用演示设备（`910 000 0xx`）和占位服务器信息，不包含任何真实设备、账号或公网地址。
+
+| 深色主界面 | 浅色主界面 | 全部设备 |
+| --- | --- | --- |
+| ![深色主界面](docs/screenshots/01-main-dark.png) | ![浅色主界面](docs/screenshots/02-main-light.png) | ![全部设备](docs/screenshots/03-all-devices.png) |
+
+| 本机协助 | 功能快捷键 | 公网服务端配置 |
+| --- | --- | --- |
+| ![本机协助](docs/screenshots/04-local-assist.png) | ![功能快捷键](docs/screenshots/05-shortcuts.png) | ![公网服务端配置](docs/screenshots/06-server-settings.png) |
 
 ## 目录
 
@@ -66,6 +79,7 @@ make_icon.py        图标生成脚本（可选，需要 Pillow）
 - 首次运行会解压引擎到 `%LOCALAPPDATA%\CrossDeskUU\app`。
 - 配置文件：`%LOCALAPPDATA%\CrossDeskUU\settings.ini`（UTF-8，无 BOM）；引擎配置在 `%LOCALAPPDATA%\CrossDeskUU\app\data\config.ini`。
 - 默认信令服务器为 `public`（CrossDesk 官方公共节点）；默认更新清单为占位地址，请在 设置 → 公网服务端 填写自己的 `host:port` 与 `latest.json` 地址后点“保存并应用”。
+- 同账号免口令远控需要自建账户服务：客户端按当前信令服务器主机连接 `https://<host>:28043/account/`（提供注册、登录、设备上报/列表/重命名/验证码查询等接口）。账户服务、更新分发服务及其部署配置不在本目录中。
 - 若使用自建服务器：信令地址填 `host:port`（不要带 `http://`），更新地址填完整的 `http(s)://.../latest.json`；自签名证书可放在 `root.cer` 或通过“选择证书…”指定。
 - 修改安全、网络或公网服务端配置后需要重启远程引擎；在公网页点“保存并应用”会自动重启。
 
@@ -74,7 +88,7 @@ make_icon.py        图标生成脚本（可选，需要 Pillow）
 本目录是清理后的公开发布版本：
 
 - 不包含任何个人公网 IP、私有域名、SSH 信息、设备 ID、设备名、账号密码或本地路径；
-- 不包含自签名根证书、私钥或引擎二进制（`payload.zip`）；
+- 不包含自签名根证书、私钥、引擎二进制（`payload.zip`）、私有账户服务或更新分发服务；
 - 示例服务器统一使用 `your-server.example.com` / `example.com`，默认连接 CrossDesk 官方公共服务器 `public`。
 
 ## 许可证

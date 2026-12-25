@@ -32,6 +32,16 @@ namespace CrossDeskUU
         public RecentEntry(string id, string time) { Id = id; Time = time; }
     }
 
+    internal sealed class AccountDeviceEntry
+    {
+        public string Id = "";
+        public string Name = "";
+        public string MachineName = "";
+        public string Alias = "";
+        public bool Online;
+        public long LastSeen;
+    }
+
     internal sealed class FavEntry
     {
         public string Id;
@@ -131,12 +141,15 @@ namespace CrossDeskUU
         public string ServerHost = "public";
         public string UpdateUrl = "";
         public string CertPath = "";
+        public string AccountUser = "";
+        public string AccountToken = "";
         public Dictionary<string, string> Shortcuts = new Dictionary<string, string>();
         public string MacWin = "Command";
         public string MacAlt = "Option";
         public string MacCtrl = "Control";
         public List<RecentEntry> Recent = new List<RecentEntry>();
         public List<FavEntry> Favorites = new List<FavEntry>();
+        public List<AccountDeviceEntry> AccountDevices = new List<AccountDeviceEntry>();
         public Dictionary<string, string> Names = new Dictionary<string, string>();
         public Dictionary<string, string> Codes = new Dictionary<string, string>();
 
@@ -201,6 +214,8 @@ namespace CrossDeskUU
                     else if (k == "server_host") s.ServerHost = v;
                     else if (k == "update_url") s.UpdateUrl = v;
                     else if (k == "cert_path") s.CertPath = v;
+                    else if (k == "account_user") s.AccountUser = v;
+                    else if (k == "account_token") s.AccountToken = v;
                     else if (k == "mac_win") s.MacWin = v;
                     else if (k == "mac_alt") s.MacAlt = v;
                     else if (k == "mac_ctrl") s.MacCtrl = v;
@@ -248,6 +263,40 @@ namespace CrossDeskUU
                         }
                         if (Regex.IsMatch(v, "^[0-9]{9}$")) s.Favorites.Add(new FavEntry(v, note));
                     }
+                    else if (k.StartsWith("acctdev_id_", StringComparison.Ordinal))
+                    {
+                        string idx = k.Substring("acctdev_id_".Length);
+                        string dname = "";
+                        string dmachine = "";
+                        string dalias = "";
+                        bool donline = false;
+                        long dseen = 0;
+                        foreach (string l2 in File.ReadAllLines(FilePath, Encoding.UTF8))
+                        {
+                            string t2 = l2.Trim();
+                            string p2 = "acctdev_name_" + idx + "=";
+                            string p2b = "acctdev_machine_" + idx + "=";
+                            string p3 = "acctdev_alias_" + idx + "=";
+                            string p4 = "acctdev_online_" + idx + "=";
+                            string p5 = "acctdev_seen_" + idx + "=";
+                            if (t2.StartsWith(p2, StringComparison.Ordinal)) dname = t2.Substring(p2.Length).Trim();
+                            else if (t2.StartsWith(p2b, StringComparison.Ordinal)) dmachine = t2.Substring(p2b.Length).Trim();
+                            else if (t2.StartsWith(p3, StringComparison.Ordinal)) dalias = t2.Substring(p3.Length).Trim();
+                            else if (t2.StartsWith(p4, StringComparison.Ordinal)) donline = t2.Substring(p4.Length).Trim() == "1";
+                            else if (t2.StartsWith(p5, StringComparison.Ordinal)) long.TryParse(t2.Substring(p5.Length).Trim(), out dseen);
+                        }
+                        if (Regex.IsMatch(v, "^[0-9]{9}$"))
+                        {
+                            AccountDeviceEntry ad = new AccountDeviceEntry();
+                            ad.Id = v;
+                            ad.Name = dname;
+                            ad.MachineName = dmachine;
+                            ad.Alias = dalias;
+                            ad.Online = donline;
+                            ad.LastSeen = dseen;
+                            s.AccountDevices.Add(ad);
+                        }
+                    }
                 }
             }
             catch { }
@@ -269,6 +318,11 @@ namespace CrossDeskUU
             if (ProxyMode < 0 || ProxyMode > 3) ProxyMode = 0;
             if (string.IsNullOrEmpty(CertPath)) CertPath = "";
             CertPath = CertPath.Trim();
+            if (AccountUser == null) AccountUser = "";
+            AccountUser = AccountUser.Trim();
+            if (AccountToken == null) AccountToken = "";
+            AccountToken = AccountToken.Trim();
+            if (AccountToken.Length == 0) AccountUser = "";
             if (MacWin != "Command" && MacWin != "Option" && MacWin != "Control" && MacWin != "None") MacWin = "Command";
             if (MacAlt != "Command" && MacAlt != "Option" && MacAlt != "Control" && MacAlt != "None") MacAlt = "Option";
             if (MacCtrl != "Command" && MacCtrl != "Option" && MacCtrl != "Control" && MacCtrl != "None") MacCtrl = "Control";
@@ -293,6 +347,22 @@ namespace CrossDeskUU
                 if (id.Length == 0 || seen.Contains(id)) { Favorites.RemoveAt(i); i--; continue; }
                 seen.Add(id);
                 Favorites[i].Id = id;
+            }
+            if (AccountDevices == null) AccountDevices = new List<AccountDeviceEntry>();
+            seen.Clear();
+            for (int i = 0; i < AccountDevices.Count; i++)
+            {
+                AccountDeviceEntry ad = AccountDevices[i];
+                string aid = ad != null ? (ad.Id ?? "").Trim() : "";
+                if (!Regex.IsMatch(aid, "^[0-9]{9}$") || seen.Contains(aid)) { AccountDevices.RemoveAt(i); i--; continue; }
+                seen.Add(aid);
+                ad.Id = aid;
+                ad.Name = (ad.Name ?? "").Trim();
+                if (ad.Name.Length > 40) ad.Name = ad.Name.Substring(0, 40);
+                ad.MachineName = (ad.MachineName ?? "").Trim();
+                if (ad.MachineName.Length > 40) ad.MachineName = ad.MachineName.Substring(0, 40);
+                ad.Alias = (ad.Alias ?? "").Trim();
+                if (ad.Alias.Length > 12) ad.Alias = ad.Alias.Substring(0, 12);
             }
         }
 
@@ -332,6 +402,8 @@ namespace CrossDeskUU
                 sb.AppendLine("server_host=" + (ServerHost ?? "").Replace("\r", "").Replace("\n", " "));
                 sb.AppendLine("update_url=" + (UpdateUrl ?? "").Replace("\r", "").Replace("\n", " "));
                 sb.AppendLine("cert_path=" + (CertPath ?? "").Replace("\r", "").Replace("\n", " "));
+                sb.AppendLine("account_user=" + (AccountUser ?? "").Replace("\r", "").Replace("\n", " "));
+                sb.AppendLine("account_token=" + (AccountToken ?? "").Replace("\r", "").Replace("\n", " "));
                 sb.AppendLine("mac_win=" + (MacWin ?? "Command"));
                 sb.AppendLine("mac_alt=" + (MacAlt ?? "Option"));
                 sb.AppendLine("mac_ctrl=" + (MacCtrl ?? "Control"));
@@ -352,6 +424,20 @@ namespace CrossDeskUU
                     string note = (Favorites[i].Note ?? "").Replace("\r", "").Replace("\n", " ").Replace("=", " ");
                     sb.AppendLine("fav_id_" + i + "=" + Favorites[i].Id);
                     sb.AppendLine("fav_note_" + i + "=" + note);
+                }
+                for (int i = 0; i < AccountDevices.Count && i < 40; i++)
+                {
+                    AccountDeviceEntry ad = AccountDevices[i];
+                    if (ad == null || !Regex.IsMatch(ad.Id ?? "", "^[0-9]{9}$")) continue;
+                    string an = (ad.Name ?? "").Replace("\r", "").Replace("\n", " ").Replace("=", " ");
+                    string am = (ad.MachineName ?? "").Replace("\r", "").Replace("\n", " ").Replace("=", " ");
+                    string aa = (ad.Alias ?? "").Replace("\r", "").Replace("\n", " ").Replace("=", " ");
+                    sb.AppendLine("acctdev_id_" + i + "=" + ad.Id);
+                    sb.AppendLine("acctdev_name_" + i + "=" + an);
+                    sb.AppendLine("acctdev_machine_" + i + "=" + am);
+                    sb.AppendLine("acctdev_alias_" + i + "=" + aa);
+                    sb.AppendLine("acctdev_online_" + i + "=" + (ad.Online ? "1" : "0"));
+                    sb.AppendLine("acctdev_seen_" + i + "=" + ad.LastSeen);
                 }
                 foreach (KeyValuePair<string, string> pair in Names)
                 {
@@ -376,7 +462,7 @@ namespace CrossDeskUU
     {
         public const string ServerArg = "public";
         public const string ReleaseTag = "v1.7.13-4-20261221";
-        public const string ClientVersion = "2.2.0";
+        public const string ClientVersion = "2.3.2";
         public const string UpdateManifestUrl = "https://example.com/crossdesk-uu/latest.json";
 
         private readonly AppSettings settings;

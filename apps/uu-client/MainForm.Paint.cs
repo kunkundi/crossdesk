@@ -564,7 +564,8 @@ namespace CrossDeskUU
             int listY = 186;
             int settingsH = 44;
             int settingsY = h - settingsH - 10;
-            int dividerY = settingsY - 10;
+            int accountY = settingsY - 46;
+            int dividerY = accountY - 8;
             int groupBottom = dividerY - 10;
             int maxGroupTop = groupBottom - 112;
             int listBottom = maxGroupTop - 12;
@@ -615,6 +616,23 @@ namespace CrossDeskUU
 
             using (Pen dp = new Pen(Divider, 1f))
                 g.DrawLine(dp, 14, dividerY, SidebarW - 14, dividerY);
+
+            RectangleF acctR = new RectangleF(10, accountY, SidebarW - 20, 40);
+            bool acctHover = IsHover("side_account");
+            bool acctLogged = AccountLoggedIn();
+            if (acctHover) FillRound(g, acctR, 8f, Hover);
+            RectangleF acctAv = new RectangleF(acctR.X + 8, acctR.Y + 7, 26, 26);
+            FillRound(g, acctAv, 13f, acctLogged ? Accent : (dark ? Color.FromArgb(35, 48, 70) : Color.FromArgb(226, 234, 247)));
+            Glyph(g, "\uE77B", IconFont(9.4f), acctAv, acctLogged ? Color.White : TextSecondary, StringAlignment.Center, StringAlignment.Center);
+            if (acctLogged)
+            {
+                using (SolidBrush ring = new SolidBrush(BgSidebar)) g.FillEllipse(ring, acctAv.Right - 8, acctAv.Bottom - 8, 10, 10);
+                using (SolidBrush dot = new SolidBrush(Success)) g.FillEllipse(dot, acctAv.Right - 6, acctAv.Bottom - 6, 6, 6);
+            }
+            DrawStr(g, acctLogged ? settings.AccountUser : "登录账户", UiFont(8.8f, acctLogged), new RectangleF(acctR.X + 41, acctR.Y + 3, acctR.Width - 47, 18), TextPrimary, StringAlignment.Near, StringAlignment.Center, true);
+            DrawStr(g, acctLogged ? "同账户免密远控" : "同账户设备免验证码", UiFont(7.3f, false), new RectangleF(acctR.X + 41, acctR.Y + 21, acctR.Width - 47, 15), acctLogged ? Success : TextMuted, StringAlignment.Near, StringAlignment.Center, true);
+            AddHit(acctR, "side_account", acctLogged ? "账户中心：" + settings.AccountUser : "登录账户，开启同账户免密远控", delegate { OpenAccountDialog(); });
+
             SidebarNavRow(g, new RectangleF(10, settingsY, SidebarW - 20, 40), "\uE713", "设置", page == 4, "side_settings", "外观、远程协助与版本更新", delegate { GoPage(4); });
         }
 
@@ -649,17 +667,22 @@ namespace CrossDeskUU
                 FillRound(g, row, 8f, Hover);
             }
             // online dot larger and better aligned
-            using (SolidBrush halo = new SolidBrush(Color.FromArgb(dark ? 44 : 38, Success)))
+            Color dotColor = d.Online ? Success : (dark ? Color.FromArgb(150, 166, 188) : Color.FromArgb(130, 148, 168));
+            using (SolidBrush halo = new SolidBrush(Color.FromArgb(d.Online ? (dark ? 44 : 38) : (dark ? 30 : 28), dotColor)))
                 g.FillEllipse(halo, row.X + 10, row.Y + 14, 12, 12);
-            using (SolidBrush dot = new SolidBrush(Success))
+            using (SolidBrush dot = new SolidBrush(dotColor))
                 g.FillEllipse(dot, row.X + 13, row.Y + 17, 6, 6);
             RectangleF ic = new RectangleF(row.X + 27, row.Y + 7, 26, 26);
             using (GraphicsPath tp = RoundRectPath(ic, 8f))
             using (LinearGradientBrush tb = new LinearGradientBrush(new RectangleF(ic.X, ic.Y, ic.Width, ic.Height), Color.FromArgb(255, 66, 145, 255), Color.FromArgb(255, 40, 116, 244), 90f))
                 g.FillPath(tb, tp);
             DrawLineIcon(g, "monitor", ic, Color.White);
-            DrawStr(g, d.Name, UiFont(9.1f, sel), new RectangleF(row.X + 61, row.Y + 3, row.Width - 66, 19), sel ? Accent : TextPrimary, StringAlignment.Near, StringAlignment.Center, true);
-            string sub = d.Favorite ? "常用 · 在线" : "在线 · 可连接";
+            DrawStr(g, d.Name, UiFont(9.1f, sel), new RectangleF(row.X + 61, row.Y + 3, row.Width - 66, 19), sel ? Accent : (d.Online ? TextPrimary : TextSecondary), StringAlignment.Near, StringAlignment.Center, true);
+            string sub;
+            if (!d.Online) sub = d.Favorite ? "常用 · 离线" : "同账户 · 离线";
+            else if (d.Favorite) sub = "常用 · 在线";
+            else if (d.AccountSynced) sub = "同账户 · 在线";
+            else sub = "在线 · 可连接";
             DrawStr(g, sub, UiFont(7.2f, false), new RectangleF(row.X + 61, row.Y + 20, row.Width - 66, 14), TextMuted, StringAlignment.Near, StringAlignment.Center, true);
             AddHit(row, key, "查看设备 " + FormatId(d.Id), onClick);
         }
@@ -816,10 +839,10 @@ namespace CrossDeskUU
             int headerY = 68;
             RectangleF menuR = new RectangleF(cx + cw - 36, headerY + 2, 36, 36);
             RectangleF onlinePill = new RectangleF(cx, headerY + 5, 62, 28);
-            FillRound(g, onlinePill, 14f, SuccessSoft);
-            using (SolidBrush dot = new SolidBrush(Success))
+            FillRound(g, onlinePill, 14f, sel.Online ? SuccessSoft : BgInput);
+            using (SolidBrush dot = new SolidBrush(sel.Online ? Success : TextMuted))
                 g.FillEllipse(dot, onlinePill.X + 11, onlinePill.Y + 10.5f, 7, 7);
-            DrawStr(g, "在线", UiFont(8.2f, true), new RectangleF(onlinePill.X + 23, onlinePill.Y, 36, onlinePill.Height), Success);
+            DrawStr(g, sel.Online ? "在线" : "离线", UiFont(8.2f, true), new RectangleF(onlinePill.X + 23, onlinePill.Y, 36, onlinePill.Height), sel.Online ? Success : TextMuted);
 
             float nameX = onlinePill.Right + 14;
             float nameMaxW = Math.Max(140, menuR.X - 12 - nameX);
@@ -983,7 +1006,7 @@ namespace CrossDeskUU
             FillRound(g, ic, 11f, AccentSoft);
             Glyph(g, "\uE7F4", IconFont(14.5f), ic, Accent, StringAlignment.Center, StringAlignment.Center);
             DrawStr(g, "远控伙伴设备", UiFont(11.8f, true), new RectangleF(card.X + 84, card.Y + 20, 300, 26), TextPrimary);
-            DrawStr(g, "输入对方分享的 9 位设备 ID 与 6 位连接验证码", UiFont(8.4f, false), new RectangleF(card.X + 84, card.Y + 46, card.Width - 110, 20), TextSecondary, StringAlignment.Near, StringAlignment.Center, true);
+            DrawStr(g, AccountLoggedIn() ? ("已登录 " + settings.AccountUser + "：输入同账户设备 ID 可免验证码直连") : "输入对方分享的 9 位设备 ID 与 6 位连接验证码", UiFont(8.4f, false), new RectangleF(card.X + 84, card.Y + 46, card.Width - 110, 20), AccountLoggedIn() ? Success : TextSecondary, StringAlignment.Near, StringAlignment.Center, true);
 
             DrawStr(g, "设备 ID", UiFont(8.4f, true), new RectangleF(idR.X + 2, idR.Y - 25, 200, 19), TextSecondary);
             DrawStr(g, "连接验证码", UiFont(8.4f, true), new RectangleF(codeR.X + 2, codeR.Y - 25, 200, 19), TextSecondary);
@@ -992,10 +1015,13 @@ namespace CrossDeskUU
 
             string idVal = (peerId.Box.Text ?? "").Trim();
             string codeVal = (peerCode.Box.Text ?? "").Trim().ToUpperInvariant();
-            bool valid = Regex.IsMatch(idVal, "^[0-9]{9}$") && Regex.IsMatch(codeVal, "^[A-Z0-9]{6}$");
+            bool idOk = Regex.IsMatch(idVal, "^[0-9]{9}$");
+            bool codeOk = Regex.IsMatch(codeVal, "^[A-Z0-9]{6}$");
+            bool valid = idOk && (codeOk || AccountLoggedIn());
             RectangleF btnF = new RectangleF(btnR.X, btnR.Y, btnR.Width, btnR.Height);
-            Button(g, btnF, connecting ? "正在连接…" : "连接远程设备", 0, "connect_btn", valid && !connecting,
-                connecting ? "正在连接远程设备" : "连接远程设备", delegate { StartConnect(); });
+            string connectLabel = connecting ? "正在连接…" : (accountLookupBusy ? "正在查找同账户设备…" : "连接远程设备");
+            string connectTip = connecting ? "正在连接远程设备" : (accountLookupBusy ? "正在获取同账户免密凭据" : (codeOk ? "连接远程设备" : "同账户免密连接：只需填写设备 ID"));
+            Button(g, btnF, connectLabel, 0, "connect_btn", valid && !connecting && !accountLookupBusy, connectTip, delegate { StartConnect(); });
 
             RectangleF strip = new RectangleF(card.X + 30, card.Y + 340, card.Width - 60, 40);
             bool stripHover = IsHover("clipboard_strip");
@@ -1139,7 +1165,7 @@ namespace CrossDeskUU
 
         private void RenderAllDevices(Graphics g, int cx, int cw, int h)
         {
-            DrawPageIntro(g, cx, cw, "全部设备", "收藏常用设备，一键直达");
+            DrawPageIntro(g, cx, cw, "全部设备", "同账户设备自动同步，收藏常用设备一键直达");
             RectangleF newBtn = new RectangleF(cx + cw - 118, 72, 118, 38);
             Button(g, newBtn, "连接新设备", 0, "all_new_connect", true, "前往连接远程设备", delegate { GoPage(1); });
 
@@ -1244,9 +1270,12 @@ namespace CrossDeskUU
 
                     DrawStr(g, d.Name, UiFont(10.2f, true), new RectangleF(card.X + 16, card.Y + 13, card.Width - 64, 24),
                         Color.White, StringAlignment.Near, StringAlignment.Center, true);
-                    using (SolidBrush dot = new SolidBrush(Color.FromArgb(235, 66, 225, 165)))
+                    using (SolidBrush dot = new SolidBrush(d.Online ? Color.FromArgb(235, 66, 225, 165) : Color.FromArgb(200, 170, 185, 205)))
                         g.FillEllipse(dot, card.X + 16, card.Y + 45, 6, 6);
-                    string status = (d.Favorite ? "常用设备 · 在线" : "最近连接 · 在线");
+                    string status;
+                    if (!d.Online) status = (d.Favorite ? "常用设备" : (d.AccountSynced ? "同账户设备" : "最近连接")) + " · 离线";
+                    else if (d.AccountSynced && !d.Favorite) status = "同账户设备 · 在线";
+                    else status = (d.Favorite ? "常用设备" : "最近连接") + " · 在线";
                     DrawStr(g, status, UiFont(7.8f, false), new RectangleF(card.X + 27, card.Y + 39, card.Width - 76, 18),
                         Color.FromArgb(224, 232, 245, 255), StringAlignment.Near, StringAlignment.Center, false);
 
@@ -1254,11 +1283,15 @@ namespace CrossDeskUU
                     DrawStr(g, FormatId(id), NumFont(8.8f, false), new RectangleF(card.X + 16, card.Bottom - 38, card.Width - 76, 24),
                         Color.FromArgb(224, 232, 242, 255), StringAlignment.Near, StringAlignment.Center, false);
 
-                    RectangleF delC = new RectangleF(card.Right - 36, card.Y + 9, 27, 27);
-                    string delKey = "all_card_del_" + id;
-                    bool delHov = IsHover(delKey);
-                    FillRound(g, delC, 13.5f, delHov ? Color.FromArgb(220, 190, 48, 56) : Color.FromArgb(110, 8, 18, 34));
-                    Glyph(g, "\uE74D", IconFont(8.6f), delC, Color.White, StringAlignment.Center, StringAlignment.Center);
+                    if (!d.AccountSynced)
+                    {
+                        RectangleF delC = new RectangleF(card.Right - 36, card.Y + 9, 27, 27);
+                        string delKey = "all_card_del_" + id;
+                        bool delHov = IsHover(delKey);
+                        FillRound(g, delC, 13.5f, delHov ? Color.FromArgb(220, 190, 48, 56) : Color.FromArgb(110, 8, 18, 34));
+                        Glyph(g, "\uE74D", IconFont(8.6f), delC, Color.White, StringAlignment.Center, StringAlignment.Center);
+                        AddHit(delC, delKey, "从设备列表移除", delegate { RemoveDeviceCompletely(id); });
+                    }
 
                     string goKey = "all_card_go_" + id;
                     bool goHov = IsHover(goKey);
@@ -1267,7 +1300,6 @@ namespace CrossDeskUU
                     DrawLineIcon(g, "arrow", new RectangleF(goC.X + 4, goC.Y + 4, 20, 20), (goHov || hov) ? Color.White : Color.FromArgb(24, 44, 78));
 
                     AddHit(card, cardKey, "查看设备 " + FormatId(id), delegate { SelectDevice(id); });
-                    AddHit(delC, delKey, "从设备列表移除", delegate { RemoveDeviceCompletely(id); });
                     RectangleF goHit = new RectangleF(goC.X - 4, goC.Y - 4, goC.Width + 8, goC.Height + 8);
                     AddHit(goHit, goKey, GetSavedCode(id).Length == 6 ? "直接连接 " + FormatId(id) : "连接设备 " + FormatId(id), delegate { ConnectFavorite(id); });
                 }
@@ -2371,6 +2403,12 @@ namespace CrossDeskUU
                 paintingDialog = false;
                 return;
             }
+            if (dialogMode == 7)
+            {
+                PaintAccountDialog(g, dr);
+                paintingDialog = false;
+                return;
+            }
 
             bool renameMode = dialogMode == 2;
             bool pathMode = dialogMode == 6;
@@ -2393,7 +2431,7 @@ namespace CrossDeskUU
             }
             else
             {
-                string hint = renameMode ? "名称仅保存在本机，留空则恢复为默认名称"
+                string hint = renameMode ? (AccountLoggedIn() ? "名称会同步到同一账户的设备，留空则恢复默认名称" : "名称保存在本机，登录同一账户后自动同步；留空恢复默认")
                     : pathMode ? (proxyEditMode == "transfer" ? "点击保存后写入引擎配置，移动设备传输时使用此目录" : "修改代理地址后需重启引擎生效，代理模式请到网络页切换")
                     : "修改后立即生效，请把新验证码告知协助方";
                 DrawStr(g, hint, UiFont(8.3f, false), new RectangleF(dr.X + 30, dr.Y + 150, dr.Width - 60, 22), TextMuted);
@@ -2516,6 +2554,88 @@ namespace CrossDeskUU
                 ShowToast("已复制本机网卡信息", 1);
             });
             Button(g, okR, "知道了", 0, "dlg_cancel", true, "关闭远程开机协助", delegate { CloseDialog(); });
+        }
+
+        private void PaintAccountDialog(Graphics g, RectangleF dr)
+        {
+            bool logged = AccountLoggedIn();
+            string title = logged ? "账户中心" : (accountIsRegister ? "注册账户" : "登录账户");
+            DrawStr(g, title, UiFont(13.2f, true), new RectangleF(dr.X + 30, dr.Y + 22, dr.Width - 60, 28), TextPrimary);
+            string subtitle = logged
+                ? "已登录：" + settings.AccountUser
+                : "登录同一账户后，两台设备可免验证码直接远控";
+            DrawStr(g, subtitle, UiFont(8.6f, false), new RectangleF(dr.X + 30, dr.Y + 52, dr.Width - 60, 22), TextSecondary, StringAlignment.Near, StringAlignment.Center, true);
+
+            if (logged)
+            {
+                RectangleF card = new RectangleF(dr.X + 30, dr.Y + 92, dr.Width - 60, 168);
+                FillRound(g, card, 12f, BgInput);
+                StrokeRound(g, new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f), 12f, Border, 1f);
+                RectangleF av = new RectangleF(card.X + 20, card.Y + 20, 44, 46);
+                FillRound(g, av, 23f, Accent);
+                Glyph(g, "\uE77B", IconFont(15f), av, Color.White, StringAlignment.Center, StringAlignment.Center);
+                DrawStr(g, settings.AccountUser, UiFont(12.2f, true), new RectangleF(card.X + 78, card.Y + 18, card.Width - 98, 26), TextPrimary, StringAlignment.Near, StringAlignment.Center, true);
+                using (SolidBrush dot = new SolidBrush(Success)) g.FillEllipse(dot, card.X + 79, card.Y + 55, 7, 7);
+                DrawStr(g, "已登录 · 同账户免密已开启", UiFont(8.2f, false), new RectangleF(card.X + 92, card.Y + 46, card.Width - 112, 24), Success, StringAlignment.Near, StringAlignment.Center, true);
+                using (Pen dv = new Pen(Divider, 1f)) g.DrawLine(dv, card.X + 20, card.Y + 84, card.Right - 20, card.Y + 84);
+
+                DrawStr(g, "本机设备 ID", UiFont(7.8f, false), new RectangleF(card.X + 20, card.Y + 94, 120, 18), TextSecondary);
+                string localDisp = localId.Length == 9 ? FormatId(localId) : "正在获取本机 ID…";
+                DrawStr(g, localDisp, localId.Length == 9 ? NumFont(11.5f, true) : UiFont(9.0f, false), new RectangleF(card.X + 20, card.Y + 112, card.Width - 40, 24), localId.Length == 9 ? TextPrimary : TextMuted);
+                bool reporting = localId.Length == 9 && localPwd.Length == 6 && allowAssist && engineState == "online";
+                string bindLabel = reporting ? "在线凭据已上报 · 每 15 秒自动续期" : "等待本机协助上线后自动上报";
+                DrawStr(g, bindLabel, UiFont(7.9f, false), new RectangleF(card.X + 20, card.Y + 138, card.Width - 40, 20), reporting ? Success : TextMuted, StringAlignment.Near, StringAlignment.Center, true);
+
+                DrawMultilineText(g, "对方客户端也登录同一账户并开启本机协助后，\n在“我的设备”或“连接设备”页点击连接即可免验证码直连。",
+                    UiFont(8.1f, false), new RectangleF(dr.X + 30, card.Bottom + 12, dr.Width - 60, 40), TextSecondary, 18f);
+
+                if (dialogBusy)
+                {
+                    DrawSpinner(g, new PointF(dr.X + 37, dr.Y + 344), 12f, Accent, spinnerAngle);
+                    DrawStr(g, "正在退出登录…", UiFont(8.3f, false), new RectangleF(dr.X + 52, dr.Y + 330, 240, 26), Accent);
+                }
+                else if (!string.IsNullOrEmpty(accountError))
+                {
+                    DrawStr(g, accountError, UiFont(8.2f, false), new RectangleF(dr.X + 30, dr.Y + 330, dr.Width - 60, 24), Danger, StringAlignment.Near, StringAlignment.Center, true);
+                }
+
+                RectangleF logoutR = new RectangleF(dr.X + 30, dr.Bottom - 54, 108, 36);
+                RectangleF closeR = new RectangleF(dr.Right - 30 - 96, dr.Bottom - 54, 96, 36);
+                Button(g, logoutR, dialogBusy ? "退出中…" : "退出登录", 3, "acct_logout", !dialogBusy, "退出当前账户并关闭同账户免密", delegate { AccountLogout(); });
+                Button(g, closeR, "关闭", 0, "dlg_cancel", !dialogBusy, "关闭账户中心", delegate { CloseDialog(); });
+                return;
+            }
+
+            RectangleF tabLogin = new RectangleF(dr.X + 30, dr.Y + 84, 96, 34);
+            RectangleF tabReg = new RectangleF(tabLogin.Right + 8, dr.Y + 84, 96, 34);
+            Button(g, tabLogin, "登录", accountIsRegister ? 2 : 1, "acct_tab_login", !dialogBusy, "登录已有账户", delegate { AccountSetMode(false); });
+            Button(g, tabReg, "注册", accountIsRegister ? 1 : 2, "acct_tab_reg", !dialogBusy, "注册新账户", delegate { AccountSetMode(true); });
+
+            DrawStr(g, "用户名", UiFont(8.4f, true), new RectangleF(dr.X + 32, dr.Y + 127, 200, 18), TextSecondary);
+            DrawStr(g, "密码", UiFont(8.4f, true), new RectangleF(dr.X + 32, dr.Y + 199, 200, 18), TextSecondary);
+            DrawInputFrame(g, accountUser);
+            DrawInputFrame(g, accountPass);
+
+            string hint = accountIsRegister
+                ? "注册后自动登录；用户名 3-24 位，密码至少 6 位"
+                : "还没有账户？点上方“注册”，账户仅用于同账户免密远控";
+            DrawStr(g, hint, UiFont(8.0f, false), new RectangleF(dr.X + 30, dr.Y + 269, dr.Width - 60, 20), TextMuted, StringAlignment.Near, StringAlignment.Center, true);
+
+            if (dialogBusy)
+            {
+                DrawSpinner(g, new PointF(dr.X + 37, dr.Y + 307), 12f, Accent, spinnerAngle);
+                DrawStr(g, accountIsRegister ? "正在注册并登录…" : "正在登录账户…", UiFont(8.3f, false), new RectangleF(dr.X + 52, dr.Y + 294, 240, 26), Accent);
+            }
+            else if (!string.IsNullOrEmpty(accountError))
+            {
+                DrawMultilineText(g, accountError, UiFont(8.1f, false), new RectangleF(dr.X + 30, dr.Y + 294, dr.Width - 60, 40), Danger, 17f);
+            }
+
+            RectangleF cancelR = new RectangleF(dr.Right - 30 - 86, dr.Bottom - 54, 86, 36);
+            RectangleF submitR = new RectangleF(cancelR.X - 12 - 112, dr.Bottom - 54, 112, 36);
+            Button(g, cancelR, "取消", 2, "dlg_cancel", !dialogBusy, "取消", delegate { CloseDialog(); });
+            string submitLabel = dialogBusy ? (accountIsRegister ? "注册中…" : "登录中…") : (accountIsRegister ? "注册并登录" : "登录");
+            Button(g, submitR, submitLabel, 0, "acct_submit", !dialogBusy, accountIsRegister ? "注册并登录账户" : "登录账户", delegate { AccountSubmit(); });
         }
     }
 }

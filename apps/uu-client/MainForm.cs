@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -7,9 +7,11 @@ using System.Drawing.Text;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -40,6 +42,8 @@ namespace CrossDeskUU
         public string Name;
         public bool Favorite;
         public string Time;
+        public bool Online = true;
+        public bool AccountSynced = false;
     }
 
     internal sealed class PreviewThumbCache
@@ -64,6 +68,8 @@ namespace CrossDeskUU
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool SetWindowText(IntPtr hWnd, string lpString);
 
         private AppSettings settings;
         private EngineHost host;
@@ -105,8 +111,29 @@ namespace CrossDeskUU
         private InputBox serverUpdateInput;
         private InputBox serverCertInput;
         private InputBox pathBox;
+        private InputBox accountUser;
+        private InputBox accountPass;
         private string focusedKey = "";
         private bool filtering = false;
+
+        // account / same-account passwordless remote
+        private bool accountLookupBusy = false;
+        private bool accountSyncBusy = false;
+        private bool accountIsRegister = false;
+        private string accountError = "";
+        private DateTime nextAccountHeartbeat = DateTime.MinValue;
+        private DateTime lastAccountSyncAt = DateTime.MinValue;
+        private bool accountTlsInstalled = false;
+        private bool accountListBusy = false;
+        private DateTime nextAccountListRefresh = DateTime.MinValue;
+
+        // remote session window title sync (uses My Devices naming)
+        private readonly Dictionary<IntPtr, string> remoteWindowPeers = new Dictionary<IntPtr, string>();
+        private List<IntPtr> pendingRemoteExistingWindows = new List<IntPtr>();
+        private string pendingRemotePeer = "";
+        private int pendingRemoteWindowSince = 0;
+        private int pendingRemoteWindowUntil = 0;
+        private int lastRemoteTitleSyncTick = 0;
 
         // hit testing
         private readonly List<HitRegion> hits = new List<HitRegion>();
@@ -254,6 +281,7 @@ namespace CrossDeskUU
                     {
                         if (id != null && id.Length == 9) localId = id;
                         if (pwd != null) localPwd = pwd;
+                        if (localId.Length == 9 && localPwd.Length == 6) ScheduleAccountSync(true);
                         Invalidate();
                     });
                 });
@@ -336,7 +364,7 @@ namespace CrossDeskUU
         {
             host.KeepHidden();
             bool needPaint = false;
-            if (engineState == "starting" || connecting)
+            if (engineState == "starting" || connecting || (dialogMode == 7 && dialogBusy))
             {
                 spinnerAngle = (spinnerAngle + 24f) % 360f;
                 needPaint = true;
@@ -357,6 +385,18 @@ namespace CrossDeskUU
                 nextAutoUpdateCheck = DateTime.Now.AddMinutes(30);
                 StartOneClickUpdateInternal(true);
             }
+            if (AccountLoggedIn() && allowAssist && engineState == "online" && localId.Length == 9 && localPwd.Length == 6
+                && DateTime.Now >= nextAccountHeartbeat)
+            {
+                nextAccountHeartbeat = DateTime.Now.AddSeconds(15);
+                ScheduleAccountSync(true);
+            }
+            if (AccountLoggedIn() && DateTime.Now >= nextAccountListRefresh && !accountListBusy)
+            {
+                nextAccountListRefresh = DateTime.Now.AddSeconds(10);
+                RefreshAccountDevicesAsync();
+            }
+            SyncRemoteWindowTitles();
             if (needPaint) Invalidate();
         }
 
@@ -446,6 +486,8 @@ namespace CrossDeskUU
                     ke.SuppressKeyPress = true;
                     if (dialogMode == 2) SaveRenameDialog();
                     else if (dialogMode == 6) SavePathDialog();
+                    else if (dialogMode == 7 && ib == accountUser) { try { accountPass.Box.Focus(); } catch { } }
+                    else if (dialogMode == 7 && ib == accountPass) AccountSubmit();
                     else if (ib == dialogCode) SavePasswordDialog();
                     else if (ib == favNote || ib == favId) AddFavorite();
                     else if (ib == peerId || ib == peerCode) StartConnect();
@@ -472,6 +514,9 @@ namespace CrossDeskUU
             serverUpdateInput = CreateInput("serverUpdate", "http://服务器:端口/latest.json", 220, false);
             serverCertInput = CreateInput("serverCert", "留空使用内置证书 root.cer", 260, false);
             pathBox = CreateInput("pathBox", "输入完整路径", 260, false);
+            accountUser = CreateInput("accountUser", "3-24 位字母、数字、下划线", 24, false);
+            accountPass = CreateInput("accountPass", "至少 6 位密码", 72, false);
+            try { accountPass.Box.UseSystemPasswordChar = true; } catch { }
         }
 
         private void FilterInput(InputBox ib)
@@ -505,6 +550,21 @@ namespace CrossDeskUU
             {
                 if (raw.Length > 12) filtered = raw.Substring(0, 12);
             }
+            else if (ib == accountUser)
+            {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < raw.Length && sb.Length < 24; i++)
+                {
+                    char c = raw[i];
+                    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-') sb.Append(c);
+                }
+                filtered = sb.ToString();
+            }
+            else if (ib == accountPass)
+            {
+                filtered = raw.Replace("\r", "").Replace("\n", "");
+                if (filtered.Length > 72) filtered = filtered.Substring(0, 72);
+            }
             if (filtered != raw)
             {
                 filtering = true;
@@ -531,7 +591,7 @@ namespace CrossDeskUU
 
         private void StyleInputs()
         {
-            InputBox[] arr = new InputBox[] { peerId, peerCode, favId, favNote, dialogCode, renameBox, serverHostInput, serverUpdateInput, serverCertInput, pathBox };
+            InputBox[] arr = new InputBox[] { peerId, peerCode, favId, favNote, dialogCode, renameBox, serverHostInput, serverUpdateInput, serverCertInput, pathBox, accountUser, accountPass };
             for (int i = 0; i < arr.Length; i++)
             {
                 InputBox ib = arr[i];
@@ -594,9 +654,12 @@ namespace CrossDeskUU
             PlaceInput(dialogCode, dInput, dialogMode == 1);
             PlaceInput(renameBox, dInput, dialogMode == 2);
             PlaceInput(pathBox, dInput, dialogMode == 6);
+            bool acctFieldVisible = dialogMode == 7 && !AccountLoggedIn();
+            PlaceInput(accountUser, new Rectangle(dr.X + 30, dr.Y + 148, dr.Width - 60, 42), acctFieldVisible);
+            PlaceInput(accountPass, new Rectangle(dr.X + 30, dr.Y + 220, dr.Width - 60, 42), acctFieldVisible);
 
             StyleInputs();
-            InputBox[] all = new InputBox[] { peerId, peerCode, favId, favNote, dialogCode, renameBox, serverHostInput, serverUpdateInput, serverCertInput, pathBox };
+            InputBox[] all = new InputBox[] { peerId, peerCode, favId, favNote, dialogCode, renameBox, serverHostInput, serverUpdateInput, serverCertInput, pathBox, accountUser, accountPass };
             for (int i = 0; i < all.Length; i++) UpdateHint(all[i]);
         }
 
@@ -622,6 +685,7 @@ namespace CrossDeskUU
             if (dialogMode == 3) dh = 286;
             else if (dialogMode == 4) { dw = 560; dh = 520; }
             else if (dialogMode == 5) { dw = 520; dh = 400; }
+            else if (dialogMode == 7) { dw = 440; dh = 420; }
             return new Rectangle((ClientSize.Width - dw) / 2, (ClientSize.Height - dh) / 2, dw, dh);
         }
 
@@ -734,6 +798,17 @@ namespace CrossDeskUU
 
         // ---------------- Unified device list helpers ----------------
 
+        private AccountDeviceEntry FindAccountDevice(string id)
+        {
+            if (string.IsNullOrEmpty(id) || settings == null || settings.AccountDevices == null) return null;
+            for (int i = 0; i < settings.AccountDevices.Count; i++)
+            {
+                AccountDeviceEntry ad = settings.AccountDevices[i];
+                if (ad != null && ad.Id == id) return ad;
+            }
+            return null;
+        }
+
         private List<SidebarDevice> GetSidebarDevices()
         {
             List<SidebarDevice> list = new List<SidebarDevice>();
@@ -749,7 +824,37 @@ namespace CrossDeskUU
                 d.Name = DeviceDisplayName(fe.Id);
                 d.Favorite = true;
                 d.Time = "常用设备";
+                AccountDeviceEntry ad = FindAccountDevice(fe.Id);
+                if (ad != null) { d.Online = ad.Online; d.AccountSynced = true; }
                 list.Add(d);
+            }
+            if (AccountLoggedIn() && settings.AccountDevices != null)
+            {
+                for (int i = 0; i < settings.AccountDevices.Count; i++)
+                {
+                    AccountDeviceEntry ad = settings.AccountDevices[i];
+                    if (ad == null || string.IsNullOrEmpty(ad.Id) || ad.Id == localId) continue;
+                    bool found = false;
+                    for (int j = 0; j < list.Count; j++)
+                    {
+                        if (list[j].Id == ad.Id)
+                        {
+                            list[j].Online = ad.Online;
+                            list[j].AccountSynced = true;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found) continue;
+                    SidebarDevice d = new SidebarDevice();
+                    d.Id = ad.Id;
+                    d.Name = DeviceDisplayName(ad.Id);
+                    d.Favorite = false;
+                    d.Time = ad.Online ? "同账户 · 在线" : "同账户 · 离线";
+                    d.Online = ad.Online;
+                    d.AccountSynced = true;
+                    list.Add(d);
+                }
             }
             for (int i = 0; i < settings.Recent.Count; i++)
             {
@@ -760,7 +865,7 @@ namespace CrossDeskUU
                 {
                     if (list[j].Id == re.Id)
                     {
-                        list[j].Time = re.Time;
+                        if (!list[j].AccountSynced) list[j].Time = re.Time;
                         found = true;
                         break;
                     }
@@ -771,6 +876,8 @@ namespace CrossDeskUU
                 d.Name = DeviceDisplayName(re.Id);
                 d.Favorite = false;
                 d.Time = re.Time;
+                AccountDeviceEntry ad = FindAccountDevice(re.Id);
+                if (ad != null) { d.Online = ad.Online; d.AccountSynced = true; }
                 list.Add(d);
             }
             return list;
@@ -793,6 +900,12 @@ namespace CrossDeskUU
                     if (n.Length > 0 && n != "未备注" && n != "最近连接") return n;
                     break;
                 }
+            }
+            AccountDeviceEntry ad = FindAccountDevice(id);
+            if (ad != null)
+            {
+                string an = (ad.Name ?? "").Trim();
+                if (an.Length > 0) return an;
             }
             return "设备 " + FormatId(id);
         }
@@ -903,6 +1016,7 @@ namespace CrossDeskUU
                 engineDetail = "已暂停远程协助";
                 localPwd = "";
                 host.SetAssist(false);
+                AccountUnbindCurrentDeviceAsync();
                 ShowToast("已暂停远程协助", 0);
             }
             Invalidate();
@@ -962,6 +1076,7 @@ namespace CrossDeskUU
                         if (ok)
                         {
                             localPwd = np;
+                            ScheduleAccountSync(true);
                             ShowToast("验证码已刷新", 1);
                         }
                         else
@@ -1000,6 +1115,10 @@ namespace CrossDeskUU
             dialogMode = 0;
             renameTargetId = "";
             dialogError = "";
+            if (accountPass != null && accountPass.Box.Text.Length > 0)
+            {
+                filtering = true; accountPass.Box.Text = ""; filtering = false;
+            }
             LayoutInputs();
             Invalidate();
         }
@@ -1035,6 +1154,14 @@ namespace CrossDeskUU
                 FavEntry fe = settings.Favorites[i];
                 if (fe != null && fe.Id == id) fe.Note = nm.Length > 0 ? nm : "未备注";
             }
+            AccountDeviceEntry ad = FindAccountDevice(id);
+            if (ad != null)
+            {
+                ad.Alias = nm;
+                if (nm.Length > 0) ad.Name = nm;
+                else if ((ad.MachineName ?? "").Trim().Length > 0) ad.Name = ad.MachineName.Trim();
+                else ad.Name = "";
+            }
             settings.Save();
             dialogMode = 0;
             renameTargetId = "";
@@ -1044,6 +1171,7 @@ namespace CrossDeskUU
             filtering = false;
             UpdateHint(renameBox);
             LayoutInputs();
+            if (AccountLoggedIn()) AccountRenameDeviceAsync(id, nm);
             ShowToast(nm.Length > 0 ? "设备已重命名为“" + nm + "”" : "已恢复默认设备名称", 1);
             Invalidate();
         }
@@ -1273,12 +1401,61 @@ namespace CrossDeskUU
                 ShowToast("正在连接中，请稍候…", 0);
                 return;
             }
-            string code = GetSavedCode(id);
-            if (code.Length == 6)
+            if (accountLookupBusy)
+            {
+                ShowToast("正在获取同账户免密凭据，请稍候…", 0);
+                return;
+            }
+            string savedCode = GetSavedCode(id);
+            if (AccountLoggedIn())
+            {
+                string target = id;
+                accountLookupBusy = true;
+                ShowToast("正在获取同账户免密凭据…", 0);
+                Invalidate();
+                TryAccountPassword(target, delegate(string pwd, string err)
+                {
+                    PostToUi(delegate
+                    {
+                        accountLookupBusy = false;
+                        if (pwd.Length == 6)
+                        {
+                            filtering = true;
+                            peerId.Box.Text = target;
+                            peerCode.Box.Text = pwd;
+                            filtering = false;
+                            UpdateHint(peerId);
+                            UpdateHint(peerCode);
+                            recentMenuOpen = false;
+                            selectedRecentId = target;
+                            StartConnect();
+                            return;
+                        }
+                        if (savedCode.Length == 6)
+                        {
+                            filtering = true;
+                            peerId.Box.Text = target;
+                            peerCode.Box.Text = savedCode;
+                            filtering = false;
+                            UpdateHint(peerId);
+                            UpdateHint(peerCode);
+                            recentMenuOpen = false;
+                            selectedRecentId = target;
+                            StartConnect();
+                            return;
+                        }
+                        UseRecent(target);
+                        Invalidate();
+                        ShowToast("未找到同账户在线设备，请填写 6 位验证码后连接", 0);
+                    });
+                });
+                return;
+            }
+            if (savedCode.Length == 6)
             {
                 filtering = true;
                 peerId.Box.Text = id;
-                peerCode.Box.Text = code;
+                peerCode.Box.Text = savedCode;
                 filtering = false;
                 UpdateHint(peerId);
                 UpdateHint(peerCode);
@@ -1289,6 +1466,566 @@ namespace CrossDeskUU
             }
             UseRecent(id);
             ShowToast("请填入验证码后连接", 0);
+        }
+
+        // ---------------- Account / same-account passwordless remote ----------------
+
+        private bool AccountLoggedIn()
+        {
+            return settings != null && !string.IsNullOrEmpty(settings.AccountToken) && !string.IsNullOrEmpty(settings.AccountUser);
+        }
+
+        private string AccountApiBase()
+        {
+            string s = (settings != null ? settings.ServerHost : "") ?? "";
+            s = s.Trim();
+            if (s.Length == 0 || string.Equals(s, "public", StringComparison.OrdinalIgnoreCase)) return "";
+            int slash = s.IndexOf('/');
+            if (slash >= 0) s = s.Substring(0, slash);
+            string host = s;
+            int colon = s.LastIndexOf(':');
+            if (colon > 0 && s.IndexOf(':') == colon) host = s.Substring(0, colon);
+            if (host.Length == 0) return "";
+            return "https://" + host + ":28043/account/";
+        }
+
+        private void AccountInitTls()
+        {
+            if (accountTlsInstalled) return;
+            accountTlsInstalled = true;
+            try
+            {
+                // .NET Framework 4 defaults to TLS 1.0 unless explicitly enabled; nginx serves TLS 1.2/1.3.
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)240 | (SecurityProtocolType)768 | (SecurityProtocolType)3072;
+                ServicePointManager.ServerCertificateValidationCallback = AccountCertValidation;
+            }
+            catch { }
+        }
+
+        private static bool AccountCertValidation(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors)
+        {
+            if (errors == SslPolicyErrors.None) return true;
+            if ((errors & SslPolicyErrors.RemoteCertificateNotAvailable) != 0) return false;
+            if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) return false;
+            try
+            {
+                X509Certificate2 cert = certificate as X509Certificate2;
+                if (cert == null) cert = new X509Certificate2(certificate);
+                using (Stream rs = typeof(MainForm).Assembly.GetManifestResourceStream("root.cer"))
+                {
+                    if (rs == null) return false;
+                    byte[] raw = new byte[rs.Length];
+                    int off = 0;
+                    while (off < raw.Length)
+                    {
+                        int n = rs.Read(raw, off, raw.Length - off);
+                        if (n <= 0) break;
+                        off += n;
+                    }
+                    X509Certificate2 root = new X509Certificate2(raw);
+                    using (X509Chain c = new X509Chain())
+                    {
+                        c.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                        c.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
+                        c.ChainPolicy.ExtraStore.Add(root);
+                        if (!c.Build(cert)) return false;
+                        bool rootFound = false;
+                        foreach (X509ChainElement el in c.ChainElements)
+                        {
+                            byte[] er = el.Certificate.RawData;
+                            if (er.Length != root.RawData.Length) continue;
+                            bool eq = true;
+                            for (int i = 0; i < er.Length; i++)
+                            {
+                                if (er[i] != root.RawData[i]) { eq = false; break; }
+                            }
+                            if (eq) { rootFound = true; break; }
+                        }
+                        return rootFound;
+                    }
+                }
+            }
+            catch { return false; }
+        }
+
+        private static string JsonEscape(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+        }
+
+        private static string AccountRequest(string baseUrl, string relative, string method, string jsonBody, string token, out int status)
+        {
+            status = 0;
+            string url = baseUrl + relative;
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = method;
+            req.Proxy = null;
+            req.Timeout = 12000;
+            req.ReadWriteTimeout = 15000;
+            req.Accept = "application/json";
+            req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+            if (!string.IsNullOrEmpty(token)) req.Headers["Authorization"] = "Bearer " + token;
+            if (jsonBody != null)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(jsonBody);
+                req.ContentType = "application/json; charset=utf-8";
+                req.ContentLength = bytes.Length;
+                using (Stream s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
+            }
+            try
+            {
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    status = (int)resp.StatusCode;
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        return sr.ReadToEnd();
+                }
+            }
+            catch (WebException we)
+            {
+                HttpWebResponse resp = we.Response as HttpWebResponse;
+                if (resp == null) throw new Exception("无法连接账户服务，请检查网络和服务端配置");
+                using (resp)
+                {
+                    status = (int)resp.StatusCode;
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        return sr.ReadToEnd();
+                }
+            }
+        }
+
+        private static string AccountError(string body, int status)
+        {
+            string e = JsonValue(body ?? "", "error");
+            if (e.Length > 0) return e;
+            if (status == 401) return "登录已失效，请重新登录";
+            if (status == 404) return "账户服务不可用（HTTP 404），请确认自建服务器已部署账户服务";
+            if (status == 409) return "用户名已被注册";
+            if (status == 400) return "填写的信息格式不正确";
+            return "账户服务异常（HTTP " + status + "）";
+        }
+
+        private void OpenAccountDialog()
+        {
+            dialogMode = 7;
+            dialogError = "";
+            accountError = "";
+            accountBusyCheckReset();
+            if (!AccountLoggedIn())
+            {
+                filtering = true;
+                accountPass.Box.Text = "";
+                if (accountUser.Box.Text.Length == 0 && settings.AccountUser.Length > 0) accountUser.Box.Text = settings.AccountUser;
+                filtering = false;
+            }
+            LayoutInputs();
+            if (!AccountLoggedIn())
+            {
+                try { accountUser.Box.Focus(); accountUser.Box.SelectAll(); } catch { }
+            }
+            Invalidate();
+        }
+
+        private void accountBusyCheckReset()
+        {
+            // Account dialog reuses dialogBusy for async login/logout operations.
+            dialogBusy = false;
+        }
+
+        private void AccountSetMode(bool register)
+        {
+            if (dialogBusy) return;
+            accountIsRegister = register;
+            accountError = "";
+            Invalidate();
+        }
+
+        private void AccountSubmit()
+        {
+            if (dialogBusy || AccountLoggedIn()) return;
+            string username = (accountUser.Box.Text ?? "").Trim();
+            string password = accountPass.Box.Text ?? "";
+            if (!Regex.IsMatch(username, "^[A-Za-z0-9_.-]{3,24}$"))
+            {
+                accountError = "用户名需为 3-24 位字母、数字、下划线、点或短横线";
+                Invalidate();
+                return;
+            }
+            if (password.Length < 6 || password.Length > 72)
+            {
+                accountError = "密码长度需为 6-72 位";
+                Invalidate();
+                return;
+            }
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0)
+            {
+                accountError = "当前为公共服务器，账户登录仅支持自建服务器（设置→公网服务端配置）";
+                Invalidate();
+                return;
+            }
+            AccountInitTls();
+            bool register = accountIsRegister;
+            dialogBusy = true;
+            accountError = "";
+            Invalidate();
+            Thread t = new Thread(delegate()
+            {
+                string err = "";
+                string user = username;
+                string tok = "";
+                try
+                {
+                    string body = "{\"username\":\"" + JsonEscape(username) + "\",\"password\":\"" + JsonEscape(password) + "\"}";
+                    int st = 0;
+                    string resp = AccountRequest(baseUrl, register ? "register" : "login", "POST", body, "", out st);
+                    if (st >= 200 && st < 300)
+                    {
+                        tok = JsonValue(resp, "token");
+                        string u = JsonValue(resp, "username");
+                        if (u.Length > 0) user = u;
+                        if (tok.Length == 0) err = "账户服务返回数据异常";
+                    }
+                    else err = AccountError(resp, st);
+                }
+                catch (Exception ex) { err = ex.Message; }
+                PostToUi(delegate
+                {
+                    dialogBusy = false;
+                    if (err.Length == 0 && tok.Length > 0)
+                    {
+                        settings.AccountUser = user;
+                        settings.AccountToken = tok;
+                        if (settings.AccountDevices == null) settings.AccountDevices = new List<AccountDeviceEntry>();
+                        settings.AccountDevices.Clear();
+                        settings.Save();
+                        filtering = true;
+                        accountPass.Box.Text = "";
+                        filtering = false;
+                        UpdateHint(accountPass);
+                        accountError = "";
+                        nextAccountHeartbeat = DateTime.MinValue;
+                        lastAccountSyncAt = DateTime.MinValue;
+                        nextAccountListRefresh = DateTime.MinValue;
+                        ShowToast("已登录：" + user + "，正在同步“我的设备”", 1);
+                        ScheduleAccountSync(true);
+                        RefreshAccountDevicesAsync();
+                    }
+                    else
+                    {
+                        accountError = err.Length > 0 ? err : "登录失败，请重试";
+                    }
+                    LayoutInputs();
+                    Invalidate();
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void AccountLogout()
+        {
+            if (dialogBusy) return;
+            string baseUrl = AccountApiBase();
+            string token = settings.AccountToken ?? "";
+            string did = localId;
+            dialogBusy = true;
+            accountError = "";
+            Invalidate();
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    if (baseUrl.Length > 0 && token.Length > 0)
+                    {
+                        if (did.Length == 9)
+                        {
+                            try { int st; AccountRequest(baseUrl, "device?device_id=" + did, "DELETE", null, token, out st); } catch { }
+                        }
+                        try { int st; AccountRequest(baseUrl, "logout", "POST", "{}", token, out st); } catch { }
+                    }
+                }
+                catch { }
+                PostToUi(delegate
+                {
+                    settings.AccountUser = "";
+                    settings.AccountToken = "";
+                    if (settings.AccountDevices != null) settings.AccountDevices.Clear();
+                    settings.Save();
+                    EnsureSelection();
+                    dialogBusy = false;
+                    accountError = "";
+                    accountIsRegister = false;
+                    nextAccountHeartbeat = DateTime.MinValue;
+                    lastAccountSyncAt = DateTime.MinValue;
+                    nextAccountListRefresh = DateTime.MinValue;
+                    filtering = true;
+                    accountPass.Box.Text = "";
+                    filtering = false;
+                    ShowToast("已退出账户，同账户免密已关闭", 0);
+                    LayoutInputs();
+                    try { accountUser.Box.Focus(); accountUser.Box.SelectAll(); } catch { }
+                    Invalidate();
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void ScheduleAccountSync(bool force)
+        {
+            if (!AccountLoggedIn() || accountSyncBusy) return;
+            if (!allowAssist || engineState != "online") return;
+            if (localId.Length != 9 || localPwd.Length != 6) return;
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0) return;
+            if (!force && (DateTime.Now - lastAccountSyncAt).TotalSeconds < 4) return;
+            AccountInitTls();
+            accountSyncBusy = true;
+            lastAccountSyncAt = DateTime.Now;
+            string token = settings.AccountToken;
+            string did = localId;
+            string pwd = localPwd;
+            string name = Environment.MachineName;
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    string body = "{\"device_id\":\"" + JsonEscape(did) + "\",\"device_name\":\"" + JsonEscape(name) + "\",\"password\":\"" + JsonEscape(pwd) + "\"}";
+                    int st = 0;
+                    AccountRequest(baseUrl, "device", "POST", body, token, out st);
+                }
+                catch { }
+                PostToUi(delegate
+                {
+                    accountSyncBusy = false;
+                    Invalidate();
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void RefreshAccountDevicesAsync()
+        {
+            if (!AccountLoggedIn() || accountListBusy) return;
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0) return;
+            AccountInitTls();
+            accountListBusy = true;
+            string token = settings.AccountToken;
+            string user = settings.AccountUser;
+            Thread t = new Thread(delegate()
+            {
+                List<AccountDeviceEntry> list = null;
+                try
+                {
+                    int st = 0;
+                    string resp = AccountRequest(baseUrl, "devices", "GET", null, token, out st);
+                    if (st >= 200 && st < 300) list = ParseAccountDevices(resp);
+                }
+                catch { }
+                PostToUi(delegate
+                {
+                    accountListBusy = false;
+                    if (!AccountLoggedIn() || !string.Equals(settings.AccountUser, user, StringComparison.Ordinal) || !string.Equals(settings.AccountToken, token, StringComparison.Ordinal)) return;
+                    if (list != null)
+                    {
+                        ApplyAccountDevices(list);
+                        nextAccountListRefresh = DateTime.Now.AddSeconds(10);
+                    }
+                    else
+                    {
+                        nextAccountListRefresh = DateTime.Now.AddSeconds(8);
+                    }
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private static List<AccountDeviceEntry> ParseAccountDevices(string json)
+        {
+            List<AccountDeviceEntry> list = new List<AccountDeviceEntry>();
+            if (string.IsNullOrEmpty(json)) return list;
+            MatchCollection ms = Regex.Matches(json, "\\{[^{}]*\"device_id\"[^{}]*\\}");
+            foreach (Match m in ms)
+            {
+                string b = m.Value;
+                string id = JsonValue(b, "device_id").Trim();
+                if (!Regex.IsMatch(id, "^[0-9]{9}$")) continue;
+                string alias = JsonValue(b, "alias").Trim();
+                string machine = JsonValue(b, "machine_name").Trim();
+                string name = JsonValue(b, "device_name").Trim();
+                if (name.Length == 0) name = alias.Length > 0 ? alias : machine;
+                AccountDeviceEntry e = new AccountDeviceEntry();
+                e.Id = id;
+                e.Name = name;
+                e.MachineName = machine;
+                e.Alias = alias;
+                e.Online = JsonBool(b, "online");
+                e.LastSeen = JsonLong(b, "last_seen");
+                list.Add(e);
+            }
+            return list;
+        }
+
+        private void ApplyAccountDevices(List<AccountDeviceEntry> fetched)
+        {
+            if (settings.AccountDevices == null) settings.AccountDevices = new List<AccountDeviceEntry>();
+            Dictionary<string, AccountDeviceEntry> oldMap = new Dictionary<string, AccountDeviceEntry>();
+            for (int i = 0; i < settings.AccountDevices.Count; i++)
+            {
+                AccountDeviceEntry old = settings.AccountDevices[i];
+                if (old != null && !string.IsNullOrEmpty(old.Id)) oldMap[old.Id] = old;
+            }
+            bool changed = fetched.Count != settings.AccountDevices.Count;
+            bool namesChanged = false;
+            List<AccountDeviceEntry> next = new List<AccountDeviceEntry>();
+            for (int i = 0; i < fetched.Count && i < 40; i++)
+            {
+                AccountDeviceEntry e = fetched[i];
+                if (e == null || !Regex.IsMatch(e.Id ?? "", "^[0-9]{9}$")) continue;
+                e.Alias = (e.Alias ?? "").Trim();
+                if (e.Alias.Length > 12) e.Alias = e.Alias.Substring(0, 12);
+                if (e.Name == null) e.Name = "";
+                e.Name = e.Name.Trim();
+                if (e.Name.Length > 40) e.Name = e.Name.Substring(0, 40);
+                AccountDeviceEntry old = null;
+                oldMap.TryGetValue(e.Id, out old);
+                string oldAlias = old != null ? (old.Alias ?? "").Trim() : "";
+                if (e.Alias.Length > 0)
+                {
+                    string curName;
+                    if (!settings.Names.TryGetValue(e.Id, out curName) || (curName ?? "").Trim() != e.Alias)
+                    {
+                        settings.Names[e.Id] = e.Alias;
+                        namesChanged = true;
+                    }
+                }
+                else if (oldAlias.Length > 0)
+                {
+                    string curName;
+                    if (settings.Names.TryGetValue(e.Id, out curName) && (curName ?? "").Trim() == oldAlias)
+                    {
+                        settings.Names.Remove(e.Id);
+                        namesChanged = true;
+                    }
+                }
+                if (old == null || old.Name != e.Name || old.MachineName != e.MachineName || old.Alias != e.Alias || old.Online != e.Online || old.LastSeen != e.LastSeen)
+                    changed = true;
+                next.Add(e);
+            }
+            if (next.Count != fetched.Count && fetched.Count <= 40) changed = true;
+            settings.AccountDevices = next;
+            if (changed || namesChanged)
+            {
+                settings.Save();
+                EnsureSelection();
+                Invalidate();
+            }
+        }
+
+        private void AccountRenameDeviceAsync(string id, string name)
+        {
+            if (!AccountLoggedIn() || !Regex.IsMatch(id ?? "", "^[0-9]{9}$")) return;
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0) return;
+            AccountInitTls();
+            string token = settings.AccountToken;
+            string user = settings.AccountUser;
+            string nm = (name ?? "").Trim();
+            if (nm.Length > 12) nm = nm.Substring(0, 12);
+            string did = id;
+            Thread t = new Thread(delegate()
+            {
+                int st = 0;
+                try
+                {
+                    string body = "{\"device_id\":\"" + JsonEscape(did) + "\",\"name\":\"" + JsonEscape(nm) + "\"}";
+                    AccountRequest(baseUrl, "device/rename", "POST", body, token, out st);
+                }
+                catch { st = 0; }
+                PostToUi(delegate
+                {
+                    if (!AccountLoggedIn() || !string.Equals(settings.AccountUser, user, StringComparison.Ordinal)) return;
+                    if (st >= 200 && st < 300)
+                    {
+                        AccountDeviceEntry ad = FindAccountDevice(did);
+                        if (ad != null)
+                        {
+                            ad.Alias = nm;
+                            ad.Name = nm.Length > 0 ? nm : (ad.MachineName ?? "").Trim();
+                            settings.Save();
+                            nextAccountListRefresh = DateTime.MinValue;
+                            Invalidate();
+                        }
+                    }
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void AccountUnbindCurrentDeviceAsync()
+        {
+            if (!AccountLoggedIn() || localId.Length != 9) return;
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0) return;
+            string token = settings.AccountToken;
+            string did = localId;
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    int st;
+                    AccountRequest(baseUrl, "device?device_id=" + did, "DELETE", null, token, out st);
+                }
+                catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void TryAccountPassword(string id, Action<string, string> done)
+        {
+            if (!AccountLoggedIn() || !Regex.IsMatch(id ?? "", "^[0-9]{9}$"))
+            {
+                done("", "");
+                return;
+            }
+            string baseUrl = AccountApiBase();
+            if (baseUrl.Length == 0)
+            {
+                done("", "账户服务不可用");
+                return;
+            }
+            AccountInitTls();
+            string token = settings.AccountToken;
+            Thread t = new Thread(delegate()
+            {
+                string pwd = "";
+                string err = "";
+                try
+                {
+                    int st = 0;
+                    string resp = AccountRequest(baseUrl, "device?device_id=" + id, "GET", null, token, out st);
+                    if (st >= 200 && st < 300)
+                    {
+                        pwd = JsonValue(resp, "password").Trim().ToUpperInvariant();
+                        if (!Regex.IsMatch(pwd, "^[A-Z0-9]{6}$"))
+                        {
+                            pwd = "";
+                            err = "账户服务返回的验证码无效";
+                        }
+                    }
+                    else err = AccountError(resp, st);
+                }
+                catch (Exception ex) { err = ex.Message; }
+                done(pwd, err);
+            });
+            t.IsBackground = true;
+            t.Start();
         }
 
         private void StartConnect()
@@ -1304,6 +2041,35 @@ namespace CrossDeskUU
             }
             if (!Regex.IsMatch(code, "^[A-Z0-9]{6}$"))
             {
+                if (AccountLoggedIn())
+                {
+                    if (accountLookupBusy) return;
+                    accountLookupBusy = true;
+                    ShowToast("正在获取同账户免密凭据…", 0);
+                    Invalidate();
+                    string target = id;
+                    TryAccountPassword(target, delegate(string acctPwd, string err)
+                    {
+                        PostToUi(delegate
+                        {
+                            accountLookupBusy = false;
+                            if (acctPwd.Length == 6)
+                            {
+                                filtering = true;
+                                peerCode.Box.Text = acctPwd;
+                                filtering = false;
+                                UpdateHint(peerCode);
+                                StartConnect();
+                            }
+                            else
+                            {
+                                ShowToast("同账户下未找到在线设备，请手动输入 6 位验证码", 2);
+                                Invalidate();
+                            }
+                        });
+                    });
+                    return;
+                }
                 ShowToast("请输入 6 位字母或数字验证码", 2);
                 try { peerCode.Box.Focus(); } catch { }
                 return;
@@ -1325,6 +2091,7 @@ namespace CrossDeskUU
             }
             host.ReclaimEngine();
             AddRecent(id);
+            pendingRemoteExistingWindows = GetRemoteWindows();
             string savedCode = GetSavedCode(id);
             bool autoSaved = savedCode.Length == 6 && savedCode == code;
             connecting = true;
@@ -1359,6 +2126,7 @@ namespace CrossDeskUU
                         RememberCode(peer, pwd);
                         filtering = true; peerCode.Box.Text = ""; filtering = false;
                         UpdateHint(peerCode);
+                        BeginRemoteTitleSync(peer);
                         ShowToast("已发起连接，正在进入远程桌面…", 1);
                         Invalidate();
                         if (WindowState != FormWindowState.Minimized) WindowState = FormWindowState.Minimized;
@@ -2288,7 +3056,108 @@ namespace CrossDeskUU
             NotifyBalloon("快捷操作", "已触发「" + label + "」，请在远程会话窗口顶部工具栏中操作对应功能");
         }
 
-        private static List<IntPtr> GetRemoteWindows()
+        private void BeginRemoteTitleSync(string peer)
+        {
+            if (!Regex.IsMatch(peer ?? "", "^[0-9]{9}$")) return;
+            pendingRemotePeer = peer;
+            pendingRemoteWindowSince = Environment.TickCount;
+            pendingRemoteWindowUntil = unchecked(Environment.TickCount + 30000);
+            lastRemoteTitleSyncTick = 0;
+            SyncRemoteWindowTitles();
+        }
+
+        private static string GetWindowTitleText(IntPtr h)
+        {
+            StringBuilder sb = new StringBuilder(512);
+            try { GetWindowText(h, sb, sb.Capacity); } catch { }
+            return sb.ToString();
+        }
+
+        private static string ExtractDeviceIdFromTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return "";
+            Match m = Regex.Match(title, "\\(([0-9][0-9 ]{7,13}[0-9])\\)");
+            if (!m.Success) m = Regex.Match(title, "(?<![0-9])([0-9][0-9 ]{7,13}[0-9])(?![0-9])");
+            if (!m.Success) return "";
+            string digits = Regex.Replace(m.Groups[1].Value, "[^0-9]", "");
+            return digits.Length == 9 ? digits : "";
+        }
+
+        private string BuildRemoteWindowTitle(string peerId)
+        {
+            string name = DeviceDisplayName(peerId);
+            if (string.IsNullOrEmpty(name)) return "";
+            return name;
+        }
+
+        private void SyncRemoteWindowTitles()
+        {
+            int now = Environment.TickCount;
+            if (lastRemoteTitleSyncTick != 0 && unchecked(now - lastRemoteTitleSyncTick) < 400) return;
+            lastRemoteTitleSyncTick = now;
+            List<IntPtr> wins = GetRemoteWindows();
+            if (wins.Count == 0)
+            {
+                if (remoteWindowPeers.Count > 0) remoteWindowPeers.Clear();
+                if (pendingRemotePeer.Length > 0 && unchecked(now - pendingRemoteWindowUntil) > 0) pendingRemotePeer = "";
+                return;
+            }
+            List<IntPtr> dead = new List<IntPtr>();
+            foreach (IntPtr k in remoteWindowPeers.Keys)
+            {
+                if (!wins.Contains(k)) dead.Add(k);
+            }
+            for (int i = 0; i < dead.Count; i++) remoteWindowPeers.Remove(dead[i]);
+
+            bool hasPending = Regex.IsMatch(pendingRemotePeer ?? "", "^[0-9]{9}$");
+            bool pendingMatched = !hasPending;
+            for (int i = 0; i < wins.Count; i++)
+            {
+                IntPtr h = wins[i];
+                string cur = GetWindowTitleText(h);
+                string peer = "";
+                bool mapped = remoteWindowPeers.TryGetValue(h, out peer);
+                if (!mapped || !Regex.IsMatch(peer ?? "", "^[0-9]{9}$"))
+                {
+                    if (hasPending && !pendingRemoteExistingWindows.Contains(h))
+                    {
+                        peer = pendingRemotePeer;
+                        pendingMatched = true;
+                    }
+                    else
+                    {
+                        string parsed = ExtractDeviceIdFromTitle(cur);
+                        peer = Regex.IsMatch(parsed, "^[0-9]{9}$") ? parsed : "";
+                        if (hasPending && peer == pendingRemotePeer) pendingMatched = true;
+                    }
+                    if (Regex.IsMatch(peer, "^[0-9]{9}$")) remoteWindowPeers[h] = peer;
+                }
+                if (!Regex.IsMatch(peer ?? "", "^[0-9]{9}$")) continue;
+                string desired = BuildRemoteWindowTitle(peer);
+                if (desired.Length == 0 || string.Equals(cur, desired, StringComparison.Ordinal)) continue;
+                bool tracked = remoteWindowPeers.ContainsKey(h);
+                if (!tracked && !cur.StartsWith("CrossDesk — ", StringComparison.Ordinal) && !cur.StartsWith("CrossDesk - ", StringComparison.Ordinal)) continue;
+                try { SetWindowText(h, desired); } catch { }
+            }
+            if (hasPending && !pendingMatched && unchecked(now - pendingRemoteWindowSince) > 2500)
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg != IntPtr.Zero && wins.Contains(fg) && !remoteWindowPeers.ContainsKey(fg))
+                {
+                    remoteWindowPeers[fg] = pendingRemotePeer;
+                    pendingMatched = true;
+                    string curFg = GetWindowTitleText(fg);
+                    string desiredFg = BuildRemoteWindowTitle(pendingRemotePeer);
+                    if (desiredFg.Length > 0 && !string.Equals(curFg, desiredFg, StringComparison.Ordinal))
+                    {
+                        try { SetWindowText(fg, desiredFg); } catch { }
+                    }
+                }
+            }
+            if (pendingMatched || unchecked(now - pendingRemoteWindowUntil) > 0) pendingRemotePeer = "";
+        }
+
+        private List<IntPtr> GetRemoteWindows()
         {
             List<IntPtr> list = new List<IntPtr>();
             EnumWindows(delegate(IntPtr h, IntPtr l)
@@ -2298,7 +3167,8 @@ namespace CrossDeskUU
                     StringBuilder sb = new StringBuilder(256);
                     GetWindowText(h, sb, 256);
                     string t = sb.ToString();
-                    if (!t.StartsWith("CrossDesk — ", StringComparison.Ordinal) && !t.StartsWith("CrossDesk - ", StringComparison.Ordinal)) return true;
+                    bool tracked = remoteWindowPeers.ContainsKey(h);
+                    if (!tracked && !t.StartsWith("CrossDesk — ", StringComparison.Ordinal) && !t.StartsWith("CrossDesk - ", StringComparison.Ordinal)) return true;
                     StringBuilder cb = new StringBuilder(128);
                     GetClassName(h, cb, 128);
                     if (!cb.ToString().StartsWith("Window Class", StringComparison.Ordinal)) return true;
@@ -2451,6 +3321,21 @@ namespace CrossDeskUU
             Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"([^\"]*)\"");
             if (m.Success) return m.Groups[1].Value.Replace("\\/", "/").Replace("\\\"", "\"");
             return "";
+        }
+
+        private static bool JsonBool(string json, string key)
+        {
+            if (json == null) return false;
+            return Regex.IsMatch(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*true", RegexOptions.IgnoreCase);
+        }
+
+        private static long JsonLong(string json, string key)
+        {
+            if (json == null) return 0;
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(-?[0-9]+)");
+            long v = 0;
+            if (m.Success) long.TryParse(m.Groups[1].Value, out v);
+            return v;
         }
 
         private static int CompareVersions(string a, string b)
@@ -2816,6 +3701,7 @@ namespace CrossDeskUU
         }
     }
 }
+
 
 
 
