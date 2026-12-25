@@ -7862,7 +7862,9 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   const bool interactive = connected && !props->closing_ && props->control_mouse_ && !props->view_only_ &&
       !view.detach_after_switch && view.pending_dock < 0 && !stream->get_modal_visible();
   if (created_slot >= 0 && interactive) SwitchStreamDisplay(view, created_slot);
-  const auto create_label = can_create && interactive && !display_info.empty()
+  // An empty label hides the button in both Slint and the native macOS title bar.
+  constexpr bool kShowCreateVirtualDisplayButton = false;
+  const auto create_label = kShowCreateVirtualDisplayButton && can_create && interactive && !display_info.empty()
       ? UiText(localization::Literal("创建虚拟屏", localization_language_index_)) : slint::SharedString{};
   stream->set_create_display_error(now < view.create_display_error_until
       ? UiText(localization::Literal("无法创建虚拟屏，请稍后重试。", localization_language_index_))
