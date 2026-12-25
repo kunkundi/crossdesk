@@ -1961,6 +1961,9 @@ struct GuiApplication::SlintUi {
       std::make_shared<slint::VectorModel<ui::GalleryNetworkDevice>>();
   gallery::WindowState connection_window, gallery_window;
   window_work_area::WindowFit window_fit[2];
+#if defined(__APPLE__)
+  std::optional<CGRect> followed_frame[2];
+#endif
   gallery::FullscreenTransition gallery_transition;
   int restore_ticks[2] = {};
   bool gallery_shown = false;
@@ -2896,8 +2899,18 @@ void GuiApplication::ShowMainWindow(const std::string& activation_token) {
   }
   ui_->login_launch_tray.Cancel();
   if (!ui_->main->window().is_visible()) {
-    ui_->connection_window.BeginRestore();
-    RestoreWindowGeometry(true);
+#if defined(__APPLE__)
+    // Reapply the temporary position after remapping, without fitting the
+    // fixed window to a narrow remote work area.
+    ui_->followed_frame[0].reset();
+    const bool restore = !mac_follow_.windows.Following();
+#else
+    constexpr bool restore = true;
+#endif
+    if (restore) {
+      ui_->connection_window.BeginRestore();
+      RestoreWindowGeometry(true);
+    }
   }
   ui_->main->show();
   ui_->main->window().set_minimized(false);
@@ -12709,6 +12722,30 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
   const bool transitioning = gallery_window && ui_->gallery_transition.Active();
 #if defined(__APPLE__)
   const bool fullscreen = gallery_window && IsGalleryWindowFullscreen();
+  // Preserve the saved placement during remote display changes. The fixed
+  // connection window follows position only, even on a narrower desktop.
+  auto& applied = ui_->followed_frame[gallery_window];
+  if (const auto frame = mac_follow_.windows.FrameFor(window.appkit_view(), gallery_window)) {
+    if (fullscreen || transitioning || (applied && CGRectEqualToRect(*applied, *frame))) return;
+    applied = frame;
+    if (gallery_window) {
+      const auto chrome = window_work_area::NativeFrame(window, component->get_custom_titlebar());
+      const window_geometry::Size client{std::max(1.f, float(frame->size.width) - chrome.width),
+                                         std::max(1.f, float(frame->size.height) - chrome.height)};
+      window_work_area::SetLimits(component, client);
+      window.set_size(slint::LogicalSize({client.width, client.height}));
+    }
+    window_work_area::SetPosition(window, {int(frame->origin.x), int(frame->origin.y)});
+    LOG_INFO("macOS window layout: {} frame={}x{} points",
+             gallery_window ? "gallery" : "connection", frame->size.width, frame->size.height);
+    return;
+  }
+  if (applied && !fullscreen && !transitioning) {
+    applied.reset();
+    ui_->window_fit[gallery_window] = {};
+    placement.BeginRestore();
+    ui_->restore_ticks[gallery_window] = 0;
+  }
   // AppKit infers zoom from the frame. A normal window fitted on both
   // axes also fills visibleFrame and must still finish its normal restore.
   const bool fitted_normal = !placement.wall_maximized &&

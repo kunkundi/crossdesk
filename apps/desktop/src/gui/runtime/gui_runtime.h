@@ -52,7 +52,9 @@ namespace crossdesk::unlock { struct HostExchange; }
 #endif
 #ifdef __APPLE__
 #include "platform/macos/gui/runtime/mac_microphone_defaults.h"
+#include "platform/macos/gui/runtime/mac_window_layout.h"
 #include "platform/macos/privacy/privacy_display_off.h"
+#include "platform/macos/virtual_display/headless_display.h"
 #include "platform/macos/gui/runtime/mac_permission_migration.h"
 #endif
 #ifdef _WIN32
@@ -563,7 +565,7 @@ class GuiRuntime : protected gui_detail::GuiState {
 #ifdef __APPLE__
     bool mac_started = false;
     bool mac_replaced = false;
-    DisplayResolution previous_mode;
+    MacViewportHistory mac_history;
 #endif
 #ifdef _WIN32
     uint64_t verify_until = 0;
@@ -634,6 +636,10 @@ class GuiRuntime : protected gui_detail::GuiState {
 #ifdef __APPLE__
   struct MacFollow {
     MacDisplayLease guard;
+    MacWindowLayout windows;
+    MacViewportHistory history;
+    int startup_scale = 0;
+    CGDirectDisplayID source_id = 0;
     // Source is also read by host-info queries under native_display_resolution_mutex.
     std::optional<DisplayResolutionInfo> source;
     std::string owner;
@@ -648,7 +654,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     uint64_t deadline = 0;
     uint64_t next_health = 0;
   } mac_follow_;
-  void StopMacFollow(bool shutdown = false);
+  void StopMacFollow(bool shutdown = false, bool replacing = false);
   bool PollMacFollow();
   bool PrepareMacFollow(PendingDisplayResolution& command, bool& accepted);
 #endif

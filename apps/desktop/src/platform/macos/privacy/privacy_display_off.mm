@@ -216,7 +216,7 @@ int RunMacPrivacyDisplayGuard() {
   MacViewportConfig config{};
   static_assert(std::is_trivially_copyable_v<MacViewportConfig>);
   if (recv(kGuardSocket, &config, sizeof(config), MSG_WAITALL) != sizeof(config)) return 1;
-  if (config.scale && (!ValidMacViewport(config.modes.front(), config.scale) ||
+  if (config.scale && (!ValidMacViewport(config.requested, config.scale) ||
                        config.source != CGMainDisplayID())) return 1;
   const int events = WatchGuardOwner();
   if (events < 0) return 1;
@@ -251,9 +251,12 @@ int RunMacPrivacyDisplayGuard() {
     CGDisplayModeRelease(mode);
     return true;
   });
-  if (ready && config.scale) {
-    ready = SetMacViewportMode(target, config.modes[0], config.scale) ||
-            (config.scale == 2 && SetMacViewportMode(target, config.modes[0], 1));
+  // Establish a usable mode before taking any real display offline. Keep
+  // the density actually selected, including a possible 1x fallback.
+  int selected_scale = config.scale;
+  if (ready && selected_scale && !SetMacViewportMode(target, config.requested, selected_scale)) {
+    ready = selected_scale == 2 && SetMacViewportMode(target, config.requested, 1);
+    selected_scale = 1;
   }
   // A new physical panel is never covered by headless consent. Reject
   // mirrors and recheck the selected source just before isolation.
@@ -271,8 +274,17 @@ int RunMacPrivacyDisplayGuard() {
   };
   if (ready && GetEnabledDisplays(displays, target) && eligible() && !GuardReleased(events, &no_wait)) {
     if (config.scale) displays = original;
+    // Promoting the virtual display to primary can reset it to the first
+    // advertised mode. Reapply the negotiated mode on this same display
+    // before the GUI requests its first frame. A matching mode is a no-op.
+    const auto isolated = [&] {
+      return Isolated(target) && (!selected_scale || CGMainDisplayID() == target);
+    };
     if (SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly) == kCGErrorSuccess &&
-        AwaitDisplay(events, deadline, [&] { return Isolated(target); }) &&
+        AwaitDisplay(events, deadline, isolated) &&
+        (!selected_scale || (SetMacViewportMode(target, config.requested, selected_scale) &&
+                             isolated())) &&
+        !GuardReleased(events, &no_wait) &&
         write(kGuardSocket, &target, sizeof(target)) == sizeof(target))
       GuardReleased(events, nullptr);
     RestoreDisplays(displays);

@@ -287,7 +287,9 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   empty = empty && linux_scale_.Empty();
 #endif
   if (empty) {
-#ifdef _WIN32
+#ifdef __APPLE__
+    if (disconnected || force) mac_follow_.windows.Restore(force);
+#elif defined(_WIN32)
     resolution_used_privacy_display_ = false;
 #endif
     handled_display_resolution_epoch_ = epoch;
@@ -317,6 +319,8 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
 #ifdef _WIN32
   if (!display_scale_restoration_.RestoreAll() && (disconnected || force))
     LOG_WARN("Could not restore every display scale; will retry while idle");
+#elif defined(__APPLE__)
+  if (disconnected || force) mac_follow_.windows.Restore(force);
 #elif defined(__linux__) && !defined(__OHOS__)
   if (!linux_scale_.Restore() && (disconnected || force))
     LOG_WARN("Could not restore the Linux display scale; will retry while idle");

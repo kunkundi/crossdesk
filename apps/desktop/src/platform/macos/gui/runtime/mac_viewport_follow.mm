@@ -40,7 +40,7 @@ bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange& change) {
 
 // The UI thread owns the guard and advances one transaction at a time.
 // Transport callbacks only need the public slot snapshot and pending bit.
-void GuiRuntime::StopMacFollow(bool shutdown) {
+void GuiRuntime::StopMacFollow(bool shutdown, bool replacing) {
   auto& session = mac_follow_;
   session.pending = true;
   session.confirmed = false;
@@ -51,33 +51,37 @@ void GuiRuntime::StopMacFollow(bool shutdown) {
   }
   session.guard.Stop(shutdown);
   if (!session.restoring) {
+    if (replacing) session.windows.Pause();
+    else session.windows.Restore(false);
     session.restoring = true;
     session.deadline = SDL_GetTicks() + 6000;
-    RequestMacViewportCapture(0, 0);
+    session.revision = RequestMacViewportCapture(0, session.source_id);
   }
   session.cleanup_pending = !session.guard.recovered();
-  if (session.cleanup_pending && !shutdown && SDL_GetTicks() < session.deadline) return;
-  // The display list may still refer to the retired temporary output.
-  if (!shutdown && session.source && !ConnectedControllers().empty() &&
-      !MacDisplayLease::PrivacyActive() && SDL_GetTicks() < session.deadline) {
-    std::lock_guard lock(mac_display_mode_mutex);
-    const auto displays = devices_.display_info_list();
-    const int slot = session.source->display_id;
-    CGDirectDisplayID id = 0;
-    std::string key;
-    if (slot < 0 || size_t(slot) >= displays.size() ||
-        !ResolveMacResolutionDisplay(displays[slot], id, key) || key != session.source->display_key)
-      return;
+  const bool can_wait = !shutdown && SDL_GetTicks() < session.deadline;
+  if (session.cleanup_pending && can_wait) return;
+  // CoreGraphics can report the original panel as active before SCK stops
+  // the retired stream. Keep the next resize queued through that 0x0 gap.
+  const bool restoring_source = can_wait && session.source && !ConnectedControllers().empty() &&
+                                !MacDisplayLease::PrivacyActive();
+  if (restoring_source && GetMacPrivacyCaptureState().frame_revision < session.revision) return;
+  if (!shutdown) devices_.CommitViewport();
+  if (restoring_source) {
+    const auto displays = QueryHostDisplayResolutions();
+    const auto* restored = FindResolutionDisplay(displays, session.change);
+    if (!restored || restored->modes.empty() || !ValidDisplayResolution(restored->current)) return;
   }
   {
     std::lock_guard lock(mac_display_mode_mutex);
     session.source.reset();
+    session.source_id = 0;
   }
+  session.history = {};
+  session.startup_scale = 0;
   session.owner.clear();
   session.peer.reset();
   session.restoring = false;
   session.revision = 0;
-  if (!shutdown) devices_.CommitViewport();
   session.pending = false;
   next_display_resolution_poll_ = 0;
 }
@@ -88,6 +92,7 @@ bool GuiRuntime::PollMacFollow() {
     StopMacFollow();
     return !session.pending;
   }
+  session.windows.Poll();
   if (session.owner.empty()) {
     // A sleeping panel can take longer to return than the capture deadline.
     // Continue recovery without keeping input or publication paused.
@@ -136,8 +141,28 @@ bool GuiRuntime::PollMacFollow() {
   devices_.CommitViewport();
   const auto actual = QueryHostDisplayResolutions();
   const auto* found = FindResolutionDisplay(actual, change);
-  if (!found || found->current != change.resolution ||
-      found->virtual_follow != change.virtual_follow) {
+  // A stream may restart again between the frame callback and this poll.
+  // The existing capture deadline also bounds the wait for its mode list.
+  if (!found) return false;
+  // A late layout change can reset the mode even after the guard checked
+  // it. Repair only a new, still-isolated output, once, within the original
+  // capture deadline. Never acknowledge a frame from before the repair.
+  const int startup_scale = session.startup_scale;
+  session.startup_scale = 0;
+  if (startup_scale && found->virtual_follow && change.virtual_follow &&
+      found->current != change.resolution && !shared && session.guard.Healthy()) {
+    const auto target = session.guard.target();
+    std::lock_guard lock(mac_display_mode_mutex);
+    if (target == capture.follow_target && target == CGMainDisplayID() &&
+        SetMacViewportMode(target, change.resolution, startup_scale)) {
+      LOG_INFO("macOS viewport request={} restored display={} from {}x{} to {}x{} after promotion",
+               change.request_id, target, found->current.width, found->current.height,
+               change.resolution.width, change.resolution.height);
+      session.revision = RequestMacViewportCapture(target, target);
+      return false;
+    }
+  }
+  if (found->current != change.resolution || found->virtual_follow != change.virtual_follow) {
     StopMacFollow();
     return !session.pending;
   }
@@ -145,6 +170,9 @@ bool GuiRuntime::PollMacFollow() {
            change.request_id, change.display_id, found->current.width, found->current.height,
            found->pixel_size ? found->pixel_size->width : 0,
            found->pixel_size ? found->pixel_size->height : 0, found->virtual_follow);
+  if (found->virtual_follow) session.history.Remember(found->current);
+  session.windows.Follow(found->virtual_follow ? session.guard.target() : CGMainDisplayID(),
+                         found->current.width, found->current.height);
   session.confirmed = true;
   session.rollback = {};
   session.pending = false;
@@ -174,11 +202,17 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
   if (!change.virtual_follow && session.source) {
     if (!SupportsDisplayResolution(*session.source, change) ||
         MacDisplayLease::PrivacyActive() || privacy_.Engaged()) return true;
-    StopMacFollow();
+    StopMacFollow(false, change.viewport_scale != 0);
     return false;
   }
   if (!change.viewport_scale) {
     accepted = ApplyHostDisplayResolution(change);
+    if (accepted) {
+      const auto displays = devices_.display_info_list();
+      if (change.display_id >= 0 && size_t(change.display_id) < displays.size() &&
+          reinterpret_cast<uintptr_t>(displays[change.display_id].handle) == CGMainDisplayID())
+        session.windows.Restore(false);
+    }
     return true;
   }
   if ((privacy_.Engaged() && !MacDisplayLease::PrivacyActive()) ||
@@ -195,6 +229,7 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
       (!session.source && key != change.display_key)) return true;
 
   const auto begin = [&] {
+    session.windows.Pause();
     session.owner = command.remote_id;
     session.peer = command.source;
     session.change = change;
@@ -209,9 +244,12 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
   if (!change.virtual_follow) {
     if (!SupportsDisplayResolution(*info, change)) return true;
     if (info->current == change.resolution) {
+      // Returning from a virtual display can already have restored this mode.
+      session.windows.Follow(id, info->current.width, info->current.height);
       accepted = true;
       return true;
     }
+    if (!session.windows.Capture(id)) return false;
     begin();
     if (!ApplyHostDisplayResolution(change, std::nullopt, &session.rollback)) {
       StopMacFollow();
@@ -226,6 +264,7 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
                           ? change.viewport_scale : 1;
     if (session.source) {
       if (session.guard.target() != id || !session.guard.Healthy()) return true;
+      if (!session.windows.Capture(id)) return false;
       begin();
       {
         std::lock_guard lock(mac_display_mode_mutex);
@@ -233,15 +272,23 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
           session.revision = RequestMacViewportCapture(id, id);
         }
       }
-      if (!session.revision) {
+      if (session.revision) {
+        LOG_INFO("macOS viewport request={} reused display={} desktop={}x{} scale={}",
+                 change.request_id, id, change.resolution.width, change.resolution.height, scale);
+      } else {
         // Never detach an output held by privacy, even for a fixed choice.
         if (MacDisplayLease::PrivacyActive() || privacy_.Engaged() || command.mac_replaced) {
           session.pending = false;
           return true;
         }
+        LOG_INFO("macOS viewport request={} rebuilding display={} for {}x{} scale={}",
+                 change.request_id, id, change.resolution.width, change.resolution.height, scale);
         command.mac_replaced = true;
-        command.previous_mode = info->current;
-        StopMacFollow();
+        // Transfer history with this command only. A disconnect or a stale
+        // request discards it, even while the old guard is still retiring.
+        command.mac_history = session.history;
+        command.mac_history.Remember(info->current);
+        StopMacFollow(false, true);
         return false;
       }
     } else {
@@ -250,16 +297,16 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
           (!headless && !command.mac_replaced &&
            (SameDisplayAspect(info->current, change.resolution) ||
             SupportsDisplayResolution(*info, change)))) return true;
+      if (!session.windows.Capture(id)) return false;
       MacViewportConfig config;
       config.source = id;
       config.headless = headless;
       config.scale = scale;
       config.refresh = preview_subscriptions_.CaptureFrameRate(ConnectedControllers());
-      config.modes.front() = change.resolution;
-      size_t pos = 1;
-      for (auto hint : change.viewport_modes)
-        if (pos < config.modes.size() - 1) config.modes[pos++] = hint;
-      config.modes.back() = command.previous_mode;
+      config.requested = change.resolution;
+      std::copy_n(change.viewport_modes.begin(),
+                  std::min(config.hints.size(), change.viewport_modes.size()), config.hints.begin());
+      config.history = command.mac_history;
       begin();
       std::string error;
       if (!session.guard.Start(error, &config)) {
@@ -270,7 +317,10 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
       {
         std::lock_guard lock(mac_display_mode_mutex);
         session.source = *info;
+        session.source_id = id;
       }
+      session.history = command.mac_history;
+      session.startup_scale = scale;
       session.deadline = SDL_GetTicks() + 11000;
     }
   }

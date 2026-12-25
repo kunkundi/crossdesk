@@ -50,6 +50,65 @@ bool MatchesDisplay(CGDirectDisplayID id, uint32_t serial) {
          CGDisplaySerialNumber(id) == serial;
 }
 
+// Only install modes once, before exposing this display. WindowServer can
+// abort if an active virtual display's mode table is replaced.
+struct ViewportModes {
+  std::vector<DisplayResolution> sizes;
+  int max_width = 0;
+  int max_height = 0;
+
+  explicit ViewportModes(const MacViewportConfig& config) {
+    const int scale = config.scale;
+    const auto requested = config.requested;
+    if (!ValidMacViewport(requested, scale)) return;
+    const auto add = [&](DisplayResolution mode) {
+      if (!ValidMacViewport(mode, scale)) return;
+      // The framebuffer must fit the combined maxima, even across aspects.
+      const int w = std::max(max_width, mode.width * scale);
+      const int h = std::max(max_height, mode.height * scale);
+      if (w * h > kMaxMacViewportPixels) return;
+      for (auto prior : sizes) {
+        if (prior == mode) return;
+        // WindowServer generates the other density of a HiDPI timing.
+        if (scale == 2 && (prior == DisplayResolution{mode.width * 2, mode.height * 2} ||
+                           mode == DisplayResolution{prior.width * 2, prior.height * 2})) return;
+      }
+      sizes.push_back(mode);
+      max_width = w;
+      max_height = h;
+    };
+    add(requested);
+    // Only previously applied sizes may cross orientations. Keep unverified
+    // controller hints in the requested orientation.
+    for (auto hint : config.hints)
+      if ((hint.width < hint.height) == (requested.width < requested.height)) add(hint);
+    for (auto mode : config.history.modes) add(mode);
+
+    if (scale != 2) return;
+    // Small HiDPI modes can be unusable unless advertised as native. Prefer
+    // the most recent one if the requested size does not need that slot.
+    // The guard selects and verifies the request before isolating the screen.
+    constexpr DisplayResolution kDesktopMode{1024, 640};
+    const auto regular = [](DisplayResolution mode) {
+      return mode.width >= kDesktopMode.width && mode.height >= kDesktopMode.height;
+    };
+    if (regular(requested)) {
+      for (auto mode : config.history.modes) {
+        if (!mode.width || regular(mode)) continue;
+        const auto it = std::find(sizes.begin(), sizes.end(), mode);
+        if (it == sizes.end()) continue;
+        std::iter_swap(sizes.begin(), it);
+        break;
+      }
+    }
+    // With only one regular desktop timing alongside a compact native mode,
+    // macOS can hide the regular mode (e.g. 602x1218 and 1344x720). Include
+    // a compatible timing within the existing framebuffer in that case.
+    if (!regular(sizes.front()) && std::count_if(sizes.begin(), sizes.end(), regular) == 1)
+      add(kDesktopMode);
+  }
+};
+
 CDVirtualDisplay* CreateDisplay(unsigned serial, const MacViewportConfig& config = {}) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class mode_class = NSClassFromString(@"CGVirtualDisplayMode");
@@ -64,17 +123,13 @@ CDVirtualDisplay* CreateDisplay(unsigned serial, const MacViewportConfig& config
     descriptor.maxPixelsWide = kMaxDisplayWidth;
     descriptor.maxPixelsHigh = kMaxDisplayWidth * 9 / 16;
     descriptor.sizeInMillimeters = CGSizeMake(509, 286);
+    const ViewportModes viewports(config);
     if (config.scale) {
-      if (!ValidMacViewport(config.modes.front(), config.scale)) return nil;
-      descriptor.maxPixelsWide = descriptor.maxPixelsHigh = 0;
-      for (size_t i = 0; i < config.modes.size(); ++i) {
-        if (!IncludeMacViewport(config, i)) continue;
-        const auto& mode = config.modes[i];
-        descriptor.maxPixelsWide = std::max(descriptor.maxPixelsWide, uint32_t(mode.width * config.scale));
-        descriptor.maxPixelsHigh = std::max(descriptor.maxPixelsHigh, uint32_t(mode.height * config.scale));
-      }
-      descriptor.sizeInMillimeters = CGSizeMake(config.modes[0].width * 0.26,
-                                                config.modes[0].height * 0.26);
+      if (viewports.sizes.empty()) return nil;
+      descriptor.maxPixelsWide = viewports.max_width;
+      descriptor.maxPixelsHigh = viewports.max_height;
+      const auto native = viewports.sizes.front();
+      descriptor.sizeInMillimeters = CGSizeMake(native.width * 0.26, native.height * 0.26);
     }
     // Stable identity, distinct from standalone Snug screens.
     descriptor.vendorID = kVendor;
@@ -93,24 +148,19 @@ CDVirtualDisplay* CreateDisplay(unsigned serial, const MacViewportConfig& config
       if (mode) [modes addObject:mode];
     };
     if (config.scale) {
-      // Install one bounded, deduplicated table at creation. Replacing a
-      // live table can abort WindowServer during mode-list generation.
       const int hz = config.refresh == 120 || config.refresh == 144 ? config.refresh : 60;
-      for (size_t i = 0; i < config.modes.size(); ++i) {
-        if (!IncludeMacViewport(config, i)) continue;
-        add(config.modes[i].width, config.modes[i].height, hz);
-      }
+      for (auto mode : viewports.sizes) add(mode.width, mode.height, hz);
       // HiDPI outputs already expose two densities. A 1x window can have
       // just one mode at its aspect ratio. Offer smaller desktops within
       // the same pixel budget without touching the live mode table.
       if (config.scale == 1) {
-        const auto first = config.modes.front();
+        const auto first = config.requested;
         for (int percent : {125, 150, 200}) {
           const int width = int(std::lround(first.width * 50.0 / percent)) * 2;
           const int height = int(std::lround(double(width) * first.height / first.width / 2)) * 2;
           const DisplayResolution mode{width, height};
           if (ValidMacViewport(mode, 1) && SameDisplayAspect(first, mode) &&
-              std::find(config.modes.begin(), config.modes.end(), mode) == config.modes.end())
+              std::find(viewports.sizes.begin(), viewports.sizes.end(), mode) == viewports.sizes.end())
             add(width, height, hz);
         }
       }
