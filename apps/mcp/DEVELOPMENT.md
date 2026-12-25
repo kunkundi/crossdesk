@@ -91,7 +91,7 @@ dsh plugin --profile desktop add /absolute/path/crossdesk/apps/mcp
 
 DSH 源码位于 `integrations/deepseek-harness/src/`：`plugin.js` 管理原生检查和 MCP 生命周期，`host.js` 交接工具结果，`client.js` 打开对应对话的侧栏。构建入口生成 `dist/harness.js` 和 `dist/harness-client.js`，包根目录的 `cordis.patch.yml` 注册 `crossdesk` 组件。宿主提供 MCP Client，复用其工具权限、命名空间保留、图像处理和连接清理行为。
 
-DSH 0.2.2-rc.1 起的 0.2 系列和 0.3.0-rc.1 起的 0.3 系列共用 `Config` 和 `apply` 接口。插件激活时优先从 `ctx.get("pluginPackages").resolution` 中查找宿主安装的 MCP Client，按声明该依赖的清单解析入口。宿主未提供此映射时，插件按常规 Node.js 规则解析 peer。两个 DSH 相关 peer 都保留为可选依赖，独立 stdio 安装无需下载 Harness。
+DSH 0.2.2-rc.1 起的 0.2 系列、0.3.0-rc.1 起的 0.3 系列与 0.4.0-alpha.1（0.4.0 预发布及正式版）共用 `Config` 和 `apply` 接口。插件激活时优先从 `ctx.get("pluginPackages").resolution` 中查找宿主安装的 MCP Client，按声明该依赖的清单解析入口。宿主未提供此映射时，插件按常规 Node.js 规则解析 peer。两个 DSH 相关 peer 都保留为可选依赖，独立 stdio 安装无需下载 Harness。
 
 ## 通用包与原生依赖
 
