@@ -711,7 +711,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"纯黑画面", {"纯黑画面", "Black screen", "Чёрный экран", "純黑畫面", "黒一色の画面", "검은 화면", "Schwarzer Bildschirm", "Écran noir", "Pantalla negra", "Tela preta", "Siyah ekran", "מסך שחור", "Màn hình đen", "شاشة سوداء"}},
   {"关闭实体显示器", {"关闭实体显示器", "Turn off physical displays", "Отключить физические мониторы", "關閉實體顯示器", "物理ディスプレイをオフにする", "실제 디스플레이 끄기", "Physische Monitore ausschalten", "Éteindre les écrans physiques", "Apagar las pantallas físicas", "Desligar monitores físicos", "Fiziksel ekranları kapat", "כיבוי הצגים הפיזיים", "Tắt màn hình vật lý", "إطفاء الشاشات الفعلية"}},
   {"隐私屏已关闭实体显示器，请在主窗口查看桌面。", {"隐私屏已关闭实体显示器，请在主窗口查看桌面。", "Privacy mode turned off the physical displays. View the desktop in the main window.", "Режим конфиденциальности отключил физические мониторы. Рабочий стол доступен в основном окне.", "隱私模式已關閉實體顯示器，請在主視窗查看桌面。", "プライバシーモードで物理ディスプレイがオフになっています。デスクトップはメインウィンドウで表示できます。", "개인정보 보호 모드에서 실제 디스플레이를 껐습니다. 기본 창에서 데스크톱을 확인하세요.", "Der Datenschutzmodus hat die physischen Monitore ausgeschaltet. Der Desktop ist im Hauptfenster zu sehen.", "Le mode de confidentialité a éteint les écrans physiques. Le bureau est visible dans la fenêtre principale.", "El modo de privacidad ha apagado las pantallas físicas. El escritorio está en la ventana principal.", "O modo de privacidade desligou os monitores físicos. Veja a área de trabalho na janela principal.", "Gizlilik modu fiziksel ekranları kapattı. Masaüstünü ana pencerede görebilirsiniz.", "מצב הפרטיות כיבה את הצגים הפיזיים. ניתן לצפות בשולחן העבודה בחלון הראשי.", "Chế độ riêng tư đã tắt các màn hình vật lý. Hãy xem desktop trong cửa sổ chính.", "أطفأت شاشة الخصوصية الشاشات الفعلية، شاهد سطح المكتب في النافذة الرئيسية."}},
-  {"使用远程光标", {"使用远程光标", "Use remote cursor", "Использовать удалённый указатель", "使用遠端游標", "リモートカーソルを使用", "원격 커서 사용", "Remote-Mauszeiger verwenden", "Utiliser le curseur distant", "Usar el cursor remoto", "Usar o cursor remoto", "Uzak imleci kullan", "שימוש בסמן המרוחק", "Dùng con trỏ từ xa", "استخدام مؤشر الجهاز البعيد"}},
+  {"主控端光标", {"主控端光标", "Local cursor", "Локальный курсор", "主控端游標", "ローカルカーソル", "로컬 커서", "Lokaler Mauszeiger", "Curseur local", "Cursor local", "Cursor local", "Yerel imleç", "סמן מקומי", "Con trỏ cục bộ", "المؤشر المحلي"}},
+  {"被控端光标", {"被控端光标", "Remote cursor", "Удалённый курсор", "被控端游標", "リモートカーソル", "원격 커서", "Remote-Mauszeiger", "Curseur distant", "Cursor remoto", "Cursor remoto", "Uzak imleç", "סמן מרוחק", "Con trỏ từ xa", "المؤشر البعيد"}},
+  {"隐藏光标", {"隐藏光标", "Hide cursor", "Скрыть курсор", "隱藏游標", "カーソルを隠す", "커서 숨기기", "Mauszeiger ausblenden", "Masquer le curseur", "Ocultar cursor", "Ocultar cursor", "İmleci gizle", "הסתרת הסמן", "Ẩn con trỏ", "إخفاء المؤشر"}},
+  {"切换光标模式", {"切换光标模式", "Cycle cursor mode", "Сменить режим курсора", "切換游標模式", "カーソルモードを切り替え", "커서 모드 전환", "Mauszeigermodus wechseln", "Changer le mode du curseur", "Cambiar modo del cursor", "Alternar modo do cursor", "İmleç modunu değiştir", "החלפת מצב הסמן", "Chuyển chế độ con trỏ", "تبديل وضع المؤشر"}},
   {"剪贴板同步", {"剪贴板同步", "Clipboard sync", "Синхронизация буфера обмена", "剪貼簿同步", "クリップボードの同期", "클립보드 동기화", "Zwischenablage-Synchronisierung", "Synchronisation du presse-papiers", "Sincronización del portapapeles", "Sincronização da área de transferência", "Pano eşitleme", "סנכרון לוח העריכה", "Đồng bộ bảng nhớ tạm", "مزامنة الحافظة"}},
   {"允许双向同步复制的文本和文件，可在控制栏按设备关闭。", {"允许双向同步复制的文本和文件，可在控制栏按设备关闭。", "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.", "Разрешить двустороннюю синхронизацию скопированного текста и файлов. На панели управления её можно отключить для отдельного устройства.", "允許雙向同步複製的文字和檔案，可在控制列針對個別裝置關閉。", "コピーしたテキストとファイルの双方向同期を許可します。ツールバーでデバイスごとにオフにできます。", "복사한 텍스트와 파일의 양방향 동기화를 허용합니다. 도구 모음에서 기기별로 끌 수 있습니다.", "Kopierte Texte und Dateien in beide Richtungen synchronisieren. Über die Symbolleiste lässt sich die Synchronisierung für einzelne Geräte ausschalten.", "Autoriser la synchronisation bidirectionnelle du texte et des fichiers copiés. La barre d’outils permet de la désactiver pour chaque appareil.", "Permite sincronizar el texto y los archivos copiados en ambas direcciones. Puedes desactivar la sincronización para cada dispositivo desde la barra de herramientas.", "Permite sincronizar textos e arquivos copiados nos dois sentidos. Use a barra de ferramentas para desativar a sincronização em dispositivos específicos.", "Kopyalanan metin ve dosyaların iki yönlü eşitlenmesine izin verir. Araç çubuğundan her cihaz için ayrı ayrı kapatabilirsiniz.", "מאפשר סנכרון דו־כיווני של טקסט וקבצים שהועתקו. ניתן לכבות את הסנכרון לכל מכשיר בנפרד בסרגל הכלים.", "Cho phép đồng bộ hai chiều văn bản và tệp đã sao chép. Có thể tắt tính năng này cho từng thiết bị trên thanh công cụ.", "السماح بمزامنة النصوص والملفات المنسوخة في الاتجاهين، ويمكن إيقافها لكل جهاز من شريط التحكم."}},
   {"为此设备开启剪贴板同步", {"为此设备开启剪贴板同步", "Turn on clipboard sync for this device", "Включить синхронизацию буфера обмена для этого устройства", "為此裝置開啟剪貼簿同步", "このデバイスのクリップボード同期をオンにする", "이 기기의 클립보드 동기화 켜기", "Zwischenablage für dieses Gerät synchronisieren", "Activer la synchronisation du presse-papiers pour cet appareil", "Activar la sincronización del portapapeles para este dispositivo", "Ativar a sincronização da área de transferência para este dispositivo", "Bu cihaz için pano eşitlemeyi aç", "הפעלת סנכרון לוח העריכה עבור מכשיר זה", "Bật đồng bộ bảng nhớ tạm cho thiết bị này", "تفعيل مزامنة الحافظة لهذا الجهاز"}},
@@ -1328,7 +1331,6 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"capture_all_audio_outputs", "采集所有音频输出设备"},
   {"capture_all_audio_outputs_hint", "关闭时只采集系统默认播放设备的声音。开启后也会采集其他输出，可能包括混音软件转发的麦克风声音。"},
   {"mute_local_audio_failed", "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"},
-  {"use_remote_cursor", "使用远程光标"},
   {"clipboard_sync", "剪贴板同步"},
   {"clipboard_sync_hint", "允许双向同步复制的文本和文件，可在控制栏按设备关闭。"},
   {"clipboard_enable", "为此设备开启剪贴板同步"},
@@ -1756,6 +1758,7 @@ inline constexpr const char* kSlintLiterals[] = {
   "下一个显示器标签",
   "隐藏或恢复窗口",
   "关闭隐私屏",
+  "切换光标模式",
 };
 }  // namespace detail
 
@@ -2138,7 +2141,6 @@ inline constexpr const char* kSlintLiterals[] = {
   X(capture_all_audio_outputs) \
   X(capture_all_audio_outputs_hint) \
   X(mute_local_audio_failed) \
-  X(use_remote_cursor) \
   X(clipboard_sync) \
   X(clipboard_sync_hint) \
   X(clipboard_enable) \

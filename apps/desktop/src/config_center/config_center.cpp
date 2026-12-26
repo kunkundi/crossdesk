@@ -403,11 +403,12 @@ int ConfigCenter::Load(LoadMode mode) {
       shortcut(shortcuts::PreviousTab, "shortcut_previous_tab"),
       shortcut(shortcuts::NextTab, "shortcut_next_tab"),
       shortcut(shortcuts::ToggleWindow, "shortcut_toggle_window"),
-      shortcut(shortcuts::PrivacyUnlock, "shortcut_privacy_unlock")};
+      shortcut(shortcuts::PrivacyUnlock, "shortcut_privacy_unlock"),
+      shortcut(shortcuts::CycleCursor, "shortcut_cycle_cursor")};
   const long disabled = ini_->GetLongValue(section_, "shortcut_disabled_mask", 0);
   local_shortcuts_.disabled = disabled > 0 ? disabled : 0;
   // Preserve existing custom shortcuts if an older profile already uses the new default.
-  for (auto action : {shortcuts::ToggleWindow, shortcuts::PrivacyUnlock}) {
+  for (auto action : {shortcuts::ToggleWindow, shortcuts::PrivacyUnlock, shortcuts::CycleCursor}) {
     const auto active = LocalShortcuts();
     for (int i = 0; i < action; ++i)
       if (active[action] && active[i] == active[action]) local_shortcuts_.disabled.set(action);
@@ -1319,13 +1320,6 @@ bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
 }
 
-int ConfigCenter::SetUseRemoteCursor(bool enabled) {
-  if (UseRemoteCursor() == enabled) return 0;
-  if (StoreValues({{"use_remote_cursor", enabled ? "true" : "false"}}) != 0) return -1;
-  use_remote_cursor_.store(enabled);
-  return 0;
-}
-
 int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {
   if (IsClipboardSyncEnabled() == enabled) return 0;
   if (StoreValues({{"clipboard_sync_enabled", enabled ? "true" : "false"}}) != 0) return -1;
@@ -1388,6 +1382,7 @@ int ConfigCenter::SetLocalShortcuts(const shortcuts::Settings& settings) {
                    {"shortcut_next_tab", std::to_string(values[shortcuts::NextTab])},
                    {"shortcut_toggle_window", std::to_string(values[shortcuts::ToggleWindow])},
                    {"shortcut_privacy_unlock", std::to_string(values[shortcuts::PrivacyUnlock])},
+                   {"shortcut_cycle_cursor", std::to_string(values[shortcuts::CycleCursor])},
                    {"shortcut_disabled_mask", std::to_string(settings.disabled.to_ulong())}}) != 0)
     return -1;
   local_shortcuts_ = settings;

@@ -143,6 +143,11 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
         read("microphone", saved.microphone);
         read("fullscreen", saved.fullscreen);
         read("lock_remote", saved.lock_remote);
+        const auto mode = value.find("cursor_mode");
+        if (mode != value.end() && mode->is_number_integer() &&
+            *mode >= static_cast<int>(StreamCursorMode::Local) &&
+            *mode <= static_cast<int>(StreamCursorMode::Hidden))
+          saved.cursor_mode = static_cast<StreamCursorMode>(mode->get<int>());
       }
     }
     return loaded;
@@ -283,10 +288,26 @@ bool RemoteDisplaySettingsStore::RememberToolbarSetting(
   if (it != toolbars_.end() && it->second.*setting == enabled) return true;
   auto saved = it == toolbars_.end() ? ToolbarPreferences{} : it->second;
   saved.*setting = enabled;
-  if (!SaveSetting(path_, "toolbar", device,
-                   {{"privacy_screen", saved.privacy_screen}, {"audio", saved.audio},
-                    {"microphone", saved.microphone}, {"fullscreen", saved.fullscreen},
-                    {"lock_remote", saved.lock_remote}})) return false;
+  return SaveToolbarLocked(device, saved);
+}
+
+bool RemoteDisplaySettingsStore::RememberCursorMode(const std::string &device, StreamCursorMode mode) {
+  if (device.empty() || mode < StreamCursorMode::Local || mode > StreamCursorMode::Hidden) return false;
+  std::lock_guard lock(mutex_);
+  const auto it = toolbars_.find(device);
+  auto saved = it == toolbars_.end() ? ToolbarPreferences{} : it->second;
+  if (saved.cursor_mode == mode) return true;
+  saved.cursor_mode = mode;
+  return SaveToolbarLocked(device, saved);
+}
+
+bool RemoteDisplaySettingsStore::SaveToolbarLocked(
+    const std::string &device, const ToolbarPreferences &saved) {
+  Json value{{"privacy_screen", saved.privacy_screen}, {"audio", saved.audio},
+             {"microphone", saved.microphone}, {"fullscreen", saved.fullscreen},
+             {"lock_remote", saved.lock_remote}};
+  if (saved.cursor_mode) value["cursor_mode"] = static_cast<int>(*saved.cursor_mode);
+  if (!SaveSetting(path_, "toolbar", device, value)) return false;
   toolbars_[device] = saved;
   return true;
 }

@@ -222,6 +222,7 @@ private:
   bool SwitchStreamDisplay(StreamView& view, int slot, bool dock = false);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
+  bool SelectStreamCursorMode(StreamView& view, StreamCursorMode mode);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session,
                         const std::string& activation_token = {});
 #if defined(__APPLE__)

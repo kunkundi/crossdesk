@@ -452,7 +452,8 @@ bool KeyboardController::HandleLocalShortcut(int key, bool down, bool extended) 
   if (!down || !local_shortcut_ || !owner_.config_center_ || key <= 0 || key > 255) return false;
   const auto& bindings = owner_.config_center_->LocalShortcuts();
   constexpr shortcuts::Action actions[]{
-      shortcuts::ExitGame, shortcuts::PreviousTab, shortcuts::NextTab, shortcuts::ToggleWindow,
+      shortcuts::ExitGame, shortcuts::CycleCursor, shortcuts::PreviousTab,
+      shortcuts::NextTab, shortcuts::ToggleWindow,
 #if !defined(_WIN32) && !defined(__APPLE__)
       // Windows and macOS handle fullscreen before IME / text conversion.
       shortcuts::Fullscreen,

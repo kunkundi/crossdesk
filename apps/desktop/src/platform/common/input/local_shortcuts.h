@@ -17,14 +17,15 @@ namespace crossdesk::shortcuts {
 // These indices also identify bits in the saved shortcut_disabled_mask.
 enum Action {
   Fullscreen = 0, ExitGame = 1, ReleaseGallery = 2, PreviousTab = 3, NextTab = 4,
-  ToggleWindow = 5, PrivacyUnlock = 6, Count
+  ToggleWindow = 5, PrivacyUnlock = 6, CycleCursor = 7, Count
 };
+inline constexpr bool Available(int action) {
 #ifdef __OHOS__
-// Harmony PC does not provide a background shortcut registration here.
-inline constexpr int kAvailableCount = ToggleWindow;
+  return action != ToggleWindow && action != PrivacyUnlock;
 #else
-inline constexpr int kAvailableCount = Count;
+  return action < Count;
 #endif
+}
 // The low byte is the local VK, before remote keyboard mapping. Zero is unbound.
 using Bindings = std::array<int, Count>;
 inline constexpr int kCtrl = 1 << 8, kAlt = 1 << 9, kShift = 1 << 10,
@@ -45,7 +46,8 @@ inline constexpr int kPrimary = kCtrl;
 #endif
 inline constexpr Bindings kDefaults{
     kDefaultFullscreen, kCtrl | kAlt | 0x0D, kPrimary | kShift | 0x1B,
-    kCtrl | kShift | 0x09, kCtrl | 0x09, kCtrl | kAlt | 'H', kDefaultPrivacyUnlock};
+    kCtrl | kShift | 0x09, kCtrl | 0x09, kCtrl | kAlt | 'H', kDefaultPrivacyUnlock,
+    kCtrl | kAlt | 'C'};
 
 struct Settings {
   Bindings bindings = kDefaults;
@@ -55,7 +57,7 @@ struct Settings {
   Bindings Active() const {
     auto active = bindings;
     for (int i = 0; i < Count; ++i)
-      if (disabled[i] || i >= kAvailableCount) active[i] = 0;
+      if (disabled[i] || !Available(i)) active[i] = 0;
     return active;
   }
 
@@ -90,7 +92,8 @@ inline bool Valid(Action action, int chord) {
   // Only the fullscreen handler sees Globe before conversion to window events.
   if (action == Fullscreen && !FunctionKey(key)) allowed |= kGlobe;
   // Option-only typing can arrive as composed text instead of a session key.
-  if ((action == ExitGame || action == PreviousTab || action == NextTab || action == ToggleWindow) &&
+  if ((action == ExitGame || action == PreviousTab || action == NextTab ||
+       action == ToggleWindow || action == CycleCursor) &&
       !(mods & (kCtrl | kMeta)) && (mods & kAlt) &&
       (key == 0x20 || (key >= '0' && key <= 'Z'))) return false;
 #else

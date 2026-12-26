@@ -156,6 +156,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Speaker | Play / mute remote audio |
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
+| Cursor mode | Click the pointer icon on the control bar to choose **Local cursor**, **Remote cursor**, or **Hide cursor**. Press `Ctrl+Alt+C` (`Control+Option+C` on macOS) to cycle through them. If a game draws its own cursor, choose **Hide cursor** and leave game mode off. Your local pointer returns over the toolbar, the black bars, and outside the window. |
 | Game mode | Click the gamepad to enable game mode. Click it again to cancel. When you move the pointer into the remote view, the toolbar collapses and you can turn continuously. The default exit shortcut is **Control+Option+Return** (macOS) or **Ctrl+Alt+Enter** (Windows and Linux) on your local keyboard. Switching windows also exits game mode. Available when the host supports relative mouse input. |
 | Video settings | Adjust video quality, capture frame rate, remote display resolution, DPI scaling, and video preference |
 | Network statistics | Inspect traffic, packet loss, frame rate, resolution, direct / relay mode, encryption status, the remote encoder, and the local decoder |
@@ -165,7 +166,7 @@ Each connection opens its own control window. The first connection uses the defa
 
 On Windows hosts, the taskbar touch keyboard works in privacy mode. Physical keyboard and mouse input stays blocked. Other apps on the host can also send simulated keystrokes. If local unlocking is allowed, simulating the configured shortcut can also turn off the privacy screen.
 
-The desktop controller remembers **Privacy screen**, **Speaker**, **Fullscreen**, and **Lock remote device** choices for each device. Reconnecting restores audio and fullscreen in the main session window. The controller saves your privacy screen choice after the host confirms it. If you left it on, the controller requests it again once video arrives and the host reports support. View-only sessions and DeskHub previews skip this request. Turning privacy off in the toolbar still allows the host to enable it automatically on a new connection.
+The desktop controller remembers **Cursor mode**, **Privacy screen**, **Speaker**, **Fullscreen**, and **Lock remote device** choices for each device. Reconnecting restores the cursor mode, audio, and fullscreen in the main session window. The controller saves your privacy screen choice after the host confirms it. If you left it on, the controller requests it again once video arrives and the host reports support. View-only sessions and DeskHub previews skip this request. Turning privacy off in the toolbar still allows the host to enable it automatically on a new connection.
 
 **Customize local shortcuts**
 
@@ -173,7 +174,7 @@ Press **Ctrl+Alt+H** (**Control+Option+H** on macOS) in the main remote desktop 
 
 If another app already uses the combination, choose a different one in Settings. Wayland desktops need global shortcut support and may ask you to confirm the keys for restoring the window.
 
-Open **☰ → Settings → Shortcuts** on the desktop. Use the switch beside each action to turn its shortcut off or back on. Turning it off keeps the binding and lets you reuse the keys for another action. If the keys are already in use, change one of the bindings before turning the shortcut back on. Click **Save** to apply changes.
+Open **☰ → Settings → Shortcuts** on the desktop. To change the cursor shortcut, click the key combination next to **Remote Desktop → Cycle cursor mode**. Use the switch beside each action to turn its shortcut off or back on. Turning it off keeps the binding and lets you reuse the keys for another action. If the keys are already in use, change one of the bindings before turning the shortcut back on. Click **Save** to apply changes.
 
 Click a binding and press the new keys to change it. While recording, press `Esc` alone to cancel the edit or Backspace (`⌫` on Mac) to clear the binding. **Reset** restores all default bindings and switch states. **Cancel** discards unsaved changes.
 

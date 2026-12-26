@@ -162,7 +162,6 @@ class ConfigCenter {
   int SetTrustedDevicesOnly(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
-  int SetUseRemoteCursor(bool enabled);
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetWheelInverted(const std::string& device, bool inverted);
@@ -234,6 +233,7 @@ class ConfigCenter {
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
+  // Legacy default for DeskHub and devices without a toolbar preference.
   bool UseRemoteCursor() const { return use_remote_cursor_.load(); }
   bool IsClipboardSyncEnabled() const { return clipboard_sync_enabled_.load(); }
   bool IsDeviceClipboardSyncEnabled(const std::string& device) const;

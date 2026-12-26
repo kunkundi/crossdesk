@@ -6,6 +6,7 @@ import { ScrollView } from "std-widgets.slint";
 export struct ShortcutBinding {
     text: string,
     active: bool,
+    available: bool,
 }
 
 component ShortcutRow inherits SettingsRow {
@@ -54,14 +55,14 @@ export component ShortcutSettings inherits ScrollView {
         width: root.content-width; height: root.content-height;
         padding: 0px; padding-right: root.gutter; padding-bottom: 2px; spacing: 5px;
         SettingsGroup {
-            title: root.session-title; rows: root.bindings.length > 5 ? 5 : 4;
+            title: root.session-title; rows: root.bindings[5].available ? 6 : 5;
             ShortcutRow {
                 label: GalleryStrings.texts[185]; binding: root.bindings[0];
                 recording: root.recording == 0;
                 edit => { root.edit(0); }
                 toggle => { root.toggle(0); }
             }
-            if root.bindings.length > 5: ShortcutRow {
+            if root.bindings[5].available: ShortcutRow {
                 label: GalleryStrings.texts[367]; binding: root.bindings[5];
                 recording: root.recording == 5;
                 edit => { root.edit(5); }
@@ -72,6 +73,12 @@ export component ShortcutSettings inherits ScrollView {
                 recording: root.recording == 1;
                 edit => { root.edit(1); }
                 toggle => { root.toggle(1); }
+            }
+            ShortcutRow {
+                label: GalleryStrings.texts[369]; binding: root.bindings[7];
+                recording: root.recording == 7;
+                edit => { root.edit(7); }
+                toggle => { root.toggle(7); }
             }
             ShortcutRow {
                 label: GalleryStrings.texts[365]; binding: root.bindings[3];
@@ -86,7 +93,7 @@ export component ShortcutSettings inherits ScrollView {
                 toggle => { root.toggle(4); }
             }
         }
-        if root.privacy-available && root.bindings.length > 6: SettingsGroup {
+        if root.privacy-available && root.bindings[6].available: SettingsGroup {
             title: GalleryStrings.texts[290];
             ShortcutRow {
                 label: GalleryStrings.texts[368]; binding: root.bindings[6]; divider: false;

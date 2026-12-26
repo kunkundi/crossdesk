@@ -16,12 +16,16 @@
 
 namespace crossdesk {
 
+// Persisted values also define the order of the control bar menu.
+enum class StreamCursorMode { Local = 0, Remote = 1, Hidden = 2 };
+
 struct ToolbarPreferences {
   bool privacy_screen = false;
   bool audio = true;
   bool microphone = false;
   bool fullscreen = false;
   bool lock_remote = false;
+  std::optional<StreamCursorMode> cursor_mode;
 };
 
 class RemoteDisplaySettingsStore {
@@ -41,8 +45,10 @@ public:
   ToolbarPreferences GetToolbarPreferences(const std::string &device) const;
   bool RememberToolbarSetting(const std::string &device,
                               bool ToolbarPreferences::*setting, bool enabled);
+  bool RememberCursorMode(const std::string &device, StreamCursorMode mode);
 
 private:
+  bool SaveToolbarLocked(const std::string &device, const ToolbarPreferences &saved);
   mutable std::mutex mutex_;
   std::filesystem::path path_;
   std::map<std::string, std::vector<DisplayResolutionPreference>> fixed_resolutions_;

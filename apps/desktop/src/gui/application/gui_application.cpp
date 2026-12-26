@@ -1743,6 +1743,7 @@ struct GuiApplication::StreamView {
   };
   std::shared_ptr<FileDrag> file_drag;
 #endif
+  StreamCursorMode cursor_mode = StreamCursorMode::Remote;
   RelativeMouseMotion game_motion;
   bool game_exit_requested = false;
   std::chrono::steady_clock::time_point restore_warning_until{};
@@ -2089,8 +2090,8 @@ struct GuiApplication::SlintUi {
     shortcut_drafts[gallery] = settings;
     const auto active = settings.Active();
     std::vector<ui::ShortcutBinding> rows;
-    for (int i = 0; i < shortcuts::kAvailableCount; ++i)
-      rows.push_back({UiText(shortcuts::Label(settings.bindings[i])), active[i] != 0});
+    for (int i = 0; i < shortcuts::Count; ++i)
+      rows.push_back({UiText(shortcuts::Label(settings.bindings[i])), active[i] != 0, shortcuts::Available(i)});
     Window(gallery)->set_shortcut_bindings(
         std::make_shared<slint::VectorModel<ui::ShortcutBinding>>(rows));
   }
@@ -2646,6 +2647,13 @@ void GuiApplication::InitializeUi() {
     }
     auto* view = FindStreamView(controlled_remote_id_);
     if (!view) return false;
+    if (action == shortcuts::CycleCursor) {
+      if (!focus_on_stream_window_ || !ui_->gallery_control_id.empty() || ui_->releasing_input ||
+          view->window->get_local_input_active()) return false;
+      const auto next = view->cursor_mode == StreamCursorMode::Hidden ? StreamCursorMode::Local
+          : view->cursor_mode == StreamCursorMode::Local ? StreamCursorMode::Remote : StreamCursorMode::Hidden;
+      return SelectStreamCursorMode(*view, next);
+    }
     if (action == shortcuts::ToggleWindow) {
       if (!focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty() ||
           view->window->get_local_input_active() || ui_->releasing_input) return false;
@@ -3084,7 +3092,6 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
-  main->set_use_remote_cursor(config_center_->UseRemoteCursor());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
@@ -4066,6 +4073,9 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   BindKeyboardMapping(view);
   auto& stream = view.window;
+  stream->on_select_cursor_mode([this, &view](int index) {
+    SelectStreamCursorMode(view, static_cast<StreamCursorMode>(index));
+  });
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
   stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember, bool blank) {
     if (text.size() > 1024) return;
@@ -6877,6 +6887,20 @@ GuiApplication::StreamView* GuiApplication::FindStreamView(const std::string& id
   return it == ui_->streams.end() ? nullptr : &it->second;
 }
 
+bool GuiApplication::SelectStreamCursorMode(StreamView& view, StreamCursorMode mode) {
+  const auto& session = view.session;
+  if (mode < StreamCursorMode::Local || mode > StreamCursorMode::Hidden ||
+      !session->control_mouse_ || session->view_only_ || session->closing_ ||
+      session->connection_status_ != MiniRtcConnectionConnected) return false;
+  if (view.cursor_mode == mode) return true;
+  view.cursor_mode = mode;
+  SyncStreamCursor(view);
+  view.window->invoke_show_cursor_mode();
+  if (!remote_display_settings_.RememberCursorMode(session->device_preference_key_, mode))
+    session->toolbar_save_failed_ = true;
+  return true;
+}
+
 void GuiApplication::SyncStreamCursor(StreamView& view) {
   auto& stream = view.window;
   const auto& props = view.session;
@@ -6885,10 +6909,11 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     std::lock_guard lock(props->remote_version_mutex_);
     platform = props->remote_platform_;
   }
-  const bool use_remote_cursor = config_center_->UseRemoteCursor();
+  const bool hide_cursor = view.cursor_mode == StreamCursorMode::Hidden && props->control_mouse_;
+  const bool use_remote_cursor = view.cursor_mode == StreamCursorMode::Remote;
   auto shape = RemoteCursorShape::default_cursor;
   bool active = false;
-  bool suppressed = false;
+  bool suppressed = hide_cursor;
   CursorState state{};
   uint64_t id = 0;
   std::shared_ptr<const CapturedCursorImage> bitmap;
@@ -6898,7 +6923,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
       state = props->remote_cursor_state_;
       active = use_remote_cursor;
       if (active) shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
-      suppressed = CursorPresentation::SuppressCursor(state, shape);
+      suppressed = hide_cursor || CursorPresentation::SuppressCursor(state, shape);
       if (active && !suppressed && state.visible &&
           (state.render_mode == CursorRenderMode::separate ||
            state.render_mode == CursorRenderMode::legacy)) {
@@ -6914,6 +6939,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   } else {
     view.DetachNativeCursor();
   }
+  stream->set_cursor_mode(static_cast<int>(view.cursor_mode));
   stream->set_use_remote_cursor(use_remote_cursor);
   stream->set_remote_cursor_active(active && props->control_mouse_);
   stream->set_remote_cursor_shape(static_cast<int>(shape));
@@ -6969,7 +6995,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     const bool separate = props->separate_display_cursor_supported_ || legacy_primary;
     // Old hosts compose the independent stream. A focus-driven legacy primary
     // instead follows the cursor mode reported on the session's mouse channel.
-    window->set_suppress_local_cursor(separate ? suppressed : props->display_input_supported_.load());
+    window->set_suppress_local_cursor(separate ? suppressed : hide_cursor || props->display_input_supported_.load());
     window->set_remote_cursor_shape(separate ? static_cast<int>(shape) : 0);
     window->set_host_cursor(host_position(slot, separate));
     window->set_remote_cursor_display(separate ? view.stream_cursor.DisplaySize(*props, slot, shape)
@@ -7297,6 +7323,8 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
 
 void GuiApplication::InitializeStreamWindow(StreamView& view) {
   auto& stream = view.window;
+  view.cursor_mode = remote_display_settings_.GetToolbarPreferences(view.session->device_preference_key_)
+      .cursor_mode.value_or(config_center_->UseRemoteCursor() ? StreamCursorMode::Remote : StreamCursorMode::Local);
   ui_theme::Apply(stream, config_center_->GetThemePreference());
   // DeskHub may already have closed since this preview's window was requested.
   if (!view.session->view_only_) {
@@ -8386,7 +8414,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   if (restore_privacy) view.SendPrivacy(StreamView::PrivacyAction::Restore);
   std::optional<VideoPoint> game_cursor;
-  if (stream->get_game_mouse_active()) {
+  if (stream->get_game_mouse_active() && view.cursor_mode != StreamCursorMode::Hidden) {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     const bool remote_cursor_active =
         status == MiniRtcConnectionConnected && props->control_mouse_ &&
@@ -10725,11 +10753,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     ui_->gallery_synced = {};
   }
   if (!PublishSharedIdentity(true)) {
-    main->set_settings_save_error(UiText(localization::Literal(
-        "保存失败，请重试", localization_language_index_)));
-    return false;
-  }
-  if (config_center_->SetUseRemoteCursor(main->get_use_remote_cursor()) != 0) {
     main->set_settings_save_error(UiText(localization::Literal(
         "保存失败，请重试", localization_language_index_)));
     return false;
