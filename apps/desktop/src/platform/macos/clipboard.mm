@@ -111,6 +111,10 @@ std::optional<ClipboardImage> Clipboard::GetImage(uint64_t& sequence,
   @autoreleasepool {
     NSPasteboard* board = NSPasteboard.generalPasteboard;
     if (sequence != uint64_t(board.changeCount)) return std::nullopt;
+    // Finder can attach an icon-sized TIFF to a file copy. Keep the original
+    // file, but still prefer pixels for screenshot tools that attach a file URL.
+    if (!files.empty() && [board.types containsObject:@"com.apple.finder.noderef"])
+      return ClipboardImage{};
     NSString* type = [board availableTypeFromArray:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
     if (!type) return ClipboardImage{};
     // A document may include a bitmap preview. File copies already take
