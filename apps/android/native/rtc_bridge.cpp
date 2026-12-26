@@ -826,12 +826,13 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisconnectLock)(JNIEnv*, jclas
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
     JNIEnv* env, jclass, jlong handle, jint display_id, jstring display_key,
-    jint width, jint height, jlong request_id, jboolean virtual_follow, jint viewport_scale) {
+    jint width, jint height, jlong request_id, jboolean virtual_follow, jint viewport_scale,
+    jint scale_percent) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id <= 0 || request_id > UINT32_MAX) return false;
   const auto data = mobile_controller::DisplayResolutionMessage(
       display_id, String(env, display_key), width, height, static_cast<uint32_t>(request_id),
-      virtual_follow, viewport_scale);
+      virtual_follow, viewport_scale, scale_percent);
   return !data.empty() && MiniRtcSendReliableDataFrame(
       s->controller, data.data(), data.size(), kControlStream) == 0;
 }

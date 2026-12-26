@@ -55,6 +55,8 @@ export struct MobileRemoteView {
   @State private orbIdle: boolean = false;
   @State @Watch('updateOrbIdleTimer') private menu: string = '';
   @State private menuHeight: number = 390;
+  @State private scalePreview: number = -1;
+  private scaleTarget: string = '';
   @State private warningHeight: number = 48;
   @State private showViewOnlyNotice: boolean = false;
   private viewOnlyNoticeTimer: number = -1;
@@ -804,6 +806,22 @@ export struct MobileRemoteView {
     else this.controller?.text(this.shift ? value.toUpperCase() : value);
     this.shift = false;
   }
+  private scaleIndex(): number {
+    return this.scalePreview >= 0 && this.scaleTarget === this.state.scaleOutput ?
+      this.scalePreview : this.state.scaleIndex;
+  }
+  private changeScale(value: number, mode: SliderChangeMode): void {
+    const index = Math.round(value);
+    if (mode === SliderChangeMode.Begin || mode === SliderChangeMode.Click) this.scaleTarget = this.state.scaleOutput;
+    if (mode === SliderChangeMode.Moving || mode === SliderChangeMode.Begin) {
+      this.scalePreview = index;
+      return;
+    }
+    this.scalePreview = -1;
+    if (this.scaleTarget === this.state.scaleOutput && index >= 0 && index < this.state.scaleOptions.length)
+      this.controller?.updateDisplayScale(this.state.scaleOptions[index], this.scaleTarget);
+    this.scaleTarget = '';
+  }
   @Builder
   ResolutionMenu(modes: ResolutionMode[], displayId: number, displayKey: string) {
     Menu() {
@@ -938,7 +956,18 @@ export struct MobileRemoteView {
             }
             if (this.state.adjustingResolution && !this.state.viewOnly) {
               this.ResolutionProgress()
-            } else if (this.state.resolutionFeedback) {
+            }
+            if (this.state.scaleOptions.length > 1) {
+              Row({ space: 8 }) {
+                Text('DPI').fontSize(12).fontColor(this.theme.secondary)
+                Slider({ value: this.scaleIndex(), min: 0, max: this.state.scaleOptions.length - 1, step: 1 })
+                  .layoutWeight(1).enabled(this.state.scaleEnabled).selectedColor(this.theme.blue)
+                  .accessibilityText(`DPI ${this.state.scaleOptions[this.scaleIndex()]}%`)
+                  .onChange((value: number, mode: SliderChangeMode) => this.changeScale(value, mode))
+                Text(`${this.state.scaleOptions[this.scaleIndex()]}%`).fontSize(12).width(40).textAlign(TextAlign.End)
+              }.width('100%')
+            }
+            if (!this.state.adjustingResolution && this.state.resolutionFeedback) {
               Text(this.state.resolutionFeedback).fontSize(12).fontColor(this.theme.secondary).width('100%')
             }
             if (this.state.videoFailed) {

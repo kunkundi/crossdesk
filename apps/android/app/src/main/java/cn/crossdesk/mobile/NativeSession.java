@@ -730,12 +730,19 @@ final class NativeSession implements AutoCloseable {
     void displayResolution(RemoteDisplayResolutions.Request request){
         execute(() -> {
             if (viewOnly || !connected || !nDisplayResolution(handle, request.displayId, request.displayKey,
-                    request.mode.width, request.mode.height, request.id, request.virtualFollow, request.viewportScale))
+                    request.mode == null ? 0 : request.mode.width, request.mode == null ? 0 : request.mode.height,
+                    request.id, request.virtualFollow, request.viewportScale, request.scalePercent))
                 ui(() -> listener.displayResolutionFailed(request.id));
         });
     }
-    void rememberDisplayResolution(RemoteDisplayResolutions.Display display){
-        rememberDisplayResolution(display,false);
+    int savedDisplayScale(RemoteDisplayResolutions.Display display) {
+        return resolutionStore.scale(host, port, remote, display);
+    }
+    void receiveDisplayResolutions(RemoteDisplayResolutions resolutions, JSONObject message) {
+        RemoteDisplayResolutions.Display confirmed = resolutions.receive(message, display -> {
+            if (!closed && connected) resolutionStore.rememberScale(host, port, remote, display);
+        });
+        if (confirmed != null) rememberDisplayResolution(confirmed, false);
     }
     void rememberDisplayResolution(RemoteDisplayResolutions.Display display,boolean follow){
         if(!closed&&connected)resolutionStore.remember(host,port,remote,display,follow);
@@ -977,7 +984,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nDisconnectLock(long handle, long requestId);
     static native String matchDisplayResolution(String request);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,
-            long requestId,boolean virtualFollow,int viewportScale);
+            long requestId,boolean virtualFollow,int viewportScale,int scalePercent);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);
     private static native String nWake(long handle, String self, String command);

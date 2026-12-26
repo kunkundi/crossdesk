@@ -1,6 +1,7 @@
 import { RemoteShortcuts } from './RemoteShortcuts';
 import { tr } from './Localization';
-import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest, ResolutionPreference, resolutionLabel } from './RemoteDisplayResolutions';
+import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest,
+  ResolutionPreference, resolutionLabel, scaleKey, scaleOptions, scalePercent } from './RemoteDisplayResolutions';
 import { RemotePrivacyScreen, PrivacyStatus } from './RemotePrivacyScreen';
 import bridge from 'libcrossdesk.so';
 import { common, abilityAccessCtrl, bundleManager } from '@kit.AbilityKit';
@@ -24,7 +25,7 @@ interface Command {
   modifiers?: number[];
   trustKey?: string;
   displayResolutions?: ResolutionPreference[];
-  virtualFollow?: boolean; viewportScale?: number;
+  virtualFollow?: boolean; viewportScale?: number; scalePercent?: number;
   displayId?: number; displayKey?: string; width?: number; height?: number;
   op: string; session?: number; connection?: number; server?: string; port?: number; proxy?: string; fullProxy?: boolean; identity?: string;
   logs?: string; certificates?: string; directory?: string; previewDirectory?: string; remote?: string; password?: string; expectedKey?: string; saved?: boolean; version?: string;
@@ -173,6 +174,10 @@ export class MobileState {
   resolutionMayIsolate: boolean = false;
   resolutionCurrent: string = tr("设备不支持");
   resolutionEnabled: boolean = false;
+  scaleOptions: number[] = [];
+  scaleIndex: number = 0;
+  scaleOutput: string = '';
+  scaleEnabled: boolean = false;
   resolutionFeedback: string = '';
   adjustingResolution: boolean = false;
   privacyStatus: string = '';
@@ -864,6 +869,12 @@ export class MobileController {
       this.syncResolutions();
     }
   }
+  updateDisplayScale(percent: number, output: string): void {
+    if (!this.state.scaleEnabled || !this.state.consent || !this.privacyScreen.isUserDesktop ||
+        this.privacyScreen.unlockNotice || output !== this.state.scaleOutput) return;
+    const request = this.resolutions.beginScale(this.state.selectedDisplay, percent);
+    if (request) this.sendResolution(request);
+  }
   updateDisplayViewport(width: number, height: number): void {
     this.displayViewport = { width: Math.round(width) & ~1, height: Math.round(height) & ~1 };
     this.scheduleDisplayFollow();
@@ -871,7 +882,9 @@ export class MobileController {
   private scheduleDisplayFollow(): void {
     if (this.followTimeout >= 0) clearTimeout(this.followTimeout);
     this.followTimeout = -1;
-    if (!this.state.resolutionFollowing || this.resolutions.pending || !this.displayViewport) return;
+    const display = this.resolutions.display(this.state.selectedDisplay);
+    if (!display || this.resolutions.pending || !this.displayViewport ||
+        (!this.state.resolutionFollowing && !this.resolutions.needsScaleCheck(display))) return;
     this.followTimeout = setTimeout(() => {
       this.followTimeout = -1;
       if (!this.foreground || this.platform.pipActive || !this.state.ready || !this.state.consent ||
@@ -883,8 +896,13 @@ export class MobileController {
         const win = this.context.windowStage.getMainWindowSync();
         if (win.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD).bottomRect.height > 0) return;
       } catch { /* A window may not expose avoid areas. */ }
-      const request = this.resolutions.match(this.state.selectedDisplay, this.displayViewport, this.state.platform === 'macos',
+      let request = this.resolutions.match(this.state.selectedDisplay, this.displayViewport, this.state.platform === 'macos',
         this.privacyScreen.active(), (query: string): string => bridge.mobileMatchDisplayResolution(query));
+      // Match first so a temporary output gets its own saved DPI.
+      if (!request && this.resolutions.needsScaleCheck(display)) {
+        const percent = this.resolutionStore.scale(this.resolutionScope, this.connectingId, display);
+        request = this.resolutions.beginScale(display.display_id, percent, true);
+      }
       if (request) this.sendResolution(request);
       else this.state.resolutionFeedback = this.resolutions.feedback();
     }, this.resolutions.retryingResize() ? 1000 : 350);
@@ -918,15 +936,17 @@ export class MobileController {
   }
   private sendResolution(request: ResolutionRequest): void {
     this.clearResizeNotice();
-    this.resizeRequest = request;
-    this.state.adjustingResolution = true;
+    if (!request.scale_percent) {
+      this.resizeRequest = request;
+      this.state.adjustingResolution = true;
+    }
     this.send({ op: 'displayResolution', connection: this.connection, displayId: request.display_id, displayKey: request.display_key,
       width: request.width, height: request.height, request: request.request_id,
-      virtualFollow: request.virtual_follow, viewportScale: request.viewport_scale });
+      virtualFollow: request.virtual_follow, viewportScale: request.viewport_scale, scalePercent: request.scale_percent });
     if (this.resolutionTimeout >= 0) clearTimeout(this.resolutionTimeout);
     this.resolutionTimeout = setTimeout(() => {
       this.resolutions.expire(request.request_id); this.syncResolutions();
-    }, request.virtual_follow || this.resolutions.fixedOnVirtualDisplay ? 30000 : 10000);
+    }, !request.scale_percent && (request.virtual_follow || this.resolutions.fixedOnVirtualDisplay) ? 30000 : 10000);
     this.syncResolutions();
   }
   private resetResolutions(): void {
@@ -944,7 +964,14 @@ export class MobileController {
     this.state.resolutionMayIsolate = display?.supports_virtual_follow === true || display?.viewport_follow === 'isolate';
     this.scheduleDisplayFollow();
     this.state.resolutionCurrent = display ? resolutionLabel(display) : tr("设备不支持");
-    this.state.resolutionEnabled = !this.state.viewOnly && this.state.ready && !this.resolutions.pending && this.state.resolutionModes.length > 0;
+    const enabled = !this.state.viewOnly && this.state.ready && this.privacyScreen.isUserDesktop && !this.resolutions.pending;
+    this.state.resolutionEnabled = enabled && this.state.resolutionModes.length > 0;
+    this.state.scaleOptions = display ? scaleOptions(display) : [];
+    this.state.scaleOutput = display ? `${display.display_id}:${scaleKey(display)}:${this.state.scaleOptions.join(',')}` : '';
+    const request = this.resolutions.requested;
+    const pending = request?.display_id === this.state.selectedDisplay ? request.scale_percent : undefined;
+    this.state.scaleIndex = display ? Math.max(0, this.state.scaleOptions.indexOf(pending ?? scalePercent(display))) : 0;
+    this.state.scaleEnabled = enabled && this.state.scaleOptions.length > 1;
     this.state.resolutionFeedback = this.resolutions.feedback();
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
@@ -1225,7 +1252,7 @@ export class MobileController {
       if (e.displayId !== undefined && e.displayId !== this.state.selectedDisplay) return;
       const width = e.width ?? 16, height = e.height ?? 9;
       const target = this.resizeRequest;
-      if (target && this.resizeTimeout >= 0) {
+      if (target && target.width && target.height && this.resizeTimeout >= 0) {
         // Accept scaled video, including rounding to even NV12 dimensions.
         this.resizeFrameReady = width > 0 && height > 0 &&
           Math.abs(width * target.height - height * target.width) <= 2 * Math.max(target.width, target.height);
@@ -1430,7 +1457,7 @@ export class MobileController {
       this.privacyScreen.setInteractiveStage(message.service_status?.interactive_stage ?? '');
       if (wasAvailable !== this.privacyScreen.isUserDesktop) {
         this.resolutions.invalidateViewport();
-        this.scheduleDisplayFollow();
+        this.syncResolutions();
       }
       this.syncPrivacy(); return;
     }
@@ -1443,7 +1470,8 @@ export class MobileController {
       if (!this.video.pending && this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.syncVideo(); return;
     }
     if (message.type === 16 && message.display_resolution && message.display_resolutions) {
-      const confirmed = this.resolutions.receive(message.display_resolution, message.display_resolutions);
+      const confirmed = this.resolutions.receive(message.display_resolution, message.display_resolutions,
+        (display: ResolutionDisplay) => this.resolutionStore.rememberScale(this.resolutionScope, this.connectingId, display));
       if (confirmed) this.resolutionStore.remember(this.resolutionScope, this.connectingId, confirmed);
       if (!this.resolutions.pending && this.resolutionTimeout >= 0) clearTimeout(this.resolutionTimeout);
       this.syncResolutions(); return;

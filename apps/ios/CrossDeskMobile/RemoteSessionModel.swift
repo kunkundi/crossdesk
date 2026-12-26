@@ -1872,6 +1872,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         scheduleDisplayFollow()
     }
 
+    func updateDisplayScale(_ percent: Int, for display: RemoteDisplayResolutionInfo) {
+        guard hasNetworkConsent, isConnected, !viewOnly, privacyScreen.userDesktop, !privacyScreen.unlockNotice,
+              selectedDisplay == display.display_id, let current = displayResolutions.display(selectedDisplay),
+              current.scaleKey == display.scaleKey, current.scaleOptions == display.scaleOptions,
+              let request = displayResolutions.beginScale(displayID: selectedDisplay, percent: percent) else { return }
+        sendDisplayResolution(request)
+    }
+
     func updateDisplayViewport(_ pixels: CGSize) {
         displayViewport = .init(width: Int(pixels.width.rounded()) & ~1, height: Int(pixels.height.rounded()) & ~1)
         scheduleDisplayFollow()
@@ -1880,7 +1888,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func scheduleDisplayFollow() {
         displayFollowTask?.cancel()
         guard let display = displayResolutions.display(selectedDisplay), !displayResolutions.pending,
-              displayResolutions.following.contains(display.display_key) else { return }
+              displayResolutions.following.contains(display.display_key) || displayResolutions.needsScaleCheck(display) else { return }
         let delay: Duration = displayResolutions.retryingResize ? .seconds(1) : .milliseconds(350)
         displayFollowTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -1889,12 +1897,18 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                   self.privacyScreen.userDesktop, !self.privacyScreen.unlockNotice,
                   !self.pictureInPicture.isRendering, !self.pictureInPicture.isPaused,
                   self.selectedDisplay == display.display_id,
-                  self.displayResolutions.display(self.selectedDisplay)?.display_key == display.display_key,
+                  let current = self.displayResolutions.display(self.selectedDisplay), current.display_key == display.display_key,
                   let size = self.displayViewport else { return }
             if let request = self.displayResolutions.match(displayID: self.selectedDisplay, size: size,
                     mac: self.remotePlatform == .macos, privacy: self.privacyScreen.active,
                     resolve: CrossDeskRTCBridge.matchDisplayResolution) {
                 self.sendDisplayResolution(request)
+            } else if self.displayResolutions.needsScaleCheck(current) {
+                // Match first so a temporary output gets its own saved DPI.
+                let percent = RemoteDisplayResolutionStore.scale(for: current, key: self.resolutionPreferenceKey)
+                if let request = self.displayResolutions.beginScale(displayID: current.display_id, percent: percent, restoring: true) {
+                    self.sendDisplayResolution(request)
+                }
             }
         }
     }
@@ -1908,7 +1922,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func syncResizeNotice() {
         guard let request = resizeNotice, !displayResolutions.pending else { return }
-        guard !displayResolutions.failed, let display = displayResolutions.display(selectedDisplay),
+        guard let resolution = request.resolution, !displayResolutions.failed, let display = displayResolutions.display(selectedDisplay),
               displayResolutions.confirms(request, on: display) else {
             clearResizeNotice()
             return
@@ -1923,7 +1937,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                 while ContinuousClock.now < deadline {
                     guard let self, !Task.isCancelled else { return }
                     if let frame = self.resizeFrame, frame.id > previousID {
-                        let visible = await Task.detached { frame.showsResolution(request.resolution) }.value
+                        let visible = await Task.detached { frame.showsResolution(resolution) }.value
                         if visible { break }
                     }
                     try await Task.sleep(for: .milliseconds(200))
@@ -1935,12 +1949,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func sendDisplayResolution(_ request: RemoteDisplayResolutionRequest) {
         clearResizeNotice()
-        resizeNotice = request
+        if request.scale_percent == nil { resizeNotice = request }
         displayResolutionTimeoutTask?.cancel()
         bridge.sendDisplayResolution(displayID: request.display_id, displayKey: request.display_key,
-                                     width: request.width, height: request.height, requestID: request.request_id,
-                                     virtualFollow: request.virtual_follow ?? false, viewportScale: request.viewport_scale ?? 0)
-        let mayRebuild = request.virtual_follow == true || displayResolutions.fixedOnVirtualDisplay
+                                     width: request.width ?? 0, height: request.height ?? 0, requestID: request.request_id,
+                                     virtualFollow: request.virtual_follow ?? false, viewportScale: request.viewport_scale ?? 0,
+                                     scalePercent: request.scale_percent ?? 0)
+        let mayRebuild = request.scale_percent == nil && (request.virtual_follow == true || displayResolutions.fixedOnVirtualDisplay)
         displayResolutionTimeoutTask = Task { @MainActor [weak self] in
             let timeout: UInt64 = mayRebuild ? 30_000_000_000 : 10_000_000_000
             do { try await Task.sleep(nanoseconds: timeout) } catch { return }
@@ -1981,8 +1996,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         // Host information can arrive before the connection-state callback.
         // The bridge already rejects callbacks from previous sessions.
         guard hasNetworkConsent else { return }
-        if let confirmed = displayResolutions.receive(message) {
-            RemoteDisplayResolutionStore.remember(confirmed, key: resolutionPreferenceKey)
+        let key = resolutionPreferenceKey
+        if let confirmed = displayResolutions.receive(message, onScale: { RemoteDisplayResolutionStore.rememberScale($0, key: key) }) {
+            RemoteDisplayResolutionStore.remember(confirmed, key: key)
         }
         syncResizeNotice()
         if !displayResolutions.pending {

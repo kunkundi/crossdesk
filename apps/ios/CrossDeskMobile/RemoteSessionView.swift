@@ -2675,14 +2675,49 @@ private struct ResolutionProgress: View {
     }
 }
 
+private struct DisplayScaleSlider: View {
+    let options: [Int]
+    let percent: Int
+    let commit: (Int) -> Void
+    @State private var preview: Int?
+
+    var body: some View {
+        let index = options.firstIndex(of: preview ?? percent) ?? 0
+        HStack(spacing: 10) {
+            Text("DPI").foregroundStyle(MobileTheme.secondary).accessibilityHidden(true)
+            Slider(value: Binding(get: { Double(index) }, set: { value in
+                let next = Int(value.rounded())
+                if options.indices.contains(next) { preview = options[next] }
+            }),
+                   in: 0...Double(options.count - 1), step: 1) { editing in
+                if !editing, let preview {
+                    self.preview = nil
+                    commit(preview)
+                }
+            }
+            .accessibilityLabel("DPI")
+            .accessibilityValue(Text(verbatim: "\(options[index])%"))
+            .accessibilityAdjustableAction { direction in
+                let next = index + (direction == .increment ? 1 : -1)
+                if options.indices.contains(next) { commit(options[next]) }
+            }
+            Text(verbatim: "\(options[index])%").monospacedDigit().accessibilityHidden(true)
+        }
+        .font(.caption)
+    }
+}
+
 private struct FloatingVideoSettings: View {
     @ObservedObject var session: RemoteSessionModel
     @State private var showingResolutions = false
 
     var body: some View {
         let display = session.displayResolutions.display(session.selectedDisplay)
-        let canChooseResolution = !session.viewOnly && session.isConnected && !session.displayResolutions.pending
-            && !session.privacyScreen.unlockNotice && display?.modes.isEmpty == false
+        let request = session.displayResolutions.requested
+        let pendingScale = request?.display_id == session.selectedDisplay ? request?.scale_percent : nil
+        let canAdjust = !session.viewOnly && session.isConnected && !session.displayResolutions.pending
+            && !session.privacyScreen.unlockNotice && session.privacyScreen.userDesktop
+        let canChooseResolution = canAdjust && display?.modes.isEmpty == false
 
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
@@ -2703,6 +2738,16 @@ private struct FloatingVideoSettings: View {
                 .disabled(!canChooseResolution)
                 if session.adjustingResolution {
                     ResolutionProgress()
+                }
+                if let display, !display.scaleOptions.isEmpty {
+                    DisplayScaleSlider(options: display.scaleOptions, percent: pendingScale ?? display.scalePercent) {
+                        session.updateDisplayScale($0, for: display)
+                    }
+                    .id(display.scaleKey)
+                    .disabled(!canAdjust)
+                }
+                if pendingScale != nil {
+                    Text(NSLocalizedString("等待电脑端确认…", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
                 } else if session.displayResolutions.failed {
                     Text(NSLocalizedString("调整失败，请重试。", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
                 }

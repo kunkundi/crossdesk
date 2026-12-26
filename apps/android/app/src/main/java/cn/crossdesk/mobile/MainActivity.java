@@ -1003,6 +1003,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 applySessionOrientation();
             }
             public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
+            public void displayScale(int percent) {
+                if (!ready || session == null || session.isViewOnly() || !hasNetworkConsent()
+                        || !session.privacyScreen.isUserDesktop() || session.privacyScreen.unlockNotice) return;
+                sendDisplayResolution(displayResolutions.beginScale(selectedDisplay, percent, false));
+            }
             public void resumeDisplayFollow(){scheduleDisplayFollow();}
             public void videoSettings(int field, int value) {
                 if (field < 0 || field > 2) return;
@@ -1887,13 +1892,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (video.getRootView().getHeight() - visible.bottom > dp(80)) return;
         }
         RemoteDisplayResolutions.Display display = displayResolutions.display(selectedDisplay);
-        if (display != null) sendDisplayResolution(displayResolutions.match(display, video.getWidth(),
-                video.getHeight(), "macos".equals(hostPlatform), session.privacyScreen.active()));
+        if (display == null) return;
+        RemoteDisplayResolutions.Request request = displayResolutions.match(display, video.getWidth(),
+                video.getHeight(), "macos".equals(hostPlatform), session.privacyScreen.active());
+        // Match first so a temporary output gets its own saved DPI.
+        if (request == null && displayResolutions.needsScaleCheck(display))
+            request = displayResolutions.beginScale(selectedDisplay, session.savedDisplayScale(display), true);
+        sendDisplayResolution(request);
     };
     private void scheduleDisplayFollow() {
         mainHandler.removeCallbacks(matchDisplay);
         RemoteDisplayResolutions.Display display = displayResolutions.display(selectedDisplay);
-        if (!displayResolutions.pending && display != null && displayResolutions.following.contains(display.key))
+        if (!displayResolutions.pending && display != null &&
+                (displayResolutions.following.contains(display.key) || displayResolutions.needsScaleCheck(display)))
             mainHandler.postDelayed(matchDisplay, displayResolutions.retryingResize() ? 1000 : 350);
     }
     private void updateDisplayResolution(RemoteDisplayResolutions.Mode mode) {
@@ -1915,7 +1926,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             session.displayResolution(request);
             displayResolutionTimeout = () -> displayResolutionFailed(request.id);
             mainHandler.postDelayed(displayResolutionTimeout,
-                    request.virtualFollow || request.fixedOnVirtualDisplay ? 30000 : 10000);
+                    request.scalePercent == 0 && (request.virtualFollow || request.fixedOnVirtualDisplay) ? 30000 : 10000);
         }
         if (controls != null) controls.displayResolutions(displayResolutions, selectedDisplay);
     }
@@ -1955,8 +1966,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return;
         }
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
-            RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);
-            if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);
+            session.receiveDisplayResolutions(displayResolutions, message);
             if(!displayResolutions.pending)cancelDisplayResolutionTimeout();
             if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
             scheduleDisplayFollow();
@@ -1969,6 +1979,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (available != displayResolutions.desktopAvailable) {
                 displayResolutions.desktopAvailable = available;
                 displayResolutions.invalidateViewport();
+                if (controls != null) controls.displayResolutions(displayResolutions, selectedDisplay);
                 scheduleDisplayFollow();
             }
             return;

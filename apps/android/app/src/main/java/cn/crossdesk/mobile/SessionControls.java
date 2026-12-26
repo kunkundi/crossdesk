@@ -28,6 +28,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         void videoSettings(int field,int value);
         void retryVideoSettings();
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
+        default void displayScale(int percent) { }
         default void resumeDisplayFollow() { }
         void sendFile(); void saveFile(File file); void secureAttention();
         default void releasePhysicalKeys() { }
@@ -56,6 +57,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         keyboardInsets(height,height>ui.dp(80),0);
     }
     private TextView videoFeedback,resolutionButton,resolutionFeedback;
+    private ScaleRow scaleRow;
     private RemoteDisplayResolutions resolutions=new RemoteDisplayResolutions();
     private int resolutionDisplay;
     private final View resizeNotice;
@@ -391,7 +393,9 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         resolutions = value;
         resolutionDisplay = display;
         RemoteDisplayResolutions.Display current = value.display(display);
-        if (value.pending && value.requested.displayId == display) {
+        if (value.pending && value.requested.scalePercent != 0) {
+            if (resizeRequest != null) clearResizeNotice();
+        } else if (value.pending && value.requested.displayId == display) {
             if (resizeRequest != value.requested) {
                 clearResizeNotice();
                 resizeRequest = value.requested;
@@ -510,6 +514,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         if (remoteList != null) { remoteList.close(); remoteList = null; }
         if (resolutionDialog != null) { resolutionDialog.dismiss(); resolutionDialog = null; }
         resolutionButton = resolutionFeedback = null;
+        scaleRow = null;
         menuResizeNotice = null;
         if (menu != null) { removeView(menu); menu = null; menuScroll = null; }
         if (shield != null) { removeView(shield); shield = null; }
@@ -674,6 +679,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             resolutionButton=ui.action("",ui.ink,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(ui.dark?ui.control:0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
             menuResizeNotice = makeResizeNotice();
             body.addView(menuResizeNotice, ui.size(-2, -2));
+            scaleRow = new ScaleRow(body);
             resolutionFeedback=ui.text("",12,false);resolutionFeedback.setTextColor(ui.secondary);resolutionFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(resolutionFeedback);ui.gap(body,12);renderResolutions();
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
@@ -744,16 +750,85 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
                 group.getChildAt(i).setVisibility(values[i]<=60||settings.highFrameRate?VISIBLE:GONE);
         }
     }
+    private final class ScaleRow implements SeekBar.OnSeekBarChangeListener {
+        final LinearLayout row = ui.row();
+        final TextView value = ui.text("", 12, false);
+        final SeekBar slider = new SeekBar(getContext()) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                // A vertical scroll cancels the drag but still calls onStopTrackingTouch.
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) dragging = null;
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        RemoteDisplayResolutions.Display dragging;
+
+        ScaleRow(LinearLayout body) {
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = ui.text("DPI", 12, false);
+            label.setTextColor(ui.secondary);
+            row.addView(label);
+            slider.setOnSeekBarChangeListener(this);
+            row.addView(slider, new LinearLayout.LayoutParams(0, ui.dp(44), 1));
+            value.setGravity(Gravity.END);
+            value.setMinWidth(ui.dp(40));
+            row.addView(value);
+            body.addView(row);
+        }
+        void render(RemoteDisplayResolutions.Display display, boolean enabled) {
+            boolean visible = display != null && !display.scaleOptions.isEmpty();
+            row.setVisibility(visible ? VISIBLE : GONE);
+            slider.setEnabled(visible && enabled);
+            row.setAlpha(enabled ? 1f : .45f);
+            if (!visible || dragging != null) return;
+            int percent = display.scalePercent;
+            if (resolutions.pending && resolutions.requested.displayId == display.id
+                    && display.scaleOptions.contains(resolutions.requested.scalePercent))
+                percent = resolutions.requested.scalePercent;
+            slider.setMax(display.scaleOptions.size() - 1);
+            slider.setProgress(display.scaleOptions.indexOf(percent));
+            show(percent);
+        }
+        private void show(int percent) {
+            String label = String.format(java.util.Locale.ROOT, "%d%%", percent);
+            value.setText(label);
+            slider.setContentDescription("DPI " + label);
+            if (android.os.Build.VERSION.SDK_INT >= 30) slider.setStateDescription(label);
+        }
+        @Override public void onStartTrackingTouch(SeekBar bar) {
+            dragging = resolutions.display(resolutionDisplay);
+        }
+        @Override public void onProgressChanged(SeekBar bar, int index, boolean fromUser) {
+            if (!fromUser || !bar.isEnabled()) return;
+            RemoteDisplayResolutions.Display display = dragging != null ? dragging : resolutions.display(resolutionDisplay);
+            if (display == null || index >= display.scaleOptions.size()) return;
+            int percent = display.scaleOptions.get(index);
+            show(percent);
+            if (dragging == null) actions.displayScale(percent); // Keyboard or accessibility action.
+        }
+        @Override public void onStopTrackingTouch(SeekBar bar) {
+            RemoteDisplayResolutions.Display start = dragging, current = resolutions.display(resolutionDisplay);
+            dragging = null;
+            if (start != null && current != null && start.id == current.id && start.scaleKey.equals(current.scaleKey)
+                    && start.scaleOptions.equals(current.scaleOptions) && bar.isEnabled())
+                actions.displayScale(start.scaleOptions.get(bar.getProgress()));
+            renderResolutions();
+        }
+    }
     private void renderResolutions(){
         renderResizeNotice();
         if(resolutionButton==null)return;
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);
-        boolean enabled=(gameSession == null || !gameSession.isViewOnly()) && display!=null&&!display.modes.isEmpty()&&!resolutions.pending;
+        boolean canAdjust = (gameSession == null || !gameSession.isViewOnly()) && resolutions.desktopAvailable && !resolutions.pending;
+        scaleRow.render(display, canAdjust);
+        boolean enabled=canAdjust && display!=null&&!display.modes.isEmpty();
         boolean following=display!=null&&resolutions.following.contains(display.key);
         resolutionButton.setText(display==null?L10n.tr("设备不支持"):display.current.label()+" ▾");
         resolutionButton.setContentDescription(following?L10n.tr("跟随本机屏幕")+" "+display.current.label():resolutionButton.getText());
         resolutionButton.setEnabled(enabled);resolutionButton.setAlpha(enabled?1f:.45f);
-        String feedback=resolutions.pending ? "" : resolutions.feedback();resolutionFeedback.setText(feedback);resolutionFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);
+        String feedback = resolutions.pending && (resolutions.requested.scalePercent == 0 ||
+                resolutions.requested.displayId != resolutionDisplay) ? "" : resolutions.feedback();
+        resolutionFeedback.setText(feedback);
+        resolutionFeedback.setVisibility(feedback.isEmpty() ? GONE : VISIBLE);
     }
     private void chooseResolution(){
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);

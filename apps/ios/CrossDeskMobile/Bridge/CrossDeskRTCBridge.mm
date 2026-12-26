@@ -945,9 +945,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                       height:(NSInteger)height
                    requestID:(uint32_t)requestID
                virtualFollow:(BOOL)virtualFollow
-               viewportScale:(NSInteger)viewportScale {
+               viewportScale:(NSInteger)viewportScale
+                scalePercent:(NSInteger)scalePercent {
   if (displayID < 0 || displayID >= crossdesk::kMaxResolutionDisplays ||
-      width <= 0 || width > 32768 || height <= 0 || height > 32768 || !requestID) return;
+      width < 0 || width > 32768 || height < 0 || height > 32768 ||
+      scalePercent < 0 || scalePercent > 500 || !requestID) return;
   NSString *key = [displayKey copy];
   const uint64_t generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
@@ -956,7 +958,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (self.viewOnly) return;
     const auto message = crossdesk::mobile_controller::DisplayResolutionMessage(
         int(displayID), key.UTF8String ?: "", int(width), int(height), requestID,
-        virtualFollow, int(viewportScale));
+        virtualFollow, int(viewportScale), int(scalePercent));
     if (message.empty() || MiniRtcSendReliableDataFrame(self->_state->controller_peer,
             message.data(), message.size(), kControlStream) != 0) {
       DispatchMain(^{

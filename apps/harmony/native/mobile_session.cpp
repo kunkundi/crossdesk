@@ -656,8 +656,8 @@ class MobileSession {
         if (request <= 0 || request > UINT32_MAX) return;
         const auto bytes = mobile_controller::DisplayResolutionMessage(
             v.at("displayId").get<int>(), v.at("displayKey").get<std::string>(),
-            v.at("width").get<int>(), v.at("height").get<int>(), uint32_t(request),
-            v.value("virtualFollow", false), v.value("viewportScale", 0));
+            v.value("width", 0), v.value("height", 0), uint32_t(request),
+            v.value("virtualFollow", false), v.value("viewportScale", 0), v.value("scalePercent", 0));
         if (bytes.empty() || MiniRtcSendReliableDataFrame(
                 controller_, bytes.data(), bytes.size(), kControlStream) != 0)
           Event({{"type", "resolutionFailed"}, {"request", request}}, true);

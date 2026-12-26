@@ -5,6 +5,7 @@ export interface ResolutionPreference extends ResolutionMode { display_key: stri
 export interface ResolutionDisplay extends ResolutionPreference {
   display_id: number; display_key: string; width: number; height: number; modes: ResolutionMode[];
   virtual_follow?: boolean; supports_virtual_follow?: boolean; viewport_follow?: string;
+  desktop_scale?: number; scale_percent?: number; scale_percentages?: number[];
 }
 interface DisplayQuery extends ResolutionMode {
   display: ResolutionDisplay; mac: boolean; privacy: boolean; fallback: boolean;
@@ -12,9 +13,26 @@ interface DisplayQuery extends ResolutionMode {
 interface DisplayMatch extends ResolutionMode {
   virtual_follow: boolean; viewport_scale: number;
 }
-export interface ResolutionRequest extends ResolutionMode {
-  display_id: number; display_key: string; width: number; height: number; request_id: number; accepted: boolean;
-  virtual_follow?: boolean; viewport_scale?: number;
+export interface ResolutionRequest {
+  display_id: number; display_key: string; width?: number; height?: number; request_id: number; accepted: boolean;
+  virtual_follow?: boolean; viewport_scale?: number; scale_percent?: number;
+}
+export function scaleKey(display: ResolutionDisplay): string {
+  return (display.virtual_follow ? 'virtual:' : 'physical:') + display.display_key;
+}
+export function scalePercent(display: ResolutionDisplay): number {
+  return display.scale_percent ?? Math.round((display.desktop_scale ?? 1) * 100);
+}
+export function scaleOptions(display: ResolutionDisplay): number[] {
+  const levels = display.scale_percentages;
+  if (!levels || !Array.isArray(levels) || levels.length < 2 || levels.length > 32 ||
+      !levels.includes(scalePercent(display))) return [];
+  let previous = 99;
+  for (const level of levels) {
+    if (!Number.isInteger(level) || level <= previous || level > 500) return [];
+    previous = level;
+  }
+  return levels;
 }
 export function resolutionLabel(mode: ResolutionMode): string { return `${mode.width} × ${mode.height}`; }
 function sameMode(a: ResolutionMode, b: ResolutionMode): boolean { return a.width === b.width && a.height === b.height; }
@@ -65,6 +83,16 @@ export class RemoteResolutionStore {
     try { return readResolutionPreferences(this.read(`resolutions:${JSON.stringify([scope, id])}`)); }
     catch { return []; }
   }
+  scale(scope: string, id: string, display: ResolutionDisplay): number {
+    if (!id) return 0;
+    try { return Number(this.read(`dpi:${JSON.stringify([scope, id, scaleKey(display)])}`)) || 0; }
+    catch { return 0; }
+  }
+  rememberScale(scope: string, id: string, display: ResolutionDisplay): void {
+    if (!id || !scaleOptions(display).length) return;
+    try { this.write(`dpi:${JSON.stringify([scope, id, scaleKey(display)])}`, String(scalePercent(display))); }
+    catch { console.warn('Could not save remote display scale'); }
+  }
   remember(scope: string, id: string, preference: ResolutionPreference, follow: boolean = false): void {
     if (!id || !validResolutionPreference(preference)) return;
     try {
@@ -74,6 +102,8 @@ export class RemoteResolutionStore {
       if (follow) entry.follow = true;
       values.push(entry);
       this.write(`resolutions:${JSON.stringify([scope, id])}`, JSON.stringify(values));
+      // A fixed macOS mode also selects the backing density.
+      if (!follow && entry.pixel_size) this.write(`dpi:${JSON.stringify([scope, id, 'physical:' + entry.display_key])}`, '0');
     } catch { console.warn('Could not save remote display resolution'); }
   }
 }
@@ -86,6 +116,7 @@ export class RemoteDisplayResolutions {
   following: Set<string> = new Set<string>();
   private lastId: number = 0;
   private lastKey: string = '';
+  private checkedScaleKey: string = '';
   private lastSize?: ResolutionMode;
   private automatic: boolean = false;
   fixedOnVirtualDisplay: boolean = false;
@@ -123,6 +154,21 @@ export class RemoteDisplayResolutions {
     if (!this.automatic) this.canRetryResize = false;
     return this.requested;
   }
+  needsScaleCheck(display: ResolutionDisplay): boolean {
+    return !this.failed && this.checkedScaleKey !== scaleKey(display) && scaleOptions(display).length > 0;
+  }
+  beginScale(id: number, percent: number, restoring: boolean = false): ResolutionRequest | undefined {
+    const display = this.display(id);
+    if (this.pending || !display || !scaleOptions(display).length || (restoring && !this.needsScaleCheck(display))) return undefined;
+    this.checkedScaleKey = scaleKey(display);
+    if (!scaleOptions(display).includes(percent) || percent === scalePercent(display)) return undefined;
+    this.lastId = ((this.lastId + 1) >>> 0) || 1;
+    this.requested = { display_id: id, display_key: display.display_key, scale_percent: percent,
+      request_id: this.lastId, accepted: false, virtual_follow: display.virtual_follow ?? false };
+    this.pending = true; this.failed = false; this.automatic = restoring; this.fallback = false;
+    this.fixedOnVirtualDisplay = false;
+    return this.requested;
+  }
   match(id: number, size: ResolutionMode, mac: boolean, privacy: boolean,
     resolve: (query: string) => string): ResolutionRequest | undefined {
     const display = this.display(id);
@@ -143,7 +189,9 @@ export class RemoteDisplayResolutions {
   }
   expire(id: number): void {
     if (this.pending && this.requested?.request_id === id) {
-      this.pending = false; this.failed = true; this.fallback = this.requested.virtual_follow === true;
+      this.pending = false; this.failed = true;
+      this.fallback = !this.requested.scale_percent && this.requested.virtual_follow === true;
+      if (this.requested.scale_percent) this.requested = undefined;
     }
   }
   private valid(displays: ResolutionDisplay[]): boolean {
@@ -156,9 +204,14 @@ export class RemoteDisplayResolutions {
     }
     return true;
   }
+  private update(displays: ResolutionDisplay[]): void {
+    if (this.checkedScaleKey && !displays.some((d: ResolutionDisplay) =>
+      scaleKey(d) === this.checkedScaleKey && scaleOptions(d).length > 0)) this.checkedScaleKey = '';
+    this.displays = displays;
+  }
   host(displays: ResolutionDisplay[]): void {
     if (!this.valid(displays)) return;
-    this.displays = displays;
+    this.update(displays);
     const request = this.requested;
     if (!this.pending || !request) return;
     const slot = this.display(request.display_id);
@@ -166,28 +219,41 @@ export class RemoteDisplayResolutions {
       this.pending = false;
       this.requested = undefined;
       this.invalidateViewport();
-    } else if (!this.automatic && !slot?.modes.some((m: ResolutionMode) => sameMode(m, request))) {
+    } else if (request.scale_percent !== undefined) {
+      if (!slot || !scaleOptions(slot).includes(request.scale_percent) ||
+          (slot.virtual_follow ?? false) !== request.virtual_follow) this.expire(request.request_id);
+    } else if (!this.automatic && !slot?.modes.some((m: ResolutionMode) => m.width === request.width && m.height === request.height)) {
       this.expire(request.request_id);
     }
   }
   confirms(request: ResolutionRequest, display: ResolutionDisplay): boolean {
-    if (display.display_id !== request.display_id || display.display_key !== request.display_key ||
-        !sameMode(display, request)) return false;
+    if (display.display_id !== request.display_id || display.display_key !== request.display_key) return false;
+    if (request.scale_percent !== undefined) {
+      return (display.virtual_follow ?? false) === request.virtual_follow && scalePercent(display) === request.scale_percent &&
+        scaleOptions(display).includes(request.scale_percent);
+    }
+    if (display.width !== request.width || display.height !== request.height) return false;
     if ((display.virtual_follow ?? false) === (request.virtual_follow ?? false)) return true;
     return this.fixedOnVirtualDisplay && display.virtual_follow === true && display.supports_virtual_follow === true &&
-      display.modes.some((m: ResolutionMode) => sameMode(m, request));
+      display.modes.some((m: ResolutionMode) => sameMode(m, display));
   }
-  receive(response: ResolutionRequest, displays: ResolutionDisplay[]): ResolutionPreference | undefined {
+  receive(response: ResolutionRequest, displays: ResolutionDisplay[],
+    onScale: (display: ResolutionDisplay) => void): ResolutionPreference | undefined {
     const request = this.requested;
     if (!request || !response || response.request_id !== request.request_id || response.display_id !== request.display_id ||
-        response.display_key !== request.display_key || !sameMode(response, request) ||
-        (response.virtual_follow ?? false) !== request.virtual_follow || (response.viewport_scale ?? 0) !== request.viewport_scale ||
+        response.display_key !== request.display_key || response.width !== request.width || response.height !== request.height ||
+        response.scale_percent !== request.scale_percent || (response.virtual_follow ?? false) !== request.virtual_follow ||
+        (response.viewport_scale ?? 0) !== (request.viewport_scale ?? 0) ||
         typeof response.accepted !== 'boolean' || !this.valid(displays)) return undefined;
-    this.displays = displays; this.pending = false; this.requested = undefined;
+    this.update(displays); this.pending = false; this.requested = undefined;
     const confirmed = displays.find((d: ResolutionDisplay) => this.confirms(request, d));
     this.failed = !response.accepted || !confirmed;
-    this.fallback = this.failed && request.virtual_follow === true;
-    if (!this.failed && !this.automatic && confirmed) {
+    this.fallback = this.failed && !request.scale_percent && request.virtual_follow === true;
+    if (!this.failed && request.scale_percent && confirmed) {
+      if (!this.automatic) onScale(confirmed);
+    } else if (!this.failed && confirmed) {
+      if (confirmed.virtual_follow) this.checkedScaleKey = '';
+      if (this.automatic) return undefined;
       this.select(confirmed, false);
       return resolutionPreference(confirmed);
     }

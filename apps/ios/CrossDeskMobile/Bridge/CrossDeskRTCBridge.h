@@ -224,7 +224,8 @@ typedef struct {
                    requestID:(uint32_t)requestID
                virtualFollow:(BOOL)virtualFollow
                viewportScale:(NSInteger)viewportScale
-    NS_SWIFT_NAME(sendDisplayResolution(displayID:displayKey:width:height:requestID:virtualFollow:viewportScale:));
+                scalePercent:(NSInteger)scalePercent
+    NS_SWIFT_NAME(sendDisplayResolution(displayID:displayKey:width:height:requestID:virtualFollow:viewportScale:scalePercent:));
 - (void)requestPresenceForRemoteIDs:(NSArray<NSString *> *)remoteIDs
                          subscribe:(BOOL)subscribe
     NS_SWIFT_NAME(requestPresence(remoteIDs:subscribe:));

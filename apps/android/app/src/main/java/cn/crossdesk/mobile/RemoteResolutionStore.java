@@ -57,6 +57,13 @@ final class RemoteResolutionStore {
         }
         return fixed;
     }
+    int scale(String host, int port, String remote, RemoteDisplayResolutions.Display display) {
+        return remote.isEmpty() ? 0 : preferences.getInt(key(host, port, remote) + display.scaleKey, 0);
+    }
+    void rememberScale(String host, int port, String remote, RemoteDisplayResolutions.Display display) {
+        if (remote.isEmpty() || !display.scaleOptions.contains(display.scalePercent)) return;
+        preferences.edit().putInt(key(host, port, remote) + display.scaleKey, display.scalePercent).apply();
+    }
     synchronized void remember(String host,int port,String remote,RemoteDisplayResolutions.Display display,boolean follow) {
         if(remote.isEmpty()||display==null)return;
         try {
@@ -69,7 +76,11 @@ final class RemoteResolutionStore {
             JSONObject entry=preference(display.key, display.current, display.pixelSize);
             if(follow)entry.put("follow",true);
             updated.put(entry);
-            preferences.edit().putString(key(host,port,remote),updated.toString()).apply();
+            String device = key(host, port, remote);
+            SharedPreferences.Editor editor = preferences.edit().putString(device, updated.toString());
+            // A fixed macOS mode also selects the backing density.
+            if (!follow && display.pixelSize != null) editor.remove(device + ".dpi.physical." + display.key);
+            editor.apply();
         } catch(Exception error) { Log.w("CrossDesk","Could not save remote display resolution",error); }
     }
 }
