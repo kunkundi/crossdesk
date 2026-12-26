@@ -42,7 +42,7 @@
 "全部已读" = "Marcar tudo como lido";
 "公告加载失败，请重试。" = "Falha ao carregar o anúncio. Tente novamente.";
 "公告详情" = "Detalhes do anúncio";
-"共 %1$@ 条 · %2$@ 条未读" = "Total de itens %1$@· Itens não lidos %2$@";
+"共 %1$@ 条 · %2$@ 条未读" = "Total de itens %1$@ · Itens não lidos %2$@";
 "关于" = "Sobre";
 "关于 CrossDesk" = "Sobre o CrossDesk";
 "关于，有新版本" = "Sobre, há uma nova versão";
@@ -241,11 +241,11 @@
 "拖动虚拟鼠标" = "Mover o mouse virtual";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "O terminal controlado não suporta entrada direta de chinês. Atualize o terminal controlado pelo macOS; você também pode copiar o texto primeiro, enviá-lo pela área de transferência do menu do controle remoto e depois colá-lo";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais.";
-"被控端平台：%1$@" = "Plataforma de terminal controlada:%1$@";
+"被控端平台：%1$@" = "Plataforma de terminal controlada: %1$@";
 "被控端版本过低，请升级到最新版本。" = "A versão controlada é muito baixa, atualize para a versão mais recente.";
 "被控端编码器" = "Codificador remoto";
 "视频" = "Vídeo";
-"视频 %1$@×%2$@ · %3$@ 帧" = "Vídeo %1$@×%2$@· Quadros %3$@";
+"视频 %1$@×%2$@ · %3$@ 帧" = "Vídeo %1$@×%2$@ · Quadros %3$@";
 "触摸位置直接对应远端屏幕位置，适合快速定位。" = "A posição de toque corresponde diretamente à posição da tela remota, que é adequada para posicionamento rápido.";
 "许可" = "Licença";
 "许可与版权声明" = "Licenças e avisos de direitos autorais";

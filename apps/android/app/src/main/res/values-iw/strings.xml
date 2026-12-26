@@ -80,7 +80,7 @@
     <string name="text_d96a21463557171d" formatted="false">"לא הצלחנו לשמור את החיבור פעיל ברקע. צריך להשאיר את האפליקציה פתוחה בחזית ולהתחבר מחדש."</string>
     <string name="text_952f7300de0a7bd9" formatted="false">"החיבור ברקע הסתיים. צריך להתחבר מחדש."</string>
     <string name="text_da904f715e1cff87" formatted="false">"שירות החיבור ברקע נעצר. צריך להתחבר מחדש."</string>
-    <string name="text_0812359e18082071" formatted="false">"בחיבורים הבאים יישמרו תצוגות מקדימות חדשות."</string>
+    <string name="text_0812359e18082071" formatted="false">" בחיבורים הבאים יישמרו תצוגות מקדימות חדשות."</string>
     <string name="text_b9086662b1df1f20" formatted="false">"מקוון"</string>
     <string name="text_39f2f444a042643e" formatted="false">"שם מארח או כתובת IPv4, בלי פרוטוקול ונתיב"</string>
     <string name="text_473400815c0f687d" formatted="false">"שמע"</string>

@@ -43,7 +43,7 @@
     <string name="text_789f22a8b1b34797" formatted="false">"お知らせを読み込めませんでした。再試行してください。"</string>
     <string name="text_00554b17c432937e" formatted="false">"発表内容"</string>
     <string name="text_2428420e407fe2e8" formatted="false">"合計 "</string>
-    <string name="text_d977c7568cc5201e" formatted="false">"合計{0}個のアイテム ·{1}個の未読アイテム"</string>
+    <string name="text_d977c7568cc5201e" formatted="false">"合計{0}個のアイテム · {1}個の未読アイテム"</string>
     <string name="text_52d25a9e30ba94f1" formatted="false">"概要"</string>
     <string name="text_459c1e980c1c8ce2" formatted="false">"CrossDesk について"</string>
     <string name="text_390a95b65eb33052" formatted="false">"について、新しいバージョンがあります"</string>
