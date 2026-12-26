@@ -22,6 +22,8 @@ Linux 每个架构提供两个可独立安装的包，**选择其中一个**：
 | --- | --- |
 | `crossdesk-linux-<arch>-<version>.deb`（推荐） | 已有桌面的电脑；不会额外安装 Xfce 或 Xvfb |
 | `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb` | 需要创建独立桌面的服务器；APT 会额外安装 **Xfce、Xvfb 和 D-Bus 会话工具** |
+| `crossdesk-linux-<arch>-<version>.pkg.tar.zst`（Arch Linux 推荐） | 已有桌面的电脑；不会额外安装 Xfce 或 Xvfb |
+| `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.pkg.tar.zst` | Arch Linux 上需要独立桌面的服务器；需要 **Xfce、Xvfb 和 D-Bus 会话工具** |
 
 普通版安装示例（将文件名替换为实际下载名称，arm64 选择对应架构）：
 
@@ -33,6 +35,12 @@ sudo apt install "./crossdesk-linux-amd64-<version>.deb"
 
 ```bash
 sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
+```
+
+Arch Linux 使用 pacman 安装对应的 `.pkg.tar.zst`（虚拟桌面版包名加 `crossdesk-virtual-desktop-xfce-` 前缀）：
+
+```bash
+sudo pacman -U "./crossdesk-linux-amd64-<version>.pkg.tar.zst"
 ```
 
 两个包包含相同的完整程序，互相替换并保留用户配置；普通版自行补齐依赖后也能创建虚拟桌面。安装虚拟桌面版不会自动启动会话或切换默认桌面，启动方法见 [Linux 无头运行](HEADLESS.md)。应用更新的下载按钮会选择已安装的包类型。已有版本升级后不会自动删除先前安装的 Xfce。

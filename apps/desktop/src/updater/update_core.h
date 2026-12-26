@@ -8,6 +8,7 @@
 #define _UPDATE_CORE_H_
 
 #include "network/https_proxy.h"
+#include "updater/update_package_names.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -20,7 +21,6 @@ namespace crossdesk::updater {
 namespace fs = std::filesystem;
 
 inline constexpr std::uint64_t kMaxPackageSize = 2ULL * 1024 * 1024 * 1024;
-inline constexpr char kDownloadOrigin[] = "https://downloads.crossdesk.cn";
 
 struct Artifact {
   std::string platform;

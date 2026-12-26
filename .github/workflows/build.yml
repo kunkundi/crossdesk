@@ -144,10 +144,9 @@ jobs:
 
     container:
       image: ${{ matrix.image }}
-      # Authenticate the pull before the job starts on shared runners.
-      credentials:
-        username: ${{ secrets.DOCKERHUB_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Keep authenticated pulls when both secrets exist. Forks without Docker
+      # Hub secrets must omit the credential fields, not pass empty strings.
+      credentials: ${{ fromJSON((secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' && format('{{"username":{0},"password":{1}}}', toJSON(secrets.DOCKERHUB_USERNAME), toJSON(secrets.DOCKERHUB_TOKEN))) || '{}') }}
       options: --user root
 
     steps:
@@ -243,10 +242,19 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends xvfb xfce4 dbus
 
+      - name: Ensure Arch package tools
+        run: |
+          if ! command -v bsdtar >/dev/null 2>&1 || ! command -v zstd >/dev/null 2>&1; then
+            apt-get update
+            apt-get install -y --no-install-recommends libarchive-tools zstd
+            rm -rf /var/lib/apt/lists/*
+          fi
+
       - name: Package
         run: |
-          chmod +x ${{ matrix.package_script }}
+          chmod +x ${{ matrix.package_script }} ./apps/desktop/scripts/linux/package_arch.sh
           ${{ matrix.package_script }} ${LEGAL_VERSION}
+          ./apps/desktop/scripts/linux/package_arch.sh ${{ matrix.arch }} ${LEGAL_VERSION}
 
       - name: Verify Ubuntu 20.04 package dependency resolution
         run: |
@@ -265,17 +273,33 @@ jobs:
             verify-crossdesk-glibc-baseline "${VERIFY_DIR}" 2.31
           done
 
+      - name: Verify Arch package metadata
+        shell: bash
+        run: |
+          for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+            FILE="${GITHUB_WORKSPACE}/${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.pkg.tar.zst"
+            test -s "${FILE}"
+            bsdtar -tf "${FILE}" | grep -qx '.PKGINFO'
+            bsdtar -tf "${FILE}" | grep -qx '.MTREE'
+            bsdtar -xOf "${FILE}" .PKGINFO | grep -qx "pkgname = ${PACKAGE}"
+            bsdtar -xOf "${FILE}" usr/lib/crossdesk/package-name | grep -qx "${PACKAGE}"
+            bsdtar -xOf "${FILE}" usr/lib/crossdesk/package-format | grep -qx 'arch'
+            bsdtar -xOf "${FILE}" .MTREE | gzip -t
+          done
+
       - name: Stage Linux release artifacts
         shell: bash
         run: |
           mkdir -p linux-artifacts
           for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
-            FILE="${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.deb"
-            if [[ ! -s "${FILE}" ]]; then
-              echo "::error::Missing or empty Linux package: ${FILE}"
-              exit 1
-            fi
-            cp "${FILE}" linux-artifacts/
+            for EXT in deb pkg.tar.zst; do
+              FILE="${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.${EXT}"
+              if [[ ! -s "${FILE}" ]]; then
+                echo "::error::Missing or empty Linux package: ${FILE}"
+                exit 1
+              fi
+              cp "${FILE}" linux-artifacts/
+            done
           done
 
       - name: Upload artifact
@@ -286,6 +310,63 @@ jobs:
           # absolute paths and keeps both package filenames at the artifact root.
           path: linux-artifacts/
           if-no-files-found: error
+
+  verify-arch-install:
+    name: Verify Arch install (${{ matrix.arch }}, ${{ matrix.package }})
+    needs: [prepare-version, build-linux]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        package: [crossdesk, crossdesk-virtual-desktop-xfce]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+            keyring: archlinux
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+            keyring: archlinuxarm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: crossdesk-linux-${{ matrix.arch }}-${{ needs.prepare-version.outputs.version }}
+          path: linux-artifacts
+      - name: Verify and import official Arch Linux ARM root filesystem
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: bash apps/desktop/scripts/linux/prepare_arch_arm_image.sh
+
+      - name: Install and check the built package in a clean Arch container
+        shell: bash
+        env:
+          ARCH_IMAGE: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
+          PACKAGE_ARCH: ${{ matrix.arch }}
+          MACHINE: ${{ matrix.machine }}
+          ARCH_KEYRING: ${{ matrix.keyring }}
+          PACKAGE_NAME: ${{ matrix.package }}
+          LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
+          GITHUB_TOKEN: ''
+        run: |
+          artifact="${PACKAGE_NAME}-linux-${PACKAGE_ARCH}-${LEGAL_VERSION}.pkg.tar.zst"
+          test "$(uname -m)" = "${MACHINE}"
+          if [[ "${PACKAGE_ARCH}" == arm64 ]]; then
+            ARCH_IMAGE=crossdesk-arch-arm-ci:local
+          fi
+          test -s "linux-artifacts/${artifact}"
+          docker run --rm \
+            --mount "type=bind,source=${PWD}/linux-artifacts,target=/artifacts,readonly" \
+            --mount "type=bind,source=${PWD}/apps/desktop/scripts/linux/verify_arch_install.sh,target=/verify_arch_install.sh,readonly" \
+            "${ARCH_IMAGE}" bash /verify_arch_install.sh \
+              "${PACKAGE_NAME}" "/artifacts/${artifact}" "${MACHINE}" "${ARCH_KEYRING}"
 
   # macOS
   build-macos:
@@ -702,7 +783,7 @@ jobs:
   release:
     name: Publish Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
+    needs: [prepare-version, build-linux, verify-arch-install, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
     # Only this job writes to the repository: the GitHub releases and the 'latest' tag.
     permissions:
@@ -751,10 +832,13 @@ jobs:
 
           ## Linux packages
 
-          Choose one package for your architecture; both contain the complete CrossDesk application:
-          - Standard (recommended): crossdesk-linux-ARCH-VERSION.deb, for existing desktops.
-          - Virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.deb, which additionally installs Xfce, Xvfb and D-Bus session tools through APT.
+          Choose one package for your distribution and architecture; every package contains the complete CrossDesk application:
+          - Debian/Ubuntu standard (recommended): crossdesk-linux-ARCH-VERSION.deb, for existing desktops.
+          - Debian/Ubuntu virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.deb, which additionally installs Xfce, Xvfb and D-Bus session tools through APT.
+          - Arch Linux standard (recommended): crossdesk-linux-ARCH-VERSION.pkg.tar.zst, for existing desktops. Install with \`sudo pacman -U\`.
+          - Arch Linux virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.pkg.tar.zst, which additionally requires Xvfb, Xfce and D-Bus session tools.
           The packages replace each other and preserve user settings. Installation does not switch your default desktop or start a virtual session.
+          In-app updates use APT for DEB packages and pacman for Arch packages; both require polkit (pkexec) authorization.
           [Linux setup and switching packages](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/HEADLESS_EN.md).
 
           ## Code signing policy
@@ -772,8 +856,10 @@ jobs:
           cp artifacts/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg
           for ARCH in amd64 arm64; do
             for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
-              FILE="${PACKAGE}-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}.deb"
-              cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
+              for EXT in deb pkg.tar.zst; do
+                FILE="${PACKAGE}-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}.${EXT}"
+                cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
+              done
             done
           done
           cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/

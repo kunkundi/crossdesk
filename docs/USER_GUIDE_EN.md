@@ -22,6 +22,8 @@ Linux provides two standalone packages per architecture. **Choose one**:
 | --- | --- |
 | `crossdesk-linux-<arch>-<version>.deb` (recommended) | Computers with an existing desktop; does not install Xfce or Xvfb |
 | `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb` | Servers needing an independent desktop; APT additionally installs **Xfce, Xvfb and D-Bus session tools** |
+| `crossdesk-linux-<arch>-<version>.pkg.tar.zst` (recommended for Arch Linux) | Computers with an existing desktop; does not install Xfce or Xvfb |
+| `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.pkg.tar.zst` | Arch Linux servers needing an independent desktop; requires **Xfce, Xvfb and D-Bus session tools** |
 
 To install the standard package, replace the example filename with your download (use arm64 for that architecture):
 
@@ -33,6 +35,12 @@ For the virtual desktop package, install this file instead:
 
 ```bash
 sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
+```
+
+On Arch Linux, install the matching `.pkg.tar.zst` with pacman (the virtual desktop package adds the `crossdesk-virtual-desktop-xfce-` prefix):
+
+```bash
+sudo pacman -U "./crossdesk-linux-amd64-<version>.pkg.tar.zst"
 ```
 
 Both contain the same complete application, replace each other and preserve user settings. The standard package can also create virtual desktops after you install the optional dependencies. Installing the virtual desktop package does not start a session or change the default desktop; see [Linux headless operation](HEADLESS_EN.md) to start one. The app's update download button selects the installed package type. Upgrading an existing installation does not automatically remove previously installed Xfce components.
