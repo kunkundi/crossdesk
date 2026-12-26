@@ -43,7 +43,7 @@
     <string name="text_789f22a8b1b34797" formatted="false">"Le chargement de l\'annonce a échoué, veuillez réessayer."</string>
     <string name="text_00554b17c432937e" formatted="false">"Détails de l\'annonce"</string>
     <string name="text_2428420e407fe2e8" formatted="false">"Total "</string>
-    <string name="text_d977c7568cc5201e" formatted="false">"Total des éléments {0}· Éléments non lus {1}"</string>
+    <string name="text_d977c7568cc5201e" formatted="false">"Total des éléments {0} · Éléments non lus {1}"</string>
     <string name="text_52d25a9e30ba94f1" formatted="false">"À propos"</string>
     <string name="text_459c1e980c1c8ce2" formatted="false">"À propos de CrossDesk"</string>
     <string name="text_390a95b65eb33052" formatted="false">"À propos, il existe une nouvelle version"</string>

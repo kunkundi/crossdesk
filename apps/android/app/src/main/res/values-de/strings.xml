@@ -43,7 +43,7 @@
     <string name="text_789f22a8b1b34797" formatted="false">"Das Laden der Ankündigung ist fehlgeschlagen. Bitte versuchen Sie es erneut."</string>
     <string name="text_00554b17c432937e" formatted="false">"Einzelheiten zur Ankündigung"</string>
     <string name="text_2428420e407fe2e8" formatted="false">"Insgesamt "</string>
-    <string name="text_d977c7568cc5201e" formatted="false">"Insgesamt {0} Artikel ·{1} ungelesene Artikel"</string>
+    <string name="text_d977c7568cc5201e" formatted="false">"Insgesamt {0} Artikel · {1} ungelesene Artikel"</string>
     <string name="text_52d25a9e30ba94f1" formatted="false">"Über"</string>
     <string name="text_459c1e980c1c8ce2" formatted="false">"Über CrossDesk"</string>
     <string name="text_390a95b65eb33052" formatted="false">"Über – neue Version verfügbar"</string>

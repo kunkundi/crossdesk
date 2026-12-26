@@ -43,7 +43,7 @@
     <string name="text_789f22a8b1b34797" formatted="false">"Не удалось загрузить объявление. Повторите попытку."</string>
     <string name="text_00554b17c432937e" formatted="false">"Подробности объявления"</string>
     <string name="text_2428420e407fe2e8" formatted="false">"Итого "</string>
-    <string name="text_d977c7568cc5201e" formatted="false">"Всего элементов {0}· Непрочитанные элементы {1}"</string>
+    <string name="text_d977c7568cc5201e" formatted="false">"Всего элементов {0} · Непрочитанные элементы {1}"</string>
     <string name="text_52d25a9e30ba94f1" formatted="false">"О программе"</string>
     <string name="text_459c1e980c1c8ce2" formatted="false">"О CrossDesk"</string>
     <string name="text_390a95b65eb33052" formatted="false">"О, вышла новая версия"</string>

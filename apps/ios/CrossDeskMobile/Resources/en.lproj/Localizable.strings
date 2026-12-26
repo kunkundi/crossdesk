@@ -42,7 +42,7 @@
 "全部已读" = "Mark all as read";
 "公告加载失败，请重试。" = "Announcement loading failed, please try again.";
 "公告详情" = "Announcement details";
-"共 %1$@ 条 · %2$@ 条未读" = "Total %1$@ items ·%2$@ unread items";
+"共 %1$@ 条 · %2$@ 条未读" = "Total %1$@ items · %2$@ unread items";
 "关于" = "About";
 "关于 CrossDesk" = "About CrossDesk";
 "关于，有新版本" = "About, there is a new version";
@@ -241,7 +241,7 @@
 "拖动虚拟鼠标" = "Drag virtual mouse";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "The controlled terminal does not support direct input of Chinese, please update the macOS controlled terminal; you can also copy the text first, send it through the clipboard of the remote control menu and then paste it";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking.";
-"被控端平台：%1$@" = "Controlled terminal platform:%1$@";
+"被控端平台：%1$@" = "Controlled terminal platform: %1$@";
 "被控端版本过低，请升级到最新版本。" = "The controlled version is too low, please upgrade to the latest version.";
 "被控端编码器" = "Remote encoder";
 "视频" = "Video";
