@@ -11,6 +11,7 @@
 #include "config_center/theme_preference.h"
 #include "crossdesk_ui.h"
 #include "features/file_transfer/file_transfer_manager.h"
+#include <functional>
 #include <optional>
 #include <set>
 
@@ -22,6 +23,8 @@ class FileBrowserWindow {
                     bool controller, int language);
   void Show(bool expand_tasks = false);
   void SetPeerName(const std::string& name);
+  void SetStandaloneCloseHandler(std::function<bool()> should_confirm,
+                                 std::function<void(bool)> disconnect);
   void SetTheme(ThemePreference preference);
   void UpdateActionLabels(int language);
   // False means this connection ended; the UI owner should discard the window.
@@ -65,6 +68,7 @@ class FileBrowserWindow {
   void Navigate(bool remote, const std::string& path, bool tree = false);
   void OpenDirectory(bool remote, const std::string& path);
   void ShowWhenReady();
+  void Close(bool dont_ask_again);
   void UpdatePane(bool remote);
   void SortEntries(Pane& pane);
   void UpdateTree(bool remote);
@@ -91,6 +95,8 @@ class FileBrowserWindow {
   int language_;
   bool disconnected_ = false;
   bool show_pending_ = false;
+  std::function<bool()> should_confirm_close_;
+  std::function<void(bool)> disconnect_;
   window_work_area::WindowFit fit_;
   slint::ComponentHandle<ui::FileBrowserWindow> window_ = ui::FileBrowserWindow::create();
   Pane panes_[2];

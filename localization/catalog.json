@@ -23695,6 +23695,70 @@
       "he": "העברת הקבצים נפתחת…",
       "vi": "Đang mở cửa sổ truyền tệp…",
       "ar": "جارٍ فتح نقل الملفات…"
+    },
+    "关闭文件传输窗口？": {
+      "zh-Hans": "关闭文件传输窗口？",
+      "en": "Close the file transfer window?",
+      "ru": "Закрыть окно передачи файлов?",
+      "zh-Hant": "關閉檔案傳輸視窗？",
+      "ja": "ファイル転送ウィンドウを閉じますか？",
+      "ko": "파일 전송 창을 닫을까요?",
+      "de": "Dateiübertragungsfenster schließen?",
+      "fr": "Fermer la fenêtre de transfert de fichiers ?",
+      "es": "¿Cerrar la ventana de transferencia de archivos?",
+      "pt-BR": "Fechar a janela de transferência de arquivos?",
+      "tr": "Dosya aktarım penceresi kapatılsın mı?",
+      "he": "לסגור את חלון העברת הקבצים?",
+      "vi": "Đóng cửa sổ truyền tệp?",
+      "ar": "هل تريد إغلاق نافذة نقل الملفات؟"
+    },
+    "关闭后将断开连接，并取消正在传输和排队的任务。": {
+      "zh-Hans": "关闭后将断开连接，并取消正在传输和排队的任务。",
+      "en": "Closing this window will disconnect from this device and cancel all active and queued transfers.",
+      "ru": "При закрытии окна соединение с устройством будет разорвано, а текущие и ожидающие передачи будут отменены.",
+      "zh-Hant": "關閉後將中斷連線，並取消進行中及排隊中的傳輸。",
+      "ja": "ウィンドウを閉じると、このデバイスとの接続が切断され、進行中および待機中の転送がすべてキャンセルされます。",
+      "ko": "창을 닫으면 이 기기와의 연결이 끊기고 진행 중이거나 대기 중인 전송이 모두 취소됩니다.",
+      "de": "Beim Schließen wird die Verbindung zu diesem Gerät getrennt. Laufende und ausstehende Übertragungen werden abgebrochen.",
+      "fr": "Fermer cette fenêtre déconnectera cet appareil et annulera tous les transferts en cours ou en attente.",
+      "es": "Al cerrar la ventana se desconectará este dispositivo y se cancelarán todas las transferencias en curso y en cola.",
+      "pt-BR": "Fechar esta janela desconectará o dispositivo e cancelará todas as transferências em andamento e na fila.",
+      "tr": "Bu pencereyi kapattığınızda cihazla bağlantı kesilir ve devam eden veya sırada bekleyen tüm aktarımlar iptal edilir.",
+      "he": "סגירת החלון תנתק את החיבור למכשיר זה ותבטל את כל ההעברות הפעילות והממתינות.",
+      "vi": "Đóng cửa sổ sẽ ngắt kết nối với thiết bị này và hủy tất cả các lượt truyền đang chạy và đang chờ.",
+      "ar": "سيؤدي إغلاق النافذة إلى قطع الاتصال بهذا الجهاز وإلغاء جميع عمليات النقل الجارية والمنتظرة."
+    },
+    "下次不再提示": {
+      "zh-Hans": "下次不再提示",
+      "en": "Don’t ask again",
+      "ru": "Больше не спрашивать",
+      "zh-Hant": "下次不再提示",
+      "ja": "次回から確認しない",
+      "ko": "다시 묻지 않기",
+      "de": "Nicht mehr fragen",
+      "fr": "Ne plus demander",
+      "es": "No volver a preguntar",
+      "pt-BR": "Não perguntar novamente",
+      "tr": "Bir daha sorma",
+      "he": "לא לשאול שוב",
+      "vi": "Không hỏi lại",
+      "ar": "عدم السؤال مرة أخرى"
+    },
+    "关闭独立文件传输窗口前确认": {
+      "zh-Hans": "关闭独立文件传输窗口前确认",
+      "en": "Confirm before closing standalone file transfers",
+      "ru": "Подтверждать закрытие отдельного окна передачи файлов",
+      "zh-Hant": "關閉獨立檔案傳輸視窗前確認",
+      "ja": "単独のファイル転送ウィンドウを閉じる前に確認",
+      "ko": "독립 파일 전송 창을 닫기 전에 확인",
+      "de": "Schließen separater Dateiübertragungen bestätigen",
+      "fr": "Confirmer la fermeture des transferts autonomes",
+      "es": "Confirmar al cerrar transferencias independientes",
+      "pt-BR": "Confirmar ao fechar transferências independentes",
+      "tr": "Bağımsız dosya aktarım penceresini kapatmadan önce sor",
+      "he": "אישור לפני סגירת חלון נפרד להעברת קבצים",
+      "vi": "Xác nhận trước khi đóng cửa sổ truyền tệp độc lập",
+      "ar": "التأكيد قبل إغلاق نافذة نقل الملفات المستقلة"
     }
   },
   "desktop": {
@@ -25455,7 +25519,11 @@
       "仅文件传输",
       "对方不支持仅文件传输，请更新对方客户端。",
       "文件传输暂不可用，请稍后重试。",
-      "正在打开文件传输…"
+      "正在打开文件传输…",
+      "关闭文件传输窗口？",
+      "关闭后将断开连接，并取消正在传输和排队的任务。",
+      "下次不再提示",
+      "关闭独立文件传输窗口前确认"
     ],
     "android": [
       "主题模式",

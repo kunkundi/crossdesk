@@ -449,6 +449,8 @@ int ConfigCenter::Load(LoadMode mode) {
       section_, "auto_download_updates", kDefaultAutoDownloadUpdates);
   auto_install_updates_ = ini_->GetBoolValue(section_, "auto_install_updates", false);
 
+  confirm_file_transfer_close_ =
+      ini_->GetBoolValue(section_, "confirm_file_transfer_close", true);
   const char* file_transfer_save_path_value =
       ini_->GetValue(section_, "file_transfer_save_path", nullptr);
   if (file_transfer_save_path_value != nullptr &&
@@ -594,6 +596,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "auto_download_updates", auto_download_updates_);
   ini_->SetBoolValue(section_, "auto_install_updates", auto_install_updates_);
 
+  ini_->SetBoolValue(section_, "confirm_file_transfer_close", confirm_file_transfer_close_);
   ini_->SetValue(section_, "file_transfer_save_path",
                 file_transfer_save_path_.c_str());
 
@@ -1592,6 +1595,14 @@ bool ConfigCenter::IsPortableServicePromptSuppressed() const {
 
 std::string ConfigCenter::GetLastPresentedRelease() const {
   return last_presented_release_;
+}
+
+int ConfigCenter::SetConfirmFileTransferClose(bool enabled) {
+  if (confirm_file_transfer_close_ == enabled) return 0;
+  if (StoreValues({{"confirm_file_transfer_close", enabled ? "true" : "false"}}) != 0)
+    return -1;
+  confirm_file_transfer_close_ = enabled;
+  return 0;
 }
 
 int ConfigCenter::SetFileTransferSavePath(const std::string& path) {

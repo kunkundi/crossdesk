@@ -3051,6 +3051,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   main->set_daemon_enabled(enable_daemon_);
   main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
+  main->set_confirm_file_transfer_close(config_center_->ConfirmFileTransferClose());
 #if CROSSDESK_HAS_UPDATER
   const bool updates_supported = updater_ && updater_->Supported();
   main->set_auto_download_updates_supported(updates_supported);
@@ -9672,13 +9673,13 @@ void GuiApplication::CancelFileTransfer(uint32_t file_id) {
         operation.state == SlintUi::BatchOperation::State::Queued) {
       operation.state = SlintUi::BatchOperation::State::Finished;
       info.status = Status::Cancelled;
-      info.rate_bps = 0;
+      info.rates = {};
       return;
     }
   }
   if (transfers_.CancelSend(file_id)) {
     info.status = Status::Cancelling;
-    info.rate_bps = 0;
+    info.rates = {};
   }
 }
 
@@ -9825,14 +9826,13 @@ void GuiApplication::SyncFileSessions() {
     if (!session->FilesOnly()) continue;
     const auto browser = ui_->file_browsers.find(id);
     if (browser != ui_->file_browsers.end() && browser->second->Open()) continue;
-    // Sample background tasks at the same cadence as transfer notifications.
-    if (now >= ui_->next_transfer_sync && FindRemoteSession(id) == session && !HasPendingFiles(id))
-      DisconnectSession(id);
+    if (FindRemoteSession(id) == session) DisconnectSession(id);
   }
 }
 
 void GuiApplication::OpenFileManager(const std::string& remote, bool expand_tasks) {
-  if (auto session = FindRemoteSession(remote)) session->open_files_pending_ = false;
+  const auto session = FindRemoteSession(remote);
+  if (session) session->open_files_pending_ = false;
   if (!transfers_.OpenBrowser(remote)) return;
   if (!transfers_.BrowserSupported(remote)) {
     // Host information from older clients omits the capability. Use their
@@ -9851,9 +9851,34 @@ void GuiApplication::OpenFileManager(const std::string& remote, bool expand_task
   auto& browser = ui_->file_browsers[remote];
   if (browser && !browser->Tick()) browser.reset();
   if (!browser) {
-    const bool controller = static_cast<bool>(FindRemoteSession(remote));
+    const bool controller = session != nullptr;
     browser = std::make_unique<FileBrowserWindow>(transfers_, remote, controller,
         localization_language_index_);
+    if (controller ? session->FilesOnly() : IsFileController(remote)) {
+      browser->SetStandaloneCloseHandler(
+          [this] { return config_center_->ConfirmFileTransferClose(); },
+          [this, remote, controller, weak = std::weak_ptr<RemoteSession>(session)](bool dont_ask_again) {
+            if (controller) {
+              const auto current = weak.lock();
+              if (!current || current->closing_ || FindRemoteSession(remote) != current) return;
+              DisconnectSession(remote);
+            } else {
+              if (!IsFileController(remote)) return;
+              const auto events = ControllerEvents(remote);
+              if (!events) return;
+              // Incoming ID sessions share a handler. Stop just this peer while it disconnects.
+              transfers_.Cancel(events.get(), remote);
+              CloseServerController(remote);
+            }
+            if (!dont_ask_again) return;
+            if (config_center_->SetConfirmFileTransferClose(false) != 0) {
+              LOG_ERROR("Failed to save file transfer close preference");
+              return;
+            }
+            ui_->main->set_confirm_file_transfer_close(false);
+            ui_->wall->set_confirm_file_transfer_close(false);
+          });
+    }
     browser->SetTheme(config_center_->GetThemePreference());
   }
   browser->SetPeerName(SessionDisplayName(remote));
@@ -10019,8 +10044,9 @@ void GuiApplication::SyncFileTransferNotifications() {
 
   auto& ids = ui_->visible_transfer_ids;
   ids.clear();
-  uint64_t bytes = 0, total = 0, remaining = 0;
+  uint64_t bytes = 0, total = 0;
   double rate = 0;
+  RemainingTime remaining;
   bool transferring = false;
   size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
   bool receiver_at_limit = false;
@@ -10058,10 +10084,10 @@ void GuiApplication::SyncFileTransferNotifications() {
     bytes += info.sent_bytes;
     if (info.Transferring()) {
       transferring = true;
-      rate += info.rate_bps;
-      remaining += info.RemainingBytes();
+      rate += info.rates.current_bps;
+      remaining.Add(info.remote_id, info.receiving, info.RemainingBytes(), info.rates);
     } else if (info.status == Status::Queued) {
-      remaining += info.RemainingBytes();
+      remaining.Add(info.remote_id, info.receiving, info.RemainingBytes());
     }
     done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
     file_count += info.batch ? info.batch->files : 1;
@@ -10140,7 +10166,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   entry.progress = completed ? 1.f : total ? std::clamp(float(bytes) / total, 0.f, 1.f) : 0.f;
   if (transferring) {
     entry.speed = UiText(FormatTransferRate(rate));
-    entry.remaining_time = UiText(FormatTransferRemaining(remaining, rate, localization_language_index_));
+    entry.remaining_time = UiText(FormatTransferRemaining(remaining.Seconds(), localization_language_index_));
   }
   entry.size = UiText(FormatFileSize(bytes) + " / " + FormatFileSize(total));
   component->set_entry(entry);
@@ -10830,6 +10856,11 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   if (config_center_->SetSaveRemotePreviews(main->get_save_remote_previews()) != 0) {
     LOG_ERROR("Failed to save remote preview preference");
+  }
+  if (config_center_->SetConfirmFileTransferClose(main->get_confirm_file_transfer_close()) != 0) {
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
   }
   reload_recent_connections_ = true;
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))

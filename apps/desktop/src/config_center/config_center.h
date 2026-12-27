@@ -181,6 +181,7 @@ class ConfigCenter {
   int SetLastPresentedRelease(const std::string& version);
   int SetUpdatePreferences(bool download, bool install);
   int SetFileTransferSavePath(const std::string& path);
+  int SetConfirmFileTransferClose(bool enabled);
 
   // read config
 
@@ -247,6 +248,7 @@ class ConfigCenter {
   bool AutoDownloadUpdates() const { return auto_download_updates_; }
   bool AutoInstallUpdates() const { return auto_install_updates_; }
   std::string GetFileTransferSavePath() const;
+  bool ConfirmFileTransferClose() const { return confirm_file_transfer_close_; }
 
   int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
@@ -334,6 +336,7 @@ class ConfigCenter {
   bool auto_download_updates_ = kDefaultAutoDownloadUpdates;
   bool auto_install_updates_ = false;
   std::string file_transfer_save_path_ = "";
+  bool confirm_file_transfer_close_ = true;
 };
 }  // namespace crossdesk
 #endif

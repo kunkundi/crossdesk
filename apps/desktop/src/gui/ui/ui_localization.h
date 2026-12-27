@@ -225,6 +225,7 @@ inline int ApplyMainWindowStrings(
   strings.set_auto_install_updates(Text(localization::auto_install_updates[language]));
   strings.set_auto_install_updates_hint(Text(localization::auto_install_updates_hint[language]));
   strings.set_save_remote_previews(Text(localization::save_remote_previews[language]));
+  strings.set_confirm_file_transfer_close(Text(localization::Literal("关闭独立文件传输窗口前确认", language)));
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));

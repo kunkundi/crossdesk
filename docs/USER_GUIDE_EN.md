@@ -275,7 +275,9 @@ When sharing stops or the controller disconnects, CrossDesk removes the devices 
 
 **Transfer files without opening a remote desktop.** Click the folder on an outgoing card in **Recent connections**, or hover over a device in DeskHub and click its folder. After authentication, the two-pane file window opens directly. Both device ID and direct IP connections support this mode. A standalone file session carries no video, audio, keyboard or mouse input. Both computers need a compatible version. If the other computer needs an update, CrossDesk shows a message and stops the connection.
 
-If a session is already open, the file window uses it and preserves its video and audio settings. Exit **View only** first. Opening the file window lets the other computer browse your folders for the rest of the session. Closing a standalone file window disconnects once all tasks finish. Click the folder again to check progress. Closing a file window on an existing desktop session leaves that session connected.
+When you close a standalone file transfer window on either computer, choose **Disconnect** to end the connection immediately and cancel all active and queued transfers. Choose **Cancel** or press Esc to keep transferring. Select **Don’t ask again** and confirm to disconnect automatically the next time you close a standalone file window on this computer. To restore the prompt, turn on **Settings → General → Confirm before closing standalone file transfers**.
+
+If a session is already open, the file window uses it and preserves its video and audio settings. Exit **View only** first. Closing the file window leaves the desktop session and its transfers running.
 
 Place a local folder window beside the main CrossDesk session window. Select one or more files or folders on either side and drag one of the selected items to the other side. Drop **on a folder icon** to copy into that folder, or **on empty space in an open folder** to copy into the current directory. The originals stay in place. Name conflicts create separate copies. To copy from the remote computer, start the drag inside the remote picture and release outside the session window. Press Esc to cancel.
 
@@ -285,9 +287,11 @@ Open the folder button in the session toolbar to view local and remote file list
 
 **To send files from the host**, open the list of connected controllers in the main window, select a controller and click **Send file**. If the right pane says **Waiting for the controller to open File transfers**, you can select files on the left while you wait. Ask the controller to expand the session toolbar and click the **File transfers** folder button. The controller does not need to choose a receiving folder. Its folders load automatically. With an older controller, click **Refresh controller folders**. Check the destination and click **Send to controller**.
 
-Opening File transfers on the controller lets the host browse the controller’s folders for the rest of that session, even if the window is closed. Disconnecting ends that access.
+Opening File transfers on the controller lets the host browse the controller’s folders for the rest of that session. When sharing a desktop connection, this access continues after the file window closes. Disconnecting ends that access.
 
-The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel a transfer. If you close the window, the notification in the lower right shows the same speed and time estimate. The estimate reads `--:--` until the first speed measurement or when the speed drops to zero.
+The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel a transfer. On a shared desktop connection, the notification in the lower right shows the same speed and time estimate after you close the file window.
+
+Current speed updates about once a second. CrossDesk estimates time remaining from the bytes transferred, elapsed time and bytes left. It adjusts to sustained changes in speed and keeps the last estimate during brief pauses. The estimate reads `--:--` at startup or after about three seconds without progress, until enough new data arrives.
 
 Click **Clear completed** to remove completed records. Paths, filenames, and completion states in the image are illustrative.
 

@@ -43,15 +43,11 @@ inline std::string FormatTransferRate(double rate_bps) {
   return FormatFileSize(rate_bps / 8.0, 1) + "/s";
 }
 
-inline std::string FormatTransferRemaining(uint64_t remaining_bytes, double rate_bps,
-                                           int language) {
+inline std::string FormatTransferRemaining(double seconds, int language) {
   auto label = localization::Literal("预计剩余 {0}", language);
   std::string time = "--:--";
-  if (remaining_bytes && rate_bps > 0) {
-    const double seconds = std::ceil(remaining_bytes * 8.0 / rate_bps);
-    if (seconds < static_cast<double>((std::numeric_limits<long long>::max)()))
-      time = FormatCountdown(static_cast<long long>(seconds));
-  }
+  if (seconds > 0 && seconds < static_cast<double>((std::numeric_limits<long long>::max)()))
+    time = FormatCountdown(static_cast<long long>(std::ceil(seconds)));
   if (const auto pos = label.find("{0}"); pos != std::string::npos) label.replace(pos, 3, time);
   return label;
 }

@@ -174,7 +174,7 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
         }, file_transfer::Session::Progress{}, file_transfer::Options{false, false, 0, true});
     state.file_sent_bytes_ = 0; state.file_total_bytes_ = 0;
     state.current_file_id_ = id;
-    RateSample rate{std::chrono::steady_clock::now()};
+    TransferRateSampler rate{std::chrono::steady_clock::now()};
     bool cancelled = false;
     {
       std::lock_guard lock(state.file_transfer_list_mutex_);
@@ -259,7 +259,7 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
                         : FileTransferState::FileTransferStatus::Failed;
         info.receiver_at_limit = !cancelled &&
             std::string_view(progress.failure) == file_transfer::kIncomingLimitFailure;
-        info.rate_bps = 0;
+        info.rates = {};
         if (info.status == FileTransferState::FileTransferStatus::Completed) info.sent_bytes = info.file_size;
         break;
       }
@@ -285,11 +285,11 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
 }
 
 void FileTransferManager::UpdateProgress(FileTransferState& state,
-    const file_transfer::SendState& progress, double rate_bps) {
+    const file_transfer::SendState& progress, TransferRates rates) {
   state.file_sent_bytes_ = progress.acknowledged; state.file_total_bytes_ = progress.total;
   std::lock_guard lock(state.file_transfer_list_mutex_);
   for (auto& info : state.file_transfer_list_) if (info.file_id == progress.id) {
-    info.sent_bytes = progress.acknowledged; info.file_size = progress.total; info.rate_bps = rate_bps;
+    info.sent_bytes = progress.acknowledged; info.file_size = progress.total; info.rates = rates;
     break;
   }
 }
@@ -302,7 +302,7 @@ bool FileTransferManager::CancelSend(uint32_t file_id) {
       if (info.file_id != file_id || info.receiving) continue;
       if (info.status != Status::Queued && info.status != Status::Sending) return false;
       info.status = info.status == Status::Queued ? Status::Cancelled : Status::Cancelling;
-      info.rate_bps = 0;
+      info.rates = {};
       return true;
     }
     return false;
@@ -361,7 +361,7 @@ void FileTransferManager::UpdateReceiveProgress(
     files.push_back(std::move(info));
   }
   auto& info = files[found->second];
-  rate_samples_.try_emplace(info.file_id, RateSample{std::chrono::steady_clock::now()});
+  rate_samples_.try_emplace(info.file_id, std::chrono::steady_clock::now());
   if (!progress.name.empty()) info.file_name = progress.name;
   if (progress.total || !info.file_size) info.file_size = progress.total;
   info.sent_bytes = progress.received;
@@ -377,7 +377,7 @@ void FileTransferManager::UpdateReceiveProgress(
     case file_transfer::ReceiveStatus::Cancelled: info.status = Status::Cancelled; break;
   }
   if (info.status != Status::Receiving) {
-    info.rate_bps = 0;
+    info.rates = {};
     rate_samples_.erase(info.file_id);
     notifications.erase(found);
   }
@@ -532,7 +532,7 @@ void FileTransferManager::ArchiveSession(const std::shared_ptr<RemoteSession>& s
     auto& saved = archived_uploads_[file.file_id];
     saved = file;
     if (saved.status != Status::Completed && saved.status != Status::Cancelled) saved.status = Status::Failed;
-    saved.rate_bps = 0;
+    saved.rates = {};
   }
 }
 
@@ -546,23 +546,12 @@ void FileTransferManager::PollReceivers() {
   for (const auto& receiver : receivers) receiver->Poll();
 }
 
-double FileTransferManager::RateSample::Update(Clock::time_point now, uint64_t transferred) {
-  if (Due(now)) {
-    const double seconds = std::chrono::duration<double>(now - updated).count();
-    const auto delta = transferred >= bytes ? transferred - bytes : 0;
-    rate_bps = delta * 8.0 / seconds;
-    updated = now;
-    bytes = transferred;
-  }
-  return rate_bps;
-}
-
 void FileTransferManager::Poll() {
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard lock(received_state_.file_transfer_list_mutex_);
   for (auto& info : received_state_.file_transfer_list_) {
     if (const auto sample = rate_samples_.find(info.file_id); sample != rate_samples_.end())
-      info.rate_bps = sample->second.Update(now, info.sent_bytes);
+      info.rates = sample->second.Update(now, info.sent_bytes);
   }
 }
 
@@ -808,7 +797,11 @@ FileTransferManager::TransferTasks(const std::string& remote) {
     ++observed[file.parent_id];
     if (!progress.scanned) group.file_size += file.file_size;
     group.sent_bytes += file.sent_bytes;
-    if (file.Transferring()) group.rate_bps += file.rate_bps;
+    if (file.Transferring()) {
+      group.rates.current_bps += file.rates.current_bps;
+      group.rates.eta_bps += file.rates.eta_bps;
+      group.rates.stalled |= file.rates.stalled;
+    }
     progress.completed += file.status == Status::Completed;
     progress.failed += file.status == Status::Failed;
     group.receiver_at_limit |= file.receiver_at_limit;
@@ -837,9 +830,8 @@ FileTransferManager::TransferTasks(const std::string& remote) {
     // Measure the whole batch across file boundaries, including idle intervals.
     if (progress.files > 1) {
       if (group.Transferring()) {
-        auto& sample = rate_samples_.try_emplace(
-            id, RateSample{now, group.sent_bytes, group.rate_bps}).first->second;
-        group.rate_bps = sample.Update(now, group.sent_bytes);
+        auto& sample = rate_samples_.try_emplace(id, now, group.sent_bytes, group.rates).first->second;
+        group.rates = sample.Update(now, group.sent_bytes);
       } else {
         rate_samples_.erase(id);
       }
@@ -921,7 +913,7 @@ void FileTransferManager::FinishRemoteFile(PeerEventHandler* handler, const std:
   auto& file = received_state_.file_transfer_list_[row];
   if (file.status != Status::Completed) {
     file.status = status == "cancelled" ? Status::Cancelled : Status::Failed;
-    file.rate_bps = 0;
+    file.rates = {};
   }
 }
 

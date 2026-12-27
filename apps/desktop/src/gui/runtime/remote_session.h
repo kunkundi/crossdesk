@@ -29,6 +29,7 @@
 #include <stream_names.h>
 #include "display_info.h"
 #include "keyboard_layout_mode.h"
+#include "features/file_transfer/transfer_rate.h"
 #include "features/gallery/preview_resolution.h"
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
@@ -93,7 +94,7 @@ struct FileTransferState {
     FileTransferStatus status = FileTransferStatus::Queued;
     uint64_t sent_bytes = 0;
     uint32_t file_id = 0;
-    double rate_bps = 0;
+    TransferRates rates;
     bool receiving = false;
     uint32_t wire_file_id = 0;
     uint32_t parent_id = 0;

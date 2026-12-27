@@ -183,12 +183,31 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     next_sync_ = {};
   });
   window_->window().on_close_requested([this] {
-    show_pending_ = false;
-    CancelDrag();
-    window_->hide(); return slint::CloseRequestResponse::KeepWindowShown;
+    if (!window_->get_close_prompt_open()) {
+      CancelDrag();
+      if (should_confirm_close_ && should_confirm_close_() && SessionConnected())
+        window_->set_close_prompt_open(true);
+      else
+        Close(false);
+    }
+    return slint::CloseRequestResponse::KeepWindowShown;
   });
+  window_->on_confirm_close([this](bool dont_ask_again) { Close(dont_ask_again); });
   Navigate(false, ""); Navigate(true, "");
 }
+
+void FileBrowserWindow::SetStandaloneCloseHandler(std::function<bool()> should_confirm,
+                                                  std::function<void(bool)> disconnect) {
+  should_confirm_close_ = std::move(should_confirm);
+  disconnect_ = std::move(disconnect);
+}
+
+void FileBrowserWindow::Close(bool dont_ask_again) {
+  show_pending_ = false;
+  window_->hide();
+  if (disconnect_ && SessionConnected()) disconnect_(dont_ask_again);
+}
+
 void FileBrowserWindow::SetTheme(ThemePreference preference) {
   ui_theme::Apply(window_, preference);
 #if defined(_WIN32)
@@ -220,6 +239,12 @@ void FileBrowserWindow::UpdateActionLabels(int language) {
   window_->set_send_remote_text(S(localization::Literal(controller_ ? "发送到远端" : "发送到控制端", language)));
   window_->set_clear_completed_text(S(localization::Literal("清除已完成", language)));
   window_->set_open_directory_text(S(localization::Literal("打开目录", language)));
+  window_->set_close_title(S(localization::Literal("关闭文件传输窗口？", language)));
+  window_->set_close_warning(S(localization::Literal(
+      "关闭后将断开连接，并取消正在传输和排队的任务。", language)));
+  window_->set_dont_ask_again_text(S(localization::Literal("下次不再提示", language)));
+  window_->set_cancel_text(S(localization::Literal("取消", language)));
+  window_->set_disconnect_text(S(localization::Literal("断开连接", language)));
 }
 bool FileBrowserWindow::PresentsResult(uint32_t id,
     FileTransferManager::FileTransferState::FileTransferStatus status) const {
@@ -500,8 +525,8 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   if (row.active && !task.batch)
     row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
   if (task.Transferring()) {
-    row.speed = S(FormatTransferRate(task.rate_bps));
-    row.remaining_time = S(FormatTransferRemaining(task.RemainingBytes(), task.rate_bps, language_));
+    row.speed = S(FormatTransferRate(task.rates.current_bps));
+    row.remaining_time = S(FormatTransferRemaining(task.rates.RemainingSeconds(task.RemainingBytes()), language_));
   }
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
