@@ -38,6 +38,22 @@ inline void LogVideoFrameDiagnostics(
   const auto count = [&](VideoFrameStage stage) {
     return pipeline.frames[static_cast<size_t>(stage)];
   };
+  // A one-second decode rate can hide bursts and frames replaced before
+  // presentation. Keep the receiver and display counts on the same window.
+  const auto received = count(VideoFrameStage::received);
+  const auto presented = count(VideoFrameStage::presented);
+  const auto& display = value.gaps[0];
+  if (value.window_ms >= 1000 && received &&
+      (pipeline.arrival_intervals.max_ms >= 100 || display.interval_max_ms >= 100 ||
+       display.ongoing_gap_ms > 0 || count(VideoFrameStage::replaced) > received / 5)) {
+    LOG_INFO("Video cadence: remote={} display={} window_ms={:.0f} "
+             "received={} committed={} presented={} replaced={} "
+             "arrival_gap_max_ms={:.1f} presented_gap_max_ms={:.1f} ongoing_ms={:.1f}",
+             remote_id, value.stream_index, value.window_ms, received,
+             count(VideoFrameStage::committed), presented, count(VideoFrameStage::replaced),
+             pipeline.arrival_intervals.max_ms, display.interval_max_ms,
+             display.ongoing_gap_ms);
+  }
   bool has_frames = false;
   for (auto frames : pipeline.frames) has_frames |= frames != 0;
   if (!has_frames && pipeline.render_ticks == 0 &&
