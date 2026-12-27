@@ -65,6 +65,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String announcementServer="";
     private static final boolean SHOW_WAKE_ON_LAN = false;
     private static final String FIXED_PICTURE = "fixedPicture";
+    private static final String EDGE_VIDEO = "edgeVideo";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
             MOUSE_BACK_AS_RIGHT_CLICK = "mouseBackAsRightClick";
@@ -323,6 +324,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Remote controls own the IME inset. Android 11–14 otherwise also resize
         // the content, unlike Android 15's enforced edge-to-edge layout.
         if(Build.VERSION.SDK_INT>=30&&Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(!sessionPage);
+        boolean edge = sessionPage && Build.VERSION.SDK_INT >= 30 && preferences.getBoolean(EDGE_VIDEO, false);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowManager.LayoutParams params = getWindow().getAttributes();
+            int mode = edge ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            if (params.layoutInDisplayCutoutMode != mode) {
+                params.layoutInDisplayCutoutMode = mode;
+                getWindow().setAttributes(params);
+            }
+        }
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
@@ -339,9 +350,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (view==safeArea) layoutButtonBar(insets);
             if(sessionPage&&(pictureInPictureUi||isInPictureInPictureMode())){view.setPadding(0,0,0,0);return insets;}
             if(sessionPage&&Build.VERSION.SDK_INT>=30){
-                android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                updateSessionKeyboardInsets(view,insets,bars.bottom);
+                int bars = WindowInsets.Type.systemBars();
+                android.graphics.Insets safe = insets.getInsets(bars | WindowInsets.Type.displayCutout());
+                boolean extend = edge && !isInMultiWindowMode();
+                android.graphics.Insets pad = extend ? insets.getInsets(bars) : safe;
+                view.setPadding(pad.left, pad.top, pad.right, pad.bottom);
+                if (view == safeArea && controls != null && edge) {
+                    controls.setCutouts(extend ? insets.getDisplayCutout() : null, safe, pad);
+                }
+                updateSessionKeyboardInsets(view, insets, safe.bottom);
             }else view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
         });
         if(sessionPage)observeSessionImeAnimation(safeArea);
@@ -974,8 +991,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         video.setMouseBarMode(virtualMousePreference.mode());
         video.setInvertWheel(sessionDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
-        // Video, cursor and touch input must share the area inside system bars
-        // and display cutouts; fitting to the outer canvas hides image edges.
+        // Video, cursor and touch input share the same session coordinates.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
             public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
@@ -1276,6 +1292,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
         LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        if (Build.VERSION.SDK_INT >= 30) {
+            preferenceSwitch(background, L10n.tr("使用摄像头挖孔区域"), EDGE_VIDEO, false, checked -> {});
+            ui.divider(background);
+        }
         preferenceSwitch(background, L10n.tr("切换应用时进入画中画"), AUTO_PICTURE_IN_PICTURE, true,
                 checked -> updatePictureInPicture());
         ui.gap(content, 28);

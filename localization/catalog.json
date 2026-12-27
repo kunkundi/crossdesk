@@ -16,6 +16,22 @@
     "ar"
   ],
   "strings": {
+    "使用摄像头挖孔区域": {
+      "zh-Hans": "使用摄像头挖孔区域",
+      "en": "Use camera cutout area",
+      "ru": "Использовать область выреза камеры",
+      "zh-Hant": "使用相機挖孔區域",
+      "ja": "カメラの切り欠き領域を使用",
+      "ko": "카메라 컷아웃 영역 사용",
+      "de": "Kameraaussparung nutzen",
+      "fr": "Utiliser la zone de l’encoche",
+      "es": "Usar el área de la cámara frontal",
+      "pt-BR": "Usar a área do recorte da câmera",
+      "tr": "Kamera çentiği alanını kullan",
+      "he": "שימוש באזור מגרעת המצלמה",
+      "vi": "Sử dụng vùng khuyết camera",
+      "ar": "استخدام منطقة فتحة الكاميرا"
+    },
     "切换应用时进入画中画": {
       "zh-Hans": "切换应用时进入画中画",
       "en": "Enter Picture in Picture when switching apps",
@@ -25289,6 +25305,7 @@
       "跟随系统主题",
       "亮色",
       "暗色",
+      "使用摄像头挖孔区域",
       "切换应用时进入画中画",
       "实体按键替代",
       "右 Ctrl → 远端 Win",

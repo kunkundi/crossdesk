@@ -11,6 +11,7 @@ final class LocalizationKeys {
         IDS.put("跟随系统主题", R.string.text_484092c739e4a3f9);
         IDS.put("亮色", R.string.text_300cb577254eaa90);
         IDS.put("暗色", R.string.text_29edc1452effafa6);
+        IDS.put("使用摄像头挖孔区域", R.string.text_2613ef239f44ce59);
         IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
         IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
