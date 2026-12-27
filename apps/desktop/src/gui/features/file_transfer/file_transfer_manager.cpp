@@ -798,10 +798,13 @@ FileTransferManager::TransferTasks(const std::string& remote) {
     if (!progress.scanned) group.file_size += file.file_size;
     group.sent_bytes += file.sent_bytes;
     if (file.Transferring()) {
+      ++progress.transferring;
       group.rates.current_bps += file.rates.current_bps;
       group.rates.eta_bps += file.rates.eta_bps;
       group.rates.stalled |= file.rates.stalled;
     }
+    progress.waiting += file.status == Status::Queued;
+    progress.cancelling += file.status == Status::Cancelling;
     progress.completed += file.status == Status::Completed;
     progress.failed += file.status == Status::Failed;
     group.receiver_at_limit |= file.receiver_at_limit;
@@ -825,11 +828,15 @@ FileTransferManager::TransferTasks(const std::string& remote) {
       progress.failed += progress.files - count;
       group.status = !progress.error.empty() || progress.failed ? Status::Failed
           : progress.cancelled ? Status::Cancelled : Status::Completed;
-    } else if (progress.scanned || count) group.status = group.receiving ? Status::Receiving : Status::Sending;
+    } else if (progress.transferring) {
+      group.status = group.receiving ? Status::Receiving : Status::Sending;
+    } else if (progress.cancelling) {
+      group.status = Status::Cancelling;
+    }
     // A sequence of small files can finish each file before its first rate sample.
     // Measure the whole batch across file boundaries, including idle intervals.
     if (progress.files > 1) {
-      if (group.Transferring()) {
+      if (group.Transferring() || (group.status == Status::Queued && group.sent_bytes)) {
         auto& sample = rate_samples_.try_emplace(id, now, group.sent_bytes, group.rates).first->second;
         group.rates = sample.Update(now, group.sent_bytes);
       } else {

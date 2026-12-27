@@ -10047,8 +10047,8 @@ void GuiApplication::SyncFileTransferNotifications() {
   uint64_t bytes = 0, total = 0;
   double rate = 0;
   RemainingTime remaining;
-  bool transferring = false;
-  size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
+  size_t active = 0;
+  FileTransferState::FileCounts totals;
   bool receiver_at_limit = false;
   ui_->transfer_details_peer.clear();
   std::erase_if(ui_->transfer_notifications, [&](const auto& item) {
@@ -10075,22 +10075,17 @@ void GuiApplication::SyncFileTransferNotifications() {
     }
     ids.push_back(id);
     receiver_at_limit |= info.receiver_at_limit;
-    failed += info.batch ? std::max(size_t(info.status == Status::Failed), info.batch->failed)
-                         : size_t(info.status == Status::Failed);
-    cancelled += info.batch ? info.batch->cancelled : size_t(info.status == Status::Cancelled);
+    info.CountFiles(totals);
     if (info.status != Status::Failed && info.status != Status::Cancelled && info.status != Status::Completed)
       ++active;
     total += info.file_size;
     bytes += info.sent_bytes;
     if (info.Transferring()) {
-      transferring = true;
       rate += info.rates.current_bps;
       remaining.Add(info.remote_id, info.receiving, info.RemainingBytes(), info.rates);
     } else if (info.status == Status::Queued) {
       remaining.Add(info.remote_id, info.receiving, info.RemainingBytes());
     }
-    done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
-    file_count += info.batch ? info.batch->files : 1;
     if (ui_->transfer_details_peer.empty() && transfers_.BrowserSupported(info.remote_id) &&
         transfers_.BrowserConnected(info.remote_id))
       ui_->transfer_details_peer = info.remote_id;
@@ -10152,19 +10147,23 @@ void GuiApplication::SyncFileTransferNotifications() {
     });
   }
   auto& component = *ui_->transfer_window;
-  const bool completed = !active && !failed && !cancelled;
+  const bool completed = !active && !totals.failed && !totals.cancelled;
   ui::FileTransferEntry entry;
   auto count = localization::Literal("{0} / {1} 个文件", localization_language_index_);
-  for (const auto& [key, value] : {std::pair{"{0}", done_files}, std::pair{"{1}", file_count}})
+  for (const auto& [key, value] : {std::pair{"{0}", totals.completed}, std::pair{"{1}", totals.files}})
     if (const auto pos = count.find(key); pos != std::string::npos) count.replace(pos, 3, std::to_string(value));
   entry.name = UiText(first.file_name + (ids.size() > 1 ? " +" + std::to_string(ids.size() - 1) : ""));
-  auto status = ids.size() == 1 && first.status == Status::Queued
-      ? std::string(localization::queued[localization_language_index_]) : count;
-  if (failed) status += " · " + std::to_string(failed) + " " + localization::failed[localization_language_index_];
-  if (cancelled) status += " · " + std::to_string(cancelled) + " " + localization::cancelled[localization_language_index_];
+  auto status = count;
+  if (ids.size() == 1 && first.status == Status::Queued)
+    status = totals.waiting ? FormatQueuedFiles(totals.waiting, localization_language_index_)
+                            : localization::Literal("正在准备", localization_language_index_);
+  else if (totals.waiting)
+    status += " · " + FormatQueuedFiles(totals.waiting, localization_language_index_);
+  if (totals.failed) status += " · " + std::to_string(totals.failed) + " " + localization::failed[localization_language_index_];
+  if (totals.cancelled) status += " · " + std::to_string(totals.cancelled) + " " + localization::cancelled[localization_language_index_];
   entry.status = UiText(status);
   entry.progress = completed ? 1.f : total ? std::clamp(float(bytes) / total, 0.f, 1.f) : 0.f;
-  if (transferring) {
+  if (totals.transferring) {
     entry.speed = UiText(FormatTransferRate(rate));
     entry.remaining_time = UiText(FormatTransferRemaining(remaining.Seconds(), localization_language_index_));
   }
@@ -10182,8 +10181,8 @@ void GuiApplication::SyncFileTransferNotifications() {
   component->set_heading(UiText(localization::file_transfer_progress[localization_language_index_]));
   component->set_transferring(active > 0);
   component->set_completed(completed);
-  component->set_failed(failed > 0);
-  component->set_cancelled(cancelled && !active);
+  component->set_failed(totals.failed > 0);
+  component->set_cancelled(totals.cancelled && !active);
   component->set_can_open(!ui_->transfer_details_peer.empty());
   component->set_can_cancel(ids.size() == 1 && !first.batch && !first.receiving &&
       (first.status == Status::Queued || first.status == Status::Sending));

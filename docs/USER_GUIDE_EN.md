@@ -289,7 +289,9 @@ Open the folder button in the session toolbar to view local and remote file list
 
 Opening File transfers on the controller lets the host browse the controller’s folders for the rest of that session. When sharing a desktop connection, this access continues after the file window closes. Disconnecting ends that access.
 
-The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel a transfer. On a shared desktop connection, the notification in the lower right shows the same speed and time estimate after you close the file window.
+Files in the same direction transfer one at a time. The **Transfers** heading counts individual files even when the list is collapsed. For example, when the first of five files starts uploading, the heading shows **5 files · 1 active · 4 queued**. Click **Expand** beside a batch to see file names, check which files are queued or cancel an individual file.
+
+Each batch shows its overall progress, current speed and estimated time remaining. On a shared desktop connection, the notification in the lower right shows the queued file count, speed and time estimate after you close the file window.
 
 Current speed updates about once a second. CrossDesk estimates time remaining from the bytes transferred, elapsed time and bytes left. It adjusts to sustained changes in speed and keeps the last estimate during brief pauses. The estimate reads `--:--` at startup or after about three seconds without progress, until enough new data arrives.
 

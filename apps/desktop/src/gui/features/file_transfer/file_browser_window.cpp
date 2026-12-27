@@ -483,7 +483,8 @@ bool FileBrowserWindow::QueueTransfer(bool download, const std::vector<std::stri
   if (!transfers_.Copy(remote_, paths, destination, download)) return false;
   next_sync_ = {};
   window_->set_tasks_expanded(true);
-  Notice(Tr("正在准备传输 → ", "Preparing transfer → ") + destination, false);
+  Notice(Tr("正在准备 ", "Preparing ") + std::to_string(paths.size()) +
+         Tr(" 项 → ", paths.size() == 1 ? " item → " : " items → ") + destination, false);
   panes_[download].selected.clear(); UpdatePane(download);
   return true;
 }
@@ -519,17 +520,18 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.id = static_cast<int>(task.file_id); row.name = S(task.file_name); row.receiving = task.receiving;
   row.size = S(Size(task.file_size));
   row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
+  row.queued = task.status == Status::Queued;
   row.failed = task.status == Status::Failed;
   row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
-  if (row.active && !task.batch)
+  if (row.active && !row.queued && !task.batch)
     row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
   if (task.Transferring()) {
     row.speed = S(FormatTransferRate(task.rates.current_bps));
     row.remaining_time = S(FormatTransferRemaining(task.rates.RemainingSeconds(task.RemainingBytes()), language_));
   }
   switch (task.status) {
-    case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
+    case Status::Queued: row.status = S(Tr("待传", "Queued")); break;
     case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
     case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
@@ -541,15 +543,22 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   }
   if (task.batch) {
     const auto& batch = *task.batch;
-    row.group = true;
     row.expanded = expanded_tasks_.count(task.file_id);
-    std::string counts = std::to_string(batch.completed) + " / " +
-        std::to_string(batch.files) + Tr(" 个文件", " files");
-    if (batch.failed) counts += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
-    if (batch.cancelled) counts += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
-    row.detail = S(counts + " · " + Size(task.sent_bytes) + " / " + Size(task.file_size));
-    if (!batch.error.empty()) row.detail = S(std::string(row.detail) + " · " + Error(batch.error));
-    if (task.status == Status::Queued) row.status = S(Tr("正在准备", "Preparing"));
+    if (batch.files > 1 && batch.waiting)
+      row.waiting = S(FormatQueuedFiles(batch.waiting, language_));
+    if (row.queued && !batch.waiting) row.status = S(localization::Literal("正在准备", language_));
+    std::string detail;
+    if (batch.files) {
+      detail = Tr("已完成 ", "Completed ") + std::to_string(batch.completed) + " / " +
+          std::to_string(batch.files) + Tr(" 个文件", batch.files == 1 ? " file" : " files");
+      if (batch.failed) detail += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
+      if (batch.cancelled) detail += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
+      detail += " · " + Size(task.sent_bytes) + " / " + Size(task.file_size);
+    } else {
+      row.size = "";
+    }
+    if (!batch.error.empty()) detail += (detail.empty() ? "" : " · ") + Error(batch.error);
+    row.detail = S(detail);
   }
   if (task.receiver_at_limit) {
     const auto& reason = localization::file_receive_limit_reached[language_];
@@ -574,23 +583,35 @@ void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
   for (const auto& [_, task] : history_)
     if (task.parent_id) children[task.parent_id].push_back(&task);
 
-  size_t count = 0, active = 0, failed = 0;
+  FileTransferManager::FileTransferState::FileCounts totals;
+  bool preparing = false;
   std::vector<ui::BrowserTask> rows;
   for (auto it = history_.rbegin(); it != history_.rend(); ++it) {
     const auto& [id, task] = *it;
     if (task.parent_id || dismissed_.count(id)) continue;
     auto row = TaskRow(task);
-    ++count;
-    active += row.active;
-    failed += row.failed;
+    row.group = children.contains(id);
+    task.CountFiles(totals);
+    preparing |= task.batch && !task.batch->queued;
     rows.push_back(std::move(row));
     if (expanded_tasks_.count(id)) {
       for (const auto* child : children[id]) rows.push_back(TaskRow(*child));
     }
   }
-  const auto summary = std::to_string(count) + Tr(" 项", " items") +
-      (active ? " · " + std::to_string(active) + Tr(" 项进行中", " active") : "") +
-      (failed ? " · " + std::to_string(failed) + Tr(" 项失败", " failed") : "");
+  std::string summary;
+  const auto append = [&](const std::string& text) {
+    if (!summary.empty()) summary += " · ";
+    summary += text;
+  };
+  if (totals.files) append(std::to_string(totals.files) + Tr(" 个文件", totals.files == 1 ? " file" : " files"));
+  if (totals.transferring) append(std::to_string(totals.transferring) + Tr(" 个传输中", " active"));
+  if (totals.waiting) append(FormatQueuedFiles(totals.waiting, language_));
+  if (preparing) append(localization::Literal("正在准备", language_));
+  if (totals.cancelling) append(std::to_string(totals.cancelling) + Tr(" 个正在取消", " cancelling"));
+  if (totals.completed) append(std::to_string(totals.completed) + Tr(" 个已完成", " completed"));
+  if (totals.failed) append(std::to_string(totals.failed) + Tr(" 个失败", " failed"));
+  if (totals.cancelled) append(std::to_string(totals.cancelled) + Tr(" 个已取消", " cancelled"));
+  if (summary.empty() && !rows.empty()) summary = Tr("已完成", "Completed");
   window_->set_task_summary(S(summary));
   ui::UpdateModelRows(*tasks_, std::move(rows));
 }
@@ -622,7 +643,7 @@ bool FileBrowserWindow::Tick() {
       if (!ok || !window_->get_notice_error())
         Notice(ok ? event.result.value("message", "") == "cancelling"
                     ? Tr("正在取消传输…", "Cancelling transfer…")
-                    : Tr("已加入传输队列", "Added to transfer queue")
+                    : Tr("已加入队列，文件将依次传输", "Added to the queue. Files transfer one at a time.")
                   : Error(event.result.value("error", "unknown")), !ok);
       if (ok) refresh_at_ = now + std::chrono::seconds(1);
       continue;

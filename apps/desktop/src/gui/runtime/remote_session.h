@@ -79,9 +79,14 @@ struct FileTransferState {
 
   enum class FileTransferStatus { Queued, Sending, Completed, Failed, Receiving, Cancelling, Cancelled };
 
-  struct BatchProgress {
+  struct FileCounts {
     size_t files = 0, completed = 0, failed = 0, cancelled = 0;
+    size_t waiting = 0, transferring = 0, cancelling = 0;
+  };
+
+  struct BatchProgress : FileCounts {
     uint64_t skipped_bytes = 0;
+    // 'queued' marks the end of batch preparation. 'waiting' counts pending files.
     bool scanned = false, queued = false, disconnected = false, legacy = false;
     std::string error;
   };
@@ -104,6 +109,18 @@ struct FileTransferState {
 
     bool Transferring() const {
       return status == FileTransferStatus::Sending || status == FileTransferStatus::Receiving;
+    }
+
+    // Both the browser and the floating notification aggregate top-level rows only.
+    void CountFiles(FileCounts& totals) const {
+      totals.files += batch ? batch->files : 1;
+      totals.transferring += batch ? batch->transferring : size_t(Transferring());
+      totals.waiting += batch ? batch->waiting : size_t(status == FileTransferStatus::Queued);
+      totals.completed += batch ? batch->completed : size_t(status == FileTransferStatus::Completed);
+      totals.cancelling += batch ? batch->cancelling : size_t(status == FileTransferStatus::Cancelling);
+      totals.cancelled += batch ? batch->cancelled : size_t(status == FileTransferStatus::Cancelled);
+      // A batch can fail before the peer reserves any files.
+      totals.failed += batch && batch->failed ? batch->failed : size_t(status == FileTransferStatus::Failed);
     }
 
     uint64_t RemainingBytes() const {

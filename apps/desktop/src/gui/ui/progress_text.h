@@ -43,6 +43,13 @@ inline std::string FormatTransferRate(double rate_bps) {
   return FormatFileSize(rate_bps / 8.0, 1) + "/s";
 }
 
+inline std::string FormatQueuedFiles(size_t waiting, int language) {
+  auto label = localization::Literal("{0} 个待传", language);
+  if (const auto pos = label.find("{0}"); pos != std::string::npos)
+    label.replace(pos, 3, std::to_string(waiting));
+  return label;
+}
+
 inline std::string FormatTransferRemaining(double seconds, int language) {
   auto label = localization::Literal("预计剩余 {0}", language);
   std::string time = "--:--";
