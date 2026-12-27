@@ -8,7 +8,7 @@ import type { Writable } from "node:stream";
 import type { LanDevice } from "./store.js";
 import { Failure, lanEndpoint, lanPassword, type Data, type VideoOptions } from "./common.js";
 
-export const NATIVE_VERSION = "1.7.13-4";
+export const NATIVE_VERSION = "1.7.14";
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 function nativeEnvironment(): NodeJS.ProcessEnv {
