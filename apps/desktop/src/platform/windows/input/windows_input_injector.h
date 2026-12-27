@@ -49,6 +49,10 @@ struct WindowsInputRoute {
 
 DesktopInputResult LocalInputResult(UINT sent, size_t requested, DWORD error);
 bool HasHigherIntegrityForegroundWindow();
+// Returns true when the active foreground window should only receive input
+// through the SYSTEM service path. This includes inaccessible system modal
+// windows such as Windows hard-error dialogs.
+bool RequiresWindowsInputService();
 bool ShouldLogWindowsInputFailure();
 
 // Buttons and wheels can target a background window. Moves still need to

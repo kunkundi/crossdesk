@@ -1900,6 +1900,7 @@ void CrossDeskServiceHost::StopSecureInputHelper() {
   if (stop_event_handle != nullptr) {
     CloseHandle(stop_event_handle);
   }
+  secure_input_helper_ready_.notify_all();
 }
 
 bool CrossDeskServiceHost::LaunchSessionHelper(DWORD session_id) {
@@ -2121,6 +2122,7 @@ bool CrossDeskServiceHost::LaunchSecureInputHelper(
       "interactive_desktop='{}', desktop='{}'",
       session_id, process_info.dwProcessId, interactive_stage,
       interactive_desktop, WideToUtf8(secure_input_helper_desktop));
+  secure_input_helper_ready_.notify_all();
   return true;
 }
 
@@ -2736,6 +2738,20 @@ std::string CrossDeskServiceHost::ResolveSecureInputTarget(
       user_desktop_input_until_tick_ =
           GetTickCount64() + kUserDesktopInputIdleMs;
       can_inject = true;
+    }
+
+    if (can_inject && !helper_running) {
+      // The state worker owns helper process handles. Wake it and wait briefly
+      // for the launch to complete so the first click on a newly shown system
+      // modal dialog is not lost to the startup window.
+      WakeSessionState();
+      secure_input_helper_ready_.wait_for(
+          lock, std::chrono::milliseconds(500), [&] {
+            return secure_input_helper_running_ &&
+                   secure_input_helper_session_id_ == target.session_id;
+          });
+      helper_running = secure_input_helper_running_ &&
+                       secure_input_helper_session_id_ == target.session_id;
     }
   }
 

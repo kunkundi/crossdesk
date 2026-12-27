@@ -304,8 +304,9 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
   }
 
   PublishWindowsInputStage();
-  const bool elevated_input_blocked = !status.available && user_desktop_recovered &&
-                                      HasHigherIntegrityForegroundWindow();
+  const bool elevated_input_blocked =
+      !status.available && user_desktop_recovered &&
+      RequiresWindowsInputService();
   RemoteAction remote_action =
       BuildWindowsServiceStatusAction(broadcast_status, elevated_input_blocked);
   std::string msg = remote_action.to_json();

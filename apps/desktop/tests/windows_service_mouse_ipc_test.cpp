@@ -81,6 +81,10 @@ int main() {
       ReadFile(repo_root / "apps/desktop/src/gui/features/input/keyboard_controller.cpp");
   const std::string windows_service_runtime =
       ReadFile(repo_root / "apps/desktop/src/platform/windows/gui/runtime/windows_service_runtime.cpp");
+  const std::string windows_input_injector = ReadFile(
+      repo_root / "apps/desktop/src/platform/windows/input/windows_input_injector.cpp");
+  const std::string windows_input_injector_h = ReadFile(
+      repo_root / "apps/desktop/src/platform/windows/input/windows_input_injector.h");
   const std::string screen_capturer_cpp = ReadFile(
       repo_root / "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_win.cpp");
 
@@ -162,6 +166,22 @@ int main() {
                        "IsTransientWindowsServiceStatusError(status.error)");
   ok &= ExpectContains("windows_service_runtime.cpp", windows_service_runtime,
                        "Local Windows service temporarily unavailable");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "RequiresWindowsInputService");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "GetWindowModuleFileNameW");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "dde server window");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "系统错误");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "system_modal_or_protected");
+  ok &= ExpectContains("windows_input_injector.cpp", windows_input_injector,
+                       "if (denied) return route(Path::service");
+  ok &= ExpectContains("windows_input_injector.h", windows_input_injector_h,
+                       "bool RequiresWindowsInputService();");
+  ok &= ExpectContains("service_host.cpp", service_host,
+                       "secure_input_helper_ready_.wait_for");
   ok &= ExpectContains(
       "screen_capturer_win.cpp", screen_capturer_cpp,
       "Windows capturer secure desktop service temporarily \"\n"

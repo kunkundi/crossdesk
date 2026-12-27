@@ -112,6 +112,10 @@ class CrossDeskServiceHost {
   std::thread ipc_thread_;
   std::thread session_state_thread_;
   HANDLE session_state_event_ = nullptr;
+  // The first protected-window input can arrive immediately after a desktop
+  // transition. Let the IPC worker wait for the state worker to finish
+  // starting the helper instead of losing that first click or key.
+  std::condition_variable secure_input_helper_ready_;
   std::thread client_process_monitor_thread_;
   // Owned exclusively by the monitor, then drained after it joins.
   HANDLE unattended_process_ = nullptr;

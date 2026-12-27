@@ -2,7 +2,10 @@
 
 #include <array>
 #include <condition_variable>
+#include <cwchar>
+#include <cwctype>
 #include <future>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -241,6 +244,65 @@ bool HasHigherIntegrityForegroundWindow() {
   return self && target && *target > *self;
 }
 
+bool IsKnownSystemModalWindow(HWND window) {
+  if (!window) return false;
+
+  wchar_t module[MAX_PATH]{};
+  const DWORD module_length = GetWindowModuleFileNameW(
+      window, module, static_cast<UINT>(std::size(module)));
+  if (module_length > 0 && module_length < std::size(module)) {
+    const wchar_t* name = wcsrchr(module, L'\\');
+    name = name != nullptr ? name + 1 : module;
+    if (_wcsicmp(name, L"csrss.exe") == 0 ||
+        _wcsicmp(name, L"WerFault.exe") == 0 ||
+        _wcsicmp(name, L"WerFaultSecure.exe") == 0) {
+      return true;
+    }
+  }
+
+  wchar_t title[256]{};
+  if (!GetWindowTextW(window, title,
+                      static_cast<int>(std::size(title)))) {
+    return false;
+  }
+  std::wstring normalized(title);
+  for (auto& character : normalized) {
+    character = static_cast<wchar_t>(std::towlower(character));
+  }
+  const bool hard_error_title =
+      normalized.find(L"system error") != std::wstring::npos ||
+      normalized.find(L"系统错误") != std::wstring::npos ||
+      normalized.find(L"exception processing message") != std::wstring::npos ||
+      normalized.find(L"异常处理消息") != std::wstring::npos ||
+      normalized.find(L"unexpected parameters") != std::wstring::npos ||
+      normalized.find(L"意外参数") != std::wstring::npos ||
+      normalized.find(L"0xc0000005") != std::wstring::npos ||
+      normalized.find(L"dde server window") != std::wstring::npos ||
+      normalized.find(L"dde 服务器窗口") != std::wstring::npos;
+  if (hard_error_title) return true;
+
+  wchar_t class_name[64]{};
+  if (!GetClassNameW(window, class_name,
+                     static_cast<int>(std::size(class_name)))) {
+    return false;
+  }
+  return _wcsicmp(class_name, L"#32770") == 0 &&
+         normalized.find(L"error") != std::wstring::npos;
+}
+
+bool RequiresWindowsInputService() {
+  const HWND foreground = GetForegroundWindow();
+  if (!foreground) return false;
+  if (IsKnownSystemModalWindow(foreground)) return true;
+
+  DWORD pid = 0;
+  if (!GetWindowThreadProcessId(foreground, &pid) || !pid) return false;
+  const auto self = HostIntegrity();
+  const auto target = TargetIntegrity(pid, false);
+  if (target.access_denied) return true;
+  return self && target.level && *target.level > *self;
+}
+
 bool ShouldLogWindowsInputFailure() {
   // An unavailable service can reject every move and every keyboard heartbeat.
   static thread_local ULONGLONG next_log = 0;
@@ -258,6 +320,8 @@ WindowsInputRoute SelectWindowsInputRoute(bool consent, bool service_available,
     return WindowsInputRoute{path, kind, service_available, reason};
   };
   if (consent || !IsDefaultDesktopReceivingInput()) return route(Path::service);
+  if (RequiresWindowsInputService())
+    return route(Path::service, "system_modal_or_protected");
   static const bool is_system = IsLocalSystemProcess();
   if (is_system) return route(Path::local);
 
@@ -275,6 +339,12 @@ WindowsInputRoute SelectWindowsInputRoute(bool consent, bool service_available,
     // VMware's outer frame and guest surface can run at different levels.
     const bool vmware = service_available &&
                         (IsVMwareWindow(foreground) || IsVMwareWindow(hit));
+    if (IsKnownSystemModalWindow(foreground) ||
+        IsKnownSystemModalWindow(gui.hwndFocus) ||
+        IsKnownSystemModalWindow(gui.hwndCapture) ||
+        IsKnownSystemModalWindow(gui.hwndMenuOwner) ||
+        IsKnownSystemModalWindow(hit))
+      return route(Path::service, "system_modal");
     unknown = !foreground || !have_gui || (mouse_target && !hit)
                   ? "window_unknown" : nullptr;
     const HWND recipient =
@@ -311,10 +381,10 @@ WindowsInputRoute SelectWindowsInputRoute(bool consent, bool service_available,
     }
     if (vmware) return route(Path::service);
     if (higher) return route(Path::service, "higher_integrity");
-    // A denied query alone doesn't establish higher integrity. Prefer the
-    // service, including startup, but allow a pre-write connection failure
-    // to fall back on the ordinary desktop if no recipient requires it.
-    if (denied) return route(Path::prefer_service, "foreground_access_denied");
+    // An inaccessible foreground process may be a SYSTEM-owned modal window.
+    // Keep this route on the service path so UIPI cannot turn a service outage
+    // into a silent local-input failure.
+    if (denied) return route(Path::service, "foreground_access_denied");
     if (!self) unknown = "host_integrity_unknown";
     if (!unknown) return route(Path::local);
     break;
