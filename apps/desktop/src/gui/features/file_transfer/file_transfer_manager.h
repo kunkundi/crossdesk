@@ -67,6 +67,7 @@ class FileTransferManager {
   bool CopyToPoint(const std::string& remote, std::vector<std::string> paths,
                    int x, int y, FileBrowser::DropError error);
   std::vector<FileTransferState::FileTransferInfo> TransferTasks(const std::string& remote = {});
+  bool HasActiveTransfers(const std::string& remote);
   void CancelBrowserTransfer(const std::string& remote, uint32_t file_id);
 
  private:

@@ -62,6 +62,8 @@ class FileBrowser {
   bool DownloadDrop(const std::string& peer, std::vector<std::string> paths, DropTarget target,
                     const std::string& transfer_id, DropError error);
   void CancelTransfer(const std::string& peer, uint32_t id);
+  void CancelBatch(const std::string& peer, const std::string& transfer_id,
+                   const std::vector<uint32_t>& file_ids = {});
   void Handle(const std::string& peer, Json message, HostPlatform sender = HostPlatform::Unknown, bool drag_only = false);
   void Disconnect(const std::string& peer);
   uint64_t Generation(const std::string& peer);
@@ -96,6 +98,7 @@ class FileBrowser {
     uint64_t total_bytes = 0;
     std::string destination;
     bool notify_peer = false, file_results = false;
+    bool cancelled = false;
     std::string transfer_id;
     DropError drop_error;
   };
@@ -115,6 +118,9 @@ class FileBrowser {
               const std::string& destination, bool notify_peer = false,
               const std::string& transfer_id = {}, DropError drop_error = {}, bool file_results = false);
   void UploadNext(const std::string& peer, const std::shared_ptr<UploadJob>& job);
+  bool BatchCancelled(const std::string& peer, const std::string& transfer_id);
+  bool CancelUploadJob(const std::string& peer, const std::string& transfer_id);
+  void ClearBatchCancellation(const std::string& peer, const std::string& transfer_id);
   bool Current(const std::string& peer, uint64_t generation);
   void Report(const std::string& peer, Json result, bool notify_peer,
               const std::string& transfer_id = {});
@@ -143,8 +149,10 @@ class FileBrowser {
   std::map<std::string, uint64_t> generations_;
   std::map<std::string, std::vector<Event>> events_;
   std::map<uint32_t, std::shared_ptr<Listing>> listings_;
+  std::set<std::pair<std::string, std::string>> cancelled_batches_;
   // Worker-thread state only.
   std::map<uint32_t, Pending> pending_;
+  std::map<std::pair<std::string, std::string>, std::weak_ptr<UploadJob>> upload_jobs_;
   std::map<std::pair<std::string, std::string>, DirectorySnapshot> directory_snapshots_;
   uint64_t next_snapshot_ = 1;
   std::string active_peer_;

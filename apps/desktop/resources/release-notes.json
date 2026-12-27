@@ -1,6 +1,10 @@
 {
   "zh-CN": [
     "1.7.13-4 更新内容",
+    "修复 Windows 系统错误弹窗出现后远程鼠标和键盘无法操作的问题。",
+    "修复 Windows 无物理屏幕时虚拟屏幕未跟随控制端窗口分辨率的问题，并在升级时补齐 CrossDesk VDD 的常用宽屏模式。",
+    "文件夹传输支持一次取消整个批次，任务列表会显示批次的实时传输速度。",
+    "主界面的设备卡片新增文件传输入口。文件传输可在不打开视频远控窗口时建立后台会话，关闭视频窗口不会中断活动传输。",
     "Linux DEB 安装版开启「开机自启」后，可用原设备 ID 和连接密码远控 X11 登录界面。登录 Linux 后请用同一 ID 重新连接。",
     "麦克风共享首次连接默认关闭。成功共享后，下次连接同一台电脑时会自动尝试开启。如需保持关闭，请在断开前手动关闭共享。",
     "在画面设置中可选择「帧率优先」「画质优先」或「平衡」。桌面端会按设备记住选择。",
@@ -43,6 +47,10 @@
   ],
   "en-US": [
     "What’s New in 1.7.13-4",
+    "Fixed remote mouse and keyboard input becoming unavailable when a Windows system error dialog appears.",
+    "Fixed the Windows headless virtual display failing to follow the controller window size, and added common widescreen modes when upgrading the CrossDesk VDD table.",
+    "Folder transfers can now be cancelled as a whole, and the task list shows live batch transfer speeds.",
+    "Added a File transfer action to device cards. File transfers can start a background session without opening the video remote-control window, and closing the video window no longer interrupts an active transfer.",
     "Enable Auto Start on Linux DEB installations to control the X11 sign-in screen with your existing device ID and connection password. Reconnect with the same ID after signing in.",
     "Microphone sharing is off on the first connection. After you share successfully, CrossDesk tries to share again on your next connection to that computer. To keep it off, turn off sharing before disconnecting.",
     "Choose Smooth, Quality or Balanced in Video settings. The desktop app remembers your preference for each device.",
@@ -85,6 +93,10 @@
   ],
   "zh-Hant": [
     "1.7.13-4 更新內容",
+    "修正 Windows 系統錯誤對話方塊出現後，遠端滑鼠和鍵盤無法操作的問題。",
+    "修正 Windows 沒有實體螢幕時虛擬螢幕未跟隨控制端視窗解析度的問題，並在升級時補齊 CrossDesk VDD 的常用寬螢幕模式。",
+    "資料夾傳輸支援一次取消整個批次，工作清單會顯示批次的即時傳輸速度。",
+    "主介面的裝置卡片新增檔案傳輸入口。檔案傳輸可在不開啟影片遠端控制視窗時建立背景工作階段，關閉影片視窗不會中斷進行中的傳輸。",
     "Linux DEB 安裝版開啟「開機自啟」後，可用原裝置 ID 和連線密碼遠端操作 X11 登入畫面。登入 Linux 後請用相同 ID 重新連線。",
     "首次連線時預設關閉麥克風共享。成功共享後，下次連線到同一台電腦時會自動嘗試開啟。若要保持關閉，請在中斷連線前手動關閉共享。",
     "在畫面設定中可選擇「影格率優先」、「畫質優先」或「平衡」。桌面版會依裝置記住選擇。",

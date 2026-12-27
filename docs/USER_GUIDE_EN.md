@@ -279,11 +279,13 @@ Update both computers for bidirectional dragging. If CrossDesk is running as adm
 
 Open the folder button in the session toolbar to view local and remote file lists side by side. Enter a path, go to the parent directory, filter by name, select files or folders, then click **Send to remote** / **Send to local**, or drag between panes. The destination directory must exist; conflicting names are saved under an alternate name. Remote directory browsing requires a compatible host.
 
+Click **File transfer** on a device card in the main window to open that device’s file transfer window directly. This entry starts a background file session without opening video remote control. If video remote control is already open, closing its window keeps an active file transfer running. An explicit device disconnect ends unfinished transfers.
+
 **To send files from the host**, open the list of connected controllers in the main window, select a controller and click **Send file**. If the right pane says **Waiting for the controller to open File transfers**, you can select files on the left while you wait. Ask the controller to expand the session toolbar and click the **File transfers** folder button. The controller does not need to choose a receiving folder. Its folders load automatically. With an older controller, click **Refresh controller folders**. Check the destination and click **Send to controller**.
 
 Opening File transfers on the controller lets the host browse the controller’s folders for the rest of that session, even if the window is closed. Disconnecting ends that access.
 
-The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel a transfer. If you close the window, the notification in the lower right shows the same speed and time estimate. The estimate reads `--:--` until the first speed measurement or when the speed drops to zero.
+The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel the whole batch or one file. If you close the window, the notification in the lower right shows the same speed and time estimate. The estimate reads `--:--` until the first speed measurement or when the speed drops to zero.
 
 Click **Clear completed** to remove completed records. Paths, filenames, and completion states in the image are illustrative.
 

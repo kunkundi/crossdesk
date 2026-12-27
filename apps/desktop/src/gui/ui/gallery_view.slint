@@ -580,6 +580,7 @@ export component GalleryView inherits Rectangle {
                     edit-groups => { root.edit-groups(tile.id, tile.name, tile.endpoint); }
                     remove-device => { root.action("release", ""); root.remove-device(tile.id); }
                     connect-device => { root.action("connect", tile.id); }
+                    file-transfer => { root.action("file-transfer", tile.id); }
                     power => { root.action("power", tile.id); }
                     disconnect-device => { root.action("disconnect", tile.id); }
                 }

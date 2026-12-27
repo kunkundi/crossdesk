@@ -82,6 +82,7 @@ struct FileTransferState {
     size_t files = 0, completed = 0, failed = 0, cancelled = 0;
     uint64_t skipped_bytes = 0;
     bool scanned = false, queued = false, disconnected = false, legacy = false;
+    bool cancel_requested = false;
     std::string error;
   };
 
@@ -123,11 +124,13 @@ struct RemoteSession {
     bool view_only = false;
     bool load_saved_password = false;
     uint64_t recovery_from = 0;  // Original foreground Join, never a credential.
+    bool file_transfer_only = false;
   };
 
   explicit RemoteSession(StartMode mode)
       : recovery_from_(mode.recovery_from),
         wall_managed_(mode.background),
+        file_transfer_only_(mode.file_transfer_only),
         enable_mouse_control_(!mode.background && !mode.view_only),
         audio_capture_button_pressed_(!mode.background),
         view_only_(mode.view_only),
@@ -143,6 +146,10 @@ struct RemoteSession {
   uint64_t history_password_revision_ = 0;
   // Wall membership, stream-window visibility and input ownership are separate.
   std::atomic<bool> wall_managed_{false};
+  // A file-only connection has no video window and should not request gallery
+  // preview frames. It still uses the same authenticated peer and file data
+  // stream as a normal session.
+  bool file_transfer_only_ = false;
   std::atomic<bool> preview_subscription_supported_{false};
   std::atomic<bool> preview_resolution_supported_{false};
   std::atomic<bool> high_frame_rate_supported_{false};

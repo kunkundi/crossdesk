@@ -134,10 +134,12 @@ class Session {
     if (transfer.empty()) return;
     auto pending = destinations_.find(id);
     auto active = incoming_.find(id);
-    if (pending != destinations_.end() && pending->second.transfer == transfer) {
+    if (pending != destinations_.end() &&
+        (pending->second.transfer.empty() || pending->second.transfer == transfer)) {
       Notify(id, pending->second.name, -1, false, "");
       destinations_.erase(pending);
-    } else if (active != incoming_.end() && active->second.transfer == transfer) {
+    } else if (active != incoming_.end() &&
+               (active->second.transfer.empty() || active->second.transfer == transfer)) {
       NotifyReceive(id, active->second, ReceiveStatus::Failed, "remote_failed");
       Notify(id, active->second.name, -1, false, "");
       Remove(active->second);

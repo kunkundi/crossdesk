@@ -261,6 +261,7 @@ void FileBrowserWindow::ShowWhenReady() {
   }
   show_pending_ = false;
   window_->show();
+  was_shown_ = true;
 }
 void FileBrowserWindow::OpenDirectory(bool remote, const std::string& path) {
   const auto& pane = panes_[remote];
@@ -489,7 +490,8 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.size = S(Size(task.file_size));
   row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
   row.failed = task.status == Status::Failed;
-  row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
+  row.can_cancel = task.status == Status::Queued || task.status == Status::Sending ||
+      task.status == Status::Receiving;
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
   if (row.active && !task.batch)
     row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
@@ -516,7 +518,9 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
         std::to_string(batch.files) + Tr(" 个文件", " files");
     if (batch.failed) counts += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
     if (batch.cancelled) counts += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
-    row.detail = S(counts + " · " + Size(task.sent_bytes) + " / " + Size(task.file_size));
+    row.detail = S(counts + " · " + Size(task.sent_bytes) + " / " + Size(task.file_size) +
+        ((task.status == Status::Sending || task.status == Status::Receiving)
+             ? " · " + Size(task.rate_bps / 8) + "/s" : ""));
     if (!batch.error.empty()) row.detail = S(std::string(row.detail) + " · " + Error(batch.error));
     if (task.status == Status::Queued) row.status = S(Tr("正在准备", "Preparing"));
   }

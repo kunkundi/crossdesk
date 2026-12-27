@@ -776,7 +776,11 @@ void FileTransferManager::ObserveTransfer(const std::string& remote, const FileB
     file.parent_id = task.file_id;
     file.status = FileTransferState::FileTransferStatus::Failed;
   } else if (!message.value("ok", true)) {
-    summary.error = message.value("error", "unknown");
+    const auto error = message.value("error", "unknown");
+    if (message.value("status", "") == "cancelled" || error == "cancelled")
+      summary.cancel_requested = true;
+    else
+      summary.error = error;
     summary.queued = true;
   } else if (message.value("message", "") == "queued") {
     summary.queued = true;
@@ -827,7 +831,16 @@ FileTransferManager::TransferTasks(const std::string& remote) {
     const auto finished = progress.completed + progress.failed + progress.cancelled;
     if (progress.disconnected && count < progress.files && progress.error.empty())
       progress.error = "disconnected";
-    if (progress.queued && finished == count &&
+    // A cancellation request can arrive while the sender is still scanning a
+    // directory and before any child rows have been published. Do not report
+    // the batch as finished until the manifest has been scanned and every
+    // planned file reached a terminal state.
+    if (progress.cancel_requested && progress.scanned &&
+        finished >= progress.files) {
+      group.status = Status::Cancelled;
+    } else if (progress.cancel_requested) {
+      group.status = Status::Cancelling;
+    } else if (progress.queued && finished == count &&
         (finished == progress.files || !progress.error.empty())) {
       progress.failed += progress.files - count;
       group.status = !progress.error.empty() || progress.failed ? Status::Failed
@@ -850,6 +863,59 @@ FileTransferManager::TransferTasks(const std::string& remote) {
 }
 
 void FileTransferManager::CancelBrowserTransfer(const std::string& remote, uint32_t file_id) {
+  const auto tasks = TransferTasks(remote);
+  for (const auto& task : tasks) {
+    if (!task.batch || task.file_id != file_id) continue;
+    if (task.status != FileTransferState::FileTransferStatus::Queued &&
+        task.status != FileTransferState::FileTransferStatus::Sending &&
+        task.status != FileTransferState::FileTransferStatus::Receiving) return;
+    std::string transfer_id;
+    {
+      std::lock_guard lock(received_state_.file_transfer_list_mutex_);
+      for (auto& [key, batch] : batches_) {
+        if (batch.file_id == file_id && batch.remote_id == remote) {
+          batch.batch->cancel_requested = true;
+          transfer_id = key;
+          break;
+        }
+      }
+    }
+    std::shared_ptr<PeerEventHandler> events;
+    {
+      std::lock_guard lock(browser_mutex_);
+      const auto found = browser_peers_.find(remote);
+      if (found != browser_peers_.end()) events = found->second;
+    }
+    auto receiver = events ? ReceiverFor(events.get(), remote) : nullptr;
+    std::vector<uint32_t> remote_file_ids;
+    for (const auto& child : BrowserTransfers(remote)) {
+      if (child.parent_id != file_id ||
+          (child.status != FileTransferState::FileTransferStatus::Queued &&
+           child.status != FileTransferState::FileTransferStatus::Sending &&
+           child.status != FileTransferState::FileTransferStatus::Receiving &&
+           child.status != FileTransferState::FileTransferStatus::Cancelling)) continue;
+      remote_file_ids.push_back(child.receiving ? child.wire_file_id : child.file_id);
+      if (child.receiving) {
+        if (receiver) receiver->FailDownload(transfer_id, child.wire_file_id);
+        std::lock_guard lock(received_state_.file_transfer_list_mutex_);
+        for (auto& item : received_state_.file_transfer_list_) {
+          if (item.file_id == child.file_id && item.status != FileTransferState::FileTransferStatus::Completed) {
+            item.status = FileTransferState::FileTransferStatus::Cancelled;
+            item.rate_bps = 0;
+            break;
+          }
+        }
+      } else {
+        CancelSend(child.file_id);
+      }
+    }
+    std::sort(remote_file_ids.begin(), remote_file_ids.end());
+    remote_file_ids.erase(std::unique(remote_file_ids.begin(), remote_file_ids.end()),
+                          remote_file_ids.end());
+    if (!transfer_id.empty()) browser_.CancelBatch(remote, transfer_id, remote_file_ids);
+    wake_.notify_all();
+    return;
+  }
   for (const auto& info : BrowserTransfers(remote)) {
     if (info.file_id != file_id) continue;
     if (info.receiving) browser_.CancelTransfer(remote, info.wire_file_id);
@@ -916,7 +982,8 @@ void FileTransferManager::FinishRemoteFile(PeerEventHandler* handler, const std:
   }
   // Cancelling the reserved receiver also removes any partially written file.
   // Its synchronous progress callback acquires the receive list lock.
-  if (auto receiver = ReceiverFor(handler, remote)) receiver->CancelReceive(id);
+  if (auto receiver = ReceiverFor(handler, remote))
+    receiver->FailDownload(key->get_ref<const std::string&>(), id);
   std::lock_guard lock(received_state_.file_transfer_list_mutex_);
   auto& file = received_state_.file_transfer_list_[row];
   if (file.status != Status::Completed) {
@@ -994,6 +1061,15 @@ FileTransferManager::BrowserTransfers(const std::string& remote) {
     for (const auto& [_, props] : owner_.remote_sessions_) if (props) collect(props->file_transfer_);
   } else if (auto props = owner_.FindRemoteSession(remote)) collect(props->file_transfer_);
   return result;
+}
+
+bool FileTransferManager::HasActiveTransfers(const std::string& remote) {
+  using Status = FileTransferState::FileTransferStatus;
+  const auto tasks = TransferTasks(remote);
+  return std::any_of(tasks.begin(), tasks.end(), [](const auto& task) {
+    return task.status == Status::Queued || task.status == Status::Sending ||
+           task.status == Status::Receiving || task.status == Status::Cancelling;
+  });
 }
 
 }  // namespace crossdesk

@@ -272,8 +272,10 @@ void GuiRuntime::HandlePendingRejoins() {
     // probe has no auth callback and would leave the prompt validating forever.
     // A shared viewer still needs its stream window if Join replaces the peer.
     ConnectTo(props->remote_id_, props->remote_password_, props->remember_password_, true,
-              {!props->stream_window_open_, props->view_only_.load(), false,
-               props->recovery_from_});
+              {.background = !props->stream_window_open_,
+               .view_only = props->view_only_.load(),
+               .recovery_from = props->recovery_from_,
+               .file_transfer_only = props->file_transfer_only_});
   }
 }
 
@@ -1268,11 +1270,21 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
 
   auto props = FindRemoteSession(remote_id);
   if (!props || props->closing_) return -1;
-  if (background) {
+  if (mode.file_transfer_only) {
+    // A file-only session keeps the authenticated peer alive without creating
+    // a video window. The file data stream is negotiated with the same peer,
+    // while the GUI can later promote the session to a normal viewer.
+    props->file_transfer_only_ = true;
+    props->wall_managed_ = true;
+    props->stream_window_open_ = false;
+    MuteRemoteAudio(props);
+  } else if (background) {
     // This also covers reusing a foreground connection that is awaiting auth.
+    props->file_transfer_only_ = false;
     props->wall_managed_ = true;
     MuteRemoteAudio(props);
   } else {
+    props->file_transfer_only_ = false;
     props->stream_window_open_ = true;
   }
   if (!props->connection_established_) {

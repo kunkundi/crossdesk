@@ -27,6 +27,7 @@ class FileBrowserWindow {
   // False means this connection ended; the UI owner should discard the window.
   bool Tick();
   bool Visible() const { return window_->window().is_visible(); }
+  bool WasShown() const { return was_shown_; }
   bool PresentsTransfers() const { return Visible() && !window_->window().is_minimized(); }
   bool PresentsResult(uint32_t id, FileTransferManager::FileTransferState::FileTransferStatus status) const;
 
@@ -90,6 +91,7 @@ class FileBrowserWindow {
   int language_;
   bool disconnected_ = false;
   bool show_pending_ = false;
+  bool was_shown_ = false;
   window_work_area::WindowFit fit_;
   slint::ComponentHandle<ui::FileBrowserWindow> window_ = ui::FileBrowserWindow::create();
   Pane panes_[2];

@@ -237,6 +237,7 @@ void FileBrowser::Disconnect(const std::string& peer) {
   {
     std::lock_guard lock(mutex_);
     ++generations_[peer]; events_.erase(peer);
+    std::erase_if(cancelled_batches_, [&](const auto& entry) { return entry.first == peer; });
     std::erase_if(listings_, [&](auto& entry) {
       if (entry.second->peer != peer) return false;
       entry.second->cancelled = true;
@@ -245,6 +246,7 @@ void FileBrowser::Disconnect(const std::string& peer) {
   }
   Post(peer, [this, peer] {
     std::erase_if(pending_, [&](const auto& entry) { return entry.second.peer == peer; });
+    std::erase_if(upload_jobs_, [&](const auto& entry) { return entry.first.first == peer; });
     std::erase_if(drop_downloads_, [&](const auto& entry) { return entry.first.first == peer; });
     std::erase_if(directory_snapshots_, [&](const auto& entry) { return entry.first.first == peer; });
     Publish(peer, 0, Failure("disconnected"));
@@ -458,7 +460,35 @@ void FileBrowser::CancelTransfer(const std::string& peer, uint32_t id) {
     });
   });
 }
+void FileBrowser::CancelBatch(const std::string& peer, const std::string& transfer_id,
+                              const std::vector<uint32_t>& file_ids) {
+  if (transfer_id.empty() || transfer_id.size() > 4096 || transfer_id.find('\0') != transfer_id.npos) return;
+  {
+    std::lock_guard lock(mutex_);
+    if (stopping_) return;
+    cancelled_batches_.emplace(peer, transfer_id);
+  }
+  wake_.notify_one();
+  Post(peer, [this, peer, transfer_id, file_ids] {
+    drop_downloads_.erase({peer, transfer_id});
+    CancelUploadJob(peer, transfer_id);
+    Json message{{"op", "cancel_batch"}, {"transfer_id", transfer_id},
+                 {"id", next_id_++}};
+    if (!file_ids.empty()) message["file_ids"] = file_ids;
+    SendMessage(peer, std::move(message));
+  });
+}
 void FileBrowser::Handle(const std::string& peer, Json message, HostPlatform sender, bool drag_only) {
+  const auto operation = message.find("op");
+  const auto transfer = message.find("transfer_id");
+  if (operation != message.end() && operation->is_string() && operation->get_ref<const std::string&>() == "cancel_batch" &&
+      transfer != message.end() && transfer->is_string() &&
+      transfer->get_ref<const std::string&>().size() <= 4096 &&
+      transfer->get_ref<const std::string&>().find('\0') == std::string::npos &&
+      !transfer->get_ref<const std::string&>().empty()) {
+    std::lock_guard lock(mutex_);
+    if (!stopping_) cancelled_batches_.emplace(peer, transfer->get_ref<const std::string&>());
+  }
   Post(peer, [this, peer, message = std::move(message), sender, drag_only] {
     try {
       if (message.at("version") != 1 || !message.at("id").is_number_unsigned()) return;
@@ -625,6 +655,9 @@ void FileBrowser::Serve(const std::string& peer, const Json& message, HostPlatfo
       result = {{"ok", true}};
     }
     else if (op == "prepare") {
+      const auto transfer_id = message.value("transfer_id", std::string{});
+      if (!transfer_id.empty() && BatchCancelled(peer, transfer_id))
+        throw std::runtime_error("cancelled");
       const auto destination = Text(message, "destination");
       auto drop = drop_downloads_.find({peer, message.value("transfer_id", std::string{})});
       if (drag_only && drop == drop_downloads_.end()) throw std::runtime_error("browser_not_open");
@@ -671,6 +704,19 @@ void FileBrowser::Serve(const std::string& peer, const Json& message, HostPlatfo
         throw std::runtime_error("invalid_request");
       if (!cancel_ || !cancel_(peer, id.get<uint32_t>())) throw std::runtime_error("already_finished");
       result = {{"ok", true}, {"message", "cancelling"}};
+    } else if (op == "cancel_batch") {
+      const auto transfer_id = Text(message, "transfer_id");
+      if (transfer_id.empty()) throw std::runtime_error("invalid_request");
+      CancelUploadJob(peer, transfer_id);
+      if (const auto ids = message.find("file_ids"); ids != message.end()) {
+        if (!ids->is_array() || ids->size() > 4096) throw std::runtime_error("invalid_request");
+        for (const auto& item : *ids) {
+          if (!item.is_number_unsigned() || !item.get<uint64_t>() || item.get<uint64_t>() > UINT32_MAX)
+            throw std::runtime_error("invalid_request");
+          if (cancel_) cancel_(peer, item.get<uint32_t>());
+        }
+      }
+      result = {{"ok", true}, {"message", "cancelling"}};
     } else if (op == "copy") {
       const auto& paths = message.at("paths");
       if (!paths.is_array() || paths.empty() || paths.size() > 256) throw std::runtime_error("invalid_request");
@@ -715,10 +761,27 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
       add(path, path.filename());
       if (fs::is_directory(fs::symlink_status(path))) {
         for (const auto& entry : fs::recursive_directory_iterator(path)) {
-          { std::lock_guard lock(mutex_); if (stopping_ || generations_[peer] != active_generation_) return; }
+          bool cancelled = false;
+          {
+            std::lock_guard lock(mutex_);
+            if (stopping_ || generations_[peer] != active_generation_) return;
+            cancelled = !transfer_id.empty() && cancelled_batches_.count({peer, transfer_id});
+          }
+          if (cancelled) {
+            Report(peer, {{"ok", false}, {"error", "cancelled"}, {"status", "cancelled"}},
+                   notify_peer, transfer_id);
+            ClearBatchCancellation(peer, transfer_id);
+            return;
+          }
           add(entry.path(), entry.path().lexically_relative(path.parent_path()));
         }
       }
+    }
+    if (!transfer_id.empty() && BatchCancelled(peer, transfer_id)) {
+      Report(peer, {{"ok", false}, {"error", "cancelled"}, {"status", "cancelled"}},
+             notify_peer, transfer_id);
+      ClearBatchCancellation(peer, transfer_id);
+      return;
     }
     auto job = std::make_shared<UploadJob>();
     job->files = std::move(files); job->destination = destination; job->notify_peer = notify_peer;
@@ -728,12 +791,19 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
       if (file.id) ++job->file_count;
       job->total_bytes += file.size;
     }
+    if (!transfer_id.empty()) upload_jobs_[{peer, transfer_id}] = job;
     if (!notify_peer && observe_)
       observe_(peer, {{"op", "plan"}, {"transfer_id", transfer_id},
                       {"file_count", job->file_count}, {"total_bytes", job->total_bytes}});
     job->drop_error = std::move(drop_error);
     UploadNext(peer, job);
   } catch (const std::exception& error) {
+    if (!transfer_id.empty() && BatchCancelled(peer, transfer_id)) {
+      Report(peer, {{"ok", false}, {"error", "cancelled"}, {"status", "cancelled"}},
+             notify_peer, transfer_id);
+      ClearBatchCancellation(peer, transfer_id);
+      return;
+    }
     if (!notify_peer) Report(peer, Failure(error.what()), false, transfer_id);
     throw;
   }
@@ -741,8 +811,24 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
 
 void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<UploadJob>& job) {
   if (!Current(peer, active_generation_)) return;
+  if (!job->transfer_id.empty() && (job->cancelled || BatchCancelled(peer, job->transfer_id))) {
+    job->cancelled = true;
+    for (size_t index = 0; index < job->next; ++index) {
+      const auto id = job->files[index].id;
+      if (id && cancel_) cancel_(peer, id);
+    }
+    Report(peer, {{"ok", false}, {"error", "cancelled"}, {"status", "cancelled"}},
+           job->notify_peer, job->transfer_id);
+    upload_jobs_.erase({peer, job->transfer_id});
+    ClearBatchCancellation(peer, job->transfer_id);
+    return;
+  }
   if (job->next == job->files.size()) {
     Report(peer, {{"ok", true}, {"message", "queued"}}, job->notify_peer, job->transfer_id);
+    if (!job->transfer_id.empty()) {
+      upload_jobs_.erase({peer, job->transfer_id});
+      ClearBatchCancellation(peer, job->transfer_id);
+    }
     return;
   }
   const auto start = job->next;
@@ -766,9 +852,19 @@ void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<Uplo
                  {"transfer_id", job->transfer_id}, {"file_count", job->file_count},
                  {"total_bytes", job->total_bytes}},
       [this, peer, job, start, end](const Json& reply) {
+        if (!job->transfer_id.empty() && (job->cancelled || BatchCancelled(peer, job->transfer_id))) {
+          job->cancelled = true;
+          UploadNext(peer, job);
+          return;
+        }
         if (!reply.value("ok", false)) {
           if (job->drop_error) job->drop_error();
-          Report(peer, reply, job->notify_peer, job->transfer_id); return;
+          Report(peer, reply, job->notify_peer, job->transfer_id);
+          if (!job->transfer_id.empty()) {
+            upload_jobs_.erase({peer, job->transfer_id});
+            ClearBatchCancellation(peer, job->transfer_id);
+          }
+          return;
         }
         for (auto index = start; index < end; ++index) {
           if (!Current(peer, active_generation_)) return;
@@ -791,6 +887,34 @@ void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<Uplo
         }
         UploadNext(peer, job);
       });
+}
+
+bool FileBrowser::BatchCancelled(const std::string& peer, const std::string& transfer_id) {
+  if (transfer_id.empty()) return false;
+  std::lock_guard lock(mutex_);
+  return cancelled_batches_.count({peer, transfer_id}) != 0;
+}
+
+bool FileBrowser::CancelUploadJob(const std::string& peer, const std::string& transfer_id) {
+  const auto key = std::make_pair(peer, transfer_id);
+  const auto found = upload_jobs_.find(key);
+  if (found == upload_jobs_.end()) return false;
+  const auto job = found->second.lock();
+  if (!job) {
+    upload_jobs_.erase(found);
+    return false;
+  }
+  job->cancelled = true;
+  for (size_t index = 0; index < job->next; ++index) {
+    const auto id = job->files[index].id;
+    if (id && cancel_) cancel_(peer, id);
+  }
+  return true;
+}
+
+void FileBrowser::ClearBatchCancellation(const std::string& peer, const std::string& transfer_id) {
+  std::lock_guard lock(mutex_);
+  cancelled_batches_.erase({peer, transfer_id});
 }
 
 }  // namespace crossdesk

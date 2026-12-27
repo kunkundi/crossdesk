@@ -25,6 +25,7 @@ class FileReceiver {
   void Poll() { session_.Pump(); }
   void Cancel() { session_.Cancel(); }
   void CancelReceive(uint32_t id) { session_.CancelReceive(id); }
+  void FailDownload(const std::string& transfer, uint32_t id) { session_.FailDownload(transfer, id); }
   bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
     return session_.ReserveDirectory(id, directory, name);
   }
