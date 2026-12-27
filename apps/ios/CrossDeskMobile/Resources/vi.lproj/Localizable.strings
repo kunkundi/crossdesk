@@ -60,7 +60,7 @@
 "刷新公告" = "Làm mới thông báo";
 "剪贴板" = "Bảng nhớ tạm";
 "双向自动同步文本剪贴板" = "Tự đồng bộ hai chiều văn bản trong bảng nhớ tạm";
-"仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Chỉ áp dụng cho phiên này. Khi quay lại ứng dụng, văn bản mới sao chép sẽ được gửi đến máy tính từ xa. Văn bản sao chép trên máy tính từ xa sẽ ghi đè nội dung bảng nhớ tạm trên máy này.";
+"默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。" = "Mặc định bật. Khi quay lại ứng dụng, văn bản mới sao chép sẽ được gửi đến máy tính từ xa. Văn bản sao chép trên máy tính từ xa sẽ ghi đè nội dung bảng nhớ tạm trên máy này.";
 "无法访问剪贴板，请重试。" = "Không thể truy cập bảng nhớ tạm. Vui lòng thử lại.";
 "剪贴板中没有文本" = "Bảng nhớ tạm không có văn bản";
 "剪贴板文本超过 128 KiB" = "Văn bản trong bảng nhớ tạm vượt quá 128 KiB";

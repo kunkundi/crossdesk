@@ -18,6 +18,7 @@
 #include <mobile_file_transfer_session.h>
 #include <mobile_file_browser.h>
 #include <mobile_video_timing.h>
+#include <web_clipboard_protocol.h>
 #include <display_stream_id.h>
 #include <first_frame_retry.h>
 #include <display_resolution_preferences.h>
@@ -250,7 +251,7 @@ class MobileSession {
       if (!controller || (!s->connected_ && !s->connecting_)) return;
       if (name == kFileStream && s->files_) s->files_->Receive(bytes.data(), bytes.size());
       else if (name == kFileFeedbackStream && s->files_) s->files_->Ack(bytes.data(), bytes.size());
-      else if (name == kClipboardStream && bytes.size() <= kMaxClipboardBytes)
+      else if (name == kClipboardStream && !s->view_only_ && web_clipboard::ValidText(bytes, kMaxClipboardBytes))
         s->Event({{"type", "clipboard"}, {"text", bytes}}, true);
       else if (name == kMouseStream || name == kCursorImageStream) {
         if (bytes.size() > kMaxCursorImageBase64 + 1024) return;
@@ -450,7 +451,7 @@ class MobileSession {
       if ((!direct && (remote_.size()!=9 || !std::all_of(remote_.begin(),remote_.end(),::isdigit))) ||
           password.size()>128 || password.find('@')!=std::string::npos)
         throw std::runtime_error("Invalid remote credentials");
-      muted_=false; suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
+      muted_=v.value("muted", false); suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
       auto p=Parameters(true);
       if (!direct && v.value("forceRelay", false)) p.turn_mode = MiniRtcTurnForceUdpTcp;
@@ -512,8 +513,8 @@ class MobileSession {
       if (v.at("session").get<uint64_t>() != session_ || v.at("connection").get<uint64_t>() != connection_) return;
       const auto& text = v.at("text").get_ref<const std::string&>();
       const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
-      const bool ok = connected_ && controller_ && !id.empty() && !text.empty() &&
-          text.size() <= kMaxClipboardBytes && text.find('\0') == std::string::npos &&
+      const bool ok = connected_ && !view_only_ && !suspended_ && controller_ && !id.empty() &&
+          web_clipboard::ValidText(text, kMaxClipboardBytes) &&
           MiniRtcSendReliableDataFrameToPeer(controller_, text.data(), text.size(), kClipboardStream,
                                              id.data(), id.size()) == 0;
       Event({{"type", "clipboardSent"}, {"ok", ok}}, true);

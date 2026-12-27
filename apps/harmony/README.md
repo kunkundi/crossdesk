@@ -130,6 +130,12 @@ HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-
 
 签名材料与本机配置放在仓库外或已忽略的 `.native` 中；PC 使用显式 `--signing-config`，不会继承移动工程的签名。MiniRTC 是独立 Git 子模块，交付时需要保留其中的鸿蒙适配改动。
 
+### 移动端剪贴板权限
+
+手机和平板默认双向同步文本。自动发送本机文本需要 `ohos.permission.READ_PASTEBOARD`，该权限属于[受限开放权限](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/restricted-permissions/)。签名前请为移动端应用[申请 ACL 权限](https://developer.huawei.com/consumer/cn/doc/app/agc-help-apply-acl-0000002394212138/)，获批后使用包含该权限的 Profile。生成未签名 HAP 不代表应用已获得权限。
+
+在前台控制会话中，CrossDesk 检测到新复制的文本后才按需[请求系统读取授权](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/get-pastedata-permission-guidelines/)。用户拒绝后，仍可用系统粘贴按钮手动发送。关闭「双向自动同步文本剪贴板」可同时停用本机自动发送和远端自动写入。
+
 ## 代码与验证
 
 - `desktop-port/`：PC 平台服务、窗口、输入法、Slint 适配及 runtime 补丁；业务逻辑和 UI 直接编译 `apps/desktop`。

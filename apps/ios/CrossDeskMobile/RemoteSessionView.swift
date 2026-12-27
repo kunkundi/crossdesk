@@ -696,7 +696,8 @@ struct RemoteSessionView: View {
             let placement = session.preferences.statusOrbPlacement
             let dockedLeading = placement?.dockedLeading ?? false
             let restingOrbCenter = constrainedOrbCenter(
-                CGPoint(x: dockedLeading ? radius : containerSize.width - radius, y: placement?.y ?? 44),
+                CGPoint(x: dockedLeading ? radius : containerSize.width - radius,
+                        y: placement?.centerY(in: containerSize.height) ?? 44),
                 in: containerSize
             )
             let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
@@ -866,7 +867,7 @@ struct RemoteSessionView: View {
                 statusMenuVisible = false
                 let end = constrainedOrbCenter(center, in: size, translation: value.translation)
                 session.editSessionPreferences {
-                    $0.statusOrbPlacement = .init(dockedLeading: end.x < size.width / 2, y: end.y)
+                    $0.statusOrbPlacement = .init(dockedLeading: end.x < size.width / 2, y: end.y, height: size.height)
                 }
             }
     }
@@ -1042,7 +1043,7 @@ struct RemoteSessionView: View {
         // Global touch coordinates are physical, while SwiftUI mirrors placement in RTL.
         let dx = layoutDirection == .rightToLeft ? -translation.width : translation.width
         let horizontalMargin = min(Self.orbDiameter / 2, size.width / 2)
-        let verticalMargin = min(39, size.height / 2)
+        let verticalMargin = min(MobileSessionPreferences.OrbPlacement.margin, size.height / 2)
         return CGPoint(
             x: min(max(point.x + dx, horizontalMargin), size.width - horizontalMargin),
             y: min(max(point.y + translation.height, verticalMargin), size.height - verticalMargin)
@@ -1947,7 +1948,7 @@ private struct FloatingSessionMenu: View {
                 Toggle(NSLocalizedString("双向自动同步文本剪贴板", comment: ""),
                        isOn: Binding(get: { session.clipboardSyncEnabled }, set: session.setClipboardSync))
                     .font(.subheadline)
-                Text(NSLocalizedString("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
+                Text(NSLocalizedString("默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
                     .font(.caption).foregroundStyle(MobileTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 TextField(NSLocalizedString("要发送到远端的文本", comment: ""), text: $clipboardDraft, axis: .vertical)
@@ -2072,8 +2073,8 @@ private struct FloatingSessionMenu: View {
                         session.editSessionPreferences { $0.autoRotate.toggle() }
                     }
                     FloatingControlButton(
-                        title: session.audioEnabled ? NSLocalizedString("声音", comment: "") : NSLocalizedString("静音", comment: ""),
-                        symbol: session.audioEnabled ? "speaker.wave.2" : "speaker.slash",
+                        title: session.preferences.audioEnabled ? NSLocalizedString("声音", comment: "") : NSLocalizedString("静音", comment: ""),
+                        symbol: session.preferences.audioEnabled ? "speaker.wave.2" : "speaker.slash",
                         action: session.toggleAudio
                     )
                     if !session.viewOnly && session.supportsMicrophone {

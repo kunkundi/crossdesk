@@ -538,6 +538,8 @@ Check that every controller you intend to use supports pairing before enabling t
 
 The native iOS, Android and HarmonyOS controllers offer these input modes in the floating session menu.
 
+Drag the floating button and release it to dock it on the nearer side. CrossDesk remembers the side, the relative height and your mute setting for the next connection.
+
 In **View only**, you can follow the pointer on the selected display when the remote computer reports its position. The pointer stays aligned with the desktop as you zoom or pan. Turn off **View only** to click on the remote computer.
 
 | To do this | Choose this mode |
@@ -586,16 +588,18 @@ On Android, iOS, iPadOS, and HarmonyOS, open **Key mapping** in the floating men
 
 On the computer, enable **Settings → General → Privacy → Clipboard sync**. Each transfer supports up to 128 KiB of UTF-8 text.
 
-On iOS, iPadOS or Android, open **Clipboard** in the floating menu and turn on **Auto-sync clipboard text both ways**. This option is off by default and applies only to the current session, starting with the next copy.
+On iOS, iPadOS, Android and HarmonyOS phones and tablets, **Auto-sync clipboard text both ways** is on by default. Sync starts with the first copy after you connect. Turn it off in **Settings → Clipboard** before connecting or in **Clipboard** in the floating menu during a session. CrossDesk remembers your choice.
 
-- To paste **on Windows**, copy text in another app on your phone or tablet. Return to CrossDesk, focus the destination in Windows and press `Ctrl+V` or right-click and choose **Paste**. Allow pasting if iOS or iPadOS asks.
+- To paste **on Windows**, copy text in another app on your phone or tablet. Return to CrossDesk, focus the destination in Windows and press `Ctrl+V` or right-click and choose **Paste**. Allow pasting on iOS or iPadOS, or clipboard read access on HarmonyOS, if prompted.
 - To paste **on your phone or tablet**, copy text in Windows while CrossDesk is in the foreground. Switch to a local app, touch and hold the text field and choose **Paste**.
 
-Sync replaces the clipboard on the other device. Turn it off before copying sensitive information such as passwords. CrossDesk pauses automatic access to the local clipboard in the background and in picture-in-picture. It checks for new local text when you return. Switching to **View only** or disconnecting turns sync off.
+Sync replaces the clipboard on the other device. Turn it off before copying sensitive information such as passwords. CrossDesk pauses automatic access to the local clipboard in the background and in picture-in-picture. It checks for new local text when you return. **View only** stops sync. When you resume control, your saved setting applies starting with the next copy.
 
-**Manual transfer** is also available on HarmonyOS phones and tablets. Open **Clipboard** in the floating menu, type text or tap **Paste from this device**, then tap **Send text**. Focus the destination and tap **Paste to remote**. Tap **Copy to this device** to put received text on your local clipboard.
+On HarmonyOS phones and tablets without clipboard read access, send local text manually. Incoming text can still replace your clipboard while sync is on.
 
-On iOS, Android and HarmonyOS phones and tablets, open **Settings → Session settings**, select a recent device, and turn on **Use device-specific settings** to start it with a copy of your global defaults. Changes to input and video settings then apply to that device. Turning the switch off clears its custom settings and restores the global defaults. In-session changes to video quality, frame rate and adaptation preference are saved after the host confirms them.
+For **manual transfer**, open **Clipboard** in the floating menu, type text or tap **Paste from this device**, then tap **Send text**. Focus the destination and tap **Paste to remote**. Tap **Copy to this device** to put received text on your local clipboard.
+
+On iOS, Android and HarmonyOS phones and tablets, open **Settings → Session settings**, select a recent device, and turn on **Use device-specific settings** to start it with a copy of your global defaults. Changes to mute, floating button position, clipboard sync, input and video settings then apply to that device. Turning off device-specific settings clears that device’s custom settings and restores the global defaults. In-session changes to video quality, frame rate and adaptation preference are saved after the host confirms them.
 
 **Settings → Enter Picture in Picture when switching apps** is on by default for all remote devices. Turn it off to hide the remote screen when you leave CrossDesk.
 

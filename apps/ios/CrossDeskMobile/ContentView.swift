@@ -1470,6 +1470,14 @@ private struct ServerSettingsView: View {
         Section(NSLocalizedString("键盘", comment: "")) {
             Toggle(NSLocalizedString("点击输入框自动弹出键盘", comment: ""), isOn: profile.autoKeyboard)
         }
+        Section {
+            Toggle(NSLocalizedString("双向自动同步文本剪贴板", comment: ""), isOn: profile.clipboardSync)
+        } header: {
+            Text(NSLocalizedString("剪贴板", comment: ""))
+        } footer: {
+            Text(NSLocalizedString("默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
+        }
+        .listRowBackground(MobileTheme.surface)
         Section(NSLocalizedString("鼠标控制", comment: "")) {
             Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
             Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)

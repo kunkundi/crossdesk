@@ -29,7 +29,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         void retryVideoSettings();
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         default void displayScale(int percent) { }
-        default void resumeDisplayFollow() { }
+        default void viewOnlyChanged(boolean viewOnly) { }
         void sendFile(); void saveFile(File file); void secureAttention();
         default void releasePhysicalKeys() { }
         default boolean preImeKey(KeyEvent event) { return false; }
@@ -98,9 +98,11 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private boolean endpointsExpanded;
     private View encryptionLock,encryptionOpen;
     private boolean muted,relative=true;
+    private static final String ORB_LEFT = "orbDockedLeft";
+    private static final String ORB_FRACTION = "orbVerticalFraction";
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
     private final Rect desktopBounds = new Rect();
-    private float orbDragX, orbY;
+    private float orbDragX, orbDragY, orbFraction = -1;
     private final Runnable hideIdleOrb = () -> setOrbIdle(true);
 
     // Android dispatches mouse button events separately from the DOWN/UP handled by local controls.
@@ -165,7 +167,6 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         orbFace.addView(brand, new LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
         drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
         orb.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
-        orbY = ui.dp(17);
         orb.setOnHoverListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
                     event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
@@ -237,12 +238,21 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     }
     private SharedPreferences inputDefaults;
 
+    static void copyOrbPlacement(SharedPreferences defaults, SharedPreferences.Editor edit) {
+        if (defaults.contains(ORB_FRACTION)) {
+            edit.putBoolean(ORB_LEFT, defaults.getBoolean(ORB_LEFT, false))
+                    .putFloat(ORB_FRACTION, defaults.getFloat(ORB_FRACTION, -1));
+        }
+    }
+
     void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
         gameSession = session;
         gameVideo = video;
         renderResizeNotice();
         video.desktopControls = this;
         inputDefaults = defaults;
+        orbDockedLeft = defaults.getBoolean(ORB_LEFT, false);
+        orbFraction = defaults.getFloat(ORB_FRACTION, -1);
         updateAutoKeyboard();
         gameMouseVisible = defaults.getBoolean(VirtualMousePreference.GAME_KEY, false);
         if (!session.isViewOnly() && defaults.getBoolean("gameMode", false)) setGameActive(true);
@@ -288,7 +298,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         cancelMouseInput();
         gameSession.setViewOnly(enable);
         renderResizeNotice();
-        if(!enable)actions.resumeDisplayFollow();
+        actions.viewOnlyChanged(enable);
         if (!enable) hideViewOnlyNotice();
         gameVideo.updateGestureExclusion();
         setGameActive(!enable && inputDefaults.getBoolean("gameMode", false));
@@ -957,11 +967,16 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
     private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private int orbTravel() {
+        return Math.max(0, getHeight() - orb.getMeasuredHeight() - 2 * ui.dp(8));
+    }
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
-        int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
+        int margin = ui.dp(8), travel = orbTravel();
+        float restingY = orbFraction < 0 ? ui.dp(17) : margin + orbFraction * travel;
+        int top = Math.round(bound(orbDragging ? orbDragY : restingY, margin, margin + travel));
         if (gameVideo != null && gameVideo.desktopMouseCaptured()) {
             // The cursor cannot enter letterbox margins. Keep the orb reachable
             // without covering the remote title bar or taskbar.
@@ -990,9 +1005,15 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             setOrbIdle(false);
         }
     }
-    private void finishOrbTouch() {
+    private void finishOrbTouch(boolean released) {
         if (orbDragging) {
-            orbDockedLeft = orb.getLeft() + orb.getWidth() / 2f < getWidth() / 2f;
+            // A resize or a cancelled gesture must not overwrite a deliberate placement.
+            int travel = orbTravel();
+            if (released && travel > 0) {
+                orbDockedLeft = orb.getLeft() + orb.getWidth() / 2f < getWidth() / 2f;
+                orbFraction = bound((orbDragY - ui.dp(8)) / travel, 0, 1);
+                inputDefaults.edit().putBoolean(ORB_LEFT, orbDockedLeft).putFloat(ORB_FRACTION, orbFraction).apply();
+            }
             orbDragging = false;
             layoutOrb();
             positionPrivacyNotice();
@@ -1048,7 +1069,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
                     if (!orbPressed || (!moved && distance < orbDragThreshold)) return;
                     orbDragging = true;
                     orbDragX = originX + dx;
-                    orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
+                    orbDragY = originY + dy;
                     if (menu != null) closeMenu();
                     layoutOrb();
                 } else {
@@ -1082,12 +1103,12 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
                         if (event.getPointerId(event.getActionIndex()) == pointer) {
                             updateDrag(event, event.getActionIndex());
                             if (!moved && tap != null && (target != orb || orbPressed)) v.performClick();
-                            if (target == orb) finishOrbTouch();
+                            if (target == orb) finishOrbTouch(true);
                             pointer = -1;
                         }
                         break;
                     case MotionEvent.ACTION_CANCEL:
-                        if (target == orb) finishOrbTouch();
+                        if (target == orb) finishOrbTouch(false);
                         pointer = -1;
                         break;
                 }
@@ -1130,7 +1151,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) { setOrbHover(false); finishOrbTouch(); }
+        if (!focused) { setOrbHover(false); finishOrbTouch(false); }
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}

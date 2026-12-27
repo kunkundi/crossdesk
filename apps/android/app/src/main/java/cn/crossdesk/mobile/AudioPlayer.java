@@ -16,12 +16,15 @@ final class AudioPlayer implements AutoCloseable {
     private static final int MAX_QUEUED_BYTES = SAMPLE_RATE * BYTES_PER_FRAME / 5;
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private int queuedBytes;
-    private boolean enabled = true;
+    private boolean enabled;
     private volatile boolean closed;
     private volatile long generation;
     private final Thread thread = new Thread(this::play, "CrossDesk audio");
 
-    AudioPlayer() { thread.start(); }
+    AudioPlayer(boolean enabled) {
+        this.enabled = enabled;
+        thread.start();
+    }
 
     synchronized void offer(byte[] pcm) {
         if (!enabled || closed || pcm == null || pcm.length == 0 ||

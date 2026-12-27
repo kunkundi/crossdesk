@@ -372,6 +372,14 @@ final class NativeSession implements AutoCloseable {
         }, delaySeconds, TimeUnit.SECONDS);
     }
     private volatile AudioPlayer audio;
+    private volatile boolean muted;
+
+    boolean isMuted() { return muted; }
+
+    void setMuted(boolean value) {
+        muted = value;
+        if (connected) control(2, value ? 0 : 1);
+    }
     private final SessionDocuments documents;
     private boolean supportsFileBrowser;
     String remoteDirectory = "";
@@ -572,8 +580,8 @@ final class NativeSession implements AutoCloseable {
                         connected = true; main.removeCallbacks(timeout);
                         nReady(handle,BuildConfig.VERSION_NAME,viewOnly ? null : fixedDisplayResolutions);
                         scheduleFirstFrameRetry(1);
-                        audio = new AudioPlayer();
-                        nControl(handle, 2, 1, false);
+                        audio = new AudioPlayer(!muted);
+                        nControl(handle, 2, audio.isEnabled() ? 1 : 0, false);
                         pumpFiles();
                         ui(() -> { listener.connected(); if (!closed) statisticsTick.run(); });
                     } else if (status == 0 || status == 2) ui(() -> listener.status(L10n.tr("正在建立安全连接…")));

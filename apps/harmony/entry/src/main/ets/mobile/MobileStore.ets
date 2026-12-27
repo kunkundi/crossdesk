@@ -9,6 +9,10 @@ import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
+  muted?: boolean;
+  clipboardSync?: boolean;
+  orbDockedLeft?: boolean;
+  orbVerticalFraction?: number;
   autoKeyboard?: boolean;
   swapMacCtrlCmd?: boolean;
   relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; mouseBarFollowsPointer?: boolean;
@@ -52,6 +56,10 @@ export class MobileStore {
   setMouseBarMode(pinned: boolean, follows: boolean): void {
     this.data.putSync('fixedMousePointer', pinned);
     this.put('mouseBarFollowsPointer', follows);
+  }
+  setOrbPlacement(left: boolean, fraction: number): void {
+    this.data.putSync('orbDockedLeft', left);
+    this.put('orbVerticalFraction', fraction);
   }
   number(key: string, fallback: number): number { const value = this.data.getSync(key, fallback); return typeof value === 'number' ? value : fallback; }
   put(key: string, value: string | number | boolean): void { this.data.putSync(key, value); this.data.flushSync(); }

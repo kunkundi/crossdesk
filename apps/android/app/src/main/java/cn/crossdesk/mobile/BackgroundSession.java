@@ -20,7 +20,7 @@ final class BackgroundSession implements NativeSession.Listener {
     RemoteVideoSettings videoSettings;
     RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     int signalState, selectedDisplay, width, height;
-    boolean muted, remoteServiceAvailable, background, ended;
+    boolean remoteServiceAvailable, background, ended;
 
     BackgroundSession(Context context, NativeSession session, String host, int port, String remote) {
         this.context = context.getApplicationContext();
@@ -34,7 +34,7 @@ final class BackgroundSession implements NativeSession.Listener {
         // With no visible window, release rendering buffers and stop remote
         // audio. The RTC/control connection and file transfers remain alive.
         if (value) session.surface(null);
-        session.control(2, value || muted ? 0 : 1);
+        session.control(2, value || session.isMuted() ? 0 : 1);
         RemoteSessionService.refresh(this);
     }
     void finish(String reason) {

@@ -33,7 +33,7 @@ final class ClipboardSync {
         }
         if (!focused) return;
         try {
-            // Never read or send the text that predates user consent.
+            // Start with the next copy, even when sync is enabled automatically.
             ClipDescription current = board.getPrimaryClipDescription();
             timestamp = current == null ? 0 : current.getTimestamp();
             board.addPrimaryClipChangedListener(listener);
@@ -43,10 +43,13 @@ final class ClipboardSync {
         }
     }
 
-    void setFocused(boolean value) {
+    void setFocused(boolean value, boolean autoSync) {
         if (focused == value) return;
         focused = value;
-        if (!enabled) return;
+        if (!enabled) {
+            if (focused && autoSync) setEnabled(true);
+            return;
+        }
         if (!focused) {
             board.removePrimaryClipChangedListener(listener);
             return;

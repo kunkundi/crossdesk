@@ -134,7 +134,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String host, connectedRemote="", hostPlatform="", remoteClipboard="", pendingPassword="", page="home";
     private int port,selectedDisplay;
     private JSONArray displays=new JSONArray();
-    private boolean muted,ready,rememberPassword;
+    private static final String MUTED = "remoteAudioMuted";
+    private static final String CLIPBOARD_SYNC = "clipboardSync";
+    private boolean ready,rememberPassword;
     private boolean remoteServiceAvailable;
     private NativeSession documentSession;
     private java.io.File documentToSave;
@@ -939,12 +941,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         resetVideoSettings();
         previewCapture=previews.begin(serverKey(),id);previewCopying=false;previewAttempts=0;
         wakeOffer=null;
-        connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;muted=false;selectedDisplay=0;hostPlatform="";keyboardProfile="";mappedKeys.clear();mappedShortcuts.clear();remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
+        connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;selectedDisplay=0;hostPlatform="";keyboardProfile="";mappedKeys.clear();mappedShortcuts.clear();remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
         if (!id.contains(":")) {
             ensureSignaling();
             if(signaling==null){pendingPassword="";toast(L10n.tr("请先完成联网授权"));return;}
         }
         session=new NativeSession(this,host,port,id,secret,this);
+        session.setMuted(sessionDefaults.getBoolean(MUTED, false));
         session.loadDisplayResolutions(displayResolutions);
         session.setViewOnly(viewOnly);
         session.windowsUnlockEnabled = rememberPassword;
@@ -994,7 +997,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
             public void chord(int code,int[] modifiers){sendKeyChord(code,modifiers);}public void shortcut(int code){MainActivity.this.shortcut(code);}public void text(String value){sendText(value);}
-            public void mute(){muted=!muted;if(session!=null)session.control(2,muted?0:1);controls.setMuted(muted);}
+            public void mute() {
+                if (session == null) return;
+                session.setMuted(!session.isMuted());
+                sessionDefaults.edit().putBoolean(MUTED, session.isMuted()).apply();
+                controls.setMuted(session.isMuted());
+            }
             public void mouse(){boolean relative=!sessionDefaults.getBoolean("relativeMouse",true);sessionDefaults.edit().putBoolean("relativeMouse",relative).apply();video.setRelative(relative);controls.setRelative(relative);}
             public void virtualMouse(){controls.setVirtualMouseVisible(virtualMousePreference.toggle());}
             public boolean autoRotate() { return RemoteOrientation.enabled(sessionDefaults, preferences); }
@@ -1008,7 +1016,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         || !session.privacyScreen.isUserDesktop() || session.privacyScreen.unlockNotice) return;
                 sendDisplayResolution(displayResolutions.beginScale(selectedDisplay, percent, false));
             }
-            public void resumeDisplayFollow(){scheduleDisplayFollow();}
+            public void viewOnlyChanged(boolean viewOnly) {
+                updateClipboardFocus();
+                if (!viewOnly) scheduleDisplayFollow();
+            }
             public void videoSettings(int field, int value) {
                 if (field < 0 || field > 2) return;
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
@@ -1022,7 +1033,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void retryVideoSettings() {
                 if (videoSettings.failed) updateVideoSettings(videoSettings.lastRequested, videoSettings.lastSaveFields);
             }
-        });controls.setHostPlatform(hostPlatform);controls.setRelative(sessionDefaults.getBoolean("relativeMouse",true));controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);root.addView(controls,new LinearLayout.LayoutParams(-1,-1));getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });controls.setHostPlatform(hostPlatform);controls.setRelative(sessionDefaults.getBoolean("relativeMouse",true));controls.setMuted(session.isMuted());controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);root.addView(controls,new LinearLayout.LayoutParams(-1,-1));getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls.setVirtualMouseVisible(virtualMousePreference.visible());
         controls.attachGamePad(session,video,sessionDefaults);
         video.videoBottomChanged = controls::videoBottomChanged;
@@ -1038,6 +1049,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             scheduleDisplayFollow();
         });
         pictureInPicture.connected();updatePictureInPicture();
+        updateClipboardFocus();
         syncKeyboardCapture();
     }
     private void confirmDisconnect() {
@@ -1159,10 +1171,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (enabled) {
                 edit.putBoolean("enabled", true);
                 RemoteOrientation.copyDefaults(preferences, edit);
+                SessionControls.copyOrbPlacement(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
                         SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.AUTO_KEYBOARD,
-                        "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        "gameMode", "nativeTouch", FIXED_PICTURE, MUTED, CLIPBOARD_SYNC}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
                 for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
@@ -1217,6 +1230,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout keyboard = section(content, L10n.tr("键盘"), MobileUi.SETTINGS_CARD_RADIUS);
         keyboard.setPadding(dp(12), dp(12), dp(12), dp(12));
         addModeSwitch(keyboard, L10n.tr("点击输入框自动弹出键盘"), defaults, SessionControls.AUTO_KEYBOARD, false);
+        LinearLayout clipboard = section(content, L10n.tr("剪贴板"), MobileUi.SETTINGS_CARD_RADIUS);
+        clipboard.setPadding(dp(12), dp(12), dp(12), dp(12));
+        Switch sync = clipboardSwitch(clipboard, defaults.getBoolean(CLIPBOARD_SYNC, true));
+        sync.setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(CLIPBOARD_SYNC, checked).apply());
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1676,7 +1693,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 clipboardDialog.isShowing() && clipboardDialog.getWindow().getDecorView().hasWindowFocus());
         session.clipboardSync.setFocused(focused && foreground && resumed && ready && hasNetworkConsent() &&
                 "session".equals(page) && !pictureInPictureUi && !isInPictureInPictureMode() &&
-                !session.isClosed() && !session.isViewOnly());
+                !session.isClosed() && !session.isViewOnly(), sessionDefaults.getBoolean(CLIPBOARD_SYNC, true));
+    }
+
+    private Switch clipboardSwitch(LinearLayout panel, boolean enabled) {
+        Switch sync = new Switch(this);
+        sync.setText(L10n.tr("双向自动同步文本剪贴板"));
+        sync.setTextColor(ui.ink);
+        sync.setSingleLine(false);
+        sync.setMinHeight(dp(48));
+        sync.setSwitchPadding(dp(8));
+        sync.setChecked(enabled);
+        panel.addView(sync);
+        TextView hint = text(L10n.tr("默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。"), 12, false);
+        hint.setTextColor(ui.secondary);
+        panel.addView(hint);
+        return sync;
     }
 
     private void clipboard() {
@@ -1685,24 +1717,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         java.util.function.BooleanSupplier active = () -> ready && session == target && !target.isClosed() && !target.isViewOnly();
         LinearLayout panel = column();
         panel.setPadding(dp(16), dp(8), dp(16), 0);
-        Switch sync = new Switch(this);
-        sync.setText(L10n.tr("双向自动同步文本剪贴板"));
-        sync.setTextColor(ui.ink);
-        sync.setSingleLine(false);
-        sync.setMinHeight(dp(48));
-        sync.setSwitchPadding(dp(8));
-        sync.setChecked(target.clipboardSync.enabled());
+        Switch sync = clipboardSwitch(panel, target.clipboardSync.enabled());
         sync.setOnCheckedChangeListener((button, checked) -> {
             if (!active.getAsBoolean()) return;
             if (checked) updateClipboardFocus();
             target.clipboardSync.setEnabled(checked);
+            if (checked == target.clipboardSync.enabled())
+                sessionDefaults.edit().putBoolean(CLIPBOARD_SYNC, checked).apply();
             button.setChecked(target.clipboardSync.enabled());
             if (controls != null) controls.refreshSessionControls();
         });
-        panel.addView(sync);
-        TextView hint = text(L10n.tr("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。"), 12, false);
-        hint.setTextColor(ui.secondary);
-        panel.addView(hint);
         ui.gap(panel, 8);
         EditText input = field(L10n.tr("要发送到远端的文本"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -2299,7 +2323,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void captureBackgroundSession(){
         BackgroundSession retained=backgroundSession;if(retained==null)return;
         retained.identity=localIdentity;retained.signalState=signalState;retained.platform=hostPlatform;retained.displays=displays;
-        retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
+        retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
         retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;
         retained.width=videoWidth;retained.height=videoHeight;
     }
@@ -2339,13 +2363,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         connectedRemote=retained.remote;
         sessionDefaults = defaultsForDevice(connectedRemote);
-        hostPlatform=retained.platform;loadKeyboardMapping();displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
+        hostPlatform=retained.platform;loadKeyboardMapping();displays=retained.displays;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
-        if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);}
+        if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(session.isMuted());controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);}
         filesChanged("");
         retained.setBackground(false);signaling(signalState,localIdentity);
         return true;

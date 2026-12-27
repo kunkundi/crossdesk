@@ -24,6 +24,7 @@ const middleHoldMs: number = 350;
 // The arrow paints 21.5 of the SVG viewBox's 48 units.
 const cursorGlyphSize: number = 15 * 48 / 21.5;
 const orbSize: number = 54;
+const orbMargin: number = 8;
 const orbDragThreshold: number = 10;
 const deleteTrackingSlop: number = 8;
 const editGameControlsId: number = 14;
@@ -49,9 +50,7 @@ export struct MobileRemoteView {
   @State private cursorPixelSize: number = 1;
   @State private cursorX: number = 0;
   @State private cursorY: number = 0;
-  @State private orbDockedLeft: boolean = false;
-  @State private orbDragX: number | undefined = undefined;
-  @State private orbY: number = 17;
+  @State private orbDrag: TouchPoint | undefined = undefined;
   @State private orbIdle: boolean = false;
   @State @Watch('updateOrbIdleTimer') private menu: string = '';
   @State private menuHeight: number = 390;
@@ -484,7 +483,16 @@ export struct MobileRemoteView {
       this.mouse.physicalButton(button, event.action === MouseAction.Press);
   }
   private orbX(): number {
-    return this.orbDragX ?? (this.orbDockedLeft ? 0 : Math.max(0, this.viewWidth - orbSize));
+    const right = Math.max(0, this.viewWidth - orbSize);
+    return this.orbDrag ? clamp(this.orbDrag.x, 0, right) : (this.state.orbDockedLeft ? 0 : right);
+  }
+  private orbTravel(): number {
+    return Math.max(0, this.viewHeight - orbSize - 2 * orbMargin);
+  }
+  private orbY(): number {
+    const travel = this.orbTravel(), fraction = this.state.orbVerticalFraction;
+    const top = fraction < 0 ? 17 : orbMargin + fraction * travel;
+    return clamp(this.orbDrag?.y ?? top, orbMargin, orbMargin + travel);
   }
   private setOrbIdle(idle: boolean): void {
     if (this.orbIdle !== idle) {
@@ -500,11 +508,12 @@ export struct MobileRemoteView {
       this.setOrbIdle(false);
     }
   }
-  private finishOrbTouch(): void {
-    if (this.orbDragX !== undefined) {
-      this.orbDockedLeft = this.orbDragX + orbSize / 2 < this.viewWidth / 2;
-      this.orbDragX = undefined;
+  private finishOrbTouch(released: boolean = false): void {
+    if (released && this.orbDrag && this.orbTravel() > 0) {
+      this.controller?.setOrbPlacement(this.orbX() + orbSize / 2 < this.viewWidth / 2,
+        (this.orbY() - orbMargin) / this.orbTravel());
     }
+    this.orbDrag = undefined;
     this.orbPointer = -1;
     this.updateOrbIdleTimer();
   }
@@ -516,20 +525,19 @@ export struct MobileRemoteView {
     if (event.type === TouchType.Down && this.orbPointer < 0) {
       this.release(); this.orbPointer = p.id; this.updateOrbIdleTimer();
       this.orbStartX = p.screenX; this.orbStartY = p.screenY;
-      this.originX = this.orbX(); this.originY = this.orbY;
+      this.originX = this.orbX(); this.originY = this.orbY();
       return;
     }
     if (p.id !== this.orbPointer) return;
     if (event.type !== TouchType.Move && event.type !== TouchType.Up) return;
     const dx = p.screenX - this.orbStartX, dy = p.screenY - this.orbStartY;
-    if (this.orbDragX !== undefined || Math.hypot(dx, dy) >= orbDragThreshold) {
+    if (this.orbDrag || Math.hypot(dx, dy) >= orbDragThreshold) {
       this.menu = '';
-      this.orbDragX = clamp(this.originX + dx, 0, this.viewWidth - orbSize);
-      this.orbY = clamp(this.originY + dy, 8, this.viewHeight - orbSize - 8);
+      this.orbDrag = { x: this.originX + dx, y: this.originY + dy };
     }
     if (event.type === TouchType.Up) {
-      if (this.orbDragX === undefined) this.menu = this.menu ? '' : 'controls';
-      this.finishOrbTouch();
+      if (!this.orbDrag) this.menu = this.menu ? '' : 'controls';
+      this.finishOrbTouch(true);
     }
   }
   private cancelMiddleHold(): void {
@@ -653,14 +661,15 @@ export struct MobileRemoteView {
     return !this.gameActive && this.state.platform === 'macos' && this.state.swapMacCtrlCmd;
   }
   private controlSelected(index: number): boolean {
-    return index === 2 && this.gameActive && this.mouseVisible() || index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly ||
+    return index === 2 && this.gameActive && this.mouseVisible() || index === 8 && this.state.clipboardSync ||
+      index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly ||
       index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing ||
       index === pinPointerId && this.pointerPinned() || index === followPointerId && this.followsPointer() ||
       index === invertWheelId && this.state.invertWheel;
   }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
-  private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
+  private menuX(): number { return clamp(this.state.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
   private pointerPinned(): boolean { return !this.gameActive && this.state.fixedMousePointer; }
   private followsPointer(): boolean { return this.gameActive || this.state.mouseBarFollowsPointer; }
   private mouseVisible(): boolean { return this.gameActive ? this.state.gameMouseVisible : this.state.virtualMouseVisible; }
@@ -694,7 +703,7 @@ export struct MobileRemoteView {
     const lowest = this.viewHeight - this.warningHeight - gap;
     const videoBottom = this.videoTop + this.videoHeight * (1 + this.zoom) / 2;
     let y = this.state.hasFrame ? Math.min(videoBottom + gap, lowest) : lowest;
-    const obstacles: WarningObstacle[] = [{ x: this.orbX(), y: this.orbY, width: orbSize, height: orbSize }];
+    const obstacles: WarningObstacle[] = [{ x: this.orbX(), y: this.orbY(), width: orbSize, height: orbSize }];
     if (this.keyboard) {
       const kb = this.keyboardPosition();
       obstacles.push({ x: kb.x, y: kb.y, width: this.keyboardWidth(), height: this.keyboardHeight });
@@ -890,7 +899,7 @@ export struct MobileRemoteView {
     }.padding(12).width(this.menuWidth()).backgroundColor(this.theme.surface).borderRadius(18)
       .border({ width: 0.5, color: this.theme.line }).shadow({ radius: 24, color: '#33000000', offsetY: 6 })
       .onAreaChange((_old: Area, next: Area) => this.menuHeight = Number(next.height))
-      .position({ x: this.menuX(), y: clamp(this.orbY, 8, Math.max(8, this.viewHeight - this.menuHeight - 8)) })
+      .position({ x: this.menuX(), y: clamp(this.orbY(), 8, Math.max(8, this.viewHeight - this.menuHeight - 8)) })
   }
   @Builder
   FileAction(title: string, icon: string, color: string, action: () => void) {
@@ -1316,10 +1325,10 @@ export struct MobileRemoteView {
           Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false)
         }.width(orbSize).height(orbSize).backgroundColor(this.theme.orb).borderRadius(orbSize / 2)
           .shadow({ radius: 14, color: '#33000000', offsetY: 4 })
-          .translate({ x: this.orbIdle ? (this.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
+          .translate({ x: this.orbIdle ? (this.state.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
           .opacity(this.orbIdle ? 0.5 : 1)
       }.width(orbSize).height(orbSize).hitTestBehavior(HitTestMode.Block)
-        .position({ x: this.orbX(), y: this.orbY })
+        .position({ x: this.orbX(), y: this.orbY() })
         .accessibilityText(tr("远程控制菜单，拖动可移动")).accessibilityLevel('yes')
         .onHover((hovered: boolean) => { this.orbHovered = hovered; this.updateOrbIdleTimer(); })
         .onTouch((e: TouchEvent) => this.orbTouch(e))
@@ -1337,8 +1346,6 @@ export struct MobileRemoteView {
         this.viewGlobal = { x: Number(next.globalPosition.x), y: Number(next.globalPosition.y) };
         this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit();
         this.controller?.updateDisplayViewport(this.getUIContext().vp2px(this.viewWidth), this.getUIContext().vp2px(this.viewHeight));
-        if (this.orbDragX !== undefined) this.orbDragX = clamp(this.orbDragX, 0, this.viewWidth - orbSize);
-        this.orbY = clamp(this.orbY, 8, this.viewHeight - orbSize - 8);
       })
   }
 }

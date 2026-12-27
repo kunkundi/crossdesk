@@ -55,13 +55,13 @@ export class MobilePlatform {
     } catch { /* Window events may be unavailable. */ }
   }
   async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true,
-    lockedLandscape: boolean = false): Promise<void> {
+    lockedLandscape: boolean = false, muted: boolean = false): Promise<void> {
     if (this.active) return;
     this.autoRotate = autoRotate;
     this.lockedLandscape = lockedLandscape;
     this.autoPictureInPicture = autoPictureInPicture;
     this.active = true; const generation = ++this.generation;
-    this.muted = false; this.updateWindow();
+    this.muted = muted; this.updateWindow();
     this.backgroundQueue = this.backgroundQueue.then(async () => {
     try {
       const agent = await wantAgent.getWantAgent({ wants: [{ bundleName: this.context.abilityInfo.bundleName,

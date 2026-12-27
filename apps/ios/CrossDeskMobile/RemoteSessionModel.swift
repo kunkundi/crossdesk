@@ -100,8 +100,23 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
 
 struct MobileSessionPreferences: Codable {
     struct OrbPlacement: Codable {
+        static let margin: CGFloat = 39
         let dockedLeading: Bool
-        let y: CGFloat
+        private let y: CGFloat
+        private let verticalFraction: CGFloat?
+
+        init(dockedLeading: Bool, y: CGFloat, height: CGFloat) {
+            self.dockedLeading = dockedLeading
+            self.y = y
+            let travel = height - 2 * Self.margin
+            verticalFraction = travel > 0 ? min(max((y - Self.margin) / travel, 0), 1) : nil
+        }
+
+        func centerY(in height: CGFloat) -> CGFloat {
+            // Older profiles saved only the absolute center.
+            guard let verticalFraction else { return y }
+            return Self.margin + verticalFraction * max(0, height - 2 * Self.margin)
+        }
     }
 
     private static let orbPlacementKey = "crossdesk.mobile.status-orb-placement"
@@ -117,6 +132,16 @@ struct MobileSessionPreferences: Codable {
     }
     // Older profiles have no placement and use the default control positions.
     var statusOrbPlacement: OrbPlacement?
+    private var storedAudioEnabled: Bool?
+    var audioEnabled: Bool {
+        get { storedAudioEnabled ?? true }
+        set { storedAudioEnabled = newValue }
+    }
+    private var storedClipboardSync: Bool?
+    var clipboardSync: Bool {
+        get { storedClipboardSync ?? true }
+        set { storedClipboardSync = newValue }
+    }
     var manualMouseBarCenter: CGPoint?
     private var storedFixedMousePointer: Bool?
     private var storedMouseBarFollowsPointer: Bool?
@@ -197,6 +222,8 @@ struct MobileSessionPreferences: Codable {
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     storedGameMouseVisible: defaults.bool(forKey: "crossdesk.mobile.game-mouse-visible"),
                     statusOrbPlacement: orbPlacement,
+                    storedAudioEnabled: defaults.object(forKey: "crossdesk.mobile.audio-enabled") as? Bool,
+                    storedClipboardSync: defaults.object(forKey: "crossdesk.mobile.clipboard-sync") as? Bool,
                     manualMouseBarCenter: mouseBarCenter,
                     storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
                     storedMouseBarFollowsPointer: defaults.bool(forKey: "crossdesk.mobile.mouse-bar-follows-pointer"),
@@ -222,6 +249,8 @@ struct MobileSessionPreferences: Codable {
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(gameMouseVisible, forKey: "crossdesk.mobile.game-mouse-visible")
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
+        defaults.set(audioEnabled, forKey: "crossdesk.mobile.audio-enabled")
+        defaults.set(clipboardSync, forKey: "crossdesk.mobile.clipboard-sync")
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
@@ -595,7 +624,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         didSet {
             transfers.pauseSending(!isConnected || viewOnly)
             if oldValue && !isConnected {
-                setClipboardSync(false)
+                updateClipboardSync()
                 cancelWindowsUnlock()
                 stopMicrophone()
                 audioPlayer.setEnabled(false)
@@ -623,8 +652,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             bridge.viewOnly = viewOnly
             scheduleDisplayFollow()
             transfers.pauseSending(viewOnly || !isConnected)
+            updateClipboardSync()
             if viewOnly {
-                setClipboardSync(false)
                 remoteFiles.reset()
                 stopMicrophone()
                 cancelWindowsUnlock()
@@ -643,7 +672,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var microphoneSharing = false
     private var nextMicrophoneRequest: UInt32 = 0
     private var microphoneRestorePending = false
-    @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var receivedClipboard = ""
     @Published private(set) var clipboardSyncEnabled = false
@@ -810,7 +838,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         pictureInPicture.playbackChanged = { [weak self] playing in
             self?.updateAudioPlayback(playing: playing)
         }
+        // PiP may finish closing after the foreground notification.
+        pictureInPicture.didStop = { [weak self] in self?.resumeClipboardSync() }
         pictureInPicture.failed = { [weak self] in
+            self?.resumeClipboardSync()
             self?.controlStatus = NSLocalizedString("画中画未能开启，请保持应用在前台后重试。", comment: "")
         }
         announcements.send = { [weak bridge] data, requestID in
@@ -848,7 +879,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         refreshRecentConnectionPresenceAfterForeground()
         refreshAnnouncements()
         resumeVideoAfterForeground()
-        syncLocalClipboard()
+        resumeClipboardSync()
     }
 
     func applicationDidEnterBackground() {
@@ -2066,7 +2097,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func updateAudioPlayback(playing: Bool? = nil) {
         let playing = playing ?? !pictureInPicture.isPaused
-        let listening = hasNetworkConsent && isConnected && audioEnabled && playing
+        let listening = hasNetworkConsent && isConnected && preferences.audioEnabled && playing
         audioPlayer.setEnabled(listening)
         if hasNetworkConsent && isConnected { bridge.setAudioEnabled(listening) }
     }
@@ -2135,21 +2166,34 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func toggleAudio() {
-        audioEnabled.toggle()
+        editSessionPreferences { $0.audioEnabled.toggle() }
         updateAudioPlayback()
     }
 
     private var canSyncClipboard: Bool {
         appIsActive && UIApplication.shared.applicationState == .active &&
+            !pictureInPicture.isRendering && !pictureInPicture.isPaused &&
             hasNetworkConsent && isConnected && sessionVisible && !viewOnly
     }
 
     func setClipboardSync(_ enabled: Bool) {
+        guard isConnected, !viewOnly, !enabled || canSyncClipboard else { return }
+        editSessionPreferences { $0.clipboardSync = enabled }
+        updateClipboardSync()
+    }
+
+    private func resumeClipboardSync() {
+        if clipboardSyncEnabled { syncLocalClipboard() }
+        else { updateClipboardSync() }
+    }
+
+    private func updateClipboardSync() {
+        let enabled = isConnected && sessionVisible && !viewOnly && hasNetworkConsent && preferences.clipboardSync
         guard enabled != clipboardSyncEnabled, !enabled || canSyncClipboard else { return }
         clipboardSyncEnabled = enabled
         clipboardStatus = ""
         if enabled {
-            // Establish a baseline without reading anything copied before opt-in.
+            // Start with the next copy, including when leaving view-only mode.
             clipboardChange = UIPasteboard.general.changeCount
             NotificationCenter.default.addObserver(self, selector: #selector(clipboardDidChange(_:)),
                                                    name: UIPasteboard.changedNotification, object: UIPasteboard.general)
@@ -2419,6 +2463,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             sessionVisible = true
             if !hasVideoFrame { scheduleVideoRecovery() }
             pictureInPicture.beginSession()
+            updateClipboardSync()
             if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
             recordSuccessfulConnectionIfNeeded()

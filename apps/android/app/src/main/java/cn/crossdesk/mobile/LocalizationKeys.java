@@ -65,7 +65,7 @@ final class LocalizationKeys {
         IDS.put("刷新公告", R.string.text_33e7584cd5c252d7);
         IDS.put("剪贴板", R.string.text_8c10e2c1728ddf8e);
         IDS.put("双向自动同步文本剪贴板", R.string.text_942ec7468150ec6c);
-        IDS.put("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", R.string.text_90d6c18906df36df);
+        IDS.put("默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", R.string.text_1c05562d6aaf79e2);
         IDS.put("剪贴板中没有文本", R.string.text_517405bc78cc0f2f);
         IDS.put("加载中…", R.string.text_4927a53bcc886afb);
         IDS.put("加载更多", R.string.text_af90a08fec8ee28d);

@@ -58,6 +58,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
     var requestFrame: (() -> Void)?
     var restoreInterface: (() -> Bool)?
     var playbackChanged: ((Bool) -> Void)?
+    var didStop: (() -> Void)?
     var failed: (() -> Void)?
 
     init(audioQueue: DispatchQueue) {
@@ -171,6 +172,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         starting = false
         paused = false
         playbackChanged?(true)
+        didStop?()
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,

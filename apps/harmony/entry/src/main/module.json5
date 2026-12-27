@@ -38,6 +38,11 @@
     ],
     "requestPermissions": [
       {
+        "name": "ohos.permission.READ_PASTEBOARD",
+        "reason": "$string:clipboard_sync",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
         "name": "ohos.permission.MICROPHONE",
         "reason": "$string:microphone_forwarding",
         "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
