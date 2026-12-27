@@ -7,8 +7,8 @@ file(GLOB_RECURSE FEATURES CONFIGURE_DEPENDS "${DESKTOP}/gui/features/*.cpp")
 file(GLOB LAN CONFIGURE_DEPENDS "${DESKTOP}/network/lan/*.cpp")
 file(GLOB COMMON CONFIGURE_DEPENDS "${DESKTOP}/common/*.cpp" "${DESKTOP}/thumbnail/*.cpp"
     "${DESKTOP}/version_checker/*.cpp" "${CROSSDESK_ROOT}/libs/wire/src/*.cpp")
-# Harmony does not advertise desktop automation and has no native backend for it.
-list(REMOVE_ITEM COMMON "${DESKTOP}/common/desktop_automation.cpp")
+# Harmony uses Asset Store for credentials and does not advertise desktop automation.
+list(REMOVE_ITEM COMMON "${DESKTOP}/common/credential_store.cpp" "${DESKTOP}/common/desktop_automation.cpp")
 target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${CROSSDESK_ROOT}/libs/controller/src/file_browser.cpp"
     "${DESKTOP}/gui/application/gui_application.cpp"
@@ -21,7 +21,7 @@ target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${DESKTOP}/path_manager/path_manager.cpp" "${DESKTOP}/log/rd_log.cpp"
     "${DESKTOP}/tools/file_transfer.cpp" "${DESKTOP}/tools/clipboard_file_promise.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/tray.cpp" "${CMAKE_CURRENT_LIST_DIR}/services.cpp" "${CMAKE_CURRENT_LIST_DIR}/devices.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/keyboard_hook.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/keyboard_hook.cpp" "${CMAKE_CURRENT_LIST_DIR}/credential_store.cpp"
     "${HARMONY}/native/input.cpp" "${HARMONY}/native/audio.cpp" "${HARMONY}/native/capture.cpp"
     "${HARMONY}/native/capture_surface.cpp")
 target_include_directories(slint_desktop PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include"
@@ -67,5 +67,5 @@ if(NOT EXISTS "${NATIVE_LIB}")
 endif()
 target_link_libraries(slint_desktop PRIVATE "-Wl,--start-group" "${NATIVE_LIB}"
     ${PACKAGE_LIBS} "-Wl,--end-group" native_buffer native_image ohaudio native_avscreen_capture
-    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf deviceinfo_ndk.z)
+    native_media_core native_media_codecbase native_media_vdec ohinput pasteboard udmf deviceinfo_ndk.z asset_ndk.z)
 target_link_options(slint_desktop PRIVATE -Wl,--no-undefined)
