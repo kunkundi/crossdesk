@@ -9,6 +9,7 @@
 #include <cfgmgr32.h>
 #include <initguid.h>
 #include <devpkey.h>
+#include <sddl.h>
 
 #include <algorithm>
 #include <atomic>
@@ -795,7 +796,8 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   constexpr size_t max_timings = 36;
   constexpr VirtualDisplayMode presets[] = {
       {1280, 720},  {1920, 1080}, {2560, 1440}, {3840, 2160}, {1920, 1200},
-      {2560, 1600}, {3440, 1440}, {1366, 768},  {800, 600}};
+      {2560, 1600}, {3440, 1440}, {1366, 768},  {800, 600},   {2560, 1080},
+      {3840, 1600}, {5120, 1440}};
   std::string table = "1\n";
   const auto add = [&](VirtualDisplayMode mode, int hz) {
     table += std::to_string(mode.width) + "," + std::to_string(mode.height) + "," +
@@ -806,7 +808,8 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   const int preferred = VddTargetFrameRate();
   std::vector<VirtualDisplayMode> sizes{requested};
   const auto include = [&](VirtualDisplayMode mode) {
-    if (ValidDisplayMode(mode) && std::find(sizes.begin(), sizes.end(), mode) == sizes.end())
+    if (sizes.size() < max_timings && ValidDisplayMode(mode) &&
+        std::find(sizes.begin(), sizes.end(), mode) == sizes.end())
       sizes.push_back(mode);
   };
   for (auto mode : viewports) include(mode);
@@ -826,37 +829,129 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   return table;
 }
 
-// Supply a temporary table only on an unconfigured installation. Never
-// open an existing settings file for writing or change VDDPATH.
+// UMDF reads one machine-wide directory during device arrival, with XML
+// taking precedence over option.txt. Serialize all roles (including separate
+// brokers) until the client has confirmed that its target is available.
 class ScopedVddMode {
  public:
   explicit ScopedVddMode(const VirtualDisplaySettings& settings) {
-    if (!ValidDisplayMode(settings.mode)) return;
+    if (!mutex_) return;
+    const DWORD wait = WaitForSingleObject(mutex_, 10000);
+    locked_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+    if (!locked_ || !ValidDisplayMode(settings.mode)) return;
 
     DWORD size = 0;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver",
-                     L"VDDPATH", RRF_RT_ANY | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr,
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, kDriverKey, L"VDDPATH",
+                     RRF_RT_ANY | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr,
                      &size) != ERROR_FILE_NOT_FOUND) return;
-    // The upstream fallback location is fixed. A pre-existing directory
-    // belongs to the user, even if it has no XML file yet.
-    if (!CreateDirectoryW(kDirectory, nullptr)) return;
-    created_ = true;
-    file_ = CreateFileW(L"C:\\VirtualDisplayDriver\\option.txt", GENERIC_WRITE,
-                        FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
-                        FILE_ATTRIBUTE_TEMPORARY, nullptr);
+
+    // Never open a user file for writing, even when it contains no modes.
+    // A pre-existing directory can contain settings for another VDD client.
+    if (CreateDirectoryW(kDefaultDirectory, nullptr)) {
+      directory_ = kDefaultDirectory;
+    } else if (GetLastError() != ERROR_ALREADY_EXISTS || !CreatePrivateDirectory()) {
+      return;
+    }
+
+    const auto path = directory_ + L"\\option.txt";
+    file_ = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                        nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (file_ == INVALID_HANDLE_VALUE) return;
     const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes, settings.recent_modes);
+    const DWORD bytes = static_cast<DWORD>(table.size());
     DWORD written = 0;
-    if (!WriteFile(file_, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
-        written != table.size() || !FlushFileBuffers(file_)) {
-      Cleanup();
+    if (!WriteFile(file_, table.data(), bytes, &written, nullptr) ||
+        written != bytes || !FlushFileBuffers(file_)) {
+      RemoveTable();
+      return;
     }
+    if (directory_ != kDefaultDirectory && !PublishDirectory())
+      LOG_WARN("VDD: using existing mode settings, temporary path unavailable");
   }
 
-  ~ScopedVddMode() { Cleanup(); }
+  ScopedVddMode(const ScopedVddMode&) = delete;
+  ScopedVddMode& operator=(const ScopedVddMode&) = delete;
+
+  ~ScopedVddMode() {
+    RestoreDirectory();
+    RemoveTable();
+    if (locked_) ReleaseMutex(mutex_);
+    if (mutex_) CloseHandle(mutex_);
+  }
+
+  bool locked() const { return locked_; }
 
  private:
-  void Cleanup() {
+  bool CreatePrivateDirectory() {
+    // The driver runs outside the user's session. Only administrators and
+    // SYSTEM may write the table. Its contents are display timings only.
+    wchar_t windows[MAX_PATH]{};
+    const UINT length = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+    if (!length || length >= MAX_PATH) return false;
+    // DriverEntry caches VDDPATH across adapters. Each arrival must see
+    // the same name even when a different broker creates the next adapter.
+    // Never reuse an existing directory or follow a pre-existing junction.
+    const auto path = std::wstring(windows) + L"\\Temp\\CrossDeskVDD";
+    if (path.size() + std::size(L"\\option.txt") > MAX_PATH) return false;
+    PSECURITY_DESCRIPTOR acl = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;WD)",
+            SDDL_REVISION_1, &acl, nullptr)) return false;
+    SECURITY_ATTRIBUTES attributes{sizeof(attributes), acl, FALSE};
+    const BOOL created = CreateDirectoryW(path.c_str(), &attributes);
+    LocalFree(acl);
+    if (created) directory_ = path;
+    return created != FALSE;
+  }
+
+  bool PublishDirectory() {
+    // Track both keys: a driver-only installation may have neither. Do not
+    // leave an empty vendor key behind or remove one owned by the installer.
+    DWORD disposition = 0;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kVendorKey, 0, nullptr, REG_OPTION_VOLATILE,
+                        KEY_QUERY_VALUE | KEY_CREATE_SUB_KEY | KEY_WOW64_64KEY, nullptr,
+                        &vendor_, &disposition) != ERROR_SUCCESS) return false;
+    created_vendor_ = disposition == REG_CREATED_NEW_KEY;
+    if (RegCreateKeyExW(vendor_, L"VirtualDisplayDriver", 0, nullptr, REG_OPTION_VOLATILE,
+                        KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr,
+                        &key_, &disposition) != ERROR_SUCCESS) return false;
+    created_key_ = disposition == REG_CREATED_NEW_KEY;
+    // Check again after preparing the file. An explicit setting always wins.
+    DWORD size = 0;
+    if (RegQueryValueExW(key_, L"VDDPATH", nullptr, nullptr, nullptr, &size) != ERROR_FILE_NOT_FOUND)
+      return false;
+    const auto bytes = static_cast<DWORD>((directory_.size() + 1) * sizeof(wchar_t));
+    published_ = RegSetValueExW(key_, L"VDDPATH", 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(directory_.c_str()), bytes) == ERROR_SUCCESS;
+    return published_;
+  }
+
+  static void CloseKey(HKEY key, const wchar_t* path, bool created) {
+    if (!key) return;
+    DWORD values = 0, children = 0;
+    if (created &&
+        RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &children, nullptr, nullptr,
+                         &values, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS &&
+        !values && !children)
+      RegDeleteKeyExW(HKEY_LOCAL_MACHINE, path, KEY_WOW64_64KEY, 0);
+    RegCloseKey(key);
+  }
+
+  void RestoreDirectory() {
+    // Another application can change its setting during monitor arrival.
+    // Only retract the exact value we published.
+    wchar_t path[MAX_PATH]{};
+    DWORD bytes = sizeof(path);
+    if (published_ && RegGetValueW(key_, nullptr, L"VDDPATH", RRF_RT_REG_SZ, nullptr, path,
+                                   &bytes) == ERROR_SUCCESS &&
+        bytes == (directory_.size() + 1) * sizeof(wchar_t) && directory_ == path &&
+        RegDeleteValueW(key_, L"VDDPATH") != ERROR_SUCCESS)
+      LOG_WARN("VDD: cannot clear temporary mode path");
+    CloseKey(key_, kDriverKey, created_key_);
+    CloseKey(vendor_, kVendorKey, created_vendor_);
+  }
+
+  void RemoveTable() {
     if (file_ != INVALID_HANDLE_VALUE) {
       // Request deletion by handle after the driver has finished reading.
       // DELETE access during arrival would prevent its ifstream from opening.
@@ -867,13 +962,22 @@ class ScopedVddMode {
       CloseHandle(file_);
       file_ = INVALID_HANDLE_VALUE;
     }
-    if (created_) RemoveDirectoryW(kDirectory);
-    created_ = false;
+    if (!directory_.empty()) RemoveDirectoryW(directory_.c_str());
+    directory_.clear();
   }
 
-  static constexpr wchar_t kDirectory[] = L"C:\\VirtualDisplayDriver";
+  static constexpr wchar_t kDefaultDirectory[] = L"C:\\VirtualDisplayDriver";
+  static constexpr wchar_t kVendorKey[] = L"SOFTWARE\\MikeTheTech";
+  static constexpr wchar_t kDriverKey[] = L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver";
+  HANDLE mutex_ = CreateMutexW(nullptr, FALSE, L"Global\\CrossDesk.VddMode");
+  bool locked_ = false;
   HANDLE file_ = INVALID_HANDLE_VALUE;
-  bool created_ = false;
+  std::wstring directory_;
+  HKEY vendor_ = nullptr;
+  bool created_vendor_ = false;
+  HKEY key_ = nullptr;
+  bool created_key_ = false;
+  bool published_ = false;
 };
 
 // The monitor has its own PnP sounds, independent of the software adapter.
@@ -974,6 +1078,10 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   // The INF supports both Root\MttVDD and MttVDD. Use the software device
   // match so setup never leaves a root-enumerated monitor on the desktop.
   ScopedVddMode table(settings);
+  if (!table.locked()) {
+    SetError(error, "vdd_mode_table_busy");
+    return false;
+  }
   DeviceCreation creation;
   if (!creation.ready) {
     SetError(error, "vdd_event_failed:" + std::to_string(GetLastError()));

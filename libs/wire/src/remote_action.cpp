@@ -32,6 +32,7 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
     if (display.virtual_follow) value["virtual_follow"] = true;
     switch (display.viewport_follow) {
       case ViewportFollow::modes: value["viewport_follow"] = "modes"; break;
+      case ViewportFollow::pixel_modes: value["viewport_follow"] = "pixel_modes"; break;
       case ViewportFollow::headless: value["viewport_follow"] = "headless"; break;
       case ViewportFollow::isolate_exact:
         // Old controllers can still isolate on an aspect mismatch.
@@ -122,6 +123,7 @@ bool ReadDisplayResolutions(const json& values,
     display.virtual_follow = value.value("virtual_follow", json{}) == true;
     const auto viewport = value.value("viewport_follow", json{});
     if (viewport == "modes") display.viewport_follow = ViewportFollow::modes;
+    if (viewport == "pixel_modes") display.viewport_follow = ViewportFollow::pixel_modes;
     if (viewport == "headless") display.viewport_follow = ViewportFollow::headless;
     if (viewport == "isolate")
       display.viewport_follow = value.value("viewport_exact", json{}) == true

@@ -64,9 +64,9 @@ struct DisplayResolutionPreference {
   std::optional<DisplayResolution> pixel_size;
 };
 
-// Window targets are logical desktop units. An isolated output can temporarily
-// disable local panels, so controllers offer it separately from mode matching.
-enum class ViewportFollow { none, modes, headless, isolate, isolate_exact };
+// Most window targets are logical desktop units. A headless Windows VDD
+// matches the video rectangle in pixels using only its enumerated modes.
+enum class ViewportFollow { none, modes, headless, isolate, isolate_exact, pixel_modes };
 
 struct DisplayResolutionInfo {
   int display_id = 0;
@@ -97,6 +97,9 @@ struct DisplayResolutionInfo {
   // Independent virtual desktop. Changing its size never isolates a panel.
   bool independent_resize = false;
 
+  bool UsesLogicalViewport() const {
+    return viewport_follow != ViewportFollow::none && viewport_follow != ViewportFollow::pixel_modes;
+  }
   int ScalePercent() const { return scale_percent ? scale_percent : int(desktop_scale * 100 + 0.5f); }
   bool SupportsScale(int percent) const {
     return std::binary_search(scale_percentages.begin(), scale_percentages.end(), percent);

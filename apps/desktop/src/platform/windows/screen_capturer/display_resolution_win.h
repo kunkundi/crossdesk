@@ -398,9 +398,12 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     info.current = {int(current.dmPelsWidth), int(current.dmPelsHeight)};
     if (!ValidDisplayResolution(info.current))
       continue;
-    info.independent_resize = info.display_key.find(kVddExtendedKey) == 0;
+    const bool managed = IsManagedVddKey(info.display_key);
+    info.independent_resize = managed && info.display_key.find(kVddExtendedKey) == 0;
+    if (managed && info.display_key.find(kVddHeadlessKey) == 0)
+      info.viewport_follow = ViewportFollow::pixel_modes;
     info.supports_virtual_follow = current.dmPosition.x == 0 && current.dmPosition.y == 0 &&
-        !GetSystemMetrics(SM_REMOTESESSION) && !IsManagedVddKey(info.display_key) &&
+        !GetSystemMetrics(SM_REMOTESESSION) && !managed &&
         !IsVddDisplayDevice(device);
     // A mode switch can invalidate the capture handle. Use the current
     // desktop position and verify the output before taking its DPI.

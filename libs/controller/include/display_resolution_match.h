@@ -86,7 +86,11 @@ inline std::optional<DisplayMatch> MatchControllerDisplay(
     target = {int(target.width * fit + 0.5) & ~1, int(target.height * fit + 0.5) & ~1};
     viewport_scale = 1;
   }
-  auto closest = MatchControllerMode(info, target, controller_scale, display.follow_scale);
+  // A persistent VDD cannot be rebuilt like an extension. Match its actual
+  // pixel sizes without applying either desktop's DPI to the video area.
+  auto closest = info.viewport_follow == ViewportFollow::pixel_modes
+      ? MatchControllerMode(info, target, info.desktop_scale)
+      : MatchControllerMode(info, target, controller_scale, display.follow_scale);
   if (!ValidDisplayResolution(closest)) return std::nullopt;
   bool use_virtual = false;
   if (viewport_scale) {

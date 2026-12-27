@@ -1062,11 +1062,11 @@ int ExtensionSlot(const std::vector<DisplayInfo>& displays) {
       ? int(displays.size() - 1) : -1;
 }
 
-bool UsesLogicalViewport(const DisplayResolutionInfo& info) {
+ViewportFollow ControllerViewport(const DisplayResolutionInfo& info) {
 #if defined(__APPLE__) || defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-  return info.viewport_follow != ViewportFollow::none;
+  return info.viewport_follow;
 #else
-  return false;
+  return ViewportFollow::none;
 #endif
 }
 
@@ -7984,7 +7984,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
     }
     // Only the selected tab or a subscribed independent window owns a size.
     // Isolating a physical panel is unsafe with other physical views open.
-    const bool viewport_capable = info->supports_virtual_follow || UsesLogicalViewport(*info) ||
+    const auto viewport = ControllerViewport(*info);
+    const bool viewport_capable = info->supports_virtual_follow || viewport != ViewportFollow::none ||
                                   info->independent_resize || id == extension;
     const auto compatible = [&](int slot) { return slot == id || slot == extension; };
     const bool can_match = id == extension ||
@@ -8009,8 +8010,8 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
       if (!display->pending && now >= poll.next) {
         poll.next = now + 500;
         const auto key = info->display_key;
-        const bool logical_window = UsesLogicalViewport(*info);
-        const bool exact_isolation = info->viewport_follow == ViewportFollow::isolate_exact;
+        const bool logical_window = viewport != ViewportFollow::none && info->UsesLogicalViewport();
+        const bool exact_isolation = viewport == ViewportFollow::isolate_exact;
         const bool supports_vdd = info->supports_virtual_follow;
         const bool independent = info->independent_resize;
         lock.unlock();
@@ -8024,7 +8025,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
               (status.overlay_active || status.state == PrivacyState::on ||
                status.state == PrivacyState::starting);
         }
-        const bool pixel_window = supports_vdd || ((independent || id == extension) && !logical_window);
+        const bool pixel_window = viewport_capable && !logical_window;
         auto target = ControllerDisplayTarget(window, pixel_window, logical_window);
         if (viewport_capable) poll.next = now + 100;
         // Send the first size before privacy admission. Coalesce subsequent
@@ -8046,7 +8047,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
             props.capture_state_ != RemoteSession::CaptureState::Live ||
             props.connection_status_ != MiniRtcConnectionConnected) return;
         display = &state.StateFor(*info);
-        if (logical_window != UsesLogicalViewport(*info) ||
+        if (viewport != ControllerViewport(*info) ||
             supports_vdd != info->supports_virtual_follow || independent != info->independent_resize) return;
         if (state.BeginFollowing(*info, target.mode, now, target.scale, viewport_capable,
                                  target.viewport_scale, privacy_active)) {

@@ -30,7 +30,7 @@ std::string MatchDisplayResolution(const std::string& request) {
     // The mobile surface is measured in pixels. Windows VDD and X11 use
     // those directly. A Retina desktop can use a 2x backing while retaining
     // enough logical space for a macOS viewport (at least 480 x 360).
-    int scale = info.viewport_follow == ViewportFollow::none ? 0 : 1;
+    int scale = info.UsesLogicalViewport() ? 1 : 0;
     const bool mac = value.value("mac", false);
     if (scale && mac && target.width >= 960 && target.height >= 720) {
       target = {target.width / 2 & ~1, target.height / 2 & ~1};
