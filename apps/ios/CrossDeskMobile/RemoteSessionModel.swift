@@ -1884,21 +1884,24 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func updateDisplayResolution(_ resolution: RemoteDisplayResolution?, displayID: Int, displayKey: String) {
-        guard hasNetworkConsent, isConnected, !viewOnly, selectedDisplay == displayID, !displayResolutions.pending,
-              let display = displayResolutions.display(displayID), display.display_key == displayKey,
+    func updateDisplayResolution(for selection: RemoteDisplayResolutionInfo, follow: Bool,
+                                 mode: RemoteDisplayResolution? = nil) {
+        guard hasNetworkConsent, isConnected, !viewOnly, privacyScreen.userDesktop, !privacyScreen.unlockNotice,
+              selectedDisplay == selection.display_id, !displayResolutions.pending,
+              let display = displayResolutions.display(selectedDisplay), display.display_key == selection.display_key,
               !display.modes.isEmpty else { return }
-        if let resolution {
-            guard display.modes.contains(resolution) else { return }
+        if !follow {
+            guard let resolution = mode ?? displayResolutions.fixedMode(for: display, resolve: CrossDeskRTCBridge.matchDisplayResolution),
+                  display.modes.contains(resolution) else { return }
             if display.virtual_follow == true || display.current != resolution {
-                if let request = displayResolutions.begin(displayID: displayID, resolution: resolution) {
+                if let request = displayResolutions.begin(displayID: selectedDisplay, resolution: resolution) {
                     sendDisplayResolution(request)
                 }
                 return
             }
         }
         clearResizeNotice()
-        let preference = displayResolutions.select(display, follow: resolution == nil)
+        let preference = displayResolutions.select(display, follow: follow)
         RemoteDisplayResolutionStore.remember(preference, key: resolutionPreferenceKey)
         scheduleDisplayFollow()
     }

@@ -425,6 +425,7 @@ inline int ApplyStreamWindowStrings(
       Text(localization::video_settings_unavailable[language]));
   strings.set_video_quality(Text(localization::video_quality[language]));
   strings.set_frame_rate(Text(localization::video_frame_rate[language]));
+  strings.set_follow_controller_window(Text(localization::follow_controller_resolution[language]));
   strings.set_remote_resolution(Text(localization::resolution[language]));
   strings.set_adaptation_policy(
       Text(localization::video_adaptation_policy[language]));

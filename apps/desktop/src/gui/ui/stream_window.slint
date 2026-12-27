@@ -46,6 +46,7 @@ export global StreamStrings {
     in-out property <string> keyboard: "Keyboard";
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
+    in-out property <string> follow-controller-window: "Match window";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
@@ -299,14 +300,16 @@ component ControlBarButton inherits Rectangle {
 
 global StreamSettingsStyle {
     out property <length> control-height: 27px;
+    out property <length> toggle-row-height: 28px;
     out property <length> row-spacing: 8px;
-    out property <length> labeled-row-height: 18px + 4px + self.control-height;
+    out property <length> item-spacing: 4px;
+    out property <length> labeled-row-height: 18px + self.item-spacing + self.control-height;
 }
 
 component StreamSettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> value-text;
-    spacing: 4px;
+    spacing: StreamSettingsStyle.item-spacing;
     HorizontalLayout {
         height: 18px; spacing: 8px;
         Text { text: root.label; color: UiTheme.secondary-text(#5c626c); font-size: 11px; overflow: elide; }
@@ -320,20 +323,29 @@ component StreamSettingRow inherits VerticalLayout {
 
 component StreamToggleRow inherits HorizontalLayout {
     in property <string> label;
-    in-out property <bool> checked;
+    in property <bool> checked;
+    in property <bool> enabled: true;
     callback toggled(bool);
-    height: 28px; spacing: 8px;
+    height: StreamSettingsStyle.toggle-row-height; spacing: 8px;
     Text {
         text: root.label;
-        color: UiTheme.secondary-text(#5c626c); font-size: 11px; overflow: elide;
+        color: root.enabled ? UiTheme.secondary-text(#5c626c) : UiTheme.disabled-text;
+        font-size: 11px; overflow: elide;
         vertical-alignment: center;
     }
     Rectangle {
-        width: 36px; height: 28px; horizontal-stretch: 0;
+        width: 36px; height: StreamSettingsStyle.toggle-row-height; horizontal-stretch: 0;
         ToggleSwitch {
             x: 0px; y: (parent.height - self.height) / 2;
-            checked <=> root.checked;
-            toggled(enabled) => { root.toggled(enabled); }
+            enabled: root.enabled;
+            checked: root.checked;
+            toggle-on-click: false;
+            clicked => { root.toggled(!root.checked); }
+            accessible-role: checkbox;
+            accessible-label: root.label;
+            accessible-enabled: root.enabled;
+            accessible-checked: root.checked;
+            accessible-action-default => { if root.enabled { self.clicked(); } }
         }
     }
 }
@@ -1456,9 +1468,11 @@ export component StreamWindow inherits Window {
     in property <[string]> remote-resolutions;
     in property <bool> remote-resolution-visible: false;
     in property <int> remote-resolution-index: -1;
-    in property <string> follow-resolution;
+    in property <string> remote-resolution-text;
+    in property <bool> follow-controller-window;
     in property <bool> remote-resolution-enabled: false;
     in property <string> remote-resolution-feedback: "";
+    callback change-follow-controller-window(bool);
     callback change-remote-resolution(int);
     in property <[int]> remote-scale-options;
     in-out property <float> remote-scale-index;
@@ -1653,9 +1667,12 @@ export component StreamWindow inherits Window {
     private property <length> video-menu-width: min(320px, video.width - 8px);
     private property <length> settings-content-height:
         2 * 10px + StreamSettingsStyle.labeled-row-height
-        + (root.remote-resolution-visible ? 6 : 5) * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + 5 * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + (root.remote-resolution-visible ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing
+            + StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.item-spacing : 0px)
         + (root.remote-scale-options.length > 1 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
-        + (root.global-keyboard-hook-visible ? 2 : 1) * (28px + StreamSettingsStyle.row-spacing)
+        + (1 + (root.global-keyboard-hook-visible ? 1 : 0))
+            * (StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.row-spacing)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
         + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.remote-resolution-feedback != "" ? 32px : 0px);
@@ -3150,17 +3167,25 @@ export component StreamWindow inherits Window {
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
                         if root.remote-resolution-visible: StreamSettingRow {
                             label: StreamStrings.remote-resolution;
-                            value-text: root.follow-resolution;
                             SettingsSelect {
                                 height: StreamSettingsStyle.control-height;
                                 width: parent.width;
                                 maximum-popup-height: 240px;
                                 model: root.remote-resolutions;
+                                // A temporary viewport can have a size outside the fixed list.
+                                fallback-text: root.remote-resolution-text;
                                 // Keep the host-confirmed mode until the request succeeds.
                                 controlled-selection: true;
                                 current-index: root.remote-resolution-index;
                                 enabled: root.remote-resolution-enabled;
                                 selected(index) => { root.change-remote-resolution(index); }
+                            }
+                            StreamToggleRow {
+                                padding-left: 12px;
+                                label: StreamStrings.follow-controller-window;
+                                checked: root.follow-controller-window;
+                                enabled: root.remote-resolution-enabled;
+                                toggled(enabled) => { root.change-follow-controller-window(enabled); }
                             }
                         }
                         if root.remote-scale-options.length > 1: PercentSliderRow {
@@ -3214,7 +3239,7 @@ export component StreamWindow inherits Window {
                         }
                         if root.global-keyboard-hook-visible: StreamToggleRow {
                             label: StreamStrings.global-keyboard-hook;
-                            checked <=> root.global-keyboard-hook;
+                            checked: root.global-keyboard-hook;
                             toggled(enabled) => { root.save-global-keyboard-hook(enabled); }
                         }
                         PercentSliderRow {
@@ -3229,7 +3254,7 @@ export component StreamWindow inherits Window {
                         }
                         StreamToggleRow {
                             label: StreamStrings.invert-wheel;
-                            checked <=> root.invert-wheel;
+                            checked: root.invert-wheel;
                             toggled(enabled) => { root.save-invert-wheel(enabled); }
                         }
                         if root.sensitivity-error != "": Text {

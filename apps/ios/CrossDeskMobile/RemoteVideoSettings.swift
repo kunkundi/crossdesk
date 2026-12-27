@@ -208,6 +208,13 @@ struct MobileDisplayQuery: Encodable {
     let display: RemoteDisplayResolutionInfo
     let width, height: Int
     let mac, privacy, fallback: Bool
+    var fixed = false
+
+    func result<T: Decodable>(using resolve: (String) -> String) -> T? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        let reply = resolve(String(decoding: data, as: UTF8.self))
+        return try? JSONDecoder().decode(T.self, from: Data(reply.utf8))
+    }
 }
 
 struct MobileDisplayMatch: Decodable {
@@ -243,6 +250,7 @@ struct RemoteDisplayResolutionState {
     private(set) var displays: [RemoteDisplayResolutionInfo] = []
     private(set) var requested: RemoteDisplayResolutionRequest?
     var following = Set<String>()
+    private var physicalModes: [String: RemoteDisplayResolution] = [:]
     private var lastKey = ""
     private var lastSize: RemoteDisplayResolution?
     private var checkedScaleKey: String?
@@ -256,6 +264,18 @@ struct RemoteDisplayResolutionState {
 
     func display(_ id: Int) -> RemoteDisplayResolutionInfo? {
         displays.first { $0.display_id == id }
+    }
+    mutating func fixedMode(for display: RemoteDisplayResolutionInfo,
+                            resolve: (String) -> String) -> RemoteDisplayResolution? {
+        if display.modes.contains(display.current) { return display.current }
+        let hint = physicalModes[display.display_key] ?? display.current
+        let query = MobileDisplayQuery(display: display, width: hint.width, height: hint.height,
+                                       mac: false, privacy: false, fallback: false, fixed: true)
+        guard let mode: RemoteDisplayResolution = query.result(using: resolve), display.modes.contains(mode) else {
+            failed = true
+            return nil
+        }
+        return mode
     }
     func confirms(_ request: RemoteDisplayResolutionRequest, on display: RemoteDisplayResolutionInfo) -> Bool {
         guard display.display_id == request.display_id, display.display_key == request.display_key else { return false }
@@ -342,9 +362,7 @@ struct RemoteDisplayResolutionState {
         if fixedOnly && display.virtual_follow == true { return nil }
         let query = MobileDisplayQuery(display: display, width: size.width, height: size.height,
                                        mac: mac, privacy: privacy, fallback: fixedOnly)
-        guard let data = try? JSONEncoder().encode(query),
-              let target = try? JSONDecoder().decode(MobileDisplayMatch.self,
-                  from: Data(resolve(String(decoding: data, as: UTF8.self)).utf8)) else {
+        guard let target: MobileDisplayMatch = query.result(using: resolve) else {
             failed = true
             return nil
         }
@@ -378,6 +396,15 @@ struct RemoteDisplayResolutionState {
               Set(actual.map(\.display_id)).count == actual.count else { return nil }
         if let checkedScaleKey, !actual.contains(where: { $0.scaleKey == checkedScaleKey && !$0.scaleOptions.isEmpty }) {
             self.checkedScaleKey = nil
+        }
+        // A temporary output keeps the physical display's key and fixed modes.
+        if !actual.isEmpty {
+            var physical: [String: RemoteDisplayResolution] = [:]
+            for display in actual {
+                physical[display.display_key] = display.virtual_follow == true
+                    ? physicalModes[display.display_key] : display.current
+            }
+            physicalModes = physical
         }
         displays = actual
         if message.type == 16, let response = message.display_resolution {

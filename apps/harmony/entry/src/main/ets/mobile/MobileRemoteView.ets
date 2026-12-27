@@ -834,13 +834,10 @@ export struct MobileRemoteView {
   @Builder
   ResolutionMenu(modes: ResolutionMode[], displayId: number, displayKey: string) {
     Menu() {
-      MenuItem({ content: tr("跟随本机屏幕") })
-        .selected(this.state.resolutionFollowing)
-        .onClick(() => this.controller?.updateResolution(undefined, displayId, displayKey))
       ForEach(modes, (mode: ResolutionMode) => {
         MenuItem({ content: resolutionLabel(mode) })
-          .selected(!this.state.resolutionFollowing && resolutionLabel(mode) === this.state.resolutionCurrent)
-          .onClick(() => this.controller?.updateResolution(mode, displayId, displayKey))
+          .selected(resolutionLabel(mode) === this.state.resolutionCurrent)
+          .onClick(() => this.controller?.updateResolution(displayId, displayKey, false, mode))
       }, (mode: ResolutionMode) => resolutionLabel(mode))
     }
   }
@@ -955,14 +952,26 @@ export struct MobileRemoteView {
             }
             TransferPanel({ transfers: this.state.transfers, controller: this.controller, details: true, canSend: this.state.ready && !this.state.viewOnly })
           } else if (this.menu === 'video') {
-            Text(tr("被控端分辨率")).fontSize(12).width('100%')
-            Button(`${this.state.resolutionCurrent} ▾`, { type: ButtonType.Normal })
-              .fontSize(13).fontColor(this.theme.ink).backgroundColor(this.theme.toolbarButton).borderRadius(7)
-              .width('100%').height(34).enabled(this.state.resolutionEnabled)
-              .bindMenu(this.ResolutionMenu(this.state.resolutionModes, this.state.selectedDisplay, this.state.resolutionKey))
-            if (this.state.resolutionMayIsolate) {
-              Text(tr("跟随时，电脑的实体屏幕可能暂时熄灭。")).fontSize(12).fontColor(this.theme.secondary).width('100%')
-            }
+            Column({ space: 4 }) {
+              Text(tr("被控端分辨率")).fontSize(12).width('100%')
+              Button(`${this.state.resolutionCurrent} ▾`, { type: ButtonType.Normal })
+                .fontSize(13).fontColor(this.theme.ink).backgroundColor(this.theme.toolbarButton).borderRadius(7)
+                .width('100%').height(34).enabled(this.state.resolutionEnabled)
+                .bindMenu(this.ResolutionMenu(this.state.resolutionModes, this.state.selectedDisplay, this.state.resolutionKey))
+              if (this.state.resolutionModes.length > 0) {
+                Row({ space: 8 }) {
+                  Text(tr("跟随本机屏幕")).fontSize(13).fontColor(this.theme.ink).layoutWeight(1)
+                  Toggle({ type: ToggleType.Switch, isOn: this.state.resolutionFollowing })
+                    .selectedColor(this.theme.switchFill).enabled(this.state.resolutionEnabled)
+                    .accessibilityText(tr("跟随本机屏幕"))
+                    .onChange((enabled: boolean) => {
+                      if (enabled !== this.state.resolutionFollowing) {
+                        this.controller?.updateResolution(this.state.selectedDisplay, this.state.resolutionKey, enabled);
+                      }
+                    })
+                }.width('100%').padding({ left: 12 }).constraintSize({ minHeight: 40 })
+              }
+            }.width('100%')
             if (this.state.adjustingResolution && !this.state.viewOnly) {
               this.ResolutionProgress()
             }

@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
@@ -95,6 +96,7 @@ final class RemoteDisplayResolutions {
         }
     }
     private List<Display> displays=new ArrayList<>();
+    private HashMap<String, Mode> physicalModes = new HashMap<>();
     final Set<String> following=new HashSet<>();
     private String lastKey="";
     private String checkedScaleKey;
@@ -105,6 +107,18 @@ final class RemoteDisplayResolutions {
     boolean pending,failed;
     boolean desktopAvailable=true;
     Display display(int id){for(Display display:displays)if(display.id==id)return display;return null;}
+    Mode fixedMode(Display display) {
+        if (display.supports(display.current)) return display.current;
+        Mode hint = physicalModes.getOrDefault(display.key, display.current);
+        try {
+            JSONObject query = new JSONObject().put("display", display.snapshot).put("fixed", true)
+                    .put("width", hint.width).put("height", hint.height);
+            Mode target = mode(new JSONObject(NativeSession.matchDisplayResolution(query.toString())));
+            if (display.supports(target)) return target;
+        } catch (Exception ignored) { /* An invalid match leaves following enabled. */ }
+        failed = true;
+        return null;
+    }
     Request begin(int displayId,Mode mode){
         Display display=display(displayId);
         if(pending||display==null||!display.supports(mode)||(!display.virtualFollow&&display.current.same(mode)))return null;
@@ -187,6 +201,15 @@ final class RemoteDisplayResolutions {
                 Display display=new Display(values.getJSONObject(i));
                 for(Display previous:actual)if(previous.id==display.id)return null;
                 actual.add(display);
+            }
+            // Keep the last physical size while a virtual output borrows its key.
+            if (!actual.isEmpty()) {
+                HashMap<String, Mode> physical = new HashMap<>();
+                for (Display display : actual) {
+                    Mode size = display.virtualFollow ? physicalModes.get(display.key) : display.current;
+                    if (size != null) physical.put(display.key, size);
+                }
+                physicalModes = physical;
             }
             displays=actual;
             if (checkedScaleKey != null && actual.stream().noneMatch(d ->

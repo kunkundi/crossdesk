@@ -1030,7 +1030,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 RemoteOrientation.setEnabled(MainActivity.this, sessionDefaults, enabled);
                 applySessionOrientation();
             }
-            public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
+            public void followScreen(boolean enabled) { updateDisplayResolution(enabled, null); }
+            public void displayResolution(RemoteDisplayResolutions.Mode mode) { updateDisplayResolution(false, mode); }
             public void displayScale(int percent) {
                 if (!ready || session == null || session.isViewOnly() || !hasNetworkConsent()
                         || !session.privacyScreen.isUserDesktop() || session.privacyScreen.unlockNotice) return;
@@ -1956,18 +1957,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 (displayResolutions.following.contains(display.key) || displayResolutions.needsScaleCheck(display)))
             mainHandler.postDelayed(matchDisplay, displayResolutions.retryingResize() ? 1000 : 350);
     }
-    private void updateDisplayResolution(RemoteDisplayResolutions.Mode mode) {
-        if (!ready || session == null || session.isViewOnly() || !hasNetworkConsent() || displayResolutions.pending) return;
+    private void updateDisplayResolution(boolean follow, RemoteDisplayResolutions.Mode mode) {
+        if (!ready || session == null || session.isViewOnly() || !hasNetworkConsent() || displayResolutions.pending
+                || !session.privacyScreen.isUserDesktop() || session.privacyScreen.unlockNotice) return;
         RemoteDisplayResolutions.Display display = displayResolutions.display(selectedDisplay);
         if (display == null || display.modes.isEmpty()) return;
-        if (mode == null || (!display.virtualFollow && display.supports(mode) && display.current.same(mode))) {
-            displayResolutions.select(display, mode == null);
-            session.rememberDisplayResolution(display, mode == null);
-            if (controls != null) controls.displayResolutions(displayResolutions, selectedDisplay);
-            scheduleDisplayFollow();
-            return;
+        if (!follow) {
+            if (mode == null) mode = displayResolutions.fixedMode(display);
+            if (mode == null || !display.supports(mode)) return;
+            if (display.virtualFollow || !display.current.same(mode)) {
+                sendDisplayResolution(displayResolutions.begin(selectedDisplay, mode));
+                return;
+            }
         }
-        sendDisplayResolution(displayResolutions.begin(selectedDisplay, mode));
+        displayResolutions.select(display, follow);
+        session.rememberDisplayResolution(display, follow);
+        if (controls != null) controls.displayResolutions(displayResolutions, selectedDisplay);
+        scheduleDisplayFollow();
     }
     private void sendDisplayResolution(RemoteDisplayResolutions.Request request) {
         if (request != null) {

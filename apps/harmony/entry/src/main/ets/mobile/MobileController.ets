@@ -175,7 +175,6 @@ export class MobileState {
   resolutionModes: ResolutionMode[] = [];
   resolutionKey: string = '';
   resolutionFollowing: boolean = false;
-  resolutionMayIsolate: boolean = false;
   resolutionCurrent: string = tr("设备不支持");
   resolutionEnabled: boolean = false;
   scaleOptions: number[] = [];
@@ -887,19 +886,25 @@ export class MobileController {
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout);
     this.settingsTimeout = setTimeout(() => { this.video.expire(id); this.syncVideo(); }, 5000); this.syncVideo();
   }
-  updateResolution(mode: ResolutionMode | undefined, displayId: number, displayKey: string): void {
-    if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.resolutions.pending) return;
+  updateResolution(displayId: number, displayKey: string, follow: boolean, mode?: ResolutionMode): void {
+    if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.resolutions.pending ||
+        !this.privacyScreen.isUserDesktop || this.privacyScreen.unlockNotice) return;
     const display = this.resolutions.display(this.state.selectedDisplay);
     if (!display || !display.modes.length || display.display_id !== displayId || display.display_key !== displayKey) return;
-    if (mode && (display.virtual_follow || display.width !== mode.width || display.height !== mode.height)) {
-      const request = this.resolutions.begin(displayId, mode);
-      if (request) this.sendResolution(request);
-    } else if (!mode || display.modes.some((value: ResolutionMode) => value.width === display.width && value.height === display.height)) {
-      this.clearResizeNotice();
-      this.resolutions.select(display, !mode);
-      this.resolutionStore.remember(this.resolutionScope, this.connectingId, display, !mode);
-      this.syncResolutions();
+    if (!follow) {
+      const fixed = mode ?? this.resolutions.fixedMode(display, (query: string): string => bridge.mobileMatchDisplayResolution(query));
+      if (!fixed) { this.syncResolutions(); return; }
+      if (display.virtual_follow || display.width !== fixed.width || display.height !== fixed.height) {
+        const request = this.resolutions.begin(displayId, fixed);
+        if (request) this.sendResolution(request);
+        return;
+      }
+      if (!display.modes.some((value: ResolutionMode) => value.width === fixed.width && value.height === fixed.height)) return;
     }
+    this.clearResizeNotice();
+    this.resolutions.select(display, follow);
+    this.resolutionStore.remember(this.resolutionScope, this.connectingId, display, follow);
+    this.syncResolutions();
   }
   updateDisplayScale(percent: number, output: string): void {
     if (!this.state.scaleEnabled || !this.state.consent || !this.privacyScreen.isUserDesktop ||
@@ -993,7 +998,6 @@ export class MobileController {
     this.state.resolutionModes = display?.modes ?? [];
     this.state.resolutionKey = display?.display_key ?? '';
     this.state.resolutionFollowing = this.resolutions.following.has(this.state.resolutionKey);
-    this.state.resolutionMayIsolate = display?.supports_virtual_follow === true || display?.viewport_follow === 'isolate';
     this.scheduleDisplayFollow();
     this.state.resolutionCurrent = display ? resolutionLabel(display) : tr("设备不支持");
     const enabled = !this.state.viewOnly && this.state.ready && this.privacyScreen.isUserDesktop && !this.resolutions.pending;

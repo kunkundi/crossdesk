@@ -269,6 +269,8 @@ export component CompactComboBox inherits FlatSurface {
     }
     in property <length> maximum-popup-height: root.model.length * 23px + 8px;
     in-out property <int> current-index: 0;
+    in property <string> fallback-text;
+    private property <string> current-text: root.current-index < 0 ? root.fallback-text : root.model[root.current-index];
     in property <bool> controlled-selection: false;
     in property <bool> enabled: true;
     in property <bool> subtle: false;
@@ -313,13 +315,13 @@ export component CompactComboBox inherits FlatSurface {
     accessible-expandable: true;
     accessible-expanded: combo-popup.is-open;
     accessible-action-expand => { if root.enabled && root.model.length > 0 && !combo-popup.is-open { combo-touch.clicked(); } }
-    accessible-value: root.model[root.current-index];
+    accessible-value: root.current-text;
 
     Text {
         x: root.subtle ? 10px : 8px;
         width: parent.width - self.x - (root.show-arrow ? 28px : self.x);
         height: parent.height;
-        text: root.model[root.current-index];
+        text: root.current-text;
         color: root.enabled && root.option-enabled(root.current-index) ? UiTheme.primary-text(#202124) : UiTheme.disabled-text;
         font-size: root.subtle ? 12px : ImGuiFontStyle.body;
         overflow: elide;

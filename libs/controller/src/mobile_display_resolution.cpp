@@ -17,6 +17,12 @@ std::string MatchDisplayResolution(const std::string& request) {
     if (!ReadResolution(value, target) ||
         !ReadDisplayResolutions(json::array({value.at("display")}), displays)) return "{}";
     auto& info = displays.front();
+    if (value.value("fixed", false)) {
+      // The size hint is the last physical mode, already in host units.
+      const auto mode = FixedDisplayMode(info, target);
+      if (!ValidDisplayResolution(mode)) return "{}";
+      return json{{"width", mode.width}, {"height", mode.height}}.dump();
+    }
     target.width &= ~1;
     target.height &= ~1;
     if (!FitsVirtualFramebuffer(target, {16384, 16384})) return "{}";

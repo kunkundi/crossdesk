@@ -339,13 +339,15 @@ Desktop and mobile controllers remember each confirmed DPI setting by remote dev
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
 </p>
 
-Desktop controllers default to **Video settings → Resolution → Match window**. If you have saved a fixed resolution for a remote display, that setting takes precedence.
+On desktop, open **Video settings** to find the **Match window** switch just below the **Resolution** selector. It is on by default unless you have saved a fixed resolution for that display. The selector shows the actual remote resolution and lists only supported fixed sizes.
 
-On Android, iOS, and HarmonyOS, open the floating menu and select **Video settings → Remote display resolution → Match this screen**. This mobile equivalent of **Match window** is off by default. After rotation or a split-screen resize, CrossDesk waits for the video area to settle before matching it. When controlling a Mac in landscape, CrossDesk scales shorter virtual desktops to 720 points high where supported, preserving the aspect ratio and leaving room for app windows, the menu bar, and the Dock. Pinch zoom affects only the local view. Matching pauses in view-only mode, in picture-in-picture, in the background, and while another controller is connected.
+On Android, iOS, and HarmonyOS, open **Video settings** from the floating menu and turn on **Match this screen** just below the **Remote display resolution** selector. This switch is off by default. After rotation or a split-screen resize, CrossDesk waits for the video area to settle before matching it. When controlling a Mac in landscape, CrossDesk scales shorter virtual desktops to 720 points high where supported, preserving the aspect ratio and leaving room for app windows, the menu bar, and the Dock. Pinch zoom affects only the local view. Matching pauses in view-only mode, in picture-in-picture, in the background, and while another controller is connected.
+
+On desktop and mobile, turning off the switch keeps the current resolution if it is listed. Otherwise, CrossDesk tries the last physical display resolution, then the closest available size. You can also select a fixed resolution directly. The switch turns off once the host confirms the change.
 
 During automatic or manual resolution changes, **Adjusting screen size** appears at the top of the remote view. If video settings are open, it appears below the resolution selector. The notice disappears when the new picture arrives.
 
-**The computer’s physical display may temporarily turn off.** If the available modes cannot match the video area, a supported host can move the desktop to a temporary virtual display. If creation fails, CrossDesk chooses an available mode, which may leave black bars. The menu shows the actual resolution. The app remembers your choice per device and display and matches the current screen on reconnection. Select a fixed resolution to stop matching.
+**The computer’s physical display may temporarily turn off.** If the available modes cannot match the video area, a supported host can move the desktop to a temporary virtual display. If creation fails, CrossDesk chooses an available mode, which may leave black bars. The menu shows the actual resolution. The app remembers your choice per device and display and matches the current screen on reconnection.
 
 In fullscreen on a Mac, **Match window** uses the space available below the camera housing. If the aspect ratios differ, including when you use a fixed resolution, a dimmed, blurred extension of the picture fills the margins on either side or above and below. The entire remote desktop stays visible, and pointer mapping stays the same.
 
@@ -379,7 +381,7 @@ CrossDesk uses the scaled desktop size on macOS. If the Mac controller’s prima
 
 Both peers must support this feature. CrossDesk switches automatically only when one controller is using the host’s primary display with no other physical displays open in separate windows. A second controller joining restores the physical displays unless privacy is using the matched virtual display. After switching to the virtual display or restoring the physical displays, CrossDesk tries to bring fully offscreen application windows back into the visible work area. With privacy off, if the driver cannot provide the requested size or capture fails, CrossDesk returns to the physical display and chooses an available mode based on the difference in dimensions and the area of black bars. Some black bars may remain. The menu shows the active remote resolution.
 
-Desktop and native mobile controllers remember each fixed resolution you select and successfully apply per remote device and display. On reconnection, CrossDesk requests that mode again if the display still supports it. To clear the fixed resolution for that display, select **Match window** on desktop or **Match this screen** on mobile.
+Desktop and native mobile controllers remember each fixed resolution you select and successfully apply per remote device and display. On reconnection, CrossDesk requests that mode again if the display still supports it. To clear the fixed resolution for that display, turn on **Match window** on desktop or **Match this screen** on mobile.
 
 #### Desktop streaming bitrates
 

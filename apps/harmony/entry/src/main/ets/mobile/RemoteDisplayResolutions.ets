@@ -8,7 +8,7 @@ export interface ResolutionDisplay extends ResolutionPreference {
   desktop_scale?: number; scale_percent?: number; scale_percentages?: number[];
 }
 interface DisplayQuery extends ResolutionMode {
-  display: ResolutionDisplay; mac: boolean; privacy: boolean; fallback: boolean;
+  display: ResolutionDisplay; mac: boolean; privacy: boolean; fallback: boolean; fixed?: boolean;
 }
 interface DisplayMatch extends ResolutionMode {
   virtual_follow: boolean; viewport_scale: number;
@@ -114,6 +114,7 @@ export class RemoteDisplayResolutions {
   failed: boolean = false;
   display(id: number): ResolutionDisplay | undefined { return this.displays.find((d: ResolutionDisplay) => d.display_id === id); }
   following: Set<string> = new Set<string>();
+  private physicalModes: Map<string, ResolutionMode> = new Map<string, ResolutionMode>();
   private lastId: number = 0;
   private lastKey: string = '';
   private checkedScaleKey: string = '';
@@ -128,6 +129,16 @@ export class RemoteDisplayResolutions {
       this.displays.some((d: ResolutionDisplay) => d.display_key === this.lastKey && !d.virtual_follow)));
   }
   invalidateViewport(): void { this.lastKey = ''; this.canRetryResize = false; }
+  fixedMode(display: ResolutionDisplay, resolve: (query: string) => string): ResolutionMode | undefined {
+    if (display.modes.some((mode: ResolutionMode) => sameMode(display, mode))) return display;
+    const hint = this.physicalModes.get(display.display_key) ?? display;
+    const query: DisplayQuery = { display: display, width: hint.width, height: hint.height,
+      mac: false, privacy: false, fallback: false, fixed: true };
+    const target = JSON.parse(resolve(JSON.stringify(query))) as ResolutionMode;
+    if (validMode(target) && display.modes.some((mode: ResolutionMode) => sameMode(mode, target))) return target;
+    this.failed = true;
+    return undefined;
+  }
   select(display: ResolutionDisplay, follow: boolean): void {
     if (follow) this.following.add(display.display_key);
     else this.following.delete(display.display_key);
@@ -207,6 +218,15 @@ export class RemoteDisplayResolutions {
   private update(displays: ResolutionDisplay[]): void {
     if (this.checkedScaleKey && !displays.some((d: ResolutionDisplay) =>
       scaleKey(d) === this.checkedScaleKey && scaleOptions(d).length > 0)) this.checkedScaleKey = '';
+    // Keep the last physical size while a virtual output borrows its key.
+    if (displays.length > 0) {
+      const physical = new Map<string, ResolutionMode>();
+      for (const display of displays) {
+        const size = display.virtual_follow ? this.physicalModes.get(display.display_key) : display;
+        if (size) physical.set(display.display_key, { width: size.width, height: size.height });
+      }
+      this.physicalModes = physical;
+    }
     this.displays = displays;
   }
   host(displays: ResolutionDisplay[]): void {

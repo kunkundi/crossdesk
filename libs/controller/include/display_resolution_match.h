@@ -57,6 +57,16 @@ inline DisplayResolution MatchControllerMode(const DisplayResolutionInfo &displa
   return best;
 }
 
+// Stopping follow must select a mode the host can keep. A temporary viewport
+// may only exist on the virtual output, even when it shares the monitor's key.
+inline DisplayResolution FixedDisplayMode(const DisplayResolutionInfo &info,
+                                          DisplayResolution physical_mode) {
+  for (const auto mode : {info.current, physical_mode})
+    if (std::find(info.modes.begin(), info.modes.end(), mode) != info.modes.end())
+      return mode;
+  return MatchControllerMode(info, info.current, info.desktop_scale);
+}
+
 // Desktop and mobile controllers must make the same choice for the same
 // advertised capabilities. The caller owns request timing and confirmation.
 inline std::optional<DisplayMatch> MatchControllerDisplay(

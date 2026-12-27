@@ -16112,22 +16112,6 @@
       "vi": "Khớp màn hình này",
       "ar": "مطابقة هذه الشاشة"
     },
-    "跟随时，电脑的实体屏幕可能暂时熄灭。": {
-      "zh-Hans": "跟随时，电脑的实体屏幕可能暂时熄灭。",
-      "en": "Matching may temporarily turn off the computer’s physical display.",
-      "ru": "При подстройке экран компьютера может временно отключиться.",
-      "zh-Hant": "跟隨時，電腦的實體螢幕可能暫時熄滅。",
-      "ja": "画面に合わせると、パソコンのディスプレイが一時的に消える場合があります。",
-      "ko": "화면을 맞추면 컴퓨터의 모니터가 일시적으로 꺼질 수 있습니다.",
-      "de": "Beim Anpassen kann sich der Monitor des Computers vorübergehend ausschalten.",
-      "fr": "L’adaptation peut éteindre temporairement l’écran de l’ordinateur.",
-      "es": "Al ajustar la resolución, la pantalla del equipo puede apagarse temporalmente.",
-      "pt-BR": "O ajuste pode desligar temporariamente o monitor do computador.",
-      "tr": "Eşleştirme sırasında bilgisayar ekranı geçici olarak kapanabilir.",
-      "he": "בעת ההתאמה ייתכן שמסך המחשב יכבה זמנית.",
-      "vi": "Khi điều chỉnh, màn hình máy tính có thể tạm thời tắt.",
-      "ar": "قد تنطفئ شاشة الكمبيوتر مؤقتًا عند المطابقة."
-    },
     "被控端分辨率": {
       "zh-Hans": "被控端分辨率",
       "en": "Remote display resolution",
@@ -23392,11 +23376,11 @@
       "vi": "Nếu bật tự khởi động và dịch vụ đang chạy, bạn có thể thao tác trước khi đăng nhập Windows.",
       "ar": "إذا كان التشغيل عند بدء النظام مفعّلًا والخدمة تعمل، يمكن التحكم أيضًا قبل تسجيل الدخول إلى Windows."
     },
-    "跟随控制窗口": {
-      "zh-Hans": "跟随控制窗口",
+    "跟随控制端窗口": {
+      "zh-Hans": "跟随控制端窗口",
       "en": "Match window",
       "ru": "По размеру окна",
-      "zh-Hant": "跟隨控制視窗",
+      "zh-Hant": "跟隨控制端視窗",
       "ja": "ウインドウに合わせる",
       "ko": "창 크기에 맞춤",
       "de": "An Fenster anpassen",
@@ -24019,7 +24003,7 @@
     "server_tls": "服务器证书无效或已过期",
     "server_recovery": "请先在原服务器完成密码修改。",
     "invert_wheel": "翻转滚轮方向",
-    "follow_controller_resolution": "跟随控制窗口"
+    "follow_controller_resolution": "跟随控制端窗口"
   },
   "slint": [
     "此端口已被占用，",
@@ -25317,7 +25301,7 @@
       "已跳过",
       "正在等待",
       "启用开机自启且服务运行时，登录 Windows 前也可操作。",
-      "跟随控制窗口",
+      "跟随控制端窗口",
       "请输入连接密码",
       "快捷键",
       "按下新快捷键",
@@ -25676,7 +25660,6 @@
       "，接收 ",
       "，点击重试",
       "跟随本机屏幕",
-      "跟随时，电脑的实体屏幕可能暂时熄灭。",
       "被控端分辨率",
       "设备不支持",
       "屏幕尺寸自适应调整中",
@@ -26218,7 +26201,6 @@
       "暂时无法在当前地区的 App Store 查询到此应用",
       "新版本需要 iOS %1$@ 或更高版本",
       "跟随本机屏幕",
-      "跟随时，电脑的实体屏幕可能暂时熄灭。",
       "被控端分辨率",
       "设备不支持",
       "屏幕尺寸自适应调整中",
@@ -26708,7 +26690,6 @@
       "鼠标左键，按住拖动",
       "鼠标控制",
       "跟随本机屏幕",
-      "跟随时，电脑的实体屏幕可能暂时熄灭。",
       "被控端分辨率",
       "设备不支持",
       "将配对信息添加到被控端的可信设备列表，并核对指纹。",

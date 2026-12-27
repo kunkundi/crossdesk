@@ -2737,6 +2737,16 @@ private struct FloatingVideoSettings: View {
                     .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
                 }
                 .disabled(!canChooseResolution)
+                if let display, !display.modes.isEmpty {
+                    Toggle(isOn: Binding(
+                        get: { session.displayResolutions.following.contains(display.display_key) },
+                        set: { session.updateDisplayResolution(for: display, follow: $0) }
+                    )) {
+                        Text(NSLocalizedString("跟随本机屏幕", comment: "")).font(.subheadline)
+                    }
+                    .padding(.leading, 12)
+                    .disabled(!canChooseResolution)
+                }
                 if session.adjustingResolution {
                     ResolutionProgress()
                 }
@@ -2773,9 +2783,8 @@ private struct FloatingVideoSettings: View {
         .padding(.vertical, 2)
         .sheet(isPresented: $showingResolutions) {
             if let display {
-                DisplayResolutionList(display: display,
-                    following: session.displayResolutions.following.contains(display.display_key)) { mode in
-                    session.updateDisplayResolution(mode, displayID: display.display_id, displayKey: display.display_key)
+                DisplayResolutionList(display: display) { mode in
+                    session.updateDisplayResolution(for: display, follow: false, mode: mode)
                 }
             }
         }
@@ -2801,33 +2810,15 @@ private struct FloatingVideoSettings: View {
 
 private struct DisplayResolutionList: View {
     let display: RemoteDisplayResolutionInfo
-    let following: Bool
-    let select: (RemoteDisplayResolution?) -> Void
+    let select: (RemoteDisplayResolution) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let modes = Set(display.modes).sorted { ($0.width, $0.height) > ($1.width, $1.height) }
         NavigationStack {
             List {
-                Button {
-                    select(nil)
-                    dismiss()
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(NSLocalizedString("跟随本机屏幕", comment: "")).foregroundStyle(.primary)
-                            if display.supports_virtual_follow == true || display.viewport_follow == "isolate" {
-                                Text(NSLocalizedString("跟随时，电脑的实体屏幕可能暂时熄灭。", comment: ""))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        if following { Image(systemName: "checkmark").accessibilityHidden(true) }
-                    }
-                }
-                .accessibilityAddTraits(following ? .isSelected : [])
                 ForEach(modes, id: \.self) { mode in
-                    let selected = !following && mode == display.current
+                    let selected = mode == display.current
                     Button {
                         select(mode)
                         dismiss()

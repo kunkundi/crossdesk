@@ -29,6 +29,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
         void retryVideoSettings();
+        default void followScreen(boolean enabled) { }
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         default void displayScale(int percent) { }
         default void viewOnlyChanged(boolean viewOnly) { }
@@ -59,6 +60,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         keyboardInsets(height,height>ui.dp(80),0);
     }
     private TextView videoFeedback,resolutionButton,resolutionFeedback;
+    private Switch followScreen;
     private ScaleRow scaleRow;
     private RemoteDisplayResolutions resolutions=new RemoteDisplayResolutions();
     private int resolutionDisplay;
@@ -533,6 +535,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         if (remoteList != null) { remoteList.close(); remoteList = null; }
         if (resolutionDialog != null) { resolutionDialog.dismiss(); resolutionDialog = null; }
         resolutionButton = resolutionFeedback = null;
+        followScreen = null;
         scaleRow = null;
         menuResizeNotice = null;
         if (menu != null) { removeView(menu); menu = null; menuScroll = null; }
@@ -696,6 +699,21 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         }else if(page.equals("video")){
             TextView resolutionTitle=ui.text(L10n.tr("被控端分辨率"),12,false);resolutionTitle.setTextColor(ui.secondary);body.addView(resolutionTitle);ui.gap(body,5);
             resolutionButton=ui.action("",ui.ink,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(ui.dark?ui.control:0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
+            followScreen = new Switch(getContext());
+            followScreen.setText(L10n.tr("跟随本机屏幕"));
+            followScreen.setTextSize(13);
+            followScreen.setTextColor(ui.ink);
+            followScreen.setMinHeight(ui.dp(44));
+            followScreen.setPaddingRelative(ui.dp(12), 0, 0, 0);
+            followScreen.setSwitchPadding(ui.dp(8));
+            followScreen.setOnCheckedChangeListener((button, checked) -> {
+                RemoteDisplayResolutions.Display display = resolutions.display(resolutionDisplay);
+                if (display == null || checked == resolutions.following.contains(display.key)) return;
+                actions.followScreen(checked);
+                // A fixed mode on a virtual display needs host confirmation.
+                renderResolutions();
+            });
+            body.addView(followScreen, ui.size(-1, -2));
             menuResizeNotice = makeResizeNotice();
             body.addView(menuResizeNotice, ui.size(-2, -2));
             scaleRow = new ScaleRow(body);
@@ -839,10 +857,12 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);
         boolean canAdjust = (gameSession == null || !gameSession.isViewOnly()) && resolutions.desktopAvailable && !resolutions.pending;
         scaleRow.render(display, canAdjust);
-        boolean enabled=canAdjust && display!=null&&!display.modes.isEmpty();
-        boolean following=display!=null&&resolutions.following.contains(display.key);
+        boolean supported = display != null && !display.modes.isEmpty();
+        boolean enabled = canAdjust && supported;
+        followScreen.setVisibility(supported ? VISIBLE : GONE);
+        followScreen.setEnabled(enabled);
+        followScreen.setChecked(display != null && resolutions.following.contains(display.key));
         resolutionButton.setText(display==null?L10n.tr("设备不支持"):display.current.label()+" ▾");
-        resolutionButton.setContentDescription(following?L10n.tr("跟随本机屏幕")+" "+display.current.label():resolutionButton.getText());
         resolutionButton.setEnabled(enabled);resolutionButton.setAlpha(enabled?1f:.45f);
         String feedback = resolutions.pending && (resolutions.requested.scalePercent == 0 ||
                 resolutions.requested.displayId != resolutionDisplay) ? "" : resolutions.feedback();
@@ -852,28 +872,18 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private void chooseResolution(){
         RemoteDisplayResolutions.Display display=resolutions.display(resolutionDisplay);
         if(display==null||resolutions.pending||display.modes.isEmpty())return;
-        String[] labels=new String[display.modes.size()+1];
-        labels[0]=L10n.tr("跟随本机屏幕");
-        int selected=resolutions.following.contains(display.key)?0:-1;
+        String[] labels=new String[display.modes.size()];
+        int selected=-1;
         for(int i=0;i<display.modes.size();i++){
-            labels[i+1]=display.modes.get(i).label();
-            if(selected<0&&display.current.same(display.modes.get(i)))selected=i+1;
+            labels[i]=display.modes.get(i).label();
+            if(display.current.same(display.modes.get(i)))selected=i;
         }
-        android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(getContext());
-        if(display.snapshot.optBoolean("supports_virtual_follow")||"isolate".equals(display.snapshot.optString("viewport_follow"))){
-            LinearLayout title=ui.column();
-            title.setPadding(ui.dp(24),ui.dp(18),ui.dp(24),ui.dp(8));
-            title.addView(ui.text(L10n.tr("被控端分辨率"),18,true));
-            ui.gap(title,6);
-            TextView note=ui.text(L10n.tr("跟随时，电脑的实体屏幕可能暂时熄灭。"),13,false);
-            note.setTextColor(ui.secondary);
-            title.addView(note);
-            builder.setCustomTitle(title);
-        }else builder.setTitle(L10n.tr("被控端分辨率"));
-        resolutionDialog=builder.setSingleChoiceItems(labels,selected,(dialog,index)->{
+        resolutionDialog=new android.app.AlertDialog.Builder(getContext())
+            .setTitle(L10n.tr("被控端分辨率"))
+            .setSingleChoiceItems(labels,selected,(dialog,index)->{
                 dialog.dismiss();resolutionDialog=null;
                 RemoteDisplayResolutions.Display current=resolutions.display(resolutionDisplay);
-                if(current!=null&&current.id==display.id&&current.key.equals(display.key))actions.displayResolution(index==0?null:display.modes.get(index-1));
+                if(current!=null&&current.id==display.id&&current.key.equals(display.key))actions.displayResolution(display.modes.get(index));
             }).setNegativeButton(L10n.tr("取消"),null).show();
     }
     private void renderVideoSettings(){
