@@ -387,7 +387,7 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
     if (latest.empty()) {
       // RandR is still applying the desktop layout. Retry the initial
       // probe instead of binding a virtual root to a physical output.
-      if (!inactive.empty()) return false;
+      if (require_output_ || !inactive.empty()) return false;
       latest.emplace_back(nullptr, "Virtual Display", true, 0, 0,
                           attr.width & ~1, attr.height & ~1);
     }
@@ -403,9 +403,11 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
     if (accept) monitor_index_ = initial_monitor_index_ = 0;
     return true;
   }
-  if (const auto target = FollowOutput(); target && display_info_list_.size() == 1) {
+  const auto target = FollowOutput();
+  if (target && display_info_list_.size() == 1) {
     auto& slot = display_info_list_.front();
-    if (latest.size() != 1 || reinterpret_cast<uintptr_t>(latest.front().handle) != target) {
+    if (require_output_ || latest.size() != 1 ||
+        reinterpret_cast<uintptr_t>(latest.front().handle) != target) {
       MarkOutputUnavailable(slot);
       displays_need_refresh_ = true;
       return true;
@@ -418,8 +420,10 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
   }
   // Keep stream slots stable across mode changes and unplug/replug. Newly
   // attached outputs need peer stream registration before they can be used.
+  const auto selected = static_cast<size_t>(monitor_index_.load());
   bool root_fallback = false;
-  for (auto& existing : display_info_list_) {
+  for (size_t i = 0; i < display_info_list_.size(); ++i) {
+    auto& existing = display_info_list_[i];
     if (!existing.handle) {
       existing.right = existing.width = attr.width & ~1;
       existing.bottom = existing.height = attr.height & ~1;
@@ -433,11 +437,9 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
       existing = *found;
     } else {
       displays_need_refresh_ = true;
-      if (display_info_list_.size() == 1 && latest.empty()) {
-        // With no active outputs, X11 can still provide a virtual root
-        // desktop. Preserve the output identity so waking it restores the
-        // same stream slot and mouse geometry. Never substitute another
-        // active screen for a missing screen in a multi-monitor session.
+      if (latest.empty() && !target && !require_output_ && i == selected) {
+        // Only the selected stream can use the root when every output is
+        // gone. Keep each connector's identity for reattachment and input.
         existing.left = existing.top = 0;
         existing.right = existing.width = attr.width & ~1;
         existing.bottom = existing.height = attr.height & ~1;

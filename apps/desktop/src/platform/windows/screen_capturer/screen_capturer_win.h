@@ -109,6 +109,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   CaptureDib web_cursor_patch_;
   std::vector<uint8_t> web_cursor_nv12_;  // Borrowed through the synchronous send.
   bool PrepareUnattendedDisplay();
+  bool DeferHeadlessCapture();
   void UpdateNativeCursor(ScreenCapturer* backend);
   void ReleaseNativeCursor();
   std::unique_ptr<PrivacyCursorGuard> native_cursor_guard_;

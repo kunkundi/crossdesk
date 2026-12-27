@@ -60,7 +60,9 @@ std::unique_ptr<ScreenCapturer> CreateDisplayCapture() {
 #elif defined(__APPLE__)
   return std::make_unique<ScreenCapturerSck>();
 #elif defined(__linux__) && !defined(__OHOS__)
-  return std::make_unique<ScreenCapturerX11>();
+  auto capture = std::make_unique<ScreenCapturerX11>();
+  capture->RequireOutput();
+  return capture;
 #else
   return nullptr;
 #endif

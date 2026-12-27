@@ -53,6 +53,8 @@ class ScreenCapturerX11 : public ScreenCapturer {
 
   using AcceptLayout = std::function<bool(const std::vector<DisplayInfo>&)>;
   bool RefreshDisplays(const AcceptLayout& accept = {}, bool probe_outputs = false);
+  // Detached windows must only capture their own RandR output.
+  void RequireOutput() { require_output_ = true; }
   // A verified single-output EVDI lease redirects only the original slot.
   static void FollowOutput(uint32_t id) { follow_output_ = id; }
   static uint32_t FollowOutput() { return follow_output_.load(); }
@@ -89,6 +91,7 @@ class ScreenCapturerX11 : public ScreenCapturer {
   std::atomic<int> monitor_index_{0};
   int initial_monitor_index_ = 0;
   const size_t reserve_outputs_up_to_;
+  bool require_output_ = false;
   std::atomic<bool> show_cursor_{true};
   std::atomic<int> fps_{60};
   cb_desktop_data callback_;

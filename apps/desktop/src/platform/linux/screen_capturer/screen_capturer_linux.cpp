@@ -204,8 +204,7 @@ int ScreenCapturerLinux::Start(bool show_cursor) {
     capture_paused_ = false;
   }
 
-  // X11 output names, DRM connectors and Wayland stream handles may all change
-  // after an HDMI hotplug, so rebuild the current backend before each session.
+  // Refresh the display layout before each session, including hotplug since Init.
   const int refresh_ret = RefreshCurrentBackend();
   if (refresh_ret != 0) {
     LOG_WARN("Linux screen capturer backend refresh failed: {}", refresh_ret);
@@ -457,13 +456,17 @@ int ScreenCapturerLinux::InitWayland() {
 }
 
 int ScreenCapturerLinux::RefreshCurrentBackend() {
+  const int requested_monitor = current_monitor_index_.load(std::memory_order_relaxed);
   std::unique_ptr<ScreenCapturer> backend;
   const char* backend_name = "unknown";
   switch (backend_) {
     case BackendType::kX11:
-      backend = std::make_unique<ScreenCapturerX11>();
-      backend_name = "X11";
-      break;
+      // Reopening X11 with no active outputs would replace the negotiated
+      // connectors with a single anonymous root and lose every stream alias.
+      if (!static_cast<ScreenCapturerX11*>(impl_.get())->RefreshDisplays()) return -1;
+      UpdateAliasesFromBackend(impl_.get());
+      SelectBackendMonitor(impl_.get(), requested_monitor);
+      return 0;
     case BackendType::kDrm:
 #if defined(CROSSDESK_HAS_DRM) && CROSSDESK_HAS_DRM
       backend = std::make_unique<ScreenCapturerDrm>();
@@ -490,8 +493,6 @@ int ScreenCapturerLinux::RefreshCurrentBackend() {
     return ret;
   }
 
-  const int requested_monitor =
-      current_monitor_index_.load(std::memory_order_relaxed);
   UpdateAliasesFromBackend(backend.get());
   SelectBackendMonitor(backend.get(), requested_monitor);
 
