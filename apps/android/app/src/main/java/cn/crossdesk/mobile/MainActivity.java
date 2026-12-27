@@ -674,9 +674,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             groupNames.setSingleLine();groupNames.setEllipsize(TextUtils.TruncateAt.END);caption.addView(groupNames);
         }
         LinearLayout details=row();TextView detail=text(id.contains(":") ? id : "ID "+id,10,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);details.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
-        if(item.optBoolean("remember")){View key=ui.icon("key",ui.secondary);key.setContentDescription(L10n.tr("已保存密码"));LinearLayout.LayoutParams keySize=ui.size(10,10);keySize.leftMargin=dp(4);details.addView(key,keySize);}
+        boolean hasPassword = RecentConnections.canUseSavedPassword(item);
+        if(hasPassword){View key=ui.icon("key",ui.secondary);key.setContentDescription(L10n.tr("已保存密码"));LinearLayout.LayoutParams keySize=ui.size(10,10);keySize.leftMargin=dp(4);details.addView(key,keySize);}
         boolean online=recentPresence.isOnline(id,android.os.SystemClock.elapsedRealtime());String availability=id.contains(":")?"IP":online?L10n.tr("在线"):L10n.tr("离线");TextView presence=text(availability,10,true);presence.setSingleLine();presence.setTextColor(online?ui.green:ui.secondary);LinearLayout.LayoutParams presenceSize=ui.size(-2,-2);presenceSize.leftMargin=dp(5);details.addView(presence,presenceSize);caption.addView(details);card.addView(caption);
-        card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
+        card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(hasPassword?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
     }
     private void showRecentActions(String server, JSONObject item) {
@@ -890,12 +891,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly));return;}connectOrPrompt(target, viewOnly);
     }
     private void connectOrPrompt(String id, boolean viewOnly){
-        expectedHostKey=history.fingerprint(serverKey(),id);
+        String server = serverKey();
+        JSONObject item = history.find(server, id);
+        expectedHostKey = RecentConnections.fingerprint(item);
         String stored;
-        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly);return;}
+        try{stored=history.password(server,item);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly);return;}
         if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true,viewOnly);return;}
-        boolean remember=history.remembersPassword(serverKey(),id);
-        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember,viewOnly);
+        boolean remember = item != null && item.optBoolean("remember");
+        String error = RecentConnections.canUseSavedPassword(item) ? L10n.tr("已保存的密码未能保留，请重新输入一次") : "";
+        passwordSheet(id, error, remember, viewOnly);
     }
     private void consent(Runnable accepted){
         if(privacyDialog!=null&&privacyDialog.isShowing())return;
@@ -1888,8 +1892,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(session==null)return;
         String id=connectedRemote;boolean remember=rememberPassword;
         boolean viewOnly=session.isViewOnly();
+        if (!ready && session.savedCredential && !history.rejectSavedPassword(serverKey(), id))
+            toast(L10n.tr("保存失败，请重试"));
         end("");
-        // Let the user replace an expired credential; never retry it automatically.
         if(foreground)passwordSheet(id,L10n.tr("访问密码错误，请重新输入"),remember,viewOnly);
     }
     private void cancelVideoSettingsTimeout(){if(videoSettingsTimeout!=null)mainHandler.removeCallbacks(videoSettingsTimeout);videoSettingsTimeout=null;}

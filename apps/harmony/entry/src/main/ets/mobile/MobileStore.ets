@@ -25,7 +25,8 @@ export interface RecentDevice {
   wake?: WakeProfile;
   sessionPreferences?: SessionPreferences;
   id: string; name: string; alias: string; groups: string[];
-  platform: string; remember: boolean; preview: string; credentialRef?: string; fingerprint?: string;
+  platform: string; remember: boolean; savedPasswordRejected?: boolean;
+  preview: string; credentialRef?: string; fingerprint?: string;
 }
 export class MobileStore {
   private static trustLoading?: Promise<string>;
@@ -143,6 +144,13 @@ export class MobileStore {
     return blank === (password === '') && !password.includes('\0') &&
       new util.TextEncoder().encodeInto(password).length <= 1024;
   }
+  rejectSavedPassword(scope: string, id: string): void {
+    const entries = this.recent(scope);
+    const device = entries.find((d: RecentDevice) => d.id === id);
+    if (!device?.remember || device.savedPasswordRejected) return;
+    device.savedPasswordRejected = true;
+    this.put(`recent:${scope}`, JSON.stringify(entries));
+  }
   async editPassword(scope: string, id: string, lock: boolean, password: string, blank: boolean): Promise<string> {
     const device = this.recent(scope).find((d: RecentDevice) => d.id === id);
     if (!device) return tr("保存失败，请重试");
@@ -168,11 +176,12 @@ export class MobileStore {
     } else {
       await this.saveSecret('password:' + scope + ':' + id, password);
     }
-    if (!device.remember) {
+    if (!device.remember || device.savedPasswordRejected) {
       const entries = this.recent(scope);
       const updated = entries.find((d: RecentDevice) => d.id === id);
       if (!updated) return tr("保存失败，请重试");
       updated.remember = true;
+      updated.savedPasswordRejected = false;
       this.put('recent:' + scope, JSON.stringify(entries));
     }
     return '';
@@ -194,6 +203,7 @@ export class MobileStore {
       return;
     }
     const old = this.recent(scope), previous = old.find((d: RecentDevice) => d.id === device.id);
+    device.savedPasswordRejected = false;
     device.preview = previous?.preview ?? '';
     device.alias = previous?.alias ?? '';
     device.groups = previous?.groups ?? [];

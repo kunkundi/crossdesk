@@ -491,6 +491,18 @@ export class MobileController {
   async deleteRecent(id: string): Promise<void> {
     try { await this.store.delete(this.scope(), id); this.history(); } catch { this.toast(tr("记录或密码删除失败，请重试")); }
   }
+  private async savedPassword(scope: string, device?: RecentDevice): Promise<string> {
+    if (!device?.remember || device.savedPasswordRejected) return '';
+    const id = device.id;
+    if (!id.includes(':') || !bridge.mobileDirectEndpoint(id, true)) {
+      return this.store.secret(`password:${scope}:${id}`);
+    }
+    const key = this.expectedKey;
+    if (!device.credentialRef || !key) return '';
+    const secret = await this.store.secret(`domain-v1:${scope}:${id}:${device.credentialRef}`);
+    const password = secret.substring(65);
+    return secret.startsWith(key + ':') && /^[A-Za-z0-9]{6}$/.test(password) ? password : '';
+  }
   async requestConnection(id: string, viewOnly: boolean = this.state.connectViewOnly): Promise<void> {
     if (this.state.connecting || this.state.ready || this.state.modal === 'password' || this.passwordLookupEpoch === this.uiEpoch) return;
     id = id.trim(); if (/^[0-9 ]+$/.test(id)) id = id.replace(/ /g, ''); this.state.remote = id;
@@ -510,20 +522,11 @@ export class MobileController {
     this.expectedKey = /^[0-9a-f]{64}$/.test(fingerprint) ? fingerprint : '';
     this.state.changedHostKey = false;
     let password = '', notice = '';
-    try {
-      if (id.includes(':') && bridge.mobileDirectEndpoint(id, true)) {
-        if (record?.credentialRef && record.remember && /^[0-9a-f]{64}$/.test(this.expectedKey)) {
-          const secret = await this.store.secret(`domain-v1:${scope}:${id}:${record.credentialRef}`);
-          if (secret.startsWith(this.expectedKey + ':') && /^[A-Za-z0-9]{6}$/.test(secret.substring(65))) {
-            password = secret.substring(65);
-          }
-        }
-      } else { password = await this.store.secret(`password:${scope}:${id}`); }
-    }
+    try { password = await this.savedPassword(scope, record); }
     catch { notice = tr("已保存密码无法读取，请重新输入"); }
     finally { if (this.passwordLookupEpoch === epoch) this.passwordLookupEpoch = undefined; }
     if (epoch !== this.uiEpoch || !this.foreground || !this.state.consent || this.state.remote !== id) return;
-    if (password) { this.state.remember = true; this.startConnection(password, true); return; }
+    if (password) { this.startConnection(password, true); return; }
     this.state.notice = notice; this.state.modal = 'password';
   }
   begin(password: string): void {
@@ -1261,6 +1264,10 @@ export class MobileController {
         this.state.modal = 'password';
       } else if (e.status === 4 && e.detail) this.end(e.detail.split('\n').map((line: string) => tr(line)).join('\n'));
       else if (e.status === 6) {
+        if (this.state.connecting && this.savedCredential) {
+          try { this.store.rejectSavedPassword(this.scope(), this.connectingId); }
+          catch { this.toast(tr("保存失败，请重试")); }
+        }
         this.end(''); this.state.remote = this.connectingId; this.state.notice = tr("访问密码错误，请重新输入"); this.state.modal = 'password';
       } else if ((e.status ?? 0) >= 3) {
         const reasons = ['', '', '', tr("连接已断开"), tr("连接失败"), tr("远端已关闭连接"), tr("访问密码错误"), tr("找不到该设备 ID"), tr("远端当前不可用"), tr("无法通过代理取得中继地址")];

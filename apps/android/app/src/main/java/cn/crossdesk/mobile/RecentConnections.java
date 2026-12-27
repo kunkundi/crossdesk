@@ -51,23 +51,33 @@ final class RecentConnections {
         }
         catch(org.json.JSONException error){return new JSONArray();}
     }
-    boolean remembersPassword(String server,String id){
-        JSONObject item = find(list(server), id);
-        return item != null && item.optBoolean("remember");
+    static boolean canUseSavedPassword(JSONObject item) {
+        return item != null && item.optBoolean("remember") && !item.optBoolean("savedPasswordRejected");
     }
-    String fingerprint(String server,String id) {
-        JSONObject item=find(list(server),id);
+    boolean rejectSavedPassword(String server, String id) {
+        JSONArray records = list(server);
+        JSONObject item = find(records, id);
+        if (!canUseSavedPassword(item)) return true;
+        try {
+            item.put("savedPasswordRejected", true);
+        } catch (JSONException error) {
+            return false;
+        }
+        return preferences.edit().putString(key(server), records.toString()).commit();
+    }
+    static String fingerprint(JSONObject item) {
         String key=item==null?"":item.optString("spki");
         return key.matches("[0-9a-f]{64}")?key:"";
     }
     private String boundCredential(String server,String id,String ref) {
         return credential(server,id)+":domain-v1:"+ref;
     }
-    String password(String server,String id)throws Exception {
-        JSONObject item=find(list(server),id);
+    String password(String server, JSONObject item) throws Exception {
+        if (!canUseSavedPassword(item)) return "";
+        String id = item.getString("id");
         if(!id.contains(":") || !NativeSession.isDomainEndpoint(id)) return secrets.get(credential(server,id));
-        if(item==null || !item.optBoolean("remember") || item.optString("credentialRef").isEmpty())return "";
-        String key=fingerprint(server,id);
+        if(item.optString("credentialRef").isEmpty())return "";
+        String key=fingerprint(item);
         String value=secrets.get(boundCredential(server,id,item.getString("credentialRef")));
         return !key.isEmpty() && value.startsWith(key+":") && value.substring(65).matches("[A-Za-z0-9]{6}")
             ? value.substring(65) : "";
@@ -111,8 +121,9 @@ final class RecentConnections {
                 } else {
                     secrets.put(credential(server, id), password);
                 }
-                if (!item.optBoolean("remember")) {
+                if (!canUseSavedPassword(item)) {
                     item.put("remember", true);
+                    item.remove("savedPasswordRejected");
                     if (!preferences.edit().putString(key(server), records.toString()).commit())
                         return L10n.tr("保存失败，请重试");
                 }
@@ -214,6 +225,7 @@ final class RecentConnections {
         }
         if (!name.isEmpty() && !name.equals(id)) item.put("name", name);
         item.put("platform", platform).put("remember", remember);
+        item.remove("savedPasswordRejected");
         JSONArray result = new JSONArray().put(item);
         for (int i = 0; i < old.length() && result.length() < 20; i++) {
             JSONObject entry = old.optJSONObject(i);

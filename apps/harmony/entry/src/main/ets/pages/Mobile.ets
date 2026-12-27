@@ -338,7 +338,7 @@ struct Mobile {
         }
         Row({ space: 4 }) {
           Text(device.id.includes(':') ? device.id : `ID ${device.id}`).fontSize(10).fontColor(this.theme.secondary).layoutWeight(1)
-          if (device.remember) { MobileIcon({ name: 'key', iconExtent: 11, color: this.theme.secondary }).accessibilityText(tr("已保存密码")) }
+          if (device.remember && !device.savedPasswordRejected) { MobileIcon({ name: 'key', iconExtent: 11, color: this.theme.secondary }).accessibilityText(tr("已保存密码")) }
           Text(device.id.includes(':') ? 'IP' : this.controller?.presence.online(device.id, this.controller?.now() ?? 0) ? tr("在线") : tr("离线")).fontSize(10)
             .fontColor(this.controller?.presence.online(device.id, this.controller?.now() ?? 0) ? this.theme.green : this.theme.secondary)
         }.width('100%')
