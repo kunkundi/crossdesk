@@ -2,10 +2,11 @@ import { UiTheme } from "ui_theme.slint";
 import { UiRadius } from "ui_radius.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { ControlStyle, IconButton, FontAwesomeIcons } from "common.slint";
+import { WorkbenchButton } from "workbench_controls.slint";
 import { GalleryStrings } from "device_strings.slint";
 
 export global DeviceCardStyle {
-    out property <length> toolbar-width: 130px;
+    out property <length> toolbar-width: 156px;
     out property <color> offline-preview: #626870;
     out property <color> offline-background: UiTheme.pick(#e4e6e9, #2a2b2f);
     out property <color> offline-border: UiTheme.pick(#c9cdd2, #52555c);
@@ -31,10 +32,12 @@ component CardAction inherits IconButton {
     tooltip-above: true;
 }
 
-// Shared by recent connections and DeskHub; callers supply only behavior.
+// Single-device actions in the DeskHub grid.
 export component DeviceCardActions inherits Rectangle {
     in property <string> remove-label;
     in property <bool> connected: false;
+    in property <bool> view-only;
+    callback transfer-files();
     callback edit-alias();
     callback edit-groups();
     callback power();
@@ -64,6 +67,22 @@ export component DeviceCardActions inherits Rectangle {
             icon: FontAwesomeIcons.trash-can;
             tooltip: root.remove-label;
             clicked => { root.remove-device(); }
+        }
+        WorkbenchButton {
+            width: 26px; height: 23px;
+            border-radius: UiRadius.control;
+            quiet: true;
+            normal-background: transparent;
+            hover-background: #ffffff2e;
+            pressed-background: #598cf273;
+            icon: FontAwesomeIcons.folder-open;
+            icon-size: 12px; icon-color: white;
+            enabled: !root.view-only;
+            tooltip: self.enabled ? GalleryStrings.file-tooltip : GalleryStrings.texts[373];
+            tooltip-above: true;
+            tooltip-width: root.width;
+            tooltip-right-offset: 26px;
+            clicked => { root.transfer-files(); }
         }
         CardAction {
             icon: root.connected ? FontAwesomeIcons.xmark : FontAwesomeIcons.arrow-right-long;

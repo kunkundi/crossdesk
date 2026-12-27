@@ -116,10 +116,31 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   std::string source_id = std::string(src_id, src_id_size);
   const auto remote_id = handler->ConnectionKey(user_id, user_id_size);
-  if (source_id == runtime->control_data_label_ &&
-      runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
   const auto viewer = runtime->FindRemoteSession(remote_id);
   if (viewer && viewer->peer_events_.get() != handler) return;
+  // The file and ACK handlers are identical for both purposes. Keep the
+  // connection registry and JSON parser off their per-chunk path.
+  const bool file_channel = source_id == runtime->file_label_ ||
+                            source_id == runtime->file_feedback_label_;
+  bool files_only = false;
+  if (!file_channel) {
+    if (viewer) files_only = viewer->FilesOnly();
+    else if (auto direct = handler->direct_.lock()) files_only = direct->files_only;
+    else files_only = runtime->IsFileController(remote_id);
+  }
+  if (files_only) {
+    if (source_id != runtime->control_data_label_ || !data || size > 65536) return;
+    const auto message = nlohmann::json::parse(data, data + size, nullptr, false);
+    if (!message.is_object()) return;
+    const auto type = message.value("type", nlohmann::json{});
+    if (type != static_cast<int>(ControlType::host_infomation) && type != "file_browser" &&
+        type != "device_trust_challenge" && type != "device_trust_proof" &&
+        type != "device_trust_rejected") return;
+    if (type == "file_browser" && (message.value("op", nlohmann::json{}) == "drag_sources" ||
+        message.value("op", nlohmann::json{}) == "drop_directory")) return;
+  }
+  if (source_id == runtime->control_data_label_ &&
+      runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
   if (viewer && size) viewer->stream_liveness_.Received();
 #ifdef _WIN32
   if (!viewer && IsFilePayload(source_id, data, size))
@@ -608,6 +629,32 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
+      if (files_only) {
+        runtime->transfers_.SetBrowserSupport(handler, remote_id,
+            remote_action.i.supports_file_browser, remote_action.i.platform, false);
+        const std::string name(remote_action.i.host_name, remote_action.i.host_name_size);
+        if (viewer) {
+          std::lock_guard lock(viewer->remote_version_mutex_);
+          viewer->remote_host_name_ = name;
+          viewer->recent_platform_ = remote_action.i.platform;
+          viewer->remote_host_info_received_ = true;
+          viewer->recent_connection_dirty_ = true;
+        } else {
+          std::unique_lock lock(runtime->connection_status_mutex_);
+          auto& host = runtime->controller_hosts_[remote_id];
+          host.name = name;
+          host.platform = remote_action.i.platform;
+          if (handler->incoming_history_) {
+            auto& history = runtime->controller_history_[remote_id];
+            history.record.remote_host_name = name;
+            history.record.platform = host.platform;
+            if (history.store) runtime->QueueIncomingHistory(history);
+          }
+          runtime->incoming_controllers_changed_ = true;
+        }
+        FreeRemoteAction(remote_action);
+        return;
+      }
       // Mobile panels send explicit requests, never a queued desktop copy.
       // HarmonyOS desktop advertises chunked text, unlike the mobile app.
       const auto& info = remote_action.i;

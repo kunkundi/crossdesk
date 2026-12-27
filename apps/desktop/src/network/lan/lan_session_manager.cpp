@@ -400,7 +400,7 @@ std::string SessionManager::TakeNewPassword() {
 }
 SessionManager::SessionPtr SessionManager::Connect(
     const std::string& address, unsigned port, std::string password,
-    const std::string& expected_key, bool saved_password) {
+    const std::string& expected_key, bool saved_password, bool files_only) {
   if (stopping_ || sessions_.size() >= 24 || (controller_peer_ && !sessions_.empty()))
     throw std::runtime_error("LAN connection limit reached");
   auto code = TemporaryPassword::Normalize(password);
@@ -423,6 +423,7 @@ SessionManager::SessionPtr SessionManager::Connect(
   auto s = std::make_shared<Session>();
   s->target = Target{target.host, {}, target.port};
   s->channel = transport_.Connect(target, expected_key);
+  s->files_only = files_only;
   s->password = std::move(password);
   s->epoch = epoch_;
   s->key = "lan/" + RandomHex(16);
@@ -626,6 +627,10 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
           Id(j.at("request_id")) && j.at("password").is_string() &&
           !j.contains("share") && !j.contains("proof"));
     if (!command) Capable(j, s->channel->remote_address.find(':') != std::string::npos);
+    if (!command && j.contains("session_purpose")) {
+      Check(j["session_purpose"] == "files-v1");
+      s->files_only = true;
+    }
     s->auth_request = j.at("request_id");
     auto& submitted = j["password"].get_ref<std::string&>();
     const bool temporary = j.value("credential_type", std::string("password")) == "temporary";
@@ -680,6 +685,11 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
     Check(Id(j.at("session_id")) && Id(j.at("host_peer_id")) &&
           Id(j.at("controller_peer_id")) &&
           j.at("controller_peer_id") != j.at("host_peer_id"));
+    if (s->files_only && j.value("session_purpose", Json{}) != "files-v1") {
+      Close(s, "FileSessionUnsupported");
+      return;
+    }
+    Check(s->files_only || !j.contains("session_purpose"));
     s->target.device_id = j.at("host_peer_id");
     s->session_id = j.at("session_id");
     s->local_id = j.at("controller_peer_id");
@@ -880,12 +890,14 @@ void SessionManager::Tick() {
     if (s->incoming) {
       s->phase = Session::AwaitOffer;
       s->deadline = Clock::now() + std::chrono::seconds(5);
-      Send(s, {{"type", "auth_result"},
+      Json response = {{"type", "auth_result"},
                {"request_id", s->auth_request},
                {"success", true},
                {"session_id", s->session_id},
                {"host_peer_id", s->local_id},
-               {"controller_peer_id", s->remote_id}});
+               {"controller_peer_id", s->remote_id}};
+      if (s->files_only) response["session_purpose"] = "files-v1";
+      Send(s, std::move(response));
     } else {
       s->phase = Session::AwaitAnswer;
       s->deadline = Clock::now() + std::chrono::seconds(15);
@@ -962,6 +974,7 @@ void SessionManager::Tick() {
                      {"request_id", s->auth_request},
                      {"password", std::exchange(s->password, {})},
                      {"capabilities", Capabilities()}};
+        if (s->files_only) auth["session_purpose"] = "files-v1";
         if (auth["password"].get_ref<const std::string&>().size() == 8)
           auth["credential_type"] = "temporary";
         Send(s, auth);

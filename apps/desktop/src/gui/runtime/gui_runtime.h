@@ -98,6 +98,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void BeginShutdown();
   bool ShutdownDrained();
   void RegisterStreams(MiniRtcPeerPtr* peer, size_t display_count);
+  void RegisterFileStreams(MiniRtcPeerPtr* peer);
   void ConnectLan(const std::string& address, unsigned port,
                   std::string password, bool remember_password, RemoteSession::StartMode mode);
   int WithController(
@@ -109,7 +110,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Caller holds remote_sessions_mutex_.
   std::shared_ptr<PeerEventHandler> ControllerEventsLocked(const std::string& id);
   std::shared_ptr<PeerEventHandler> ControllerEvents(const std::string& id);
-  std::vector<std::string> ConnectedControllers(uint64_t* newest_epoch = nullptr);
+  std::vector<std::string> ConnectedControllers(uint64_t* newest_epoch = nullptr,
+                                                 bool include_files = false);
+  bool IsFileController(const std::string& id);
+  nlohmann::json FileHostInformation(bool viewer);
   std::unique_ptr<lan::SessionManager> lan_;
   std::string lan_error_, lan_expected_key_;
   bool lan_saved_password_ = false;

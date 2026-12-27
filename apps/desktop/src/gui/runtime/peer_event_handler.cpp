@@ -537,11 +537,20 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
     runtime->transfers_.Cancel(handler, remote_id);
 
   if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
+  bool files_only = false;
   if (!props) {
     if (status == MiniRtcConnectionConnected) {
+      const auto wire = handler->WireId(remote_id);
+      files_only = runtime->UsesHostMirror(remote_id)
+          ? runtime->IsFileController(remote_id)
+          : MiniRtcIsDataOnly(handler->BoundPeer(runtime->peer_), wire.data(), wire.size());
+      if (files_only) {
+        std::unique_lock lock(runtime->connection_status_mutex_);
+        runtime->file_controllers_.insert(remote_id);
+      }
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
       if (connected_at <= 0) connected_at = std::time(nullptr);
-      runtime->BeginDisplayResolutionStartup(remote_id, handler);
+      if (!files_only) runtime->BeginDisplayResolutionStartup(remote_id, handler);
     } else {
       runtime->ForgetControllerTrust(remote_id, handler);
       std::lock_guard lock(runtime->display_resolution_commands_mutex_);
@@ -565,6 +574,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           info["epoch"] = handler->endpoint_epoch_ ? handler->endpoint_epoch_ : ++runtime->next_controller_epoch_;
           LOG_INFO("ID admission owner=host epoch={}", info["epoch"].get<uint64_t>());
           info["connected_at"] = connected_at;
+          info["files_only"] = files_only;
         }
       } else if (disconnected) {
         if (auto entry = runtime->local_controller_info_.find(remote_id);
@@ -589,6 +599,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       state.step = unlock::Step::idle;
     }
     const auto previous_status = props->connection_status_.exchange(status);
+    if (failure == MiniRtcIceFailureDataOnlyUnsupported) props->files_unsupported_ = true;
     if (status != MiniRtcConnectionConnecting && status != MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
 
@@ -604,8 +615,9 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
         }
 
         // The first HostInfo can arrive before the host is ready to accept it.
-        const auto msg = runtime->BuildHostInformation(true,
-            runtime->remote_display_settings_.GetResolutions(props->device_preference_key_)).dump();
+        const auto msg = props->FilesOnly() ? runtime->FileHostInformation(true).dump()
+            : runtime->BuildHostInformation(true, runtime->remote_display_settings_.GetResolutions(
+                  props->device_preference_key_)).dump();
         const int ret = MiniRtcSendReliableDataFrame(
             props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
         if (ret != 0) {
@@ -767,6 +779,22 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       runtime->HandleServerControllerDisconnected(remote_id, "connection_closed");
       return;
     }
+    if (files_only) {
+      // Keep admission, history and disconnect UI. Do not acquire a display,
+      // privacy policy, remote input, microphone or screen-lock ownership.
+      {
+        std::unique_lock lock(runtime->connection_status_mutex_);
+        if (runtime->connection_status_[remote_id] != MiniRtcConnectionConnected) {
+          runtime->controller_connection_epochs_[remote_id] =
+              ++runtime->next_controller_connection_epoch_;
+          handler->RecordIncomingConnection(remote_id, connected_at);
+        }
+        runtime->connection_status_[remote_id] = status;
+        runtime->incoming_controllers_changed_ = true;
+      }
+      if (!runtime->UsesHostMirror(remote_id)) runtime->AnnounceHostCapabilities(remote_id);
+      return;
+    }
     {
       std::unique_lock lock(runtime->connection_status_mutex_);
       if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
@@ -905,6 +933,15 @@ bool GuiRuntime::SupportsClipboardWriteAck() const {
   return clipboard_.SyncEnabled();
 }
 
+nlohmann::json GuiRuntime::FileHostInformation(bool viewer) {
+  auto action = MakeHostInformation(GetHostName(), {}, false, CROSSDESK_VERSION, ClientPlatform());
+  action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  auto message = nlohmann::json::parse(action.to_json());
+  FreeRemoteAction(action);
+  if (viewer) message["device_trust_version"] = 1;
+  return message;
+}
+
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences,
     const std::vector<DisplayResolutionInfo>* resolutions) {
@@ -975,12 +1012,17 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
 }
 
 void GuiRuntime::RefreshHostCapabilities() {
-  for (const auto& id : ConnectedControllers())
+  for (const auto& id : ConnectedControllers(nullptr, true))
     if (!UsesHostMirror(id) && IsAuthorizedController(id))
       AnnounceHostCapabilities(id);
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id, uint64_t retry_connection) {
+  if (IsFileController(id)) {
+    const auto message = FileHostInformation(false).dump();
+    SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
+    return;
+  }
 #ifdef _WIN32
   if (DeferDisplayPublication()) return;
 #endif

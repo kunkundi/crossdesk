@@ -14,7 +14,14 @@
 #endif
 
 namespace crossdesk {
+void GuiRuntime::RegisterFileStreams(MiniRtcPeerPtr* peer) {
+  MiniRtcSetDataOnlyMode(peer, MiniRtcDataOnlyRequired);
+  for (const auto& label : {control_data_label_, file_label_, file_feedback_label_})
+    MiniRtcAddDataStream(peer, label.c_str(), true);
+}
+
 void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
+  MiniRtcSetDataOnlyMode(peer, MiniRtcDataOnlySupported);
   // MiniRTC negotiates stream IDs at connection time. Reserve a spare for
   // an extended desktop without exposing a phantom tab in host information.
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -131,12 +138,16 @@ void GuiRuntime::InitializeLan() {
     params.user_id = session->local_id.c_str();
     params.user_data = events.get();
     size_t displays = 0;
-    if (session->incoming) {
+    if (session->files_only) {
+      params.on_receive_audio_buffer = nullptr;
+      params.hardware_acceleration = false;
+    }
+    if (session->incoming && !session->files_only) {
       if (devices_.EnsureCaptureReady() != 0)
         throw std::runtime_error("Capture initialization failed");
       displays = devices_.DisplayStreamCount();
-    } else {
-      params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
+    } else if (!session->incoming) {
+      if (!session->files_only) params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);
       if (!props) throw std::runtime_error("LAN session cancelled");
       InitializeViewerPreferences(*props,
@@ -151,8 +162,12 @@ void GuiRuntime::InitializeLan() {
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
       events->BindPeer(result.peer);
       if (result.peer) {
-        RegisterStreams(result.peer, displays);
-        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+        if (session->files_only) {
+          RegisterFileStreams(result.peer);
+        } else {
+          RegisterStreams(result.peer, displays);
+          if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+        }
       }
       return result;
     };
@@ -268,7 +283,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
       std::memcpy(props->remote_password_, password.data(), password.size());
     auto session =
         lan_->Connect(address, port, std::move(password), lan_expected_key_,
-                      std::exchange(lan_saved_password_, false));
+                      std::exchange(lan_saved_password_, false), mode.FilesOnly());
     lan_connecting_ = session;
     props->history_store_ = thumbnail_;
     props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);
@@ -327,13 +342,18 @@ int GuiRuntime::SendControllerData(const std::string& id, const char* data,
                                        wire.size());
   });
 }
-std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch) {
+bool GuiRuntime::IsFileController(const std::string& id) {
+  std::shared_lock lock(connection_status_mutex_);
+  return file_controllers_.contains(id);
+}
+
+std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch, bool include_files) {
   std::vector<std::string> ids;
   std::shared_lock lock(connection_status_mutex_);
   ids.reserve(connection_status_.size());
   if (newest_epoch) *newest_epoch = 0;
   for (const auto& [id, status] : connection_status_) {
-    if (status != MiniRtcConnectionConnected) continue;
+    if (status != MiniRtcConnectionConnected || (!include_files && file_controllers_.contains(id))) continue;
     ids.push_back(id);
     if (newest_epoch) {
       const auto it = controller_connection_epochs_.find(id);

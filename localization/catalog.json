@@ -23631,6 +23631,70 @@
       "he": "שחרר כדי לעגן חזרה לחלון זה",
       "vi": "Thả để ghép lại vào cửa sổ này",
       "ar": "أفلت لإعادة الشاشة إلى هذه النافذة"
+    },
+    "仅文件传输": {
+      "zh-Hans": "仅文件传输",
+      "en": "Files only",
+      "ru": "Только файлы",
+      "zh-Hant": "僅檔案傳輸",
+      "ja": "ファイル転送のみ",
+      "ko": "파일 전송만",
+      "de": "Nur Dateien",
+      "fr": "Fichiers uniquement",
+      "es": "Solo archivos",
+      "pt-BR": "Somente arquivos",
+      "tr": "Yalnızca dosyalar",
+      "he": "קבצים בלבד",
+      "vi": "Chỉ truyền tệp",
+      "ar": "الملفات فقط"
+    },
+    "对方不支持仅文件传输，请更新对方客户端。": {
+      "zh-Hans": "对方不支持仅文件传输，请更新对方客户端。",
+      "en": "This device does not support file-only sessions. Update its client.",
+      "ru": "Устройство не поддерживает сеансы только для файлов. Обновите клиент на нём.",
+      "zh-Hant": "對方不支援僅檔案傳輸，請更新對方用戶端。",
+      "ja": "相手側がファイル転送専用接続に対応していません。相手側のクライアントを更新してください。",
+      "ko": "상대 기기가 파일 전송 전용 연결을 지원하지 않습니다. 상대 클라이언트를 업데이트하세요.",
+      "de": "Dieses Gerät unterstützt keine reinen Dateiübertragungen. Aktualisieren Sie den dortigen Client.",
+      "fr": "Cet appareil ne prend pas en charge les sessions de transfert de fichiers seules. Mettez son client à jour.",
+      "es": "Este dispositivo no admite sesiones solo de archivos. Actualiza su cliente.",
+      "pt-BR": "O dispositivo não aceita sessões apenas de arquivos. Atualize o cliente remoto.",
+      "tr": "Bu cihaz yalnızca dosya aktarımını desteklemiyor. Uzak istemciyi güncelleyin.",
+      "he": "המכשיר אינו תומך בהעברת קבצים בלבד. יש לעדכן את הלקוח המרוחק.",
+      "vi": "Thiết bị không hỗ trợ phiên chỉ truyền tệp. Hãy cập nhật ứng dụng trên thiết bị đó.",
+      "ar": "لا يدعم الجهاز جلسات نقل الملفات فقط. حدّث التطبيق على الجهاز البعيد."
+    },
+    "文件传输暂不可用，请稍后重试。": {
+      "zh-Hans": "文件传输暂不可用，请稍后重试。",
+      "en": "File transfer is unavailable. Try again later.",
+      "ru": "Передача файлов недоступна. Повторите попытку позже.",
+      "zh-Hant": "檔案傳輸暫時無法使用，請稍後重試。",
+      "ja": "ファイル転送を利用できません。しばらくしてからもう一度お試しください。",
+      "ko": "파일 전송을 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+      "de": "Die Dateiübertragung ist nicht verfügbar. Versuchen Sie es später erneut.",
+      "fr": "Transfert de fichiers indisponible. Réessayez plus tard.",
+      "es": "La transferencia de archivos no está disponible. Vuelve a intentarlo más tarde.",
+      "pt-BR": "A transferência de arquivos está indisponível. Tente novamente mais tarde.",
+      "tr": "Dosya aktarımı kullanılamıyor. Daha sonra tekrar deneyin.",
+      "he": "העברת קבצים אינה זמינה. נסה שוב מאוחר יותר.",
+      "vi": "Chưa thể truyền tệp. Hãy thử lại sau.",
+      "ar": "نقل الملفات غير متاح. حاول لاحقًا."
+    },
+    "正在打开文件传输…": {
+      "zh-Hans": "正在打开文件传输…",
+      "en": "Opening file transfers…",
+      "ru": "Открытие передачи файлов…",
+      "zh-Hant": "正在開啟檔案傳輸…",
+      "ja": "ファイル転送を開いています…",
+      "ko": "파일 전송 여는 중…",
+      "de": "Dateiübertragung wird geöffnet…",
+      "fr": "Ouverture du transfert de fichiers…",
+      "es": "Abriendo la transferencia de archivos…",
+      "pt-BR": "Abrindo a transferência de arquivos…",
+      "tr": "Dosya aktarımı açılıyor…",
+      "he": "העברת הקבצים נפתחת…",
+      "vi": "Đang mở cửa sổ truyền tệp…",
+      "ar": "جارٍ فتح نقل الملفات…"
     }
   },
   "desktop": {
@@ -24439,7 +24503,12 @@
     "下一个显示器标签",
     "隐藏或恢复窗口",
     "关闭隐私屏",
-    "切换光标模式"
+    "切换光标模式",
+    "仅文件传输",
+    "对方不支持仅文件传输，请更新对方客户端。",
+    "文件传输",
+    "当前处于仅观看模式",
+    "打开后，对方可在本次连接中浏览本机目录并发送文件。"
   ],
   "platforms": {
     "desktop": [
@@ -25382,7 +25451,11 @@
       "隐藏或恢复窗口",
       "无法注册窗口恢复快捷键，请在设置中更换组合键。",
       "松开以在独立窗口显示",
-      "松开以合并到此窗口"
+      "松开以合并到此窗口",
+      "仅文件传输",
+      "对方不支持仅文件传输，请更新对方客户端。",
+      "文件传输暂不可用，请稍后重试。",
+      "正在打开文件传输…"
     ],
     "android": [
       "主题模式",

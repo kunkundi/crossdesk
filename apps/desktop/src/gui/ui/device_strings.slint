@@ -1,6 +1,7 @@
 export global GalleryStrings {
     in-out property <int> language: 0;
     in-out property <[string]> texts;
+    out property <string> file-tooltip: self.texts[372] + "\n" + self.texts[374];
     in-out property <string> retry-prefix;
     in-out property <string> retry-suffix;
     public pure function retry-after(seconds: int) -> string {

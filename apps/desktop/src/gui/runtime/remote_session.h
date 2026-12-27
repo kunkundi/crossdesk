@@ -118,21 +118,33 @@ struct FileTransferState {
 // Runtime state for one connected or connecting remote endpoint. It groups the
 // connection, media, input, window and transfer data that share one lifetime.
 struct RemoteSession {
+  enum class SessionPurpose { Desktop, FileTransfer };
   struct StartMode {
     bool background = false;
     bool view_only = false;
     bool load_saved_password = false;
     uint64_t recovery_from = 0;  // Original foreground Join, never a credential.
+    SessionPurpose purpose = SessionPurpose::Desktop;
+    bool FilesOnly() const { return purpose == SessionPurpose::FileTransfer; }
   };
 
   explicit RemoteSession(StartMode mode)
-      : recovery_from_(mode.recovery_from),
-        wall_managed_(mode.background),
-        enable_mouse_control_(!mode.background && !mode.view_only),
-        audio_capture_button_pressed_(!mode.background),
+      : purpose_(mode.purpose),
+        open_files_pending_(mode.FilesOnly()),
+        recovery_from_(mode.recovery_from),
+        wall_managed_(mode.background && !mode.FilesOnly()),
+        enable_mouse_control_(!mode.background && !mode.view_only && !mode.FilesOnly()),
+        audio_capture_button_pressed_(!mode.background && !mode.FilesOnly()),
         view_only_(mode.view_only),
-        control_mouse_(!mode.background && !mode.view_only),
-        stream_window_open_(!mode.background) {}
+        control_mouse_(!mode.background && !mode.view_only && !mode.FilesOnly()),
+        stream_window_open_(!mode.background && !mode.FilesOnly()) {}
+
+  const SessionPurpose purpose_;
+  bool FilesOnly() const { return purpose_ == SessionPurpose::FileTransfer; }
+  // Owned by the UI. Requests die with this connection, including LAN redials.
+  bool open_files_pending_ = false;
+  std::chrono::steady_clock::time_point file_capability_deadline_{};
+  std::atomic<bool> files_unsupported_{false};
 
   // UI-owned. Only this Join's replacement may inherit its stream window.
   uint64_t recovery_from_ = 0;

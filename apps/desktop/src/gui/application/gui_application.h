@@ -252,6 +252,9 @@ private:
   void SyncTrustedDevices();
   void SyncFileTransferNotifications();
   void SyncClipboardNotification();
+  void RequestFileTransfer(const std::string& device, bool gallery);
+  void SyncFileSessions();
+  bool HasPendingFiles(const std::string& remote);
   void OpenFileManager(const std::string& remote, bool expand_tasks = false);
   std::string SessionDisplayName(const std::string& remote);
   void CancelFileTransfer(uint32_t file_id);

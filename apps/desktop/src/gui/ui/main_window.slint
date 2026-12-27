@@ -38,6 +38,8 @@ export struct RecentConnection {
     lan: bool,
     endpoint: string,
     connected: bool,
+    files-only: bool,
+    view-only: bool,
     incoming: bool,
     source: string,
     last-connected: string,
@@ -133,9 +135,9 @@ component ModeSwitch inherits WorkbenchButton {
 }
 
 component RecentActionButton inherits WorkbenchButton {
-    width: 32px; height: 24px;
-    icon-size: 16px;
-    vertical-hit-padding: 2px;
+    width: 28px; height: 22px;
+    icon-size: 14px;
+    vertical-hit-padding: 3px;
     tooltip-above: true;
 }
 
@@ -799,10 +801,18 @@ export component MainWindow inherits Window {
         } else { root.connect-requested(root.remote-id-input); }
     }
     private property <bool> lan-view-only;
+    out property <bool> lan-files-only;
     public function request-lan-connection(address: string, password: string, remember: bool, view-only: bool) {
+        root.prepare-lan-connection(address, password, remember, view-only, false);
+    }
+    public function request-lan-files(address: string) {
+        root.prepare-lan-connection(address, "", false, false, true);
+    }
+    function prepare-lan-connection(address: string, password: string, remember: bool, view-only: bool, files-only: bool) {
         if !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-open { return; }
         root.lan-access-password = password;
         root.lan-view-only = view-only;
+        root.lan-files-only = files-only;
         root.lan-remember-password = remember;
         let error = root.lan-prepare-connect(address, password == "");
         root.connection-input-error = error == "Invalid LAN endpoint"
@@ -1164,6 +1174,7 @@ export component MainWindow inherits Window {
     callback connect-requested(string);
     callback recent-connect(string);
     callback recent-view-only(string);
+    callback recent-file-transfer(string);
     callback recent-disconnect(string);
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
@@ -2288,15 +2299,16 @@ export component MainWindow inherits Window {
                                 }
                                 if !connection.incoming: DeviceCardBadge {
                                     x: connection-card.badge-inset; y: connection-card.badge-inset;
-                                    width: presence-label.preferred-width + 24px; height: connection-card.badge-height;
+                                    width: min(parent.width - 56px, presence-label.preferred-width + 24px);
+                                    height: connection-card.badge-height;
                                     Rectangle {
                                         x: 8px; y: (parent.height - self.height) / 2;
                                         width: 5px; height: 5px; border-radius: self.height / 2;
                                         background: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted;
                                     }
                                     presence-label := Text {
-                                        x: 17px; width: self.preferred-width; height: parent.height;
-                                        text: connection.lan ? "LAN" : connection-card.available ? UiStrings.online : UiStrings.offline;
+                                        x: 17px; width: parent.width - 22px; height: parent.height; overflow: elide;
+                                        text: connection.files-only ? GalleryStrings.texts[370] : connection.lan ? "LAN" : connection-card.available ? UiStrings.online : UiStrings.offline;
                                         color: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
                                         font-size: 10px; font-weight: 500; vertical-alignment: center;
                                     }
@@ -2451,12 +2463,24 @@ export component MainWindow inherits Window {
                                 x: parent.width - self.width - self.edge-inset;
                                 y: parent.height - self.height - self.edge-inset;
                                 width: connect-action.x + connect-action.width; height: view-action.height;
-                                view-action := RecentActionButton {
+                                file-action := RecentActionButton {
                                     x: 0px; y: 0px;
-                                    soft: true;
-                                    normal-background: UiTheme.pick(#eff3f8, ControlStyle.surface);
-                                    hover-background: UiTheme.pick(#e2e9f2, ControlStyle.hover);
-                                    pressed-background: UiTheme.pick(#d2ddea, ControlStyle.pressed);
+                                    quiet: true;
+                                    icon: FontAwesomeIcons.folder-open;
+                                    icon-size: 13px;
+                                    enabled: !connection.view-only && (connection.connected || !root.connect-view-only);
+                                    tooltip: self.enabled ? GalleryStrings.file-tooltip : GalleryStrings.texts[373];
+                                    tooltip-width: connection-card.width - 18px;
+                                    tooltip-right-offset: actions.width - self.width;
+                                    clicked => {
+                                        root.copy-feedback = CopyFeedback.idle;
+                                        root.recent-tooltip-visible = false;
+                                        root.recent-file-transfer(connection.remote-id);
+                                    }
+                                }
+                                view-action := RecentActionButton {
+                                    x: file-action.width + 2px; y: 0px;
+                                    quiet: true;
                                     icon-image: @image-url("icons/monitor-play.svg");
                                     tooltip: UiStrings.view-only;
                                     clicked => {
@@ -2466,7 +2490,8 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 connect-action := RecentActionButton {
-                                    x: view-action.width + 4px; y: 0px;
+                                    x: view-action.x + view-action.width + 4px; y: 0px;
+                                    width: 30px;
                                     primary: !connection.connected;
                                     destructive: connection.connected;
                                     icon-image: connection.connected ? @image-url("icons/close-white.svg") : @image-url("icons/arrow-right-white.svg");

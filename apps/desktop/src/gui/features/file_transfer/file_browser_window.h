@@ -27,6 +27,7 @@ class FileBrowserWindow {
   // False means this connection ended; the UI owner should discard the window.
   bool Tick();
   bool Visible() const { return window_->window().is_visible(); }
+  bool Open() const { return show_pending_ || Visible(); }
   bool PresentsTransfers() const { return Visible() && !window_->window().is_minimized(); }
   bool PresentsResult(uint32_t id, FileTransferManager::FileTransferState::FileTransferStatus status) const;
 

@@ -122,6 +122,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
       action.contains("audio_capture") && action.at("audio_capture").is_boolean();
   uint64_t epoch = 0;
   int64_t connected_at = 0;
+  bool files_only = false;
   {
     std::lock_guard lock(local_host_state_mutex_);
     const auto found = local_controller_info_.find(id);
@@ -139,6 +140,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     }
     epoch = found->second.at("epoch");
     connected_at = found->second.value("connected_at", int64_t{0});
+    files_only = found->second.value("files_only", false);
     if (host_info) found->second["host_info"] = action;
     if (preview) found->second["preview"] = action;
   }
@@ -147,7 +149,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     // IPC uses the native label; the Web alias belongs to the SCTP boundary.
     const auto& forwarded_stream = stream == kWebControlStream ? control_data_label_ : stream;
     if (!local_host_->Send({{"op", "data"}, {"id", id}, {"epoch", epoch},
-        {"connected_at", connected_at}, {"stream", forwarded_stream},
+        {"connected_at", connected_at}, {"files_only", files_only}, {"stream", forwarded_stream},
         {"bytes", Json::binary(std::vector<uint8_t>(data, data + size))}})) {
       if (auto failure = RelayFailure(stream, data, size)) {
         const auto& [label, response] = *failure;
@@ -205,7 +207,7 @@ bool GuiRuntime::SendManagedPower(const Json& message) {
 void GuiRuntime::PublishLocalHostStatus() {
   if (!local_host_ || !local_gui_ready_) return;
   Json controllers = Json::object();
-  for (const auto& id : ConnectedControllers()) {
+  for (const auto& id : ConnectedControllers(nullptr, true)) {
     if (!IsAuthorizedController(id)) continue;
     Json info;
     {
@@ -331,7 +333,7 @@ void GuiApplication::TickLocalHost() {
     local_controller_info_.erase(id);
   };
   const auto ensure_mirror = [this, &remove_mirror](
-      const std::string& id, uint64_t epoch, int64_t connected_at) {
+      const std::string& id, uint64_t epoch, int64_t connected_at, bool files_only) {
     if (!UsesHostMirror(id) || config_center_->IsIpDirectOnly() || !peer_ || !peer_events_ ||
         !epoch || id.empty() || id.size() > 128) return false;
     uint64_t existing = 0;
@@ -356,6 +358,10 @@ void GuiApplication::TickLocalHost() {
     {
       std::lock_guard lock(local_host_state_mutex_);
       mirrored_controllers_[id] = epoch;
+    }
+    if (files_only) {
+      std::unique_lock lock(connection_status_mutex_);
+      file_controllers_.insert(id);
     }
     peer_events_->ApplyConnectionStatus(MiniRtcConnectionConnected, id, connected_at);
     return true;
@@ -875,7 +881,8 @@ void GuiApplication::TickLocalHost() {
           }
           for (const auto& id : removed) remove_mirror(id);
           for (const auto& [id, info] : controllers.items()) {
-            if (!ensure_mirror(id, info.at("epoch"), info.value("connected_at", int64_t{0}))) {
+            if (!ensure_mirror(id, info.at("epoch"), info.value("connected_at", int64_t{0}),
+                info.value("files_only", false))) {
               applied = false;
               continue;
             }
@@ -946,7 +953,8 @@ void GuiApplication::TickLocalHost() {
         deliver(id, message.at("stream"), reinterpret_cast<const char*>(bytes.data()), bytes.size());
       } else if (op == "data") {
         const auto id = message.at("id").get<std::string>();
-        if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}))) continue;
+        if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}),
+                message.value("files_only", false))) continue;
         const auto stream = message.at("stream").get<std::string>();
         const auto& data = message.at("bytes").get_binary();
         deliver(id, stream, reinterpret_cast<const char*>(data.data()), data.size());

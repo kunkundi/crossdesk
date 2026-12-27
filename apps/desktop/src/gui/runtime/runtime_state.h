@@ -239,6 +239,7 @@ struct ConnectionState {
     }
   };
   std::unordered_map<std::string, ControllerDisplays> controller_displays_;
+  std::unordered_set<std::string> file_controllers_;  // Guarded by connection_status_mutex_.
   std::unordered_set<std::string> cursor_image_controllers_;
   struct ControllerHost {
     std::string name;

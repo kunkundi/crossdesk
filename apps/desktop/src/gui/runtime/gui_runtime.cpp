@@ -124,7 +124,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0 &&
        action.keyboard_locks.Empty());
   const auto available = [](const auto& props) {
-    return props && props->peer_ && !props->closing_ &&
+    return props && !props->FilesOnly() && props->peer_ && !props->closing_ &&
            props->connection_status_ == MiniRtcConnectionConnected;
   };
   std::shared_lock lock(remote_sessions_mutex_);

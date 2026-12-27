@@ -143,6 +143,10 @@ bool GuiRuntime::HasActiveSession() {
 
 void GuiRuntime::InitializeViewerPreferences(RemoteSession& session, std::string device) {
   session.device_preference_key_ = std::move(device);
+  if (session.FilesOnly()) {
+    session.clipboard_sync_enabled_ = false;
+    return;
+  }
   session.clipboard_sync_enabled_ =
       config_center_->IsDeviceClipboardSyncEnabled(session.device_preference_key_);
   // Apply mute before the first audio subscription. DeskHub starts muted independently.
@@ -272,8 +276,8 @@ void GuiRuntime::HandlePendingRejoins() {
     // probe has no auth callback and would leave the prompt validating forever.
     // A shared viewer still needs its stream window if Join replaces the peer.
     ConnectTo(props->remote_id_, props->remote_password_, props->remember_password_, true,
-              {!props->stream_window_open_, props->view_only_.load(), false,
-               props->recovery_from_});
+              {props->wall_managed_ && !props->stream_window_open_, props->view_only_.load(), false,
+               props->recovery_from_, props->purpose_});
   }
 }
 
@@ -379,6 +383,13 @@ void GuiRuntime::HandleServerControllerDisconnected(
   {
     std::unique_lock lock(connection_status_mutex_);
     connection_status_.erase(remote_id);
+    if (file_controllers_.erase(remote_id)) {
+      controller_connection_epochs_.erase(remote_id);
+      controller_hosts_.erase(remote_id);
+      controller_history_.erase(remote_id);
+      incoming_controllers_changed_ = true;
+      return;
+    }
     controller_connection_epochs_.erase(remote_id);
     controller_displays_.erase(remote_id);
     cursor_image_controllers_.erase(remote_id);
@@ -406,9 +417,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
     codec_status_controllers_.erase(remote_id);
     privacy_sessions_.Disconnected(remote_id);
     for (const auto& [id, status] : connection_status_) {
-      if (status != MiniRtcConnectionConnected) {
-        continue;
-      }
+      if (status != MiniRtcConnectionConnected || file_controllers_.contains(id)) continue;
       has_connected_controller = true;
       if (remaining_controller_id.empty()) {
         remaining_controller_id = id;
@@ -1090,7 +1099,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         stale->history_password_revision_ == thumbnail_->PasswordRevision(remote_id);
     if (auth.retry_after > 0 || reopen_prompt) {
       if (interactive) {
-        stale->stream_window_open_ = true;
+        if (!stale->FilesOnly()) stale->stream_window_open_ = true;
         connection_dialog_target_ = remote_id;
         show_connection_status_window_ = true;
       }
@@ -1111,6 +1120,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     if (interactive) {
       auto& queued = pending_reconnects_.at(remote_id);
       queued.mode.background = false;
+      if (!queued.mode.recovery_from) queued.mode.purpose = mode.purpose;
       queued.mode.view_only = queued.mode.recovery_from
           ? queued.mode.view_only || mode.view_only : mode.view_only;
       connection_dialog_target_ = remote_id;
@@ -1217,7 +1227,13 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         }
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
-        props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
+        if (mode.FilesOnly()) {
+          props->params_.on_receive_video_frame = nullptr;
+          props->params_.on_receive_audio_buffer = nullptr;
+          props->params_.hardware_acceleration = false;
+        } else {
+          props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
+        }
         props->peer_events_ = std::make_shared<PeerEventHandler>(*this);
         props->peer_events_->BindIdViewer(remote_id);
         props->params_.user_data = props->peer_events_.get();
@@ -1235,17 +1251,21 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
 
         MiniRtcSetIceFailureCallback(props->peer_, PeerEventHandler::OnIceFailure);
         MiniRtcSetDiagnosticDirectory(props->peer_, DiagnosticDirectory().c_str());
-        system_audio::Register(props->peer_, props->audio_label_.c_str());
-        MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
-        MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
-        MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, kCursorImageStream, true);
-        MiniRtcAddDataStream(props->peer_, props->keyboard_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, props->control_data_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, props->file_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, props->file_feedback_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, props->clipboard_label_.c_str(), true);
-        MiniRtcAddDataStream(props->peer_, kClipboardFilesStream, true);
+        if (mode.FilesOnly()) {
+          RegisterFileStreams(props->peer_);
+        } else {
+          system_audio::Register(props->peer_, props->audio_label_.c_str());
+          MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
+          MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
+          MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, kCursorImageStream, true);
+          MiniRtcAddDataStream(props->peer_, props->keyboard_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, props->control_data_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, props->file_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, props->file_feedback_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, props->clipboard_label_.c_str(), true);
+          MiniRtcAddDataStream(props->peer_, kClipboardFilesStream, true);
+        }
 
         props->connection_status_.store(MiniRtcConnectionConnecting);
 
@@ -1268,7 +1288,14 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
 
   auto props = FindRemoteSession(remote_id);
   if (!props || props->closing_) return -1;
-  if (background) {
+  if (mode.FilesOnly()) {
+    // A wall connection may have won the race with a presence probe. In that
+    // case reuse it without promoting it to an interactive stream.
+    if (props->view_only_ || props->recovery_from_) return -1;
+    props->open_files_pending_ = true;
+  } else if (props->FilesOnly()) {
+    return -1;
+  } else if (background) {
     // This also covers reusing a foreground connection that is awaiting auth.
     props->wall_managed_ = true;
     MuteRemoteAudio(props);

@@ -68,6 +68,8 @@ export component WorkbenchButton inherits FlatSurface {
     in property <string> tooltip;
     in property <bool> tooltip-above: false;
     in property <bool> tooltip-align-left: false;
+    in property <length> tooltip-width: 260px;
+    in property <length> tooltip-right-offset: 0px;
     in property <bool> tooltip-suppressed: false;
     in property <color> icon-color: root.destructive ? white : root.primary
         ? (root.soft && !touch.has-hover && !root.show-focus ? WorkbenchStyle.accent : white)
@@ -180,7 +182,8 @@ export component WorkbenchButton inherits FlatSurface {
         }
     }
     if root.tooltip-active: WorkbenchTooltip {
-        x: root.tooltip-align-left ? 0px : min(0px, root.width - self.width);
+        width-limit: root.tooltip-width;
+        x: root.tooltip-align-left ? 0px : min(0px, root.width + root.tooltip-right-offset - self.width);
         y: root.tooltip-above ? -self.height - self.anchor-gap : root.height + self.anchor-gap;
         text: root.hover-label;
     }

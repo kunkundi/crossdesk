@@ -11,6 +11,7 @@ extern unsigned int fa_solid_900_ttf_len;
 #include "ui/ui_theme.h"
 #include "localization.h"
 #if defined(__APPLE__)
+#include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/window_drag.h"
 #elif defined(_WIN32)
 #ifndef NOMINMAX
@@ -235,6 +236,11 @@ void FileBrowserWindow::Show(bool expand_tasks) {
   if (!Tick()) return;
   if (Visible()) {
     window_->window().set_minimized(false);
+#if defined(__APPLE__)
+    MacActivateWindow(window_->window().appkit_view());
+#elif defined(_WIN32)
+    SetForegroundWindow(window_->window().win32_hwnd());
+#endif
   } else {
     show_pending_ = true;
     ShowWhenReady();

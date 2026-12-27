@@ -33,6 +33,7 @@ export struct GalleryTile {
     status: string,
     connected: bool,
     online: bool,
+    view-only: bool,
     presence-known: bool,
     stale: bool,
     selected: bool,
@@ -540,7 +541,7 @@ export component GalleryView inherits Rectangle {
                 }
             }
             Text {
-                visible: !root.simplified; x: 9px; y: parent.height - 30px;
+                visible: !root.simplified && self.width >= 24px; x: 9px; y: parent.height - 30px;
                 width: parent.width - self.x - (tile-touch.has-hover && !root.batch ? DeviceCardStyle.toolbar-width + 12px : root.batch ? 35px : 9px);
                 height: 24px; text: tile.name; color: tile.online ? UiTheme.primary-text(#24272d) : DeviceCardStyle.offline-text; font-size: 12px; overflow: elide; vertical-alignment: center;
             }
@@ -576,6 +577,8 @@ export component GalleryView inherits Rectangle {
                     x: parent.width - self.width; y: parent.height - 23px;
                     remove-label: GalleryStrings.texts[168];
                     connected: tile.connected;
+                    view-only: tile.view-only;
+                    transfer-files => { root.action("file-manager", tile.id); }
                     edit-alias => { root.action("release", ""); root.edit-alias(tile.id, tile.name); }
                     edit-groups => { root.edit-groups(tile.id, tile.name, tile.endpoint); }
                     remove-device => { root.action("release", ""); root.remove-device(tile.id); }

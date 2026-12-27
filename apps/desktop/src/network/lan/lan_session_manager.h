@@ -46,6 +46,7 @@ struct Session {
   std::string key, session_id, local_id, remote_id, auth_request;
   std::string password, error, observed_host_key, invite_id;
   bool incoming = false;
+  bool files_only = false;
   uint64_t epoch = 0, receive_seq = 0, send_seq = 0;
   std::chrono::steady_clock::time_point deadline;
   MiniRtcPeerPtr* peer = nullptr;  // Only published/cleared by the manager.
@@ -118,7 +119,7 @@ class SessionManager {
   int RetryAfter(const std::string& address, unsigned port) const;
   SessionPtr Connect(const std::string& address, unsigned port,
                      std::string password, const std::string& expected_key = {},
-                     bool saved_password = false);
+                     bool saved_password = false, bool files_only = false);
   SessionPtr ConnectPower(const std::string& address, unsigned port,
                           const std::string& pin, nlohmann::json request);
   bool SendPower(const SessionPtr& session, const nlohmann::json& message);
