@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -40,6 +41,7 @@ final class GamePadView extends FrameLayout {
     private final Pad pad;
     private final LinearLayout tools;
     private final Button profiles;
+    private final Rect controlInsets = new Rect();
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
     private int active, directions, minSize, maxSize, selectedId;
@@ -49,13 +51,13 @@ final class GamePadView extends FrameLayout {
         final int id, key, size;
         final float radius;
         final float x, y;
-        Control(JSONObject data) throws JSONException {
+        Control(JSONObject data, float left, float top) throws JSONException {
             id = data.getInt("id");
             key = data.getInt("key");
             size = data.getInt("size");
             radius = (float) data.getDouble("radius");
-            x = (float) data.getDouble("x");
-            y = (float) data.getDouble("y");
+            x = left + (float) data.getDouble("x");
+            y = top + (float) data.getDouble("y");
         }
     }
 
@@ -85,6 +87,20 @@ final class GamePadView extends FrameLayout {
     private int dp(float value) {
         return Math.round(value * density);
     }
+    // The pad receives native touches in video coordinates. Inset only the
+    // editor and the layout sent to the game control placement algorithm.
+    void setControlInsets(int left, int top, int right, int bottom) {
+        if (left == controlInsets.left && top == controlInsets.top &&
+                right == controlInsets.right && bottom == controlInsets.bottom) return;
+        controlInsets.set(left, top, right, bottom);
+        int gap = dp(12);
+        LayoutParams pos = (LayoutParams) tools.getLayoutParams();
+        pos.setMargins(left + gap, top + gap, right + gap, bottom + gap);
+        tools.setLayoutParams(pos);
+        updateControlLayout();
+    }
+    private int controlWidth() { return getWidth() - controlInsets.left - controlInsets.right; }
+    private int controlHeight() { return getHeight() - controlInsets.top - controlInsets.bottom; }
     private Button tool(String text, Runnable action) {
         Button b = new Button(getContext());
         b.setText(text);
@@ -130,8 +146,8 @@ final class GamePadView extends FrameLayout {
         return !editing && inputEnabled.getAsBoolean() && video.toggleMouseCapture();
     }
     private void apply(String op, int id, int key, String name, float x, float y, int size) {
-        if (getWidth() == 0 || getHeight() == 0)
-            return;
+        if (controlWidth() <= 0 || controlHeight() <= 0) return;
+        float left = controlInsets.left / density, top = controlInsets.top / density;
         try {
             String saved = prefs.getString("layouts_v1", "");
             JSONObject q = new JSONObject()
@@ -142,10 +158,10 @@ final class GamePadView extends FrameLayout {
                                .put("key", key)
                                .put("size", size)
                                .put("name", name)
-                               .put("x", x)
-                               .put("y", y)
-                               .put("w", getWidth() / density)
-                               .put("h", getHeight() / density)
+                               .put("x", x - left)
+                               .put("y", y - top)
+                               .put("w", controlWidth() / density)
+                               .put("h", controlHeight() / density)
                                .put("first", prefs.getInt("action0", 32))
                                .put("second", prefs.getInt("action1", 82));
             JSONObject scene =
@@ -176,7 +192,7 @@ final class GamePadView extends FrameLayout {
             }
             controls.clear();
             JSONArray items = scene.getJSONArray("controls");
-            for (int i = 0; i < items.length(); i++) controls.add(new Control(items.getJSONObject(i)));
+            for (int i = 0; i < items.length(); i++) controls.add(new Control(items.getJSONObject(i), left, top));
             if (op.equals("addStick")) selectedId = STICK;
             if (op.equals("add") && !controls.isEmpty()) selectedId = controls.get(controls.size() - 1).id;
             updateTools();
@@ -319,7 +335,11 @@ final class GamePadView extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
-        profiles.setMaxWidth(Math.max(dp(44), Math.min(dp(150), w - dp(172))));
+        updateControlLayout();
+    }
+    private void updateControlLayout() {
+        if (getWidth() == 0 || getHeight() == 0) return;
+        profiles.setMaxWidth(Math.max(dp(44), Math.min(dp(150), controlWidth() - dp(172))));
         release();
         change("", 0, 0);
     }
@@ -503,7 +523,7 @@ final class GamePadView extends FrameLayout {
             float x = e.getX(idx) / density, y = e.getY(idx) / density;
             if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
                 Control c = hit(x, y);
-                // Both views fill the same safe area. A finger keeps its initial target until up.
+                // Both views fill the video area. A finger keeps its initial target until up.
                 if (c == null && e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER && video.handleNativeTouch(e))
                     return true;
                 int id = c == null ? LOOK : c.id;
@@ -598,10 +618,12 @@ final class GamePadView extends FrameLayout {
             if (c != null) {
                 int percent = pinchSize > 0 ? pinchSize : c.size;
                 float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
-                float left = Math.max(0, Math.min(getWidth() / density - 48, x - 24));
+                float left = Math.max(controlInsets.left / density,
+                        Math.min((getWidth() - controlInsets.right) / density - 48, x - 24));
                 float radius = c.radius * percent / c.size;
                 float top = y - radius - 20;
-                if (top < 0) top = Math.min(getHeight() / density - 20, y + radius);
+                if (top < controlInsets.top / density)
+                    top = Math.min((getHeight() - controlInsets.bottom) / density - 20, y + radius);
                 paint.setColor(Color.BLACK);
                 canvas.drawRoundRect(left, top, left + 48, top + 20, 6, 6, paint);
                 paint.setColor(0xffffd341);

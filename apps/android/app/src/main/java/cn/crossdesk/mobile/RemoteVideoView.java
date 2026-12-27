@@ -63,7 +63,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float fixedTipX, fixedTipY;
     private boolean landscapeAtFit;
     private boolean nativeTouchMovedPointer;
-    private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
+    private float virtualX = Float.NaN, virtualY, barMinX, barMinY, barMaxX, barMaxY;
     private float manualBarX = Float.NaN, manualBarY = Float.NaN;
 
     private final Handler gestureHandler = new Handler(Looper.getMainLooper());
@@ -150,11 +150,18 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
+        positionMouseBar(bar, 0, 0, maxX, maxY);
+    }
+
+    void positionMouseBar(VirtualMouseBar bar, float minX, float minY, float maxX, float maxY) {
         if (bar == null && virtualMouse == null) return;
         boolean visibilityChanged = bar != virtualMouse;
-        maxX = Math.max(0, maxX);
-        maxY = Math.max(0, maxY);
-        if (visibilityChanged || maxX != barMaxX || maxY != barMaxY) twoFingerTap.cancel();
+        maxX = Math.max(minX, maxX);
+        maxY = Math.max(minY, maxY);
+        if (visibilityChanged || minX != barMinX || minY != barMinY || maxX != barMaxX || maxY != barMaxY)
+            twoFingerTap.cancel();
+        barMinX = minX;
+        barMinY = minY;
         virtualMouse = bar;
         if (visibilityChanged) refreshCursorVisibility();
         if (bar != null) bar.setPinned(mouseBarMode == Mode.PINNED);
@@ -575,10 +582,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             float density = getResources().getDisplayMetrics().density;
             if (mouseBarMode == Mode.PINNED) {
                 float inset = VirtualMouseBar.PINNED_HOTSPOT_INSET_DP * density;
-                float barX = Math.max(0, Math.min(barMaxX, active.fittedRight() - Math.min(inset, active.baseWidth() / 2f) - inset));
+                float barX = Math.max(barMinX, Math.min(barMaxX, active.fittedRight() - Math.min(inset, active.baseWidth() / 2f) - inset));
                 float lift = virtualMouse.pointerLift;
                 float fittedTipY = active.fittedBottom() - Math.min(lift, active.baseHeight() / 2f);
-                float barY = Math.max(0, Math.min(Math.min(maxY, getHeight() * .8f - virtualMouse.getLayoutParams().height), fittedTipY + lift));
+                float barY = Math.max(barMinY, Math.min(Math.min(maxY, getHeight() * .8f - virtualMouse.getLayoutParams().height), fittedTipY + lift));
                 fixedTipX = barX + inset;
                 fixedTipY = Math.max(0, barY - lift);
                 virtualX = active.normalizedX(fixedTipX);
@@ -596,8 +603,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                     float lift = virtualMouse.pointerLift;
                     float projectedX = active.left() + virtualX * active.width();
                     float projectedY = active.top() + virtualY * active.height();
-                    float tipX = Math.max(inset, Math.min(barMaxX + inset, projectedX));
-                    float tipY = Math.max(1, Math.min(maxY - lift, Math.max(inset, projectedY)));
+                    float tipX = Math.max(barMinX + inset, Math.min(barMaxX + inset, projectedX));
+                    float tipY = Math.max(Math.max(1, barMinY - lift), Math.min(maxY - lift, Math.max(inset, projectedY)));
                     // Only the excess motion pans the desktop. Keep the original remote target.
                     active.panDesktop(tipX - projectedX, tipY - projectedY, tipX, tipY);
                     virtualMouse.setTranslationX(tipX - inset);
@@ -629,8 +636,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void layoutMouseBarButtons(float maxY) {
         float barX = Float.isNaN(manualBarX) ? barMaxX : manualBarX;
         float barY = Float.isNaN(manualBarY) ? maxY : manualBarY;
-        virtualMouse.setTranslationX(Math.max(0, Math.min(barMaxX, barX)));
-        virtualMouse.setTranslationY(Math.max(0, Math.min(maxY, barY)));
+        virtualMouse.setTranslationX(Math.max(barMinX, Math.min(barMaxX, barX)));
+        virtualMouse.setTranslationY(Math.max(barMinY, Math.min(maxY, barY)));
     }
     void setInvertWheel(boolean value) { invertWheel = value; }
     private int applyWheelInversion(int steps) { return invertWheel ? -steps : steps; }

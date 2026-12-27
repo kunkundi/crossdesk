@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 import cn.crossdesk.mobile.VirtualMousePreference.Mode;
 import static cn.crossdesk.mobile.MobileUi.DANGER_FILL;
@@ -103,6 +105,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
     private final Rect desktopBounds = new Rect();
     private float orbDragX, orbDragY, orbFraction = -1;
+    private final List<SessionCutout> cutouts = new ArrayList<>();
     private final Runnable hideIdleOrb = () -> setOrbIdle(true);
 
     // Android dispatches mouse button events separately from the DOWN/UP handled by local controls.
@@ -318,12 +321,17 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         gameVideo.setMouseBarMode(active ? Mode.FOLLOW : new VirtualMousePreference(inputDefaults).mode());
         if (gamePad == null) {
             gamePad = new GamePadView(getContext(), gameSession, gameVideo, this::acceptsGameInput, this::positionMouse);
+            updateGamePadInsets();
             // Sibling layers let Android split simultaneous touches between the bar and the pad.
             FrameLayout safeArea = (FrameLayout) gameVideo.getParent();
             safeArea.addView(gamePad, safeArea.indexOfChild(gameVideo) + 1, new LayoutParams(-1, -1));
         }
         if (!active) gamePad.setEditing(false);
         updateGamePadVisibility();
+    }
+    private void updateGamePadInsets() {
+        if (gamePad != null)
+            gamePad.setControlInsets(getPaddingLeft(), getPaddingTop(), getPaddingRight(), getPaddingBottom());
     }
     private void updateGamePadVisibility() {
         if (gamePad != null)
@@ -371,8 +379,9 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             return;
         }
         float height = ui.dp(gameVideo.mouseBarHeightDp());
-        float maxY = getHeight() - height - ui.dp(8);
-        gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
+        float maxY = getHeight() - getPaddingBottom() - height - ui.dp(8);
+        float maxX = getWidth() - getPaddingRight() - ui.dp(VirtualMouseBar.WIDTH_DP + 8);
+        gameVideo.positionMouseBar(mouseBar, getPaddingLeft(), getPaddingTop(), maxX, maxY);
         // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
         mouseBar.setVisibility(menu == null && !gameVideo.desktopMouseCaptured() ? VISIBLE : INVISIBLE);
     }
@@ -477,13 +486,13 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     private void positionPrivacyNotice() {
         if (privacyNotice.getVisibility() != VISIBLE || privacyNotice.getHeight() == 0) return;
         int gap = ui.dp(12);
-        int limit = keyboard.isOpen() ? keyboard.getTop() : getHeight();
+        int limit = keyboard.isOpen() ? keyboard.getTop() : getHeight() - getPaddingBottom();
         int lowestTop = limit - privacyNotice.getHeight() - gap;
         // Use the letterbox below the video when available, or overlay its lower edge.
         float y = videoBottom > 0 ? Math.min(videoBottom + gap, lowestTop) : lowestTop;
         y = aboveOverlappingControl(y, mouseBar, gap);
         y = aboveOverlappingControl(y, orb, gap);
-        privacyNotice.setY(Math.max(0, y));
+        privacyNotice.setY(Math.max(getPaddingTop(), y));
     }
 
     private float aboveOverlappingControl(float y, View control, int gap) {
@@ -948,8 +957,13 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     }
 
     private int controlColumns(){return getMeasuredHeight()<ui.dp(400)&&getMeasuredWidth()>=ui.dp(400)?4:3;}
-    private int panelWidth(int width){return Math.max(1,Math.min(width-ui.dp(16),controlColumns()==4?ui.dp(380):Math.max(ui.dp(280),Math.min(ui.dp(340),width-ui.dp(160)))));}
+    private int panelWidth(int width) {
+        width -= getPaddingLeft() + getPaddingRight();
+        int preferred = controlColumns() == 4 ? ui.dp(380) : Math.max(ui.dp(280), Math.min(ui.dp(340), width - ui.dp(160)));
+        return Math.max(1, Math.min(width - ui.dp(16), preferred));
+    }
     private int panelHeight(int height){
+        height -= getPaddingTop() + getPaddingBottom();
         if (remoteList != null) return Math.min(ui.dp(566), Math.max(1, height - ui.dp(16)));
         if (fileList != null) {
             int rows = Math.max(2, Math.min(6, fileList.getCount()));
@@ -966,7 +980,35 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         menu.forceLayout();menuScroll.forceLayout();
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
-    private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void positionMenu() {
+        if (menu == null) return;
+        int gap = ui.dp(8);
+        float x = orbDockedLeft ? orb.getRight() + ui.dp(12) : orb.getLeft() - ui.dp(12) - menu.getWidth();
+        menu.setX(bound(x, getPaddingLeft() + gap, getWidth() - getPaddingRight() - menu.getWidth() - gap));
+        menu.setY(bound(orb.getY(), getPaddingTop() + gap, getHeight() - getPaddingBottom() - menu.getHeight() - gap));
+    }
+
+    // Keep panels inside the safe area. The orb can dock beside the camera.
+    @android.annotation.TargetApi(30)
+    void setCutouts(DisplayCutout display, android.graphics.Insets safe, android.graphics.Insets pad) {
+        setClipToPadding(false);
+        setPadding(safe.left - pad.left, safe.top - pad.top, safe.right - pad.right, safe.bottom - pad.bottom);
+        updateGamePadInsets();
+        List<SessionCutout> next = new ArrayList<>();
+        if (display != null) {
+            int gap = ui.dp(4);
+            for (Rect r : display.getBoundingRects()) {
+                next.add(new SessionCutout(r.left - pad.left - gap, r.top - pad.top - gap,
+                        r.right - pad.left + gap, r.bottom - pad.top + gap));
+            }
+        }
+        if (!cutouts.equals(next)) {
+            cutouts.clear();
+            cutouts.addAll(next);
+            requestLayout();
+        }
+    }
+
     private int orbTravel() {
         return Math.max(0, getHeight() - orb.getMeasuredHeight() - 2 * ui.dp(8));
     }
@@ -974,17 +1016,29 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
-        int margin = ui.dp(8), travel = orbTravel();
-        float restingY = orbFraction < 0 ? ui.dp(17) : margin + orbFraction * travel;
-        int top = Math.round(bound(orbDragging ? orbDragY : restingY, margin, margin + travel));
+        int minTop = ui.dp(8), travel = orbTravel(), maxTop = minTop + travel;
+        float restingY = orbFraction < 0 ? ui.dp(17) : minTop + orbFraction * travel;
+        // Avoid cutouts for this layout without changing the user's saved position.
+        int top = Math.round(bound(orbDragging ? orbDragY : restingY, minTop, maxTop));
         if (gameVideo != null && gameVideo.desktopMouseCaptured()) {
             // The cursor cannot enter letterbox margins. Keep the orb reachable
             // without covering the remote title bar or taskbar.
             gameVideo.visibleDesktopBounds(desktopBounds);
             if (desktopBounds.width() >= width)
                 left = orbDockedLeft ? desktopBounds.left : desktopBounds.right - width;
-            if (desktopBounds.height() >= 3 * height)
-                top = Math.max(desktopBounds.top + height, Math.min(top, desktopBounds.bottom - 2 * height));
+            if (desktopBounds.height() >= 3 * height) {
+                minTop = desktopBounds.top + height;
+                maxTop = desktopBounds.bottom - 2 * height;
+                top = Math.max(minTop, Math.min(top, maxTop));
+            }
+        }
+        if (!cutouts.isEmpty()) {
+            int free = SessionCutout.orbTop(cutouts, left, top, width, height, minTop, maxTop);
+            if (free >= 0) top = free;
+            else {
+                left = Math.max(getPaddingLeft(), Math.min(left, maxX - getPaddingRight()));
+                top = Math.max(getPaddingTop(), Math.min(top, getHeight() - height - getPaddingBottom()));
+            }
         }
         orb.layout(left, top, left + width, top + height);
     }
@@ -1142,6 +1196,8 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
     }
     @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
         super.onLayout(changed,left,top,right,bottom);
+        // Taps beside the camera must dismiss the menu without reaching the desktop.
+        if (shield != null) shield.layout(0, 0, getWidth(), getHeight());
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
         layoutOrb();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
