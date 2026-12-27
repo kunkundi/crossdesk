@@ -4,10 +4,10 @@
 #include <any>
 #include <cctype>
 #include <climits>
-#include <cstdio>
 extern unsigned char fa_solid_900_ttf[];
 extern unsigned int fa_solid_900_ttf_len;
 #include "ui/model_update.h"
+#include "ui/progress_text.h"
 #include "ui/ui_theme.h"
 #include "localization.h"
 #if defined(__APPLE__)
@@ -23,13 +23,7 @@ extern unsigned int fa_solid_900_ttf_len;
 namespace crossdesk {
 namespace {
 slint::SharedString S(std::string_view value) { return slint::SharedString(value); }
-std::string Size(uint64_t bytes) {
-  const char* units[] = {"B", "KB", "MB", "GB", "TB"};
-  double value = bytes; int unit = 0;
-  while (value >= 1024 && unit < 4) { value /= 1024; ++unit; }
-  char text[64]; std::snprintf(text, sizeof(text), unit ? "%.1f %s" : "%.0f %s", value, units[unit]);
-  return text;
-}
+std::string Size(uint64_t bytes) { return FormatFileSize(bytes, 1); }
 bool IsWindowsPath(const std::string& path) {
   return (path.size() > 1 && std::isalpha(static_cast<unsigned char>(path[0])) &&
           path[1] == ':') || path.starts_with("\\\\");
@@ -497,9 +491,12 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.failed = task.status == Status::Failed;
   row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
-  if (row.active)
-    row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
-        (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : ""));
+  if (row.active && !task.batch)
+    row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
+  if (task.Transferring()) {
+    row.speed = S(FormatTransferRate(task.rate_bps));
+    row.remaining_time = S(FormatTransferRemaining(task.RemainingBytes(), task.rate_bps, language_));
+  }
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
     case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;

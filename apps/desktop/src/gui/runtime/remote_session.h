@@ -63,11 +63,6 @@ struct FileTransferState {
   std::atomic<bool> file_sending_ = false;
   std::atomic<uint64_t> file_sent_bytes_ = 0;
   std::atomic<uint64_t> file_total_bytes_ = 0;
-  std::atomic<uint32_t> file_send_rate_bps_ = 0;
-  std::mutex file_transfer_mutex_;
-  std::chrono::steady_clock::time_point file_send_start_time_;
-  std::chrono::steady_clock::time_point file_send_last_update_time_;
-  uint64_t file_send_last_bytes_ = 0;
   std::atomic<bool> file_transfer_window_visible_ = false;
   std::atomic<uint32_t> current_file_id_{0};
 
@@ -85,6 +80,7 @@ struct FileTransferState {
 
   struct BatchProgress {
     size_t files = 0, completed = 0, failed = 0, cancelled = 0;
+    uint64_t skipped_bytes = 0;
     bool scanned = false, queued = false, disconnected = false, legacy = false;
     std::string error;
   };
@@ -97,13 +93,23 @@ struct FileTransferState {
     FileTransferStatus status = FileTransferStatus::Queued;
     uint64_t sent_bytes = 0;
     uint32_t file_id = 0;
-    uint32_t rate_bps = 0;
+    double rate_bps = 0;
     bool receiving = false;
     uint32_t wire_file_id = 0;
     uint32_t parent_id = 0;
     bool notify_locally = true;
     bool receiver_at_limit = false;
     std::optional<BatchProgress> batch;
+
+    bool Transferring() const {
+      return status == FileTransferStatus::Sending || status == FileTransferStatus::Receiving;
+    }
+
+    uint64_t RemainingBytes() const {
+      const auto remaining = file_size > sent_bytes ? file_size - sent_bytes : 0;
+      const auto skipped = batch ? batch->skipped_bytes : 0;
+      return remaining > skipped ? remaining - skipped : 0;
+    }
   };
   std::vector<FileTransferInfo> file_transfer_list_;
   std::mutex file_transfer_list_mutex_;

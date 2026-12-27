@@ -283,7 +283,9 @@ Open the folder button in the session toolbar to view local and remote file list
 
 Opening File transfers on the controller lets the host browse the controller’s folders for the rest of that session, even if the window is closed. Disconnecting ends that access.
 
-The task list shows transfer status and progress, with controls to cancel unfinished tasks and clear completed records. Paths, filenames, and completion states in the image are illustrative.
+The task list shows progress, current speed and estimated time remaining. When sending several files, expand the batch to check individual files or cancel a transfer. If you close the window, the notification in the lower right shows the same speed and time estimate. The estimate reads `--:--` until the first speed measurement or when the speed drops to zero.
+
+Click **Clear completed** to remove completed records. Paths, filenames, and completion states in the image are illustrative.
 
 <p align="center">
   <img src="images/desktop-files-en.png" width="960" alt="File transfer window with local and remote file lists, transfer direction, and task status; all data is illustrative" />

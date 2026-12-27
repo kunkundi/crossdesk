@@ -16,6 +16,7 @@ export struct FileTransferEntry {
     status: string,
     progress: float,
     speed: string,
+    remaining-time: string,
     size: string,
 }
 
@@ -3547,6 +3548,7 @@ export component StreamWindow inherits Window {
                             HorizontalLayout {
                                 height: 14px;
                                 Text { text: round(entry.progress * 100) + "%  " + entry.speed; color: UiTheme.secondary-text(#6a717c); font-size: ImGuiFontStyle.small; }
+                                if entry.remaining-time != "": Text { text: entry.remaining-time; color: UiTheme.secondary-text(#6a717c); font-size: ImGuiFontStyle.small; horizontal-alignment: center; overflow: elide; }
                                 Text { text: entry.size; color: UiTheme.secondary-text(#6a717c); font-size: ImGuiFontStyle.small; horizontal-alignment: right; }
                             }
                         }

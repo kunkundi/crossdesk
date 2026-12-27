@@ -128,6 +128,7 @@
 #include <minirtc.h>
 #include "ui/announcement_text.h"
 #include "ui/model_update.h"
+#include "ui/progress_text.h"
 #include "ui/release_notes_text.h"
 #include "ui/ui_localization.h"
 #include "ui/ui_theme.h"
@@ -666,16 +667,6 @@ std::string FormatResolution(int width, int height) {
   return std::to_string(width) + " × " + std::to_string(height);
 }
 
-std::string FormatCountdown(long long seconds) {
-  char time[32];
-  if (seconds >= 3600)
-    std::snprintf(time, sizeof(time), "%lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60,
-                  seconds % 60);
-  else
-    std::snprintf(time, sizeof(time), "%02lld:%02lld", seconds / 60, seconds % 60);
-  return time;
-}
-
 std::string FormatBitrate(uint32_t bits_per_second) {
   char text[48];
   if (bits_per_second < 1000) {
@@ -688,32 +679,12 @@ std::string FormatBitrate(uint32_t bits_per_second) {
   return text;
 }
 
-std::string FormatTransferRate(uint32_t bits_per_second) {
-  return bits_per_second == 0 ? std::string{} : FormatBitrate(bits_per_second);
-}
-
 std::string FormatLossRate(float loss_rate) {
   if (loss_rate < 0.01f) {
     return "0%";
   }
   char text[24];
   std::snprintf(text, sizeof(text), "%.0f%%", loss_rate * 100.0f);
-  return text;
-}
-
-std::string FormatFileSize(uint64_t bytes) {
-  char text[48];
-  if (bytes < 1024) {
-    std::snprintf(text, sizeof(text), "%llu B",
-                  static_cast<unsigned long long>(bytes));
-  } else if (bytes < 1024 * 1024) {
-    std::snprintf(text, sizeof(text), "%.2f KB", bytes / 1024.0);
-  } else if (bytes < 1024ULL * 1024ULL * 1024ULL) {
-    std::snprintf(text, sizeof(text), "%.2f MB", bytes / (1024.0 * 1024.0));
-  } else {
-    std::snprintf(text, sizeof(text), "%.2f GB",
-                  bytes / (1024.0 * 1024.0 * 1024.0));
-  }
   return text;
 }
 
@@ -9908,7 +9879,9 @@ void GuiApplication::SyncFileTransferNotifications() {
 
   auto& ids = ui_->visible_transfer_ids;
   ids.clear();
-  uint64_t bytes = 0, total = 0, rate = 0;
+  uint64_t bytes = 0, total = 0, remaining = 0;
+  double rate = 0;
+  bool transferring = false;
   size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
   bool receiver_at_limit = false;
   ui_->transfer_details_peer.clear();
@@ -9943,7 +9916,13 @@ void GuiApplication::SyncFileTransferNotifications() {
       ++active;
     total += info.file_size;
     bytes += info.sent_bytes;
-    rate += info.rate_bps;
+    if (info.Transferring()) {
+      transferring = true;
+      rate += info.rate_bps;
+      remaining += info.RemainingBytes();
+    } else if (info.status == Status::Queued) {
+      remaining += info.RemainingBytes();
+    }
     done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
     file_count += info.batch ? info.batch->files : 1;
     if (ui_->transfer_details_peer.empty() && transfers_.BrowserSupported(info.remote_id) &&
@@ -10019,7 +9998,10 @@ void GuiApplication::SyncFileTransferNotifications() {
   if (cancelled) status += " · " + std::to_string(cancelled) + " " + localization::cancelled[localization_language_index_];
   entry.status = UiText(status);
   entry.progress = completed ? 1.f : total ? std::clamp(float(bytes) / total, 0.f, 1.f) : 0.f;
-  entry.speed = UiText(FormatTransferRate(static_cast<uint32_t>(std::min<uint64_t>(rate, UINT32_MAX))));
+  if (transferring) {
+    entry.speed = UiText(FormatTransferRate(rate));
+    entry.remaining_time = UiText(FormatTransferRemaining(remaining, rate, localization_language_index_));
+  }
   entry.size = UiText(FormatFileSize(bytes) + " / " + FormatFileSize(total));
   component->set_entry(entry);
   component->set_failure_reason(receiver_at_limit

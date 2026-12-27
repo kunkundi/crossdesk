@@ -64,21 +64,28 @@ export component FileTransferNotification inherits Window {
             x: 16px; y: 40px; width: parent.width - 32px; height: 1px;
             outline-color: UiSurface.separator;
         }
-        Text {
-            x: 16px; y: 47px; width: parent.width - 32px; height: 18px;
-            text: root.entry.name; color: WorkbenchStyle.text;
-            font-size: ImGuiFontStyle.base; vertical-alignment: center; overflow: elide;
+        HorizontalLayout {
+            x: 16px; y: 47px; width: parent.width - 32px; height: 18px; spacing: 8px;
+            Text {
+                text: root.entry.name; color: WorkbenchStyle.text; horizontal-stretch: 1;
+                font-size: ImGuiFontStyle.base; vertical-alignment: center; overflow: elide;
+            }
+            if root.transferring || root.completed: Text {
+                text: round(root.entry.progress * 100) + "%";
+                color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body;
+                horizontal-alignment: right; vertical-alignment: center;
+            }
         }
         HorizontalLayout {
             x: 16px; y: 68px; width: parent.width - 32px; height: 16px; spacing: 8px;
             Text {
-                text: root.entry.status;
+                text: root.entry.status; horizontal-stretch: 1;
                 color: root.failed ? UiTheme.failure-text : root.completed ? WorkbenchStyle.success
                     : root.transferring ? WorkbenchStyle.accent : WorkbenchStyle.muted;
                 font-size: ImGuiFontStyle.body; vertical-alignment: center; overflow: elide;
             }
-            Text {
-                text: root.transferring ? round(root.entry.progress * 100) + "%  " + root.entry.speed : root.completed ? "100%" : "";
+            if root.entry.speed != "": Text {
+                text: root.entry.speed + "  ·  " + root.entry.remaining-time;
                 color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body;
                 horizontal-alignment: right; vertical-alignment: center;
             }

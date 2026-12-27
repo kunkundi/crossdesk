@@ -15,6 +15,7 @@ export struct BrowserTreeEntry {
 }
 export struct BrowserTask {
     id: int, name: string, size: string, detail: string, status: string,
+    speed: string, remaining-time: string,
     progress: float, active: bool, failed: bool, can-cancel: bool, receiving: bool,
     group: bool, expanded: bool, child: bool,
 }
@@ -884,8 +885,27 @@ export component FileBrowserWindow inherits Window {
                                             }
                                             if task.detail != "": Text { text: task.detail; color: task.failed ? UiSurface.error : WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; overflow: elide; }
                                         }
-                                        Rectangle { width: root.width < 820px ? 80px : 110px; Rectangle { x: 0px; y: (parent.height - 4px) / 2; width: parent.width; height: 4px; background: WorkbenchStyle.separator; border-radius: 2px; Rectangle { x: 0px; y: 0px; width: parent.width * task.progress; height: 4px; border-radius: 2px; background: task.failed ? UiSurface.error : WorkbenchStyle.accent; } } }
-                                        Text { width: root.width < 820px ? 92px : 110px; text: task.status; color: task.failed ? UiSurface.error : WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; vertical-alignment: center; horizontal-alignment: right; }
+                                        VerticalLayout {
+                                            width: root.width < 820px ? 184px : 232px;
+                                            spacing: 3px; alignment: center;
+                                            HorizontalLayout {
+                                                height: 16px; spacing: 12px;
+                                                Rectangle {
+                                                    horizontal-stretch: 1;
+                                                    Rectangle {
+                                                        x: 0px; y: (parent.height - 4px) / 2;
+                                                        width: parent.width; height: 4px; background: WorkbenchStyle.separator; border-radius: 2px;
+                                                        Rectangle { x: 0px; y: 0px; width: parent.width * task.progress; height: 4px; border-radius: 2px; background: task.failed ? UiSurface.error : WorkbenchStyle.accent; }
+                                                    }
+                                                }
+                                                Text { width: root.width < 820px ? 92px : 110px; text: task.status; color: task.failed ? UiSurface.error : WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; vertical-alignment: center; horizontal-alignment: right; }
+                                            }
+                                            if task.speed != "": HorizontalLayout {
+                                                height: 16px; spacing: 6px;
+                                                Text { text: task.speed; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; vertical-alignment: center; }
+                                                Text { text: task.remaining-time; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+                                            }
+                                        }
                                         Rectangle { width: 56px; if task.can-cancel: BrowserButton { y: (parent.height - self.height) / 2; width: 56px; height: 26px; text: root.chinese ? "取消" : "Cancel"; text-size: ImGuiFontStyle.body; quiet: true; clicked => { root.cancel-task(task.id); } } }
                                     }
                                 }
