@@ -38,6 +38,19 @@ inline bool IsManagedVddKey(const std::string& key) {
          key.find_first_not_of("0123456789", separator + 1) == std::string::npos;
 }
 
+// Headless and extension outputs are owned by CrossDesk and can change their
+// own mode without isolating or touching a physical desktop. Privacy outputs
+// deliberately stay out of this category because their lifetime is controlled
+// by the privacy display guard.
+inline bool IsIndependentVddKey(const std::string& key) {
+  const auto is_role = [&](const char* role) {
+    const size_t length = std::char_traits<char>::length(role);
+    return key.size() > length && key.compare(0, length, role) == 0 &&
+           key[length] == '/';
+  };
+  return is_role(kVddHeadlessKey) || is_role(kVddExtendedKey);
+}
+
 struct VirtualDisplayMode {
   int width = 0;
   int height = 0;

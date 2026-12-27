@@ -160,7 +160,14 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
     std::optional<DisplayResolution> pixel_size, DisplayResolutionRestoration::Restore *rollback) {
   const auto available = QueryHostDisplayResolutions();
   const auto *selected = FindResolutionDisplay(available, change);
-  bool supported = selected && !change.virtual_follow && SupportsDisplayResolution(*selected, change);
+  // CrossDesk-owned VDD outputs can accept a controller-sized mode directly
+  // when the driver advertises it, even if that mode was not in the stale
+  // topology snapshot used to start the request. Physical outputs still
+  // require an enumerated native mode.
+  const bool independent_vdd_mode = selected && !change.virtual_follow &&
+      selected->independent_resize && ValidVirtualFollowResolution(change.resolution);
+  bool supported = selected && !change.virtual_follow &&
+      (SupportsDisplayResolution(*selected, change) || independent_vdd_mode);
 #if defined(__linux__) && !defined(__OHOS__)
   if (linux_viewport_.evdi.Active() || extension_.display.Active()) return false;
   if (change.virtual_follow)

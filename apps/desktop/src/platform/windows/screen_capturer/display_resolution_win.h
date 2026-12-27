@@ -398,7 +398,12 @@ QueryWindowsDisplayResolutions(const std::vector<DisplayInfo> &displays) {
     info.current = {int(current.dmPelsWidth), int(current.dmPelsHeight)};
     if (!ValidDisplayResolution(info.current))
       continue;
-    info.independent_resize = info.display_key.find(kVddExtendedKey) == 0;
+    // CrossDesk's unattended headless VDD is an independent output. It can
+    // change its own mode without touching a physical monitor, so it should
+    // participate in the same controller-window matching path as the
+    // temporary extended output. Privacy VDDs remain under the isolated
+    // display guard and are handled by the virtual-follow path below.
+    info.independent_resize = IsIndependentVddKey(info.display_key);
     info.supports_virtual_follow = current.dmPosition.x == 0 && current.dmPosition.y == 0 &&
         !GetSystemMetrics(SM_REMOTESESSION) && !IsManagedVddKey(info.display_key) &&
         !IsVddDisplayDevice(device);

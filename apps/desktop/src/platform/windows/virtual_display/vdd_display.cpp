@@ -806,7 +806,8 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   const int preferred = VddTargetFrameRate();
   std::vector<VirtualDisplayMode> sizes{requested};
   const auto include = [&](VirtualDisplayMode mode) {
-    if (ValidDisplayMode(mode) && std::find(sizes.begin(), sizes.end(), mode) == sizes.end())
+    if (sizes.size() < max_timings && ValidDisplayMode(mode) &&
+        std::find(sizes.begin(), sizes.end(), mode) == sizes.end())
       sizes.push_back(mode);
   };
   for (auto mode : viewports) include(mode);
@@ -814,7 +815,11 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   for (auto mode : presets) include(mode);
   // Reserve one timing per size. Spend the remaining entries on the
   // requested and anticipated viewports before less common presets.
-  size_t available = max_timings - sizes.size();
+  // The requested and remembered viewport lists can contain more unique
+  // sizes than the driver's timing budget. Keep the subtraction bounded so
+  // an oversized input cannot wrap the unsigned counter and generate an
+  // unbounded mode table. Every size still gets its preferred refresh entry.
+  size_t available = sizes.size() < max_timings ? max_timings - sizes.size() : 0;
   for (auto mode : sizes) {
     add(mode, preferred);
     for (int fps : kVideoFrameRates) {
@@ -826,29 +831,112 @@ std::string BuildVddModeTable(VirtualDisplayMode requested,
   return table;
 }
 
-// Supply a temporary table only on an unconfigured installation. Never
-// open an existing settings file for writing or change VDDPATH.
+void MigrateVddModeTable(const std::string& table) {
+  HANDLE file = CreateFileW(L"C:\\VirtualDisplayDriver\\option.txt",
+                            GENERIC_READ | GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    if (GetLastError() != ERROR_FILE_NOT_FOUND) return;
+    file = CreateFileW(L"C:\\VirtualDisplayDriver\\option.txt", GENERIC_WRITE,
+                       FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    if (!WriteFile(file, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
+        written != static_cast<DWORD>(table.size()))
+      LOG_WARN("VDD: cannot create the migrated mode table, error={}", GetLastError());
+    else
+      FlushFileBuffers(file);
+    CloseHandle(file);
+    return;
+  }
+  LARGE_INTEGER length{};
+  if (!GetFileSizeEx(file, &length) || length.QuadPart < 0 || length.QuadPart > 64 * 1024) {
+    CloseHandle(file);
+    return;
+  }
+  std::string existing(static_cast<size_t>(length.QuadPart), '\0');
+  DWORD read = 0;
+  if (!existing.empty() &&
+      (!ReadFile(file, existing.data(), static_cast<DWORD>(existing.size()), &read, nullptr) ||
+       read != static_cast<DWORD>(existing.size()))) {
+    CloseHandle(file);
+    return;
+  }
+  if (existing.empty()) {
+    SetFilePointer(file, 0, nullptr, FILE_BEGIN);
+    DWORD written = 0;
+    if (!WriteFile(file, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
+        written != static_cast<DWORD>(table.size()))
+      LOG_WARN("VDD: cannot initialize the existing mode table, error={}", GetLastError());
+    else
+      FlushFileBuffers(file);
+    CloseHandle(file);
+    return;
+  }
+  std::string additions;
+  size_t line_start = table.find('\n');
+  while (line_start != std::string::npos) {
+    const size_t line_end = table.find('\n', line_start + 1);
+    const auto line = table.substr(line_start + 1,
+                                   line_end == std::string::npos ? line_end
+                                                                 : line_end - line_start - 1);
+    const auto first = line.find(',');
+    const auto second = first == std::string::npos ? std::string::npos
+                                                   : line.find(',', first + 1);
+    if (second != std::string::npos) {
+      const auto prefix = line.substr(0, second + 1);
+      if (existing.find(prefix) == std::string::npos) {
+        if (additions.empty() && !existing.empty() && existing.back() != '\n')
+          additions.push_back('\n');
+        additions += line;
+        additions.push_back('\n');
+        existing += line;
+      }
+    }
+    if (line_end == std::string::npos) break;
+    line_start = line_end;
+  }
+  if (!additions.empty()) {
+    SetFilePointer(file, 0, nullptr, FILE_END);
+    DWORD written = 0;
+    if (!WriteFile(file, additions.data(), static_cast<DWORD>(additions.size()), &written, nullptr) ||
+        written != static_cast<DWORD>(additions.size()))
+      LOG_WARN("VDD: cannot extend existing mode table, error={}", GetLastError());
+    else
+      FlushFileBuffers(file);
+  }
+  CloseHandle(file);
+}
+
+// Supply a temporary table on an unconfigured installation. Existing fallback
+// tables are merged so upgrades gain the controller-friendly modes without
+// discarding user-added timings. Custom VDDPATH files remain untouched.
 class ScopedVddMode {
  public:
   explicit ScopedVddMode(const VirtualDisplaySettings& settings) {
     if (!ValidDisplayMode(settings.mode)) return;
 
     DWORD size = 0;
+    const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes, settings.recent_modes);
     if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver",
                      L"VDDPATH", RRF_RT_ANY | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr,
                      &size) != ERROR_FILE_NOT_FOUND) return;
-    // The upstream fallback location is fixed. A pre-existing directory
-    // belongs to the user, even if it has no XML file yet.
-    if (!CreateDirectoryW(kDirectory, nullptr)) return;
+    const bool new_directory = CreateDirectoryW(kDirectory, nullptr) != FALSE;
+    if (!new_directory && GetLastError() != ERROR_ALREADY_EXISTS) return;
+    if (!new_directory) {
+      MigrateVddModeTable(table);
+      return;
+    }
     created_ = true;
     file_ = CreateFileW(L"C:\\VirtualDisplayDriver\\option.txt", GENERIC_WRITE,
                         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
                         FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (file_ == INVALID_HANDLE_VALUE) return;
-    const auto table = BuildVddModeTable(settings.mode, settings.viewport_modes, settings.recent_modes);
     DWORD written = 0;
     if (!WriteFile(file_, table.data(), static_cast<DWORD>(table.size()), &written, nullptr) ||
-        written != table.size() || !FlushFileBuffers(file_)) {
+        written != static_cast<DWORD>(table.size()) || !FlushFileBuffers(file_)) {
       Cleanup();
     }
   }
