@@ -39,6 +39,7 @@ export global StreamStrings {
     in-out property <string> settings: "Settings";
     in-out property <string> cycle-cursor: "Cycle cursor mode";
     in-out property <[string]> cursor-modes: ["Local cursor", "Remote cursor", "Hide cursor"];
+    in-out property <[string]> cursor-mode-notices: ["Using the local cursor", "Using the remote cursor", "Cursor hidden"];
     in-out property <string> game-mode: "Game mode";
     in-out property <string> exit-game-mode: "Exit game mode";
     in-out property <string> game-mode-exit-hint: StreamStrings.exit-game-mode;
@@ -1347,6 +1348,10 @@ export component StreamWindow inherits Window {
         interval: 3s;
         triggered => { self.running = false; }
     }
+    private property <length> mode-notice-y: clamp(video.height * 0.14, 64px, 112px);
+    private property <string> mode-notice-text: view-only-notice-timer.running ? StreamStrings.view-only-notice
+        : cursor-notice-timer.running && root.cursor-mode-enabled && root.window-active
+            ? StreamStrings.cursor-mode-notices[root.cursor-mode] : "";
     in property <bool> privacy-visible: true;
     in property <bool> privacy-can-toggle: false;
     in property <bool> privacy-active: false;
@@ -3286,29 +3291,21 @@ export component StreamWindow inherits Window {
                 z: 12;
             }
 
-            if cursor-notice-timer.running && root.cursor-mode-enabled && root.window-active: StreamNotice {
+            if root.mode-notice-text != "": StreamNotice {
                 x: (parent.width - self.width) / 2;
-                y: parent.height - self.height - 28px;
+                y: root.mode-notice-y;
                 width: min(parent.width - 32px, self.preferred-width);
-                text: StreamStrings.cursor-modes[root.cursor-mode];
-                z: 17;
-            }
-
-            if view-only-notice-timer.running: StreamNotice {
-                x: (parent.width - self.width) / 2;
-                y: clamp(parent.height * 0.14, 64px, 112px);
-                width: min(parent.width - 32px, self.preferred-width);
-                text: StreamStrings.view-only-notice;
+                text: root.mode-notice-text;
                 text-size: 22px;
                 z: 17;
             }
 
             if root.game-mode-enabled: StreamNotice {
-                visible: self.opacity > 0 && root.window-active && !root.modal-visible;
+                visible: self.opacity > 0 && root.window-active && !root.modal-visible && root.mode-notice-text == "";
                 opacity: game-mode-hint-timer.running ? 1 : 0;
                 animate opacity { duration: 300ms; easing: ease-out; }
                 x: (parent.width - self.width) / 2;
-                y: clamp(parent.height * 0.14, 64px, 112px);
+                y: root.mode-notice-y;
                 width: min(parent.width - 32px, self.preferred-width);
                 text: StreamStrings.game-mode-exit-hint;
                 text-size: 22px;

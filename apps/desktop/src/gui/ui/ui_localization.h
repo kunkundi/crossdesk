@@ -394,6 +394,10 @@ inline int ApplyStreamWindowStrings(
       std::vector{Text(localization::Literal("主控端光标", language)),
                   Text(localization::Literal("被控端光标", language)),
                   Text(localization::Literal("隐藏光标", language))}));
+  strings.set_cursor_mode_notices(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(localization::Literal("使用主控端光标", language)),
+                  Text(localization::Literal("使用被控端光标", language)),
+                  Text(localization::Literal("光标已隐藏", language))}));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
   const auto exit_shortcut = shortcuts::Label(bindings[shortcuts::ExitGame]);
   strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) +
