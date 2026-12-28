@@ -2,7 +2,7 @@ import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Writable } from "node:stream";
 import type { LanDevice } from "./store.js";
@@ -11,7 +11,7 @@ import { Failure, lanEndpoint, lanPassword, type Data, type VideoOptions } from 
 export const NATIVE_VERSION = "1.7.14";
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
-function nativeEnvironment(): NodeJS.ProcessEnv {
+function nativeEnvironment(network = true): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of [
     "PATH",
@@ -25,73 +25,148 @@ function nativeEnvironment(): NodeJS.ProcessEnv {
     "TMPDIR",
     "LANG",
     "LC_ALL",
-    "CROSSDESK_NETWORK_PROXY",
-    "CROSSDESK_PROXY_USERNAME",
-    "CROSSDESK_PROXY_PASSWORD",
+    ...(network ? ["CROSSDESK_NETWORK_PROXY", "CROSSDESK_PROXY_USERNAME", "CROSSDESK_PROXY_PASSWORD"] : []),
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
   ])
     if (process.env[key] !== undefined) env[key] = process.env[key];
   return env;
 }
-export async function nativeBinary(override?: string): Promise<string> {
+
+interface NativeInfo {
+  platform: string;
+  source: "override" | "bundled" | "npm";
+  package_name: string;
+  expected_version: string;
+  package_version?: string;
+  package_installed: boolean | null;
+  binary?: string;
+  native_version?: string;
+  glibc?: string;
+  required_glibc?: string;
+  searched: string[];
+}
+
+export async function inspectNative(override?: string) {
+  const target = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+  const name = `@chunkdash/crossdesk-cli-${target}`;
+  const info: NativeInfo = {
+    platform: target,
+    source: override ? "override" : "npm",
+    package_name: name,
+    expected_version: NATIVE_VERSION,
+    package_installed: null,
+    searched: [],
+  };
+  const fail = (code: string, fix: string) => ({ ...info, ok: false as const, code, fix });
+  const install = `In the MCP installation directory run: npm install ${name}@${NATIVE_VERSION}`;
+  let repair = "Set --native-binary or CROSSDESK_NATIVE_BINARY to a compatible crossdesk-cli executable.";
   let binary: string;
-  if (override) binary = resolve(override);
-  else {
-    const target = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
-    if (
-      ![
-        "darwin-arm64",
-        "darwin-x64",
-        "linux-arm64",
-        "linux-x64",
-        "windows-x64",
-      ].includes(target)
-    )
-      throw new Failure("PLATFORM_UNSUPPORTED");
-    if (
-      process.platform === "linux" &&
-      !(process.report.getReport() as Data).header.glibcVersionRuntime
-    )
-      throw new Failure("GLIBC_REQUIRED");
-    try {
-      const bundled = fileURLToPath(new URL(`../native/${target}/package.json`, import.meta.url));
-      const manifest = existsSync(bundled) ? bundled : require.resolve(
-        `@chunkdash/crossdesk-cli-${target}/package.json`,
-      );
-      if (require(manifest).name !== `@chunkdash/crossdesk-cli-${target}`)
-        throw new Failure("NATIVE_VERSION_MISMATCH");
-      if (require(manifest).version !== NATIVE_VERSION)
-        throw new Failure("NATIVE_VERSION_MISMATCH");
-      binary = join(
-        dirname(manifest),
-        "bin",
-        process.platform === "win32" ? "crossdesk-cli.exe" : "crossdesk-cli",
-      );
-    } catch (error) {
-      throw error instanceof Failure
-        ? error
-        : new Failure("NATIVE_PACKAGE_MISSING");
+  if (override) {
+    binary = resolve(override);
+  } else {
+    if (!["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"].includes(target))
+      return fail("PLATFORM_UNSUPPORTED", `No native package for ${target}. ${repair}`);
+    if (process.platform === "linux") {
+      info.glibc = (process.report.getReport() as Data).header.glibcVersionRuntime;
+      if (!info.glibc)
+        return fail("GLIBC_REQUIRED", "Use a glibc-based Linux distribution. Alpine/musl requires a custom --native-binary.");
     }
+    const bundled = fileURLToPath(new URL(`../native/${target}/package.json`, import.meta.url));
+    info.searched.push(bundled);
+    let manifest = bundled;
+    if (existsSync(bundled)) {
+      info.source = "bundled";
+      repair = `Reinstall the ${target} MCP bundle (native ${name}@${NATIVE_VERSION}).`;
+    } else {
+      repair = install;
+      try {
+        manifest = require.resolve(`${name}/package.json`);
+        info.searched.push(manifest);
+      } catch {
+        for (const dir of require.resolve.paths(name) ?? [])
+          info.searched.push(join(dir, name, "package.json"));
+        info.package_installed = false;
+        return fail("NATIVE_PACKAGE_MISSING", `Enable npm optional dependencies. ${install}`);
+      }
+    }
+    info.package_installed = true;
+    try {
+      const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+      if (pkg.name !== name || typeof pkg.version !== "string")
+        return fail("NATIVE_PACKAGE_INVALID", `Expected ${name}@${NATIVE_VERSION}. ${repair}`);
+      info.package_version = pkg.version;
+      if (info.package_version !== NATIVE_VERSION)
+        return fail("NATIVE_VERSION_MISMATCH", `Expected ${name}@${NATIVE_VERSION}, found ${info.package_version}. ${repair}`);
+    } catch {
+      return fail("NATIVE_PACKAGE_INVALID", repair);
+    }
+    const directory = dirname(manifest);
+    if (info.glibc) {
+      const metadata = join(directory, "build-info.json");
+      if (existsSync(metadata)) {
+        try {
+          const { glibc } = JSON.parse(readFileSync(metadata, "utf8"));
+          if (typeof glibc === "string" && /^\d+(?:\.\d+)+$/.test(glibc)) {
+            info.required_glibc = glibc;
+            if (info.glibc.localeCompare(glibc, "en", { numeric: true }) < 0)
+              return fail("GLIBC_TOO_OLD", `Found glibc ${info.glibc}. Use a distribution with glibc ${glibc} or newer.`);
+          }
+        } catch {
+          return fail("NATIVE_PACKAGE_INVALID", `Cannot read ${metadata}. ${repair}`);
+        }
+      }
+    }
+    binary = join(directory, "bin", process.platform === "win32" ? "crossdesk-cli.exe" : "crossdesk-cli");
   }
+  info.binary = binary;
+  info.searched.push(binary);
+  let doctor: Data;
   try {
     const { stdout } = await run(binary, ["doctor", "--json"], {
       timeout: 5000,
       maxBuffer: 65536,
       windowsHide: true,
-      env: nativeEnvironment(),
+      env: nativeEnvironment(false),
     });
-    const doctor = JSON.parse(stdout);
-    if (doctor.automation_protocol !== "crossdesk-automation/1" ||
-        doctor.automation_terminal_protocol !== "ansi/1" ||
-        doctor.automation_video_transport !== "loopback-websocket/1" ||
-        !["h264-annexb/1", "nv12/1"].every((p) => doctor.automation_video_protocols?.includes(p)) ||
-        !["auto", "software"].every((p) => doctor.automation_video_decoders?.includes(p)))
-      throw new Failure("NATIVE_PROTOCOL_MISMATCH");
+    doctor = JSON.parse(stdout);
   } catch (error) {
-    throw error instanceof Failure ? error : new Failure("NATIVE_START_FAILED");
+    const e = error as { code?: string; killed?: boolean; stderr?: string };
+    const library = e.stderr?.match(/\bGLIBC(XX)?_[\d.]+/)?.[0];
+    if (library)
+      return fail("NATIVE_START_FAILED", `Use a Linux runtime providing ${library}.`);
+    const reason = e.code === "EACCES" ? "Check execute permissions."
+      : e.code === "ENOENT" ? "Executable or system loader missing."
+      : e.killed ? "Native doctor timed out." : "Could not run crossdesk-cli doctor --json.";
+    return fail("NATIVE_START_FAILED", `${reason} ${repair}`);
   }
-  return binary;
+  // Older binaries report a numeric JSON schema version, not a CLI version.
+  info.native_version = typeof doctor?.cli_version === "string" ? doctor.cli_version : info.package_version;
+  if (!override && info.native_version !== NATIVE_VERSION)
+    return fail("NATIVE_VERSION_MISMATCH", `Expected CLI ${NATIVE_VERSION}, found ${info.native_version}. ${repair}`);
+  if (doctor?.automation_protocol !== "crossdesk-automation/1" ||
+      doctor.automation_terminal_protocol !== "ansi/1" ||
+      doctor.automation_video_transport !== "loopback-websocket/1" ||
+      !Array.isArray(doctor.automation_video_protocols) ||
+      !["h264-annexb/1", "nv12/1"].every((p) => doctor.automation_video_protocols.includes(p)) ||
+      !Array.isArray(doctor.automation_video_decoders) ||
+      !["auto", "software"].every((p) => doctor.automation_video_decoders.includes(p)))
+    return fail("NATIVE_PROTOCOL_MISMATCH", `Incompatible automation, terminal or video protocol. ${repair}`);
+  return { ...info, ok: true as const, binary, doctor };
+}
+
+export function nativeProblem(result: { code: string; fix: string; searched: string[] }) {
+  const tried = result.searched.map((path) => `\n  ${path}`).join("");
+  return `${result.code}\n${result.fix}${tried ? `\nChecked:${tried}` : ""}`;
+}
+
+export async function nativeBinary(override?: string): Promise<string> {
+  const result = await inspectNative(override);
+  if (result.ok) return result.binary;
+  const error = new Failure(result.code);
+  // Local diagnostics can include paths. Keep them out of MCP failure responses.
+  error.message = nativeProblem(result);
+  throw error;
 }
 
 type Pending = {

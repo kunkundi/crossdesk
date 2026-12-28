@@ -89,9 +89,13 @@ export class DeviceStore {
     this.file = join(this.directory, "devices.json");
   }
   async initialize() {
-    await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    if (process.platform !== "win32") await chmod(this.directory, 0o700);
-    await mkdir(join(this.directory, "logs"), { recursive: true, mode: 0o700 });
+    try {
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      if (process.platform !== "win32") await chmod(this.directory, 0o700);
+      await mkdir(join(this.directory, "logs"), { recursive: true, mode: 0o700 });
+    } catch {
+      throw new Failure("CONFIG_DIR_NOT_WRITABLE");
+    }
   }
   async config(): Promise<Config> {
     try {
@@ -130,15 +134,20 @@ export class DeviceStore {
       .update(JSON.stringify(identity))
       .digest("hex");
   }
-  private async entry(d: Device, purpose: "connection" | "unlock" = "connection") {
+  private async entry(account: string) {
     try {
       const { AsyncEntry } = await import("@napi-rs/keyring");
-      return new AsyncEntry("crossdesk-mcp", this.account(d, purpose), {
+      return new AsyncEntry("crossdesk-mcp", account, {
         linux: { store: "secret-service" },
       });
     } catch {
       throw new Failure("CREDENTIAL_STORE_UNAVAILABLE");
     }
+  }
+  async checkKeyring() {
+    // Probe a fresh account without reading or writing any device credentials.
+    const entry = await this.entry(`doctor-${token()}`);
+    await entry.getPassword(AbortSignal.timeout(2000));
   }
   async password(d: Device, purpose: "connection" | "unlock" = "connection"): Promise<string> {
     const provider = purpose === "unlock" ? d.unlock_credential : d.credential;
@@ -149,7 +158,7 @@ export class DeviceStore {
       if (secret !== undefined) return secret;
     } else if (provider === "keyring") {
       try {
-        const secret = await (await this.entry(d, purpose)).getPassword();
+        const secret = await (await this.entry(this.account(d, purpose))).getPassword();
         if (secret !== null) return secret;
       } catch {
         throw new Failure("CREDENTIAL_STORE_UNAVAILABLE");
@@ -229,7 +238,7 @@ export class DeviceStore {
       parse(configSchema, config);
       const saveSecret = async (purpose: "connection" | "unlock", secret: string) => {
         try {
-          const entry = await this.entry(d, purpose);
+          const entry = await this.entry(this.account(d, purpose));
           const previous = await entry.getPassword();
           restore.push(() => previous === null ? entry.deletePassword() : entry.setPassword(previous));
           await entry.setPassword(secret);

@@ -33,7 +33,7 @@ npm run build
 例如，macOS arm64 Release 构建后可先检查：
 
 ```sh
-/absolute/path/crossdesk/build/macosx/arm64/release/crossdesk-cli doctor --json
+node dist/main.js doctor --json --stdio --native-binary /absolute/path/crossdesk/build/macosx/arm64/release/crossdesk-cli
 ```
 
 Windows、Linux、x64 或 Debug 构建使用自己的实际产物路径。`--native-binary` 必须指向可执行文件，不接受 shell 命令；也可用 `CROSSDESK_NATIVE_BINARY` 指定。原生程序需要提供 MCP 所需的 automation、terminal、video 协议；仅能运行交互式 CLI 不代表版本兼容。
@@ -95,37 +95,15 @@ DSH 0.2.2-rc.1 起的 0.2 系列、0.3.0-rc.1 起的 0.3 系列与 0.4.0-alpha.1
 
 ## 通用包与原生依赖
 
-平台包下载与安装见 [安装指南](README.md#install-package)。如果使用不内含原生程序的通用包，例如 `chunkdash-crossdesk-mcp-0.2.0.tgz`，在固定目录安装。可在 [Build MCP 工作流](https://github.com/kunkundi/crossdesk/actions/workflows/build-mcp.yml) 的成功运行中查找 `mcp-package` 产物；Actions 下载件是外层 ZIP，先解压，再将其中的 `.tgz` 交给 npm；不要把 ZIP 直接交给 npm。没有可用安装包时，使用 [源码构建](#从源码运行)。
-
-macOS / Linux：
+优先在独立的固定目录执行 `npm install @chunkdash/crossdesk-mcp`，保留可选依赖。通用包通过 `optionalDependencies` 精确锁定五个平台的原生版本，npm 会为本机选择对应的包。也可以安装 [Build MCP 工作流](https://github.com/kunkundi/crossdesk/actions/workflows/build-mcp.yml) 的 `mcp-package` 产物。解压 ZIP 后把其中的 `.tgz` 交给 npm。需要预装原生程序的 DSH 或离线环境见[平台安装包](README.md#install-package)。
 
 ```sh
-mkdir -p "$HOME/crossdesk-mcp"
-cd "$HOME/crossdesk-mcp"
-npm init -y
-npm install /absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz
-node node_modules/@chunkdash/crossdesk-mcp/dist/main.js --help
+npm exec --offline -- crossdesk-mcp doctor --json --stdio
 ```
 
-Windows PowerShell：
+`doctor` 检查配置目录写入、配置格式、系统凭据库和原生程序。`--json` 保留原生自检输出到 `native.doctor`，其中 `version` 为报告格式版本，`cli_version` 为原生软件版本。旧版程序未报告软件版本时，`native.native_version` 采用已校验的平台包版本。`--stdio` 额外使用临时空配置启动本机服务，验证初始化和工具列表。系统凭据库不可用会显示警告，其他必需检查失败时退出码为 1。
 
-```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE/crossdesk-mcp"
-Set-Location "$env:USERPROFILE/crossdesk-mcp"
-npm init -y
-npm install "C:/Downloads/chunkdash-crossdesk-mcp-0.2.0.tgz"
-node node_modules/@chunkdash/crossdesk-mcp/dist/main.js --help
-```
-
-安装包已经包含页面和 DSH 插件构建产物，无需再执行 `npm run build`。从 CLI 构建工作流取得的 `crossdesk-mcp-<平台>` 产物还内含对应平台的原生 CLI，安装这类包无需另装 CLI；以下补充步骤只针对不带原生程序的通用 `mcp-package`。安装通用包时保留 optional dependencies：包会尝试安装固定版本的平台原生依赖，支持 macOS arm64/x64、glibc Linux arm64/x64 和 Windows x64。MCP 和原生包使用相同版本，以下示例为 0.2.0；如果对应原生包尚未发布或下载失败，需要在**同一安装目录**安装维护者提供的对应平台包，例如 macOS arm64：
-
-```sh
-npm install /absolute/path/chunkdash-crossdesk-cli-darwin-arm64-0.2.0.tgz
-```
-
-也可在下文宿主配置中添加 `--native-binary`，指向已经构建好的兼容 `crossdesk-cli` 可执行文件（Windows 为 `.exe`）。全局安装 CLI 不会被 MCP 自动发现：未指定路径时先使用包内对应平台的原生程序，否则解析固定版本的平台依赖，不搜索 PATH。`--help` 仅验证 Node 入口；普通 stdio 服务在连接时检查原生协议，DSH 合并插件则在启动时提前检查。
-
-如果使用 npm 仓库，先确认所需版本已发布，再将上述安装命令替换为 `npm install @chunkdash/crossdesk-mcp@<已发布版本>`；仓库里的版本号不代表 npm 上已有该包。
+`serve --stdio` 在接收请求前执行原生自检，错误和修复命令只写到 stderr。默认先查找包内原生程序，再解析固定版本的 npm 依赖，不搜索 PATH。若下载失败，在原安装目录执行提示中对应版本的 `npm install` 命令。源码构建可用 `--native-binary` 或 `CROSSDESK_NATIVE_BINARY` 指定兼容的可执行文件。`--ignore-scripts` 不会跳过启动检查。`--verbose` 可为内部异常显示调用位置。
 
 ## 用户连接流程
 
@@ -542,7 +520,7 @@ MCP 标签不触发独立的桌面、CLI 或重复 MCP 构建。手动运行入�
 | Environment name | `npm` |
 | Allowed actions | 勾选 **Allow npm publish** |
 
-工作流使用 GitHub-hosted runner、Node.js 24、npm 12.2.1 和 OIDC，无需设置 `NPM_TOKEN`。只有实际发布 job 获得 `id-token: write`，上传时附带 provenance。配置字段需与工作流完全一致，详见 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)。
+发布 job 使用 GitHub-hosted runner、Node.js 24、npm 12.2.1 和 OIDC，无需设置 `NPM_TOKEN`。只有实际发布 job 获得 `id-token: write`，上传时附带 provenance。配置字段需与工作流完全一致，详见 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)。
 
 GitHub 仓库的 **Settings → Environments → npm** 若已限制只允许 `cli-v*`，需同时允许 `mcp-v*`。预演不进入该环境；真实发布会遵循已有的环境审批规则。MCP 与 CLI 的 npm 信任配置分别对应 `release-mcp.yml` 和 `release-cli.yml`，不能互换。
 
@@ -564,6 +542,8 @@ GitHub 仓库的 **Settings → Environments → npm** 若已限制只允许 `cl
    git push origin mcp-v1.7.12
    ```
 
+正式发布前，五个平台各自在全新目录安装本次构建的通用 `.tgz`，从 npm 解析同版本的原生依赖，再运行 `crossdesk-mcp doctor --json --stdio`。这样可以在通用包上传前验证实际安装、原生协议、`initialize` 和 `tools/list`。任一平台失败都会阻止发布。预演只验证本地构建和包内容，允许原生包尚未发布。
+
 真实发布前会检查五个平台原生包的确切版本、平台字段和分发信息；任何一个缺失，或注册表返回权限／网络错误，都会停止发布。原生版本不依赖其 `latest` 或 `next` 标签，只需 MCP 引用的确切版本可用。`crossdesk-mcp-<平台>` 安装包会被拒绝；npm 只发布 `mcp-package` 中的通用包。
 
 ### 验证结果与失败恢复
@@ -572,15 +552,15 @@ GitHub 仓库的 **Settings → Environments → npm** 若已限制只允许 `cl
 
 发布失败后优先 **Re-run failed jobs**，复用原 artifact。同版本、同校验值且 dist-tag 匹配的已发布包会跳过上传；同版本内容不同、dist-tag 已指向更新版本、已有版本的 dist-tag 不匹配或注册表仅有 `0.0.0-stage` 占位版本时，工作流会停止并给出原因。等待处理完成或修复依赖／权限后再重跑，不要为恢复上传而重跑全部构建或覆盖已有版本。本工作流不自动修改已有版本的 dist-tag。
 
-发布成功后在工程外验证，避免 `npx` 匹配到源码目录中的同名包。以下以 `1.7.12` 为例。
+发布成功后在工程外验证，避免 `npx` 匹配到源码目录中的同名包。把以下版本号换成刚发布的版本。
 
 ```sh
 cd "$(mktemp -d)"
-npm view @chunkdash/crossdesk-mcp@1.7.12 version optionalDependencies --registry=https://registry.npmjs.org/
-npx --yes --registry=https://registry.npmjs.org/ @chunkdash/crossdesk-mcp@1.7.12 --help
+npm view @chunkdash/crossdesk-mcp@1.7.14 version optionalDependencies --registry=https://registry.npmjs.org/
+npx --yes --registry=https://registry.npmjs.org/ @chunkdash/crossdesk-mcp@1.7.14 doctor --json --stdio
 ```
 
-`--help` 仅验证命令入口；完整验收还需按[用户指南](README.md)在 Codex 或 DSH 中连接已授权设备。
+完整验收还需按[用户指南](README.md)在 Codex 或 DSH 中连接已授权设备。
 
 ## 本地审阅验证（2026-11-03）
 

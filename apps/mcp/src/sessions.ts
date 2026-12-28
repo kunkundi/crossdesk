@@ -17,7 +17,7 @@ import {
   type VideoOptions,
 } from "./common.js";
 import { DeviceStore, lanAlias, sameDeviceTarget, type Device } from "./store.js";
-import { nativeBinary, NativeClient } from "./native.js";
+import { NativeClient } from "./native.js";
 import { displayEnvironment } from "./environment.js";
 
 // Keep the public error categories while exposing only known native reasons.
@@ -123,11 +123,10 @@ export class Sessions {
   private connecting = new Set<AbortController>();
   private connectionDone = new Set<Promise<void>>();
   private closing = false;
-  private binary?: Promise<string>;
   constructor(
     readonly store: DeviceStore,
     readonly policy: Panel,
-    private nativePath?: string,
+    private readonly binary: string,
     private videoOptions?: VideoOptions,
   ) {}
   choose(apps: boolean, preferHostBrowser = false): View["panel"] {
@@ -572,11 +571,6 @@ export class Sessions {
         signaling = { address, port: d.port };
         release = await this.store.lock(`device:${address}:${d.port}:${d.device_id}`);
       }
-      this.binary ??= nativeBinary(this.nativePath).catch((e) => {
-        this.binary = undefined;
-        throw e;
-      });
-      const binary = await this.binary;
       if (this.closing || signal?.aborted) throw new Failure("CANCELLED");
       const sessionId = token();
       const logs = join(this.store.directory, "logs", sessionId);
@@ -589,7 +583,7 @@ export class Sessions {
           exhausted ? "resource_exhausted" : "diagnostics_initialization_failed");
       }
       native = new NativeClient(
-        binary,
+        this.binary,
         signaling,
         logs,
         this.videoOptions ?? (await this.store.config()).video,

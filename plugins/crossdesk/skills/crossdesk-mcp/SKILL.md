@@ -9,7 +9,7 @@ Local MCP service (`@chunkdash/crossdesk-mcp`) that lets an agent observe and op
 
 ## Prerequisites
 
-- **This machine:** Codex desktop/CLI, Claude Code, or DeepSeek Harness (DSH) desktop, plus a CrossDesk MCP platform package for the local OS/CPU.
+- **This machine:** Codex desktop/CLI, Claude Code, or DeepSeek Harness (DSH) desktop, with CrossDesk MCP installed for that client.
 - **Remote machine:** CrossDesk running, online, with a 9-digit device ID and access password. Grant screen recording / accessibility as required by the host OS.
 - Node.js **22+** for Codex and Claude Code (DSH plugin packages bundle what they need).
 - Signaling must allow temporary `cli` identities. Trusted-device-only hosts are **not** supported by current MCP.
@@ -18,28 +18,18 @@ Never request or pass CrossDesk passwords (or OS unlock passwords) in chat or to
 
 ## Install packages
 
-1. Open a successful [build-cli workflow](https://github.com/kunkundi/crossdesk/actions/workflows/build-cli.yml) run (GitHub login required for artifacts).
-2. Download the artifact for this machine, for example `crossdesk-mcp-darwin-arm64`, `crossdesk-mcp-darwin-x64`, `crossdesk-mcp-linux-x64`, `crossdesk-mcp-linux-arm64`, or `crossdesk-mcp-win32-x64`.
-3. Unzip and keep the inner `.tgz` (example name `chunkdash-crossdesk-mcp-0.2.0.tgz`).
-
-### DeepSeek Harness
-
-```sh
-dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz"
-```
-
-Restart DSH, confirm `@chunkdash/crossdesk-mcp` is enabled, then ask to open CrossDesk.
-
 ### Codex and Claude Code
 
-Install the downloaded package in a permanent directory and verify the Node entry point. For example, on macOS or Linux:
+Use Node.js 22+ and a permanent npm project directory. On macOS or Linux, create one with `mkdir -p "$HOME/crossdesk-mcp" && cd "$HOME/crossdesk-mcp" && npm init -y`. Run these commands in the project directory on any supported platform:
 
 ```sh
-mkdir -p "$HOME/crossdesk-mcp" && cd "$HOME/crossdesk-mcp"
-npm init -y
-npm install "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz"
-node node_modules/@chunkdash/crossdesk-mcp/dist/main.js --help
+npm install @chunkdash/crossdesk-mcp
+npm exec --offline -- crossdesk-mcp doctor --stdio
 ```
+
+npm installs the matching native CLI via `optionalDependencies`. Keep optional dependencies enabled. The local check should report `automation_protocol: crossdesk-automation/1` and successful `tools/list`. If the native package is missing, run the exact versioned repair command from the diagnostic in the same directory. Use a platform bundle for offline installation with cached dependencies.
+
+Older MCP releases such as 0.2.0 lack `doctor`. Check `npm exec --offline -- crossdesk-mcp --help` before diagnosing a missing binary. For those releases, run the installed platform binary's `doctor --json` directly as described in the [installation guide](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/README.md#install-codex). A successful handshake alone does not verify the native CLI in those releases.
 
 Register the server once in the client you use. Substitute the absolute paths to Node and the installed entry point. Find Node with `node -p "process.execPath"` on any platform.
 
@@ -52,6 +42,18 @@ claude mcp add --scope user crossdesk -- "/absolute/path/node" "/absolute/path/c
 ```
 
 For Codex CLI with a graphical session, change `--browser-launch=host` to `--browser-launch=system`. For a headless terminal, replace both desktop panel flags with `--panel=terminal`. Claude Code uses automatic panel selection. Restart the client after registration.
+
+### DeepSeek Harness
+
+1. Open a successful [build-cli workflow](https://github.com/kunkundi/crossdesk/actions/workflows/build-cli.yml) run (GitHub login required for artifacts).
+2. Download the artifact for this machine, for example `crossdesk-mcp-darwin-arm64`, `crossdesk-mcp-darwin-x64`, `crossdesk-mcp-linux-x64`, `crossdesk-mcp-linux-arm64`, or `crossdesk-mcp-win32-x64`.
+3. Unzip and keep the inner `.tgz` (example name `chunkdash-crossdesk-mcp-1.7.14.tgz`).
+
+```sh
+dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.14.tgz"
+```
+
+Restart DSH, confirm `@chunkdash/crossdesk-mcp` is enabled, then ask to open CrossDesk.
 
 ## User authorization flow
 

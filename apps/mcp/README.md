@@ -2,7 +2,7 @@
 
 让 Codex 或 DeepSeek Harness 在你的授权下查看、操作远程电脑，并在右侧显示远端画面。你可以用自然语言安排任务，随时暂停操作、接管鼠标键盘或断开连接。
 
-[准备工作](#install) · [下载安装包](#install-package) · [DSH 安装](#install-dsh) · [Codex 安装](#install-codex) · [连接设备](#用户连接流程) · [日常使用](#使用示例) · [常见问题](#install-troubleshooting)
+[准备工作](#install) · [Codex 安装（npm）](#install-codex) · [平台安装包](#install-package) · [DSH 安装](#install-dsh) · [连接设备](#用户连接流程) · [日常使用](#使用示例) · [常见问题](#install-troubleshooting)
 
 <a id="install"></a>
 
@@ -16,10 +16,10 @@
 | 你使用的应用 | 本机需要准备什么 | 画面在哪里 |
 | --- | --- | --- |
 | DeepSeek Harness 桌面版 | 一个 CrossDesk MCP 平台插件包 | 当前对话的右侧浏览器 |
-| Codex 桌面版 | Node.js 22 或以上，以及 CrossDesk MCP 平台安装包 | 右侧内置浏览器 |
-| Codex CLI | Node.js 22 或以上，以及 CrossDesk MCP 平台安装包 | 系统浏览器或独立终端 |
+| Codex 桌面版 | Node.js 22 或以上和 npm | 右侧内置浏览器 |
+| Codex CLI | Node.js 22 或以上和 npm | 系统浏览器或独立终端 |
 
-安装时需要联网下载依赖。MCP 和用于显示画面的应用应在同一台本机上运行。远端电脑使用自建服务器时，在连接面板的“高级设置”中填写相同的服务器和端口。
+默认安装时需要联网下载依赖。MCP 和用于显示画面的应用应在同一台本机上运行。远端电脑使用自建服务器时，在连接面板的“高级设置”中填写相同的服务器和端口。
 
 CrossDesk MCP 支持简体中文、英语、俄语、日语、土耳其语和越南语。浏览器和 MCP Apps 面板按浏览器的首选语言顺序选择语言，启动页、终端画面和 `setup` 提示跟随本机语言。没有匹配的语言时使用英语。
 
@@ -27,97 +27,51 @@ CrossDesk MCP 支持简体中文、英语、俄语、日语、土耳其语和越
 
 目前侧栏已在 macOS 的 Codex 和 DSH 0.2.2-rc.1 验证；Harness 网页版不支持此侧栏。其他平台的画面、输入和系统权限表现请以实际环境为准。
 
-<a id="install-package"></a>
-
-## 下载安装包
-
-DSH 和 Codex 都使用下表中的**平台安装包**，其中已包含所需的原生程序。
-
-1. 登录 GitHub，打开 [CrossDesk 构建页面](https://github.com/kunkundi/crossdesk/actions/workflows/build-cli.yml)。
-2. 选择一次成功的运行，在页面的 **Artifacts** 区域下载与你的本机对应的文件。
-3. 解压下载的 `.zip`，取出里面的 `.tgz` 安装包，例如 `chunkdash-crossdesk-mcp-0.2.0.tgz`。保留 `.tgz`，安装时直接使用它。
-
-GitHub 要求登录后才能下载构建产物，操作说明见 [下载构建产物](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)。
-
-| 运行 Codex / DSH 的电脑 | 下载的产物名称 |
-| --- | --- |
-| Apple Silicon Mac（M 系列芯片） | `crossdesk-mcp-darwin-arm64` |
-| Intel Mac | `crossdesk-mcp-darwin-x64` |
-| Linux x64（glibc） | `crossdesk-mcp-linux-x64` |
-| Linux arm64（glibc） | `crossdesk-mcp-linux-arm64` |
-| Windows x64 | `crossdesk-mcp-win32-x64` |
-
-Mac 可在“关于本机”中查看芯片；Windows 可在“设置 → 系统 → 系统信息”中查看系统类型；Linux 可运行 `uname -m` 查看架构，`x86_64` 对应 x64，`aarch64` 对应 arm64。
-
-不同平台解压后的 `.tgz` 文件名相同，请以下载时的产物名称区分。如果某次运行没有表中对应的产物，选择另一次提供该产物的运行；也可以按 [源码构建说明](DEVELOPMENT.md#从源码运行) 自行构建。
-
-**下文中的 `/absolute/path/...` 都需要换成自己电脑上的完整路径**，版本号也应与实际下载的文件一致。路径中有空格时保留引号。
-
-<a id="install-dsh"></a>
-
-## 在 DeepSeek Harness 中安装
-
-### 1. 安装插件
-
-DSH 0.3.x（从 0.3.0-rc.1 起）与 `0.4.0-alpha.1` 已纳入版本范围（`0.4.0` 正式版目前仅按版本门禁静态核对，尚未发布实测）；请使用包含 [#1099 修复](https://github.com/kunkundi/crossdesk/issues/1099) 和 DSH 0.4 范围适配的平台包。若升级后提示找不到 `@deepseek-ai/dsh-mcp-client`，请更新插件并重启 Harness，无需向 profile 手动复制 DSH 依赖。
-
-在 Harness 的插件页面选择本地 `.tgz` 安装包，或在终端执行：
-
-```sh
-dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.12.tgz"
-```
-
-这个插件包会自动提供 MCP 工具和侧栏画面，无需另外安装 Node.js、原生 CLI 或填写 MCP 启动配置。
-
-如果 macOS 终端提示找不到 `dsh`，可使用应用自带的命令：
-
-```sh
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.12.tgz"
-```
-
-上述命令对应默认安装位置和 `desktop` 配置。使用自定义安装位置或 profile 时替换为自己的值。
-
-### 2. 打开 CrossDesk
-
-重启 Harness，在插件页面确认 CrossDesk（`@chunkdash/crossdesk-mcp`）已启用。然后在对话中发送：
-
-> 打开 CrossDesk，让我选择远程电脑。
-
-右侧出现设备连接面板，就可以继续 [连接设备](#用户连接流程)。安装插件本身不会连接任何远端电脑。
-
 <a id="install-codex"></a>
 
 ## 在 Codex 中安装
 
-### 1. 安装到固定目录
+### 1. 在固定目录安装并自检
 
-先安装 Node.js 22 或以上。打开终端，按自己的系统执行以下命令，并替换安装包路径。
-
-macOS / Linux：
+安装 Node.js 22 或以上，在准备长期保留的 npm 项目目录里运行以下命令。macOS、Linux 和 Windows 使用相同的包名。
 
 ```sh
-mkdir -p "$HOME/crossdesk-mcp"
-cd "$HOME/crossdesk-mcp"
-npm init -y
-npm install "/absolute/path/chunkdash-crossdesk-mcp-0.2.0.tgz"
+npm install @chunkdash/crossdesk-mcp
+npm exec --offline -- crossdesk-mcp doctor --stdio
 ```
 
-Windows PowerShell：
+npm 会通过 `optionalDependencies` 自动安装与本机系统、CPU 和 MCP 版本匹配的原生 CLI。请保留可选依赖。无需单独安装全局 CLI 或下载 GitHub Actions 产物。
 
-```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE/crossdesk-mcp"
-Set-Location "$env:USERPROFILE/crossdesk-mcp"
-npm init -y
-npm install "C:/Downloads/chunkdash-crossdesk-mcp-0.2.0.tgz"
+如果还没有安装目录，先用以下命令创建，再执行上面的安装和自检命令。
+
+| 系统 | 创建并进入目录 |
+| --- | --- |
+| macOS / Linux | `mkdir -p "$HOME/crossdesk-mcp" && cd "$HOME/crossdesk-mcp" && npm init -y` |
+| Windows PowerShell | `New-Item -ItemType Directory -Force "$env:USERPROFILE/crossdesk-mcp"`，再运行 `Set-Location "$env:USERPROFILE/crossdesk-mcp"` 和 `npm.cmd init -y` |
+
+`doctor` 只检查本机。加上 `--stdio` 后还会启动临时服务，完成 `initialize` 握手并调用 `tools/list`，全程无需设备 ID 或密码。成功时输出包含以下内容，工具数量可能随版本变化。
+
+```text
+[OK] automation_protocol: crossdesk-automation/1
+[OK] stdio initialize, tools/list (31 tools)
 ```
 
-安装完成后，在同一目录运行：
+如需 JSON 报告，所有平台都可在安装目录运行 `node node_modules/@chunkdash/crossdesk-mcp/dist/main.js doctor --json --stdio`。检查 `ok` 是否为 `true`，原生检查结果见 `native.doctor`。退出码为 1 时，按失败项中的 `fix` 操作。系统凭据库不可用只会产生警告，仍可手动输入密码。
 
-```sh
-node node_modules/@chunkdash/crossdesk-mcp/dist/main.js --help
-```
+<details>
+<summary>旧版 MCP 没有 doctor 命令时如何自检</summary>
 
-出现命令帮助说明 Node 入口可以运行。请保留安装目录，后续 Codex 会从这里启动 CrossDesk。
+0.2.0 还没有 MCP 自检命令。若 `doctor` 返回 `INVALID_COMMAND` 或 `doctor --json` 返回 `INTERNAL_ERROR`，先运行 `npm exec --offline -- crossdesk-mcp --help` 确认命令列表。可用下表中的命令直接检查旧版通用包的原生依赖。成功时 JSON 中包含 `"automation_protocol":"crossdesk-automation/1"`。
+
+| 本机平台 | 原生自检命令 |
+| --- | --- |
+| macOS Apple Silicon | `./node_modules/@chunkdash/crossdesk-cli-darwin-arm64/bin/crossdesk-cli doctor --json` |
+| macOS Intel | `./node_modules/@chunkdash/crossdesk-cli-darwin-x64/bin/crossdesk-cli doctor --json` |
+| Linux arm64（glibc） | `./node_modules/@chunkdash/crossdesk-cli-linux-arm64/bin/crossdesk-cli doctor --json` |
+| Linux x64（glibc） | `./node_modules/@chunkdash/crossdesk-cli-linux-x64/bin/crossdesk-cli doctor --json` |
+| Windows x64（PowerShell） | `.\node_modules\@chunkdash\crossdesk-cli-windows-x64\bin\crossdesk-cli.exe doctor --json` |
+
+</details>
 
 ### 2. 添加 MCP 配置
 
@@ -149,9 +103,67 @@ tool_timeout_sec = 90
 
 > 打开 CrossDesk，让我选择远程电脑。
 
-右侧出现设备连接面板后，按下方步骤授权。首次安装没有已保存设备是正常的。
+右侧出现设备连接面板后，按[用户连接流程](#用户连接流程)授权。首次安装没有已保存设备是正常的。
 
 **使用 Codex CLI 时**，将配置中的 `--browser-launch=host` 改为 `--browser-launch=system`，画面会在本机系统浏览器显示。无图形环境的终端用法见 [显示方式配置](DEVELOPMENT.md#面板策略)。
+
+<a id="install-package"></a>
+
+## 平台安装包（DSH 或离线部署）
+
+DSH 桌面版使用下表中自带原生程序的插件包。Codex 也可在无法从 npm 获取平台依赖时使用该包，在固定目录运行 `npm install "/absolute/path/chunkdash-crossdesk-mcp-1.7.14.tgz"`，再按 [Codex 安装指南](#install-codex) 自检和注册。将路径及版本号换成实际文件。完全离线时需预先缓存其他 npm 依赖。
+
+1. 登录 GitHub，打开 [CrossDesk 构建页面](https://github.com/kunkundi/crossdesk/actions/workflows/build-cli.yml)。
+2. 选择一次成功的运行，在页面的 **Artifacts** 区域下载与你的本机对应的文件。
+3. 解压下载的 `.zip`，取出里面的 `.tgz` 安装包，例如 `chunkdash-crossdesk-mcp-1.7.14.tgz`。保留 `.tgz`，安装时直接使用它。
+
+GitHub 要求登录后才能下载构建产物，操作说明见 [下载构建产物](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)。
+
+| 运行 Codex / DSH 的电脑 | 下载的产物名称 |
+| --- | --- |
+| Apple Silicon Mac（M 系列芯片） | `crossdesk-mcp-darwin-arm64` |
+| Intel Mac | `crossdesk-mcp-darwin-x64` |
+| Linux x64（glibc） | `crossdesk-mcp-linux-x64` |
+| Linux arm64（glibc） | `crossdesk-mcp-linux-arm64` |
+| Windows x64 | `crossdesk-mcp-win32-x64` |
+
+Mac 可在“关于本机”中查看芯片；Windows 可在“设置 → 系统 → 系统信息”中查看系统类型；Linux 可运行 `uname -m` 查看架构，`x86_64` 对应 x64，`aarch64` 对应 arm64。
+
+不同平台解压后的 `.tgz` 文件名相同，请以下载时的产物名称区分。如果某次运行没有表中对应的产物，选择另一次提供该产物的运行；也可以按 [源码构建说明](DEVELOPMENT.md#从源码运行) 自行构建。
+
+**下文中的 `/absolute/path/...` 都需要换成自己电脑上的完整路径**，版本号也应与实际下载的文件一致。路径中有空格时保留引号。
+
+<a id="install-dsh"></a>
+
+## 在 DeepSeek Harness 中安装
+
+### 1. 安装插件
+
+DSH 0.3.x（从 0.3.0-rc.1 起）与 `0.4.0-alpha.1` 已纳入版本范围（`0.4.0` 正式版目前仅按版本门禁静态核对，尚未发布实测）；请使用包含 [#1099 修复](https://github.com/kunkundi/crossdesk/issues/1099) 和 DSH 0.4 范围适配的平台包。若升级后提示找不到 `@deepseek-ai/dsh-mcp-client`，请更新插件并重启 Harness，无需向 profile 手动复制 DSH 依赖。
+
+在 Harness 的插件页面选择本地 `.tgz` 安装包，或在终端执行：
+
+```sh
+dsh plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.14.tgz"
+```
+
+这个插件包会自动提供 MCP 工具和侧栏画面，无需另外安装 Node.js、原生 CLI 或填写 MCP 启动配置。
+
+如果 macOS 终端提示找不到 `dsh`，可使用应用自带的命令：
+
+```sh
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "/absolute/path/chunkdash-crossdesk-mcp-1.7.14.tgz"
+```
+
+上述命令对应默认安装位置和 `desktop` 配置。使用自定义安装位置或 profile 时替换为自己的值。
+
+### 2. 打开 CrossDesk
+
+重启 Harness，在插件页面确认 CrossDesk（`@chunkdash/crossdesk-mcp`）已启用。然后在对话中发送：
+
+> 打开 CrossDesk，让我选择远程电脑。
+
+右侧出现设备连接面板，就可以继续 [连接设备](#用户连接流程)。安装插件本身不会连接任何远端电脑。
 
 ## 用户连接流程
 
@@ -221,7 +233,7 @@ tool_timeout_sec = 90
 dsh plugin --profile desktop remove @chunkdash/crossdesk-mcp
 ```
 
-**Codex：** 在原来的 `crossdesk-mcp` 安装目录执行 `npm install "/absolute/path/新版安装包.tgz"`，然后重启 Codex。停用时将配置中的 `enabled` 改为 `false`；卸载时移除对应配置段，并在安装目录执行 `npm uninstall @chunkdash/crossdesk-mcp`。
+**Codex：** 在原安装目录执行 `npm install @chunkdash/crossdesk-mcp@latest`。若使用平台包，改为安装新版 `.tgz`。自检通过后重启 Codex。停用时将配置中的 `enabled` 改为 `false`；卸载时移除对应配置段，并在安装目录执行 `npm uninstall @chunkdash/crossdesk-mcp`。
 
 卸载不会清除保存在本机的设备配置和系统凭据。
 
@@ -234,19 +246,22 @@ dsh plugin --profile desktop remove @chunkdash/crossdesk-mcp
 | 找不到下载文件或下载按钮 | 登录 GitHub，确认所选运行的 Artifacts 中包含对应平台的 `crossdesk-mcp-...` 文件；产物失效时选择其他可用运行 |
 | DSH 提示找不到 `dsh` | 使用插件页面安装；macOS 也可使用上文的应用内完整命令 |
 | DSH 安装后没有 CrossDesk 工具 | 确认插件已启用并重启 Harness；在插件页面查看错误。若报告原生程序缺失，重新安装对应平台的安装包 |
-| Codex 没有 CrossDesk 工具 | 检查 Node 版本和配置中的两处完整路径，先运行 `--help`，再重启 Codex。安装了 Codex CLI 时也可用 `codex mcp list` 查看配置 |
+| Codex 没有 CrossDesk 工具 | 检查 Node 版本和配置中的两处完整路径，在安装目录运行 `npm exec --offline -- crossdesk-mcp doctor --stdio`，再重启 Codex。安装了 Codex CLI 时也可用 `codex mcp list` 查看配置 |
 | 工具可用，但没有右侧画面 | 确认使用桌面版；Codex 保留上文的两项显示参数。让 Agent“重新打开当前 CrossDesk 连接的画面” |
 | 页面打开后无法连接设备 | 确认远端在线、设备 ID 和访问密码正确；使用自建服务器时核对面板的“高级设置” |
 | 已连接，但黑屏或无法操作 | 检查远端 CrossDesk 的屏幕录制、辅助功能等系统权限；只有查看权限时，重新连接并授权操作 |
 | 能连接，但某项功能提示不支持 | 检查远端客户端版本，按提示更新兼容版本；窗口和应用操作还取决于远端系统及应用支持 |
-| 无法保存密码 | 检查本机系统凭据库是否可用；也可以取消“记住密码”，每次在面板手动输入后连接 |
+| 无法保存密码 | 解锁系统凭据库，或取消“记住密码”并在面板手动输入。无桌面环境可在 `crossdesk-mcp setup` 中配置[密码环境变量](DEVELOPMENT.md#无面板配置与凭据) |
 | 画面卡顿 | 让 Agent 降低预览分辨率或画质，并检查两端网络。画面帧率与 Agent 的决策速度是不同的指标 |
 | 没有声音 | 在面板点击“播放声音”，并确认远端允许录制桌面声音 |
 | 远端锁屏了 | 按面板的解锁提示输入系统锁屏密码；它与 CrossDesk 访问密码分别填写 |
 | 提示连接或页面入口过期 | 让 Agent 重新打开当前连接的画面，无需重新建立远端连接 |
 | 提示 `DEVICE_BUSY` | 先断开其他 Agent 或 MCP 进程对同一设备的连接 |
 | 提示 `serverName ... already in use` | 检查是否重复安装或配置了 CrossDesk 服务，只启用一个实例 |
-| 提示 `NATIVE_PACKAGE_MISSING` 或 `NATIVE_PROTOCOL_MISMATCH` | 重新安装表中对应平台的完整包；源码运行请检查 [原生程序配置](DEVELOPMENT.md#从源码运行) |
+| 提示 `NATIVE_PACKAGE_MISSING` | 在原安装目录执行 `npm install --include=optional @chunkdash/crossdesk-mcp` 或报错中指定平台和版本的 `npm install` 命令。`--no-optional`、`--omit=optional` 或下载失败都可能导致缺包。安装后重跑 `doctor --stdio` |
+| 提示 `NATIVE_VERSION_MISMATCH` 或 `NATIVE_PROTOCOL_MISMATCH` | 按提示安装匹配版本。若设置了 `--native-binary` 或 `CROSSDESK_NATIVE_BINARY`，检查该文件或移除覆盖配置 |
+| 提示 `GLIBC_REQUIRED` 或 `GLIBC_TOO_OLD` | 改用满足提示版本的 glibc Linux 系统。Alpine / musl 需要自行构建兼容的原生程序 |
+| 提示 `CONFIG_DIR_NOT_WRITABLE` | 用 `--config-dir` 或 `CROSSDESK_MCP_CONFIG_DIR` 指定当前用户可写的独立目录 |
 | 为什么没有自动重连 | 在 **会话详情** 中按需启用“断线自动恢复”；此功能需要已保存的自动连接授权和可用凭据，主动断开不会触发恢复 |
 
 ### 注册阶段连接失败

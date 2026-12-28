@@ -1097,6 +1097,7 @@ int main(int argc, char **argv) {
         throw std::invalid_argument("doctor accepts only --json");
       auto v = Size();
       json d = {{"version", 1},
+                {"cli_version", CROSSDESK_CLI_VERSION},
                 {"platform", Platform()},
                 {"stdin_tty", IsTty(0)},
                 {"stdout_tty", IsTty(1)},

@@ -306,7 +306,7 @@ The terminal viewer and bridge use device IDs. They do not support audio playbac
 | Codex desktop | [Codex setup](apps/mcp/README.md#install-codex) (Chinese): register the MCP server; no extra plugin | The Agent opens the built-in browser on the right |
 | DeepSeek Harness desktop (DSH) | [DSH setup](apps/mcp/README.md#install-dsh) (Chinese): install one platform plugin package; MCP registration is automatic | The plugin opens the current chat's browser sidebar automatically |
 
-1. [Download the platform package for your local computer](apps/mcp/README.md#install-package), then follow the guide for your app above.
+1. For Codex, run `npm install @chunkdash/crossdesk-mcp` in a dedicated directory and follow the [setup and verification guide](apps/mcp/README.md#install-codex). npm installs the native CLI as an optional dependency. For DSH, download the [platform plugin](apps/mcp/README.md#install-package).
 2. Ask the Agent to open CrossDesk. Choose a device and enter its password in the local monitoring panel, then grant view-only or control access. Saving a password and allowing future automatic connections are separate choices.
 3. The Agent uses screenshots, keyboard and mouse actions, and structured desktop tools. You can watch live, pause the Agent, take over manually, or disconnect.
 
@@ -330,7 +330,7 @@ claude plugin install crossdesk@crossdesk
 
 For a manual installation, copy the four folders from the [plugin’s skills directory](plugins/crossdesk/skills/) into your agent’s skills directory.
 
-Remote control is optional. To enable it, install the platform MCP package and register its Node entry point in your client. See the [MCP skill setup instructions](plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages).
+Remote control is optional. To enable it, install `@chunkdash/crossdesk-mcp` and register its Node entry point in your client. See the [MCP skill setup instructions](plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages).
 
 <a id="mobile"></a>
 

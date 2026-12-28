@@ -83,6 +83,8 @@ function inspect(binary, target) {
     info.minimumOS = 'Windows 10 (VT console)';
   }
   const doctor = JSON.parse(run(binary, ['doctor', '--json'], { timeout: 15000 }));
+  if (doctor.cli_version !== project.version)
+    throw new Error(`Rebuild crossdesk-cli for ${project.version} before packaging (found ${doctor.cli_version ?? 'unknown'}).`);
   if (doctor.bridge_version !== 1) throw new Error('Native binary does not report the expected bridge version.');
   if (doctor.automation_protocol !== 'crossdesk-automation/1')
     throw new Error('Native binary does not report the expected automation protocol.');

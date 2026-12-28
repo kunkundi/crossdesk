@@ -82,7 +82,7 @@ function collectPackage(directory, { version, nativeVersion }) {
   const integrity = `sha512-${crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64')}`;
   assert.equal(packed.integrity, integrity, 'Tarball integrity mismatch.');
   const files = new Map(packed.files.map((entry) => [entry.path, entry]));
-  for (const member of ['dist/main.js', 'dist/native.js', 'dist/harness.js', 'dist/harness-client.js',
+  for (const member of ['dist/main.js', 'dist/doctor.js', 'dist/native.js', 'dist/harness.js', 'dist/harness-client.js',
     'dist/viewer-browser.html', 'dist/viewer-apps.html', 'cordis.patch.yml', 'README.md', 'DEVELOPMENT.md', 'LICENSE'])
     assert(files.get(member)?.size > 0, `Missing or empty release file: ${member}`);
   assert(!packed.files.some((entry) => entry.path.startsWith('native/')), 'Universal package must not embed one platform binary.');

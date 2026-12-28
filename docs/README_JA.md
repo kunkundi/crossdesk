@@ -306,7 +306,7 @@ crossdesk-cli 123456789 --renderer kitty
 | Codex デスクトップ | [Codex のセットアップ](../apps/mcp/README.md#install-codex)（中国語）: MCP サーバーを登録します。追加のプラグインは不要です | Agent が右側の内蔵ブラウザを開きます |
 | DeepSeek Harness デスクトップ（DSH） | [DSH のセットアップ](../apps/mcp/README.md#install-dsh)（中国語）: プラットフォーム用のプラグインパッケージを 1 つインストールします。MCP は自動で登録されます | プラグインが現在のチャットのブラウザサイドバーを自動で開きます |
 
-1. [ローカルコンピューター用のプラットフォームパッケージをダウンロード](../apps/mcp/README.md#install-package) し、上の表にあるお使いのアプリ向けのガイドに従います。
+1. Codex では専用ディレクトリで `npm install @chunkdash/crossdesk-mcp` を実行し、[手順](../apps/mcp/README.md#install-codex)に従って動作確認と登録を行います。ネイティブ CLI は npm のオプション依存関係としてインストールされます。DSH では[プラットフォーム用プラグイン](../apps/mcp/README.md#install-package)をダウンロードします。
 2. Agent に CrossDesk を開くよう依頼します。ローカルの監視パネルでデバイスを選んでパスワードを入力し、表示のみまたは操作のアクセスを許可します。パスワードの保存と、今後の自動接続の許可は別々に選択します。
 3. Agent はスクリーンショット、キーボードとマウスの操作、構造化されたデスクトップツールを使用します。ライブで見守る、Agent を一時停止する、手動で引き継ぐ、切断する、といったことができます。
 
@@ -328,7 +328,7 @@ claude plugin marketplace add kunkundi/crossdesk
 claude plugin install crossdesk@crossdesk
 ```
 
-手動で導入する場合は、[プラグインのスキル](../plugins/crossdesk/skills/)にある 4 つのフォルダーを Agent のスキルディレクトリにコピーします。Agent からリモート操作するには、対応する MCP パッケージをインストールし、Node のエントリーポイントを登録します。[MCP の設定手順（英語）](../plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages)
+手動で導入する場合は、[プラグインのスキル](../plugins/crossdesk/skills/)にある 4 つのフォルダーを Agent のスキルディレクトリにコピーします。Agent からリモート操作するには、`@chunkdash/crossdesk-mcp` をインストールし、Node のエントリーポイントを登録します。[MCP の設定手順（英語）](../plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages)
 
 <a id="mobile"></a>
 

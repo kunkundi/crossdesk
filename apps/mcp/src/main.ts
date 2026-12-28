@@ -1,32 +1,13 @@
 #!/usr/bin/env node
-import { parseArgs } from "node:util";
 import { VERSION } from "./version.js";
-import { createInterface } from "node:readline/promises";
-import { Writable } from "node:stream";
-import {
-  serveStdio,
-  StdioServerTransport,
-} from "@modelcontextprotocol/server/stdio";
-import { DeviceStore, type Device } from "./store.js";
-import { Sessions } from "./sessions.js";
-import { BrowserPanel, pairBrowser, openURL } from "./browser.js";
-import { createServer } from "./server.js";
-import { TerminalPanel } from "./terminal.js";
-import { terminalView } from "./terminal-view.js";
-import { localText as t, prompt } from "./local-text.js";
-import {
-  panel,
-  browserLaunch,
-  parse,
-  Failure,
-  failure,
-  uiConnect,
-  videoOptions,
-  unlockPassword,
-  type Panel,
-} from "./common.js";
+import type { DeviceStore, Device } from "./store.js";
 
 async function setup(store: DeviceStore, view?: string) {
+  const { createInterface } = await import("node:readline/promises");
+  const { Writable } = await import("node:stream");
+  const { pairBrowser, openURL } = await import("./browser.js");
+  const { localText: t, prompt } = await import("./local-text.js");
+  const { Failure, parse, uiConnect, unlockPassword } = await import("./common.js");
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new Failure("SETUP_REQUIRES_TERMINAL");
   if (view) {
@@ -124,12 +105,56 @@ async function setup(store: DeviceStore, view?: string) {
     rl.close();
   }
 }
+
+const commands = ["serve", "view", "setup", "doctor"];
+const usage = `crossdesk-mcp doctor [--json] [--stdio] [--config-dir directory]
+  Check this installation without connecting to a device. Add --stdio to verify initialize and tools/list.
+crossdesk-mcp serve --stdio [--panel auto|apps|browser|terminal|off] [--browser-launch auto|host|system] [--video-path browser|minirtc] [--video-decoder auto|software] [--config-dir directory]
+Defaults: --panel=auto --browser-launch=auto (Codex/DeepSeek Harness: host sidebar browser; other clients: local environment/system browser)
+Explicit host sidebar: --panel=browser --browser-launch=host
+System browser: --panel=browser --browser-launch=system
+crossdesk-mcp view --view VIEW_ID [--config-dir directory] [--cell-aspect 0.5]
+crossdesk-mcp setup [--config-dir directory]
+crossdesk-mcp setup --open-panel --view VIEW_ID [--config-dir directory]
+Development: doctor and serve accept --native-binary /absolute/path/to/crossdesk-cli
+Options: --help, --version, --verbose (internal error details)
+`;
+
+function fail(message: string) {
+  process.stderr.write(`crossdesk-mcp: ${message}\n`);
+  process.exitCode = 1;
+}
+
+function internalError(error: unknown) {
+  if (!process.argv.includes("--verbose")) {
+    fail("INTERNAL_ERROR. Run again with --verbose for diagnostic details.");
+    return;
+  }
+  // Error messages, command arguments and child output can contain credentials.
+  const frames = error instanceof Error ? error.stack?.split("\n")
+    .filter(line => /^\s+at /.test(line)).slice(0, 6) : [];
+  fail(`INTERNAL_ERROR (Node ${process.versions.node}, MCP ${VERSION})\n${frames?.join("\n") ?? ""}`);
+}
+
 async function main() {
+  // Check before loading SDK modules, which may require newer Node APIs.
+  if (Number(process.versions.node.split(".")[0]) < 22) {
+    const fix = `Node.js 22 or newer is required (found ${process.versions.node}). Upgrade Node.js and update the MCP host's Node path.`;
+    if (process.argv.includes("doctor") && process.argv.includes("--json")) {
+      process.stdout.write(JSON.stringify({ ok: false, code: "NODE_VERSION_UNSUPPORTED",
+        node_version: process.versions.node, mcp_version: VERSION, fix }) + "\n");
+      process.exitCode = 1;
+    } else fail(`NODE_VERSION_UNSUPPORTED. ${fix}`);
+    return;
+  }
+  const { parseArgs } = await import("node:util");
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     strict: true,
     options: {
       stdio: { type: "boolean" },
+      json: { type: "boolean" },
+      verbose: { type: "boolean" },
       panel: { type: "string" },
       "browser-launch": { type: "string" },
       "video-path": { type: "string" },
@@ -148,43 +173,85 @@ async function main() {
     return;
   }
   if (values.help || !positionals.length) {
-    process.stdout.write(
-      "crossdesk-mcp serve --stdio [--panel auto|apps|browser|terminal|off] [--browser-launch auto|host|system] [--video-path browser|minirtc] [--video-decoder auto|software] [--config-dir directory]\nDefaults: --panel=auto --browser-launch=auto (Codex/DeepSeek Harness: host sidebar browser; other clients: local environment/system browser)\nExplicit host sidebar: --panel=browser --browser-launch=host\nSystem browser: --panel=browser --browser-launch=system\ncrossdesk-mcp view --view VIEW_ID [--config-dir directory] [--cell-aspect 0.5]\ncrossdesk-mcp setup [--config-dir directory]\ncrossdesk-mcp setup --open-panel --view VIEW_ID [--config-dir directory]\nDevelopment: --native-binary /absolute/path/to/crossdesk-cli\n",
+    process.stdout.write(usage);
+    return;
+  }
+  const command = positionals[0]!;
+  if (positionals.length !== 1 || !commands.includes(command)) {
+    const description = commands.includes(command) ? "Unexpected positional arguments"
+      : `Unknown command ${JSON.stringify(command.slice(0, 80))}`;
+    return fail(`INVALID_COMMAND. ${description}. Available commands: ${commands.join(", ")}. Run crossdesk-mcp --help.`);
+  }
+  if (values.json && command !== "doctor")
+    return fail("INVALID_ARGUMENT. --json is only supported by crossdesk-mcp doctor.");
+  if (command === "doctor") {
+    const unsupported = Object.keys(values).find(
+      (key) => !["json", "stdio", "verbose", "native-binary", "config-dir"].includes(key),
     );
-    return;
+    if (unsupported)
+      return fail(`INVALID_ARGUMENT. doctor does not support --${unsupported}. Run crossdesk-mcp --help.`);
   }
-  if (positionals.length !== 1 || !["serve", "setup", "view"].includes(positionals[0]!))
-    throw new Failure("INVALID_COMMAND");
-  const store = new DeviceStore(
-    values["config-dir"] ?? process.env.CROSSDESK_MCP_CONFIG_DIR,
-  );
-  await store.initialize();
-  if (positionals[0] === "view") {
-    if (!values.view) throw new Failure("VIEW_REQUIRED");
-    await terminalView(store.directory, values.view, Number(values["cell-aspect"] ?? 0.5));
-    return;
-  }
-  if (positionals[0] === "setup") {
-    if (values["open-panel"] && !values.view)
-      throw new Failure("VIEW_REQUIRED");
+  if (values["native-binary"] === "" || values["config-dir"] === "")
+    return fail("INVALID_ARGUMENT. --native-binary and --config-dir require non-empty paths.");
+  if (command === "serve" && !values.stdio)
+    return fail("STDIO_REQUIRED. Run crossdesk-mcp serve --stdio.");
+  const { DeviceStore } = await import("./store.js");
+  const { Failure } = await import("./common.js");
+  const { configFix, keyringFix, doctor } = await import("./doctor.js");
+  const store = new DeviceStore(values["config-dir"] || process.env.CROSSDESK_MCP_CONFIG_DIR || undefined);
+  const override = values["native-binary"] ?? process.env.CROSSDESK_NATIVE_BINARY;
+  try {
+    if (command === "doctor")
+      return await doctor(store, override, values);
+    if (command === "serve")
+      return await serve(store, override, values);
+    await store.initialize();
+    if (command === "view") {
+      if (!values.view) throw new Failure("VIEW_REQUIRED");
+      const { terminalView } = await import("./terminal-view.js");
+      return await terminalView(store.directory, values.view, Number(values["cell-aspect"] ?? 0.5));
+    }
+    if (values["open-panel"] && !values.view) throw new Failure("VIEW_REQUIRED");
     await setup(store, values["open-panel"] ? values.view : undefined);
-    return;
+  } catch (error) {
+    if (!(error instanceof Failure)) throw error;
+    const hints: Record<string, string> = {
+      CONFIG_DIR_NOT_WRITABLE: `${store.directory}. ${configFix}`,
+      CONFIG_INVALID: `Check ${store.file} or choose another --config-dir.`,
+      CREDENTIAL_STORE_UNAVAILABLE: keyringFix,
+      INVALID_ARGUMENT: "Check option values with crossdesk-mcp --help.",
+      VIEW_REQUIRED: "Supply --view VIEW_ID.",
+    };
+    const hint = hints[error.code] ?? error.reason;
+    fail(`${error.message}${hint ? `. ${hint}` : ""}`);
   }
-  if (!values.stdio) throw new Failure("STDIO_REQUIRED");
+}
+
+async function serve(
+  store: DeviceStore,
+  override: string | undefined,
+  values: Record<string, string | boolean | undefined>,
+) {
+  const { panel, browserLaunch, parse, Failure, videoOptions } = await import("./common.js");
+  const { nativeBinary } = await import("./native.js");
+  const binary = await nativeBinary(override);
+  await store.initialize();
   const config = await store.config();
-  const policy: Panel = parse(
-    panel,
-    values.panel ?? config.panel,
-  );
+  const policy = parse(panel, values.panel ?? config.panel);
   const launch = parse(browserLaunch, values["browser-launch"] ?? "auto");
   // Other explicit panel policies do not use the browser launch default.
   // auto resolves per client when a browser panel is opened.
   if (values["browser-launch"] === "host" && !["auto", "browser"].includes(policy))
     throw new Failure("BROWSER_LAUNCH_REQUIRES_BROWSER");
+  const { serveStdio, StdioServerTransport } = await import("@modelcontextprotocol/server/stdio");
+  const { Sessions } = await import("./sessions.js");
+  const { BrowserPanel } = await import("./browser.js");
+  const { TerminalPanel } = await import("./terminal.js");
+  const { createServer } = await import("./server.js");
   const sessions = new Sessions(
     store,
     policy,
-    values["native-binary"] ?? process.env.CROSSDESK_NATIVE_BINARY,
+    binary,
     parse(videoOptions, {
       decode_path: values["video-path"] ?? config.video.decode_path,
       decoder: values["video-decoder"] ?? config.video.decoder,
@@ -214,15 +281,17 @@ async function main() {
         process.exitCode = 0;
       });
     });
-  process.once("uncaughtException", () => {
-    process.stderr.write("crossdesk-mcp: INTERNAL_ERROR\n");
+  process.once("uncaughtException", (error) => {
+    internalError(error);
     void close().finally(() => {
       process.exitCode = 1;
     });
   });
 }
 main().catch((error) => {
-  const result = failure(error);
-  process.stderr.write(`crossdesk-mcp: ${result.code}${result.reason ? ` (${result.reason})` : ""}\n`);
-  process.exitCode = 1;
+  if (error instanceof TypeError && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS_")) {
+    const option = error.message.match(/'(--?[\w-]+)/)?.[1];
+    const reason = error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? "Unknown option" : "Invalid option value";
+    fail(`INVALID_ARGUMENT. ${reason}${option ? ` ${option}` : ""}. Run crossdesk-mcp --help.`);
+  } else internalError(error);
 });
