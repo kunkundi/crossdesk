@@ -7,6 +7,9 @@
 #include "rd_log.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include <dlfcn.h>
+
+#include <memory>
+#include <string_view>
 #endif
 
 namespace crossdesk::credential_store {
@@ -55,6 +58,40 @@ bool Remove(Purpose, const std::string& target) {
 #elif defined(__linux__) && !defined(__OHOS__)
 // Secret Service is optional at runtime. Keep one-time unlock available on minimal desktops.
 namespace {
+// Older GNOME Keyring text collections write the secret as a raw key-file
+// value but read it as an escaped string. Keep new values on one ASCII line,
+// including the line breaks in LAN and proxy bindings. The keyring still
+// provides the actual protection for these reversible bytes.
+constexpr std::string_view kSecretPrefix = "CrossDesk:hex:v1:";
+// A legacy unlock password can literally be the prefix followed by hex.
+// Pad this schema beyond the old 1025-byte limit to keep it unambiguous.
+constexpr size_t kUnlockRecordSize = kSecretPrefix.size() + 2 * kMaxEntrySize;
+
+bool DecodeSecret(Purpose purpose, std::string_view value, Secret& result) {
+  if (value.empty()) return false;
+  const bool unlock = purpose == Purpose::ScreenUnlock;
+  const bool tagged = value.substr(0, kSecretPrefix.size()) == kSecretPrefix;
+  if (value.size() <= kMaxEntrySize && (unlock || !tagged)) {
+    // Existing items use the same schema and target, with an unencoded value.
+    result.text.assign(value);
+    return true;
+  }
+  if (!tagged || (unlock && value.size() != kUnlockRecordSize)) return false;
+  if (unlock) value = value.substr(0, value.find_last_not_of('.') + 1);
+  value.remove_prefix(kSecretPrefix.size());
+  if (value.empty() || value.size() % 2 || value.size() > 2 * kMaxEntrySize) return false;
+  Secret decoded;
+  decoded.text.resize(value.size() / 2);
+  for (size_t i = 0; i < decoded.text.size(); ++i) {
+    const int high = OPENSSL_hexchar2int(value[2 * i]);
+    const int low = OPENSSL_hexchar2int(value[2 * i + 1]);
+    if (high < 0 || low < 0 || (high == 0 && low == 0)) return false;
+    decoded.text[i] = static_cast<char>((high << 4) | low);
+  }
+  result.text.swap(decoded.text);
+  return true;
+}
+
 struct SecretService {
   void* lib = dlopen("libsecret-1.so.0", RTLD_LAZY | RTLD_LOCAL);
   template <class F>
@@ -103,16 +140,28 @@ bool Load(Purpose purpose, const std::string& target, Secret& result, bool* miss
     if (error) b.free_error(error);
     return false;
   }
-  result.text.assign(value);
-  b.free_password(value);
-  return true;
+  const std::unique_ptr<char, decltype(b.free_password)> password(value, b.free_password);
+  return DecodeSecret(purpose, password.get(), result);
 }
 bool Save(Purpose purpose, const std::string& target, const Secret& value) {
   auto& b = Backend();
+  if (!b.Schema(purpose) || value.text.empty() || value.text.size() > kMaxEntrySize ||
+      value.text.find('\0') != std::string::npos) return false;
+  constexpr char digits[] = "0123456789abcdef";
+  Secret encoded;
+  const size_t size = purpose == Purpose::ScreenUnlock
+                          ? kUnlockRecordSize : kSecretPrefix.size() + 2 * value.text.size();
+  encoded.text.reserve(size);
+  encoded.text.append(kSecretPrefix);
+  for (unsigned char byte : value.text) {
+    encoded.text.push_back(digits[byte >> 4]);
+    encoded.text.push_back(digits[byte & 15]);
+  }
+  encoded.text.resize(size, '.');
   const char* label = purpose == Purpose::ScreenUnlock ? "CrossDesk Screen Unlock"
                                                         : "CrossDesk Connection";
-  return b.Schema(purpose) && b.store(b.Schema(purpose), "default", label, value.text.c_str(),
-                                      nullptr, nullptr, "target", target.c_str(), nullptr);
+  return b.store(b.Schema(purpose), "default", label, encoded.text.c_str(),
+                 nullptr, nullptr, "target", target.c_str(), nullptr);
 }
 bool Remove(Purpose purpose, const std::string& target) {
   auto& b = Backend();
