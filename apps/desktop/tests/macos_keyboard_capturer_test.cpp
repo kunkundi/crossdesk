@@ -50,6 +50,72 @@ bool ExpectFlagsChanged(const char* name,
   return false;
 }
 
+bool TestPostedText(crossdesk::PlatformKeyboardCapturer& capturer, KeyEvents& keys) {
+  using crossdesk::KeyboardLayoutMode;
+  capturer.SetLayoutMode(KeyboardLayoutMode::PhysicalWithText);
+  keys.clear();
+  std::string text;
+  capturer.SetTextCallback([&](std::string s) { text += s; });
+  auto send = [&](bool down, UniChar ch = 0, CGEventFlags flags = 0,
+                  bool repeat = false, int64_t source = 42) {
+    auto event = CGEventCreateKeyboardEvent(nullptr, kVK_ANSI_A, down);
+    if (!event) return false;
+    CGEventSetFlags(event, flags);
+    if (ch) CGEventKeyboardSetUnicodeString(event, 1, &ch);
+    CGEventSetIntegerValueField(event, kCGEventSourceUnixProcessID, source);
+    CGEventSetIntegerValueField(event, kCGKeyboardEventAutorepeat, repeat);
+    const auto result = crossdesk::eventCallback(nullptr, CGEventGetType(event), event, &capturer);
+    CFRelease(event);
+    return result == nullptr;
+  };
+
+  // Some typing tools send each character on key code zero without intervening ups.
+  bool ok = true;
+  ok &= send(true, 0x4e2d);  // Start with an unambiguous commit on any Latin layout.
+  for (char ch : std::string("banana")) ok &= send(true, ch);
+  if (text != "中banana" || !keys.empty()) {
+    std::cerr << "Consecutive Unicode commits lost text or produced physical keys\n";
+    ok = false;
+  }
+  ok &= send(false);
+  ok &= !capturer.HasCapturedKey(kVK_ANSI_A);
+
+  // Use the active layout's own character to exercise the ambiguous first press.
+  text.clear();
+  keys.clear();
+  ok &= send(true);
+  ok &= send(true, 'x', 0, true);
+  ok &= send(true, 0x4e2d);
+  ok &= send(false);
+  if (keys != KeyEvents{{0x41, true}, {0x41, true}, {0x41, false}} || text != "中") {
+    std::cerr << "A held key swallowed the next commit or lost its release\n";
+    ok = false;
+  }
+
+  keys.clear();
+  text.clear();
+  ok &= send(true, 0x4e2d);
+  ok &= send(true, 0, kCGEventFlagMaskCommand);
+  ok &= send(false);
+  if (keys != KeyEvents{{0x5B, true}, {0x41, true}, {0x41, false}, {0x5B, false}} ||
+      text != "中") {
+    std::cerr << "A previous Unicode commit swallowed Command+A\n";
+    ok = false;
+  }
+  // A physical A after a posted string must still generate both key edges.
+  keys.clear();
+  text.clear();
+  ok &= send(true, 0x4e2d);
+  ok &= send(true, 0, 0, false, 0);
+  ok &= send(false, 0, 0, false, 0);
+  if (keys != KeyEvents{{0x41, true}, {0x41, false}} || text != "中") {
+    std::cerr << "Physical A inherited a typing tool's text state\n";
+    ok = false;
+  }
+  capturer.SetTextCallback({});
+  return ok;
+}
+
 }  // namespace
 
 int main() {
@@ -75,6 +141,7 @@ int main() {
                            kVK_CapsLock, kCGEventFlagMaskShift, caps_lock_press);
   ok &= ExpectFlagsChanged("Shift up", capturer, forwarded, kVK_Shift, 0,
                            {{0xA0, false}});
+  ok &= TestPostedText(capturer, forwarded);
   if (ok) std::cout << "macOS keyboard capture: PASS\n";
   return ok ? 0 : 1;
 }

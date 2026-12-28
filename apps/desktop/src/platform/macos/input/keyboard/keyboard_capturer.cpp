@@ -222,14 +222,39 @@ bool PlatformKeyboardCapturer::CaptureSystemKey(CGKeyCode key, MacSystemKey acti
 
 bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down) {
   auto held = presses_.find(key);
-  const bool owns_text = held != presses_.end() && !held->second.key.key_code;
+  bool owns_text = held != presses_.end() && !held->second.key.key_code;
   if (!down) {
     if (owns_text) presses_.erase(held);
     return owns_text;
   }
-  if (held != presses_.end() && !owns_text) return false;
   const auto flags = CGEventGetFlags(event);
   const auto mode = layout_mode_.load();
+  // Typing tools can reuse key code zero for successive commits without key-ups.
+  // Only continue a text run for fresh, unmodified downs from the same process.
+  bool continuing_text = false;
+  if (key == kVK_ANSI_A && !CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) {
+    const bool mixed = mode == KeyboardLayoutMode::PhysicalWithText;
+    const auto pid = mixed ? CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) : 0;
+    const bool same_source = pid && pid == key_zero_source_;
+    if (mixed && held != presses_.end()) {
+      const bool plain = !(flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                                   kCGEventFlagMaskAlternate | kCGEventFlagMaskShift |
+                                   kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad));
+      if (owns_text) {
+        continuing_text = plain && same_source;
+        presses_.erase(held);
+      } else if (plain && same_source && !held->second.inferred_modifiers) {
+        // The first commit may have matched the physical A position.
+        ForwardKey(key, {}, false, CGEventGetTimestamp(event), 0);
+      } else {
+        return false;
+      }
+      held = presses_.end();
+      owns_text = false;
+    }
+    key_zero_source_ = pid;
+  }
+  if (held != presses_.end() && !owns_text) return false;
   const bool translate = TranslatesLayoutKeys(mode);
   const bool check_commit = key == kVK_ANSI_A && mode != KeyboardLayoutMode::Physical;
   if (!translate) dead_key_state_ = 0;
@@ -275,7 +300,7 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
       posted.resize(length);
       CGEventKeyboardGetUnicodeString(event, length, &length, posted.data());
       posted.resize(length);
-      if (status == noErr && length == count &&
+      if (!continuing_text && status == noErr && length == count &&
           std::equal(posted.begin(), posted.end(), layout_chars))
         posted.clear();
     }
@@ -490,7 +515,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (!was_captured && (!is_key_down ||
         CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))) return event;
     if (keyboard_capturer->CaptureLayoutText(key_code, event, is_key_down)) return nullptr;
-    if (was_captured) {
+    if (keyboard_capturer->HasCapturedKey(key_code)) {
       // ForwardKey reuses the first down's VK and scan even across a
       // layout change or a release with no Unicode string.
       keyboard_capturer->ForwardKey(key_code, {}, is_key_down, time, flags);

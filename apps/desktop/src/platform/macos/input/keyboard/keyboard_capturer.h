@@ -86,6 +86,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::unordered_map<CGKeyCode, KeyPress> presses_;
   std::function<bool(MacSystemKey)> on_system_key_;
   MacFullscreenShortcut fullscreen_shortcut_;
+  int64_t key_zero_source_ = 0;
   CFDataRef text_layout_ = nullptr;
   UInt32 dead_key_state_ = 0;
   CGEventFlags captured_modifier_sides_ = 0;
