@@ -282,7 +282,7 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
       }
     }
     // A portable copy can find another installation's machine-wide pipe.
-    // That service rejects this client. Use our elevated helper instead.
+    // That service rejects this client.
     if (pipe.value != INVALID_HANDLE_VALUE && !MatchingService(pipe.value))
       CloseHandle(std::exchange(pipe.value, INVALID_HANDLE_VALUE));
   }
@@ -302,6 +302,10 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
     }
   }
   if (pipe.value == INVALID_HANDLE_VALUE) {
+    if (!settings.allow_setup) {
+      *error = "vdd_elevation_required";
+      return false;
+    }
     if (cancelled.load() || !LaunchOwner(role, child, error)) return false;
     const ULONGLONG deadline = GetTickCount64() + 10000;
     while (!cancelled.load() && GetTickCount64() < deadline) {

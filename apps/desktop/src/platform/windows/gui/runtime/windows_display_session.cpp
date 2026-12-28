@@ -206,7 +206,9 @@ bool GuiRuntime::StartVirtualFollow(const std::string &owner, const DisplayResol
   const auto target = follow ? follow->resolution : source.current;
   const auto frame = privacy_.LocalDisplayFrame().sequence;
   std::string error;
-  if (!session.guard.Start(error, target, follow ? follow->viewport_modes : std::vector<DisplayResolution>{})) {
+  // Window matching can run on the first frame, before anyone can answer UAC.
+  if (!session.guard.Start(error, target, /*allow_setup=*/!follow,
+                           follow ? follow->viewport_modes : std::vector<DisplayResolution>{})) {
     LOG_WARN("Display resolution: cannot start virtual display, error={}", error);
     return false;
   }

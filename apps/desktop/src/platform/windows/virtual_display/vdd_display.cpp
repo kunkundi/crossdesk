@@ -1065,9 +1065,17 @@ bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privac
   if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
       !CheckTokenMembership(nullptr, sid, &admin) || !admin)
     return AcquireRemote(settings, for_privacy, error, cancelled);
-  const bool needs_setup = !settings.viewport_output &&
-      !(settings.extended_output && IsVddDriverStaged());
-  if ((needs_setup && InstallVddDriver(error) != ERROR_SUCCESS) || cancelled.load()) return false;
+  if (!settings.viewport_output) {
+    if (!settings.allow_setup) {
+      // Even an elevated process can get a publisher prompt during staging.
+      if (!IsVddDriverStaged()) {
+        SetError(error, "vdd_not_staged");
+        return false;
+      }
+    } else if ((!settings.extended_output || !IsVddDriverStaged()) &&
+               InstallVddDriver(error) != ERROR_SUCCESS) return false;
+  }
+  if (cancelled.load()) return false;
   return Create(settings, for_privacy, error, [&](const std::wstring&) {
     return WaitForTarget(for_privacy, cancelled);
   });

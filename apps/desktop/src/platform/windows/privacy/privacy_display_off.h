@@ -20,7 +20,7 @@ class WindowsPrivacyDisplayOff {
   // The capture owner starts one resizable output. Privacy claims that
   // guard, including when the capture owner runs in the host service.
   bool StartPrivacy(std::string& error, bool require_shared = false);
-  bool Start(std::string& error, DisplayResolution follow,
+  bool Start(std::string& error, DisplayResolution follow, bool allow_setup,
              const std::vector<DisplayResolution>& viewport_modes = {});
   // Shared replacements must use the guard's isolated secondary output.
   bool Replace(DisplayResolution follow, const std::vector<DisplayResolution>& viewport_modes,

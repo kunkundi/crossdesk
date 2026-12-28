@@ -314,6 +314,8 @@ struct FollowUpdate {
   VirtualDisplaySettings NextSettings(const VirtualDisplaySettings& previous,
                                       VirtualDisplayMode restore = {}) const {
     VirtualDisplaySettings result{mode, 0, viewports};
+    // A resize can outlive the privacy request that first created this guard.
+    result.allow_setup = false;
     // Retain recent custom sizes for this guard only. The controller's
     // fullscreen, zoom and immediate return sizes always take priority.
     size_t count = 0;
@@ -837,15 +839,14 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.VddPath(kVddHeadlessInstance);  // Only borrow our own headless output.
   // Snapshot the physical desktop before a plug or isolation can change it.
-  VirtualDisplaySettings settings;
-  settings.mode = QueryAttachedPhysicalDisplayMode(nullptr, &settings.scale_percent);
-  const bool have_physical = settings.mode.width > 0;
+  auto settings = follow;
+  const auto physical = QueryAttachedPhysicalDisplayMode(nullptr, &settings.scale_percent);
+  const bool have_physical = physical.width > 0;
   if (follow.mode.width) {
     // Never borrow or resize a headless session for automatic matching.
     if (!have_physical || target) return ERROR_INVALID_STATE;
-    settings.mode = follow.mode;
-    settings.viewport_modes = follow.viewport_modes;
-    settings.recent_modes = follow.recent_modes;
+  } else {
+    settings.mode = physical;
   }
   const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
   if (choose_resolution && !have_physical) settings = ResolveVirtualDisplaySettings(false);
@@ -988,6 +989,11 @@ bool RenewWindowsPrivacyDisplayRestoreHold() {
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   FollowUpdates updates;
+  VirtualDisplaySettings follow;
+  if (argc >= 10 && !std::strcmp(argv[argc - 1], "--no-vdd-setup")) {
+    follow.allow_setup = false;
+    --argc;
+  }
   if (argc >= 11 && !std::strcmp(argv[argc - 2], "--resize-pipe")) {
     updates.reader = ParseHandle(argv[argc - 1]);
     if (!updates.reader || GetFileType(updates.reader) != FILE_TYPE_PIPE) return ERROR_INVALID_HANDLE;
@@ -1007,7 +1013,6 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       return ERROR_INVALID_PARAMETER;
     SetVddTargetFrameRate(fps);
   }
-  VirtualDisplaySettings follow;
   for (int i = 7; i < argc; i += 2) {
     auto& mode = i == 7 ? follow.mode : follow.viewport_modes[(i - 9) / 2];
     if (!read_number(argv[i], mode.width) || !read_number(argv[i + 1], mode.height) ||
@@ -1212,7 +1217,7 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
 
 bool WindowsPrivacyDisplayOff::StartPrivacy(std::string& error, bool require_shared) {
   Handle existing{OpenEventW(SYNCHRONIZE, FALSE, kFollowReady)};
-  if (!existing.value && !require_shared) return Start(error, {});
+  if (!existing.value && !require_shared) return Start(error, {}, /*allow_setup=*/true);
   if (!existing.value || active() || !(borrowed_ = CreateOutputEvent(kFollowPrivacy))) {
     error = "Cannot claim the matched virtual display";
     return false;
@@ -1222,7 +1227,7 @@ bool WindowsPrivacyDisplayOff::StartPrivacy(std::string& error, bool require_sha
   return true;
 }
 
-bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow,
+bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follow, bool allow_setup,
                                      const std::vector<DisplayResolution>& viewport_modes) {
   if (active() || (follow.width && !ValidVirtualFollowResolution(follow)) ||
       viewport_modes.size() > VddViewportModes{}.size() ||
@@ -1287,6 +1292,7 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution follo
     inherited.push_back(reader.value);
     command += L" --resize-pipe " + std::to_wstring(reinterpret_cast<uintptr_t>(reader.value));
   }
+  if (!allow_setup) command += L" --no-vdd-setup";
   PROCESS_INFORMATION child{};
   bool fallback = false;
   bool ok = UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,

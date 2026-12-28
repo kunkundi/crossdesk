@@ -10,7 +10,9 @@
 
 ## 安装补充与系统权限
 
-Windows 安装版会同时准备 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver)和标准版 VB-CABLE，已有驱动会直接复用。无屏连接、隐私模式或跟随控制端窗口时可能会接入虚拟显示器。VDD 需要 x64 或 ARM64 版 Windows。便携版在首次使用相应功能时准备驱动。
+Windows 安装版会同时准备 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver)和标准版 VB-CABLE，已有驱动会直接复用。VDD 需要 x64 或 ARM64 版 Windows。便携版在无屏连接或开启「关闭实体显示器」时，可能需要在被控端确认安装驱动或授予管理员权限。
+
+**跟随控制端窗口**只在无需安装驱动或请求管理员权限时使用虚拟屏。否则，控制端会选择实体屏支持的分辨率，窗口边缘可能留有黑边。
 
 安装 VB-CABLE 时，Windows 可能把默认播放设备切到虚拟声卡。CrossDesk 会尝试恢复安装前的输出设备。如果驱动要求重启，请在重启后用原账户打开 CrossDesk 完成检查。如果使用另一个管理员账户运行安装包，请手动确认当前账户的声音输出。
 
