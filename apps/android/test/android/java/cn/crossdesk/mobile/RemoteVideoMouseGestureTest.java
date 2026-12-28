@@ -183,6 +183,26 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void pinnedVirtualButtonsOperateAtTheHardwarePointerPosition() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.showMouseBar();
+            f.view.setFixedMousePointer(true);
+            f.view.mouseInput.move(.4f, .6f);
+            f.view.setHardwarePointerDevice(48);
+            f.packets.clear();
+
+            f.view.mouseInput.virtualButton(BUTTON_PRIMARY, true);
+            f.view.mouseInput.drag(20 * f.density, 10 * f.density);
+            f.view.mouseInput.virtualButton(BUTTON_PRIMARY, false);
+            List<float[]> packets = f.packets;
+            assertEquals(3, packets.size());
+            assertArrayEquals(new float[]{.4f, .6f, 1, 0}, packets.get(0), EPS);
+            assertArrayEquals(new float[]{.4f + 20f / 600, .6f + 10f / 600, 0, 0}, packets.get(1), EPS);
+            assertArrayEquals(new float[]{.4f + 20f / 600, .6f + 10f / 600, 2, 0}, packets.get(2), EPS);
+        });
+    }
+
     @Test public void absoluteWheelTargetsVisibleVirtualMouseAfterZoomWithoutExtraMove() throws Exception {
         main(() -> {
             Fixture f = new Fixture();

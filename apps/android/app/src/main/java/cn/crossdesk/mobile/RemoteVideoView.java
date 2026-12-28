@@ -184,6 +184,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private void aimMouseBar() {
         if (virtualMouse != null && !Float.isNaN(virtualX)) {
+            // 外接鼠标/触控板正在控制指针时，虚拟按键只在该指针当前位置点击，
+            // 不能把远端光标拉回虚拟鼠标热点（固定指针模式下尤其会来回抢位置）。
+            if (hardwarePointerDevice != NO_MOUSE) return;
             setHardwarePointerDevice(NO_MOUSE);
             // A camera swipe may have moved the host cursor without moving the virtual tip.
             if (gameMode || nativeTouchMovedPointer || x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
@@ -733,7 +736,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (pictureInPicture || viewport.width() <= 0 || viewport.height() <= 0) return;
         if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return;
         boolean captured = desktopMouseCaptured();
-        if (virtualMouse != null && !captured) { moveMouseBar(dx, dy); return; }
+        // 外接指针拖动虚拟鼠标按键时继续移动该指针，不改用虚拟鼠标热点。
+        if (virtualMouse != null && !captured && hardwarePointerDevice == NO_MOUSE) { moveMouseBar(dx, dy); return; }
         float nextX = Math.max(0, Math.min(1, x + dx / viewport.width()));
         float nextY = Math.max(0, Math.min(1, y + dy / viewport.height()));
         viewport.panForPointer(nextX, nextY, 18 * getResources().getDisplayMetrics().density);
