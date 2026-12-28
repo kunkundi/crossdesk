@@ -127,12 +127,13 @@ Pi 等宿主应直接启动原生程序以可靠控制进程和专用密码描�
 | 操作 | 结果 |
 | --- | --- |
 | 推送普通提交 / 提交 PR | 构建五个平台、上传 artifact，不发布 npm |
+| 推送主版本标签，如 `v1.7.12` 或 `v1.7.12-1` | 客户端发布成功后自动发布同版本 CLI，验证成功后再发布 MCP |
 | Actions → Publish CLI to npm → Run workflow，保持 `dry_run` 勾选 | 完整构建并执行六个包的发布预演，不写入 npm |
 | 推送 `cli-v0.1.1` | 校验源码版本为 `0.1.1`，构建并发布到 `latest` |
 | 推送 `cli-v0.2.0-rc.1` | 校验源码版本为 `0.2.0-rc.1`，构建并发布到 `next` |
 | 在对应 `cli-v*` 标签上手动运行并取消 `dry_run` | 执行真实发布；分支上不允许关闭预演 |
 
-在仓库根目录运行 `python3 scripts/version.py set client <版本>` 时，CLI、MCP、DSH 插件和 MCP 的原生依赖会同步更新。单独准备工具版本可用 `set cli <版本>` 或 `set mcp <版本>`，详见[组件版本管理](../../../docs/VERSIONING.md)。先发布 CLI 的平台包和入口包，再发布同版本 MCP。提交并推送代码后创建同版本标签。以下以 `1.7.12` 为例。
+在仓库根目录运行 `python3 scripts/version.py set client <版本>` 时，CLI、MCP、DSH 插件和 MCP 的原生依赖会同步更新。主版本发布流程自动创建两个工具标签并依次启动发布，无需手动推送工具标签。单独准备工具版本可用 `set cli <版本>` 或 `set mcp <版本>`，详见[组件版本管理](../../../docs/VERSIONING.md)。以下为单独发布 CLI 的示例，CLI 发布成功后可从同一提交发布同版本 MCP。
 
 ```sh
 git tag cli-v1.7.12
@@ -168,7 +169,7 @@ git push origin cli-v1.7.12
 | Environment name | `npm` |
 | Allowed actions | 勾选 **Allow npm publish**；本流程不需要 **Allow npm dist-tag** |
 
-工作流使用 GitHub-hosted runner、Node.js 24 和 npm 12.2.1。GitHub 仓库的 `npm` environment 名称必须与 npm 配置完全一致，可在仓库 Settings → Environments 中限定只有 `cli-v*` 标签能部署；如设置此限制，分支预演也会被该环境规则拦截，应选择对应标签预演。可按团队需要设置 required reviewers；这是 GitHub 的发布审批，与 npm 2FA 不同。
+工作流使用 GitHub-hosted runner、Node.js 24 和 npm 12.2.1。GitHub 仓库的 `npm` environment 名称必须与 npm 配置完全一致。若在仓库 Settings → Environments 中限制部署标签，需同时允许 `cli-v*` 和 `mcp-v*`，并选择对应标签预演 CLI。可按团队需要设置 required reviewers，这是 GitHub 的发布审批，与 npm 2FA 不同。
 
 新建 Trusted Publisher 后应在 **2 天内完成首次真实发布**，否则配置过期，需要删除后重建；预演不算成功发布。因此建议先推送工作流并完成预演，再创建 npm 信任配置，随后发布一个新版本。设置时 npm 可能要求当前账号完成浏览器 / 2FA 认证，不能由 GitHub Secrets 替代。若 scoped 入口包还没创建，需要先按下文从本地发布一次，再配置它的 Trusted Publisher。该绑定只解决身份认证，不豁免 npm 的包名与反垃圾审核。
 

@@ -3,7 +3,8 @@ name: MCP package
 on:
   push:
     branches: ["**"]
-    tags-ignore: ["mcp-v*", "cli-v*"]
+    # The client release dispatches the npm publishers, which build these artifacts.
+    tags-ignore: ["v*", "mcp-v*", "cli-v*"]
   pull_request:
   workflow_dispatch:
   workflow_call:

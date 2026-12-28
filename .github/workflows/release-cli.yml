@@ -1,4 +1,5 @@
 name: Publish CLI to npm
+run-name: ${{ inputs.dry_run && 'Preview' || 'Publish' }} ${{ github.ref_name }} on npm
 
 on:
   push:

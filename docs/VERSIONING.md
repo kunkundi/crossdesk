@@ -26,7 +26,7 @@ python3 scripts/version.py check --release v1.7.12
 | `v1.7.12` 或 `v1.7.12-20261215` | `set client 1.7.12` | `1.7.12` | `1.7.12` |
 | `v1.7.12-1` 或 `v1.7.12-1-20261215` | `set client 1.7.12-1` | `1.7.12` | `1.7.12-1` |
 
-构建日期不写入 npm 版本。只增加热修订号时，客户端基础版本和移动端构建号保持不变。按现有 npm 发布规则，带 `-1` 等后缀的版本发布到 `next`，无后缀的版本发布到 `latest`。
+推送主版本标签 `v*` 后，客户端发布成功就会自动发布同版本的 CLI 和 MCP。构建日期不写入 npm 版本。只增加热修订号时，客户端基础版本和移动端构建号保持不变。带 `-1` 等后缀的版本发布到 `next`，无后缀的版本发布到 `latest`。
 
 ## 查看和检查
 
@@ -41,7 +41,7 @@ python3 scripts/version.py check
 
 `check` 校验版本格式、移动端构建号、重复字段和分组版本一致性。发现不一致时返回非零退出码并指出组件；用 `set client <版本>` 统一客户端和工具版本，用 `set cli <版本>` 或 `set mcp <版本>` 统一 CLI、MCP、DSH 及原生依赖。单独检查任一客户端都会检查全部客户端；`check cli` 和 `check mcp` 也都会检查整个工具分组。
 
-`Check component versions` GitHub Action 在 push、PR 和手动运行时执行全部检查。推送 `v*`、`android-v*` 或 `ios-v*` 发布标签时，各构建工作流的 `check` 还会根据标签校验客户端和工具版本，不一致时停止。客户端标签触发的 CLI 和 MCP 工作流只生成构建产物。npm 发布仍由 `cli-v*` 和 `mcp-v*` 标签单独触发。
+`Check component versions` GitHub Action 在 push、PR 和手动运行时执行全部检查。推送 `v*`、`android-v*` 或 `ios-v*` 发布标签时，各构建工作流的 `check` 还会根据标签校验客户端和工具版本，不一致时停止。单独发布 Android 或 iOS 不触发 npm 发布。
 
 ## 可管理的组件
 
@@ -102,7 +102,9 @@ CLI、MCP、DSH 集成元数据和 MCP 的原生依赖版本必须完全相同�
 
 MCP 通用 npm 包从 `NATIVE_VERSION` 生成五个平台包的精确依赖。MCP 的 `--version`、服务端协议握手和 MCP Apps 面板均使用包版本。DSH 随 MCP 同包分发，不另发插件版本。
 
-先通过 CLI 发布工作流发布同版本的五个平台原生包和 CLI 入口，再发布 MCP。即使只修改 MCP，也要为两者准备同一个新版本并按此顺序发布。例如同一次版本更新使用 `cli-v1.7.12` 与 `mcp-v1.7.12`，建议指向同一提交。
+主版本发布成功后，[`Build and Release`](../.github/workflows/build.yml) 在同一提交上一次性创建 `cli-v<版本>` 和 `mcp-v<版本>` 标签。任一标签已指向其他提交时停止，保留原标签。工作流先发布并验证五个平台原生包和 CLI 入口，再在五个平台安装并自检 MCP，全部通过后发布 MCP 通用包。
+
+主工作流的 `Publish CLI and MCP to npm` 步骤摘要中有两次发布的链接。若 npm 发布失败，修复原因后在主工作流选择 **Re-run failed jobs**。工作流会复用同一标签和提交的正式发布记录，跳过已成功的发布，只重试失败的任务。预演不计入正式发布。
 
 CLI 构建工作流为每个平台附带生成 `crossdesk-mcp-<平台>` 安装包。源码版本不一致时，构建、MCP 打包和发布检查会报错；平台安装包还要求传入的原生包版本一致。工具版本不影响客户端版本和 Pi 扩展版本。
 
@@ -112,6 +114,6 @@ CLI 构建工作流为每个平台附带生成 `crossdesk-mcp-<平台>` 安装�
 
 客户端版本同时控制本地 Xmake 默认值，以及 GitHub Actions 分支构建未填写 `desktop_version` 时的默认版本。已有 Xmake 配置可能保留缓存，应重新配置；显式 `--CROSSDESK_VERSION`、Actions 的 `desktop_version` 和发布标签继续按原流程覆盖默认值。正式发布时应使标签的基础版本与客户端源码版本一致。日期和热修订后缀仍由发布流程处理，本脚本不修改既有标签格式。各端可分开构建和发布，但共用同一个源码发布版本。
 
-修改并检查后，审阅、提交和推送源码，再按实际版本创建对应标签：CLI 使用 `cli-v<版本>`，MCP 使用 `mcp-v<版本>`。移动端沿用 `android-v<版本>-YYYYMMDD`、`ios-v<版本>-YYYYMMDD`。已发布版本不能用不同内容覆盖；版本修改脚本不会替你判断某个版本是否已在注册表中使用。
+修改并检查后，审阅、提交和推送源码。发布 CrossDesk 时只需推送主版本标签，例如 `v1.7.12` 或 `v1.7.12-1`。若单独发布工具版本，仍可从同一提交先推送 `cli-v<版本>`，等 CLI 发布成功后再推送 `mcp-v<版本>`。移动端沿用 `android-v<版本>-YYYYMMDD`、`ios-v<版本>-YYYYMMDD`。已发布版本不能用不同内容覆盖。
 
 相关说明：[桌面构建](BUILD.md) · [CLI 发布](../apps/cli/docs/npm-distribution.md#ci-与发布) · [MCP 发布](../apps/mcp/DEVELOPMENT.md#github-actions-发布到-npm)。

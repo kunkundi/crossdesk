@@ -704,7 +704,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
-    # Only this job writes to the repository: the GitHub releases and the 'latest' tag.
+    # Publish the GitHub releases and update the 'latest' tag.
     permissions:
       actions: read
       contents: write
@@ -853,3 +853,49 @@ jobs:
           remote_host: ${{ secrets.SERVER_HOST }}
           remote_user: ${{ secrets.SERVER_USER }}
           remote_key: ${{ secrets.SERVER_KEY }}
+
+  tag-npm:
+    name: Tag CLI and MCP at the released commit
+    needs: release
+    if: github.repository == 'kunkundi/crossdesk' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5.1.0
+      - name: Create both tags without moving existing releases
+        id: tags
+        run: |
+          version=$(python3 scripts/version.py show mcp --field version)
+          git push --atomic origin \
+            "${GITHUB_SHA}:refs/tags/cli-v${version}" \
+            "${GITHUB_SHA}:refs/tags/mcp-v${version}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  publish-npm:
+    name: Publish CLI and MCP to npm
+    needs: tag-npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    # A dated tag and its source tag can identify the same npm version.
+    concurrency:
+      group: npm-release-${{ needs.tag-npm.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NPM_VERSION: ${{ needs.tag-npm.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+      # GITHUB_TOKEN tag pushes do not start workflows. Dispatch the two
+      # trusted publishers separately so each keeps its npm OIDC identity.
+      - name: Publish and verify the five native packages and CLI
+        run: bash .github/scripts/publish_npm.sh cli
+      - name: Verify installation on all five platforms and publish MCP
+        run: bash .github/scripts/publish_npm.sh mcp

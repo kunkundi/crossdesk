@@ -501,6 +501,8 @@ rm -rf "$native_package_dir"
 | 操作 | 结果 |
 | --- | --- |
 | 普通提交或 PR | `MCP package` 编译并上传 `mcp-package`，不发布 npm |
+| 推送主版本标签 `v1.7.12` | 客户端发布成功后，自动依次发布 CLI 和 MCP 到 `latest` |
+| 推送热修订标签 `v1.7.12-1` | 自动依次发布 CLI 和 MCP 的 `1.7.12-1` 到 `next` |
 | Actions → Publish MCP to npm → Run workflow，保持 `dry_run` 勾选 | 构建并检查发布包，不使用 npm 发布凭据，不要求 GitHub `npm` environment 审批 |
 | 推送 `mcp-v1.7.12` | 校验共同源码版本为 `1.7.12`，构建、检查原生依赖并发布到 `latest` |
 | 推送 `mcp-v1.8.0-rc.1` | 校验共同源码版本为 `1.8.0-rc.1`，发布到 `next` |
@@ -534,13 +536,14 @@ GitHub 仓库的 **Settings → Environments → npm** 若已限制只允许 `cl
    ```
 
 2. 提交并推送改动，再运行一次 MCP 发布工作流的 `dry_run`。版本脚本同时同步 CLI 构建配置、MCP 锁文件和 DSH 集成元数据，详见[组件版本管理](../../docs/VERSIONING.md)。预演检查 tarball 的名称、版本、SHA-512、可执行入口、页面、DSH bundle 和固定版本的原生依赖声明；它不检查 npm 发布权限或注册表中的原生包是否已经可用。
-3. 按 [CLI 发布指南](../cli/docs/npm-distribution.md#ci-与发布)从该提交推送 `cli-v1.7.12`，先发布五个平台原生包和 CLI 入口。确认 [`platforms.json`](../cli/npm/platforms.json) 中五个原生包的 `1.7.12` 均可查询后再发布 MCP。即使只改动 MCP，也需要发布同版本 CLI；已发布版本不能用不同内容覆盖。
-4. 确认 MCP 的 npm 信任配置可用后，从同一提交创建并推送 MCP 标签：
+3. 确认 CLI 和 MCP 的 npm 信任配置可用后，推送主版本标签。客户端发布成功后，`Build and Release` 在同一提交上创建 `cli-v1.7.12` 和 `mcp-v1.7.12`，等五个平台原生包和 CLI 入口发布并验证成功后再启动 MCP 发布。
 
    ```sh
-   git tag mcp-v1.7.12
-   git push origin mcp-v1.7.12
+   git tag v1.7.12
+   git push origin v1.7.12
    ```
+
+单独发布工具版本时，按 [CLI 发布指南](../cli/docs/npm-distribution.md#ci-与发布) 先推送 `cli-v<版本>`，确认 CLI 发布成功后再从同一提交推送 `mcp-v<版本>`。
 
 正式发布前，五个平台各自在全新目录安装本次构建的通用 `.tgz`，从 npm 解析同版本的原生依赖，再运行 `crossdesk-mcp doctor --json --stdio`。这样可以在通用包上传前验证实际安装、原生协议、`initialize` 和 `tools/list`。任一平台失败都会阻止发布。预演只验证本地构建和包内容，允许原生包尚未发布。
 
@@ -550,7 +553,9 @@ GitHub 仓库的 **Settings → Environments → npm** 若已限制只允许 `cl
 
 发布 job 只下载当前工作流的 `mcp-package` artifact。上传后每 15 秒检查版本、SHA-512 和目标 dist-tag，最多等待 15 分钟；npm 尚在处理时不会重复上传。成功后 Actions Summary 显示发布版本、原生依赖版本和 tarball 校验值。
 
-发布失败后优先 **Re-run failed jobs**，复用原 artifact。同版本、同校验值且 dist-tag 匹配的已发布包会跳过上传；同版本内容不同、dist-tag 已指向更新版本、已有版本的 dist-tag 不匹配或注册表仅有 `0.0.0-stage` 占位版本时，工作流会停止并给出原因。等待处理完成或修复依赖／权限后再重跑，不要为恢复上传而重跑全部构建或覆盖已有版本。本工作流不自动修改已有版本的 dist-tag。
+主版本自动发布失败时，在 `Build and Release` 的任务摘要中查看对应发布记录。修复原因后选择 **Re-run failed jobs**，流程会跳过已成功的 CLI 发布，复用原 artifact 重试失败的任务。单独发布工具时在对应发布工作流中重试。
+
+同版本、同校验值且 dist-tag 匹配的已发布包会跳过上传。同版本内容不同、dist-tag 已指向更新版本、已有版本的 dist-tag 不匹配或注册表仅有 `0.0.0-stage` 占位版本时，工作流会停止并给出原因。等待处理完成或修复依赖／权限后再重跑，不要为恢复上传而重跑全部构建或覆盖已有版本。本工作流不自动修改已有版本的 dist-tag。
 
 发布成功后在工程外验证，避免 `npx` 匹配到源码目录中的同名包。把以下版本号换成刚发布的版本。
 
