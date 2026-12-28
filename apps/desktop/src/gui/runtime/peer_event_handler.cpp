@@ -652,6 +652,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->display_info_list_.clear();
           props->display_windows_.SetDisplayCount(0);
           props->wayland_share_ended_ = false;
+          props->vdd_unavailable_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;
           props->side_buttons_supported_ = false;
@@ -1113,6 +1114,16 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
     std::shared_lock lock(connection_status_mutex_);
     auto& host = information["host_info"];
     bool other = HasOtherLockControllers();
+#ifdef _WIN32
+    // The capture owner also stamps metadata relayed from the user session.
+    // Window matching failures belong only to the requesting connection.
+    const auto connection = controller_connection_epochs_.find(id);
+    if (headless_vdd_unavailable_ || (connection != controller_connection_epochs_.end() &&
+        connection->second == virtual_follow_.failed_connection))
+      host["vdd_unavailable"] = true;
+    else
+      host.erase("vdd_unavailable");
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
     if (greeter_) {
       // The X11 service has only one capture stream at a time. Direct LAN

@@ -24,6 +24,7 @@ namespace crossdesk {
 
 DWORD InstallVddDriver(std::string* error);
 DWORD UninstallVddDriver(std::string* error);
+void RetireLegacyDisplayAfterVddAttach();
 
 bool HasVddPackage();
 bool IsVddDriverStaged();
@@ -124,7 +125,7 @@ class VddDisplay {
  private:
   bool AcquireRemote(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
                      const std::atomic<bool>& cancelled);
-  bool WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled);
+  bool WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled, std::string* error);
   HANDLE lease_ = INVALID_HANDLE_VALUE;
   HSWDEVICE device_ = nullptr;
   std::wstring instance_;

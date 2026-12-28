@@ -1252,6 +1252,11 @@ export component StreamWindow inherits Window {
     in property <string> service-warning: "";
     in property <string> input-warning: "";
     in property <string> video-warning: "";
+    in property <string> vdd-warning: "";
+    private property <bool> vdd-warning-expired: false;
+    changed vdd-warning => {
+        if root.vdd-warning == "" { root.vdd-warning-expired = false; }
+    }
     private property <string> drop-error;
     public function show-drop-error(message: string) {
         root.drop-error = message;
@@ -1443,6 +1448,7 @@ export component StreamWindow inherits Window {
         ? StreamStrings.requesting-lock
         : root.create-display-error != "" ? root.create-display-error
         : root.drop-error != "" ? root.drop-error
+        : root.vdd-warning != "" && !root.vdd-warning-expired ? root.vdd-warning
         : root.video-warning != "" ? root.video-warning
         : root.input-warning != "" ? root.input-warning
         : microphone-hint-timer.running ? root.microphone-tooltip
@@ -3346,7 +3352,12 @@ export component StreamWindow inherits Window {
                 text: root.show-resizing-notice ? root.resizing-text : root.warning-text;
                 z: 12;
                 Timer {
-                    running: root.service-warning != "" && !root.service-warning-expired;
+                    running: root.vdd-warning != "" && root.warning-text == root.vdd-warning;
+                    interval: 6s;
+                    triggered => { root.vdd-warning-expired = true; }
+                }
+                Timer {
+                    running: root.service-warning != "" && root.warning-text == root.service-warning;
                     interval: 3s;
                     triggered => { root.service-warning-expired = true; }
                 }

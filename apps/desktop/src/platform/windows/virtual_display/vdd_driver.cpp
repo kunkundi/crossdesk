@@ -132,9 +132,9 @@ struct DriverLock {
   HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Global\\CrossDesk.VddSetup");
   bool acquired = false;
 
-  bool Acquire() {
+  bool Acquire(DWORD timeout = 10000) {
     if (!mutex) return false;
-    const DWORD wait = WaitForSingleObject(mutex, 10000);
+    const DWORD wait = WaitForSingleObject(mutex, timeout);
     acquired = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
     return acquired;
   }
@@ -425,14 +425,24 @@ DWORD InstallVddDriver(std::string* error) {
         static_cast<DWORD>((after->size() + 1) * sizeof(wchar_t)));
     if (saved != ERROR_SUCCESS) LOG_WARN("VDD: cannot record package ownership, error={}", saved);
   }
-  if (result == ERROR_SUCCESS) {
-    RetireLegacyDisplay(key);
-    RemoveLegacyResources(directory.parent_path().parent_path());
-  }
   RegCloseKey(key);
   if (result == ERROR_SUCCESS_REBOOT_REQUIRED)
     return Failure(error, "vdd_restart_required", result);
   return ERROR_SUCCESS;
+}
+
+void RetireLegacyDisplayAfterVddAttach() {
+  // Staging the INF alone doesn't prove the driver can load on this host.
+  // Recheck the active headless source even after a broker acknowledgement.
+  DriverLock lock;
+  if (!lock.Acquire(0) || FindVddDisplayDeviceName().empty()) return;
+  HKEY key = nullptr;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kKey, 0,
+          KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS) return;
+  RetireLegacyDisplay(key);
+  RegCloseKey(key);
+  const auto directory = PackageDirectory();
+  if (!directory.empty()) RemoveLegacyResources(directory.parent_path().parent_path());
 }
 
 DWORD UninstallVddDriver(std::string* error) {

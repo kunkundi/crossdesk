@@ -318,6 +318,7 @@
 "被控端分辨率" = "Resolução da tela remota";
 "设备不支持" = "Não suportado";
 "屏幕尺寸自适应调整中" = "Ajustando o tamanho da tela";
+"被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。" = "O dispositivo remoto não conseguiu ativar o driver de vídeo virtual (VDD). As opções de resolução podem ser limitadas.";
 "等待电脑端确认…" = "Aguardando confirmação do computador...";
 "将配对信息添加到被控端的可信设备列表，并核对指纹。" = "Adicione estas informações de pareamento à lista de confiança do dispositivo controlado e confira a impressão digital.";
 "本机配对信息" = "Informações deste dispositivo";

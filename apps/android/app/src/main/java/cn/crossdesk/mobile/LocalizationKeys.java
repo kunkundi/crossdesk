@@ -355,6 +355,7 @@ final class LocalizationKeys {
         IDS.put("被控端分辨率", R.string.text_59c9dca5568a6cd3);
         IDS.put("设备不支持", R.string.text_36e0073276c0e39f);
         IDS.put("屏幕尺寸自适应调整中", R.string.text_5bea496f18071b39);
+        IDS.put("被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。", R.string.text_61cdb7d0e92d0840);
         IDS.put("等待电脑端确认…", R.string.text_7b3440ad0f81b811);
         IDS.put("将配对信息添加到被控端的可信设备列表，并核对指纹。", R.string.text_728ea431051d269e);
         IDS.put("本机配对信息", R.string.text_56a998ff5c730e20);

@@ -608,6 +608,8 @@ class GuiRuntime : protected gui_detail::GuiState {
                           const DisplayResolutionChange* follow);
   void PollVirtualFollow();
   void StopVirtualFollow();
+  void SetVirtualFollowFailed(bool failed);
+  std::atomic<bool> headless_vdd_unavailable_{false};
   // The application thread owns the guard. Native queries on transport
   // threads also read the slot snapshot under windows_display_mode_mutex.
   struct VirtualFollow {
@@ -626,6 +628,8 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::optional<DisplayResolutionInfo> source;
     bool following = false;  // Keep the output after privacy only for an active window match.
     std::string owner;
+    uint64_t connection = 0;
+    std::atomic<uint64_t> failed_connection{0};
     DisplayResolution target;
     uint32_t previous_frame = 0;
     uint64_t next_fallback_probe = 0;

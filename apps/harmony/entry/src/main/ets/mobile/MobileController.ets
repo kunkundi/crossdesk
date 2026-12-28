@@ -50,6 +50,7 @@ export interface RemoteDisplay { name: string; left?: number; top?: number; righ
 interface WakeCommand extends WakeProfile { action: string; id: string; token: number; online: boolean; }
 interface WakeResult extends WakeProfile { token: number; saved: boolean; busy: boolean; status: string; }
 interface HostInfo { supports_text_focus?: boolean; fixed_display?: number; active_display?: number; capture_epoch?: number;
+  vdd_unavailable?: boolean;
   wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
@@ -548,6 +549,7 @@ export class MobileController {
     this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.displayFixed = false; this.captureEpoch = -1;
+    this.vddUnavailable = false;
     this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false; this.wakeOffer = undefined;
     this.serviceAvailable = this.checkedRemote = false;
     this.previewEligible = this.state.previews; this.historySaved = false; this.previewSaved = this.previewPending = false; this.previewAttempts = 0;
@@ -709,6 +711,7 @@ export class MobileController {
     this.send({ op: 'touch', contacts: contacts, displayId: this.state.selectedDisplay, connection: this.connection, request: request });
   }
   private waylandPointer: boolean = false;
+  private vddUnavailable: boolean = false;
   pointer(x: number, y: number, flag: number, scroll: number): void {
     if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return;
     if (flag === 7 && this.state.invertWheel) scroll = -scroll;
@@ -1530,6 +1533,10 @@ export class MobileController {
     }
     if (message.host_info) {
       const info = message.host_info;
+      if (info.vdd_unavailable && !this.vddUnavailable) {
+        this.toast(tr("被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。"));
+      }
+      this.vddUnavailable = info.vdd_unavailable === true;
       this.supportsTextFocus = info.supports_text_focus === true;
       this.wakeOffer = info.wake_on_lan;
       if (this.historySaved && this.wakeOffer) this.store.wakeProfile(this.scope(), this.connectingId, this.wakeOffer, true);

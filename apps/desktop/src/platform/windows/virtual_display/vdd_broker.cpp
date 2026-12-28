@@ -146,6 +146,9 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, VddRole role, DWORD owner) {
     return;
   }
 
+  // Only an interactive owner can verify the desktop and the old adapter.
+  if (owner && role == VddRole::headless) RetireLegacyDisplayAfterVddAttach();
+
   // Reuse the portable owner's single elevation for both optional
   // connectors. The service already has a separate extension broker.
   Handle finished;
@@ -359,8 +362,11 @@ bool VddDisplay::AcquireRemote(const VirtualDisplaySettings& settings, bool priv
   instance_ = reply.instance;
   lease_ = std::exchange(pipe.value, INVALID_HANDLE_VALUE);
   char ack = 1;
-  if (!WaitForTarget(privacy, cancelled) ||
-      !Transfer(lease_, event.value, true, &ack, 1, GetTickCount64() + 2000, &bytes, &code)) {
+  if (!WaitForTarget(privacy, cancelled, error)) {
+    Release(nullptr);
+    return false;
+  }
+  if (!Transfer(lease_, event.value, true, &ack, 1, GetTickCount64() + 2000, &bytes, &code)) {
     *error = cancelled.load() ? "cancelled" : "vdd_monitor_not_attached";
     Release(nullptr);
     return false;

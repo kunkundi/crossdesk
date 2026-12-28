@@ -1072,6 +1072,14 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   // has isolated it. A failed or declined activation ends the wait as well.
   defer_display = capture_needed && owner_.WaitingForPrivacyDisplay() &&
                   GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated;
+  // Provisioning can fail before the first connection or without producing
+  // a frame. Publish changes even when the display list stays empty.
+  auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_);
+  const bool unavailable = windows && windows->HeadlessVddUnavailable();
+  if (owner_.headless_vdd_unavailable_ != unavailable) {
+    owner_.headless_vdd_unavailable_ = unavailable;
+    owner_.display_geometry_changed_ = true;
+  }
 #endif
   // The persistent Windows host owns the idle policy. Its frontend still
   // handles the display and system requests for locally captured LAN sessions.
@@ -1084,13 +1092,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 #ifdef _WIN32
   // A worker can have started draining before the UI sees a disconnect.
   // Consume its future even if another controller has already reconnected.
-  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_) {
-    if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_))
-      capture_stop_pending_ = !windows->Running();
-  }
-  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
-      cursor_capture_dirty_.load(std::memory_order_relaxed)) {
-    if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
+  if (windows && owner_.screen_capturer_is_started_ && !capture_stop_pending_) {
+    capture_stop_pending_ = !windows->Running();
+    if (!capture_stop_pending_ && cursor_capture_dirty_.load(std::memory_order_relaxed)) {
       cursor_capture_dirty_.store(false, std::memory_order_relaxed);
       windows->SetCursorCapture(ShouldCaptureCursor());
     }

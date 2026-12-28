@@ -1037,6 +1037,28 @@ bool Connected(const std::wstring& instance) {
   return false;
 }
 
+// SwDeviceCreate reports enumeration before Windows calls the function
+// driver's AddDevice. Read the problem on our own node before releasing it.
+bool DeviceAddFailed(std::wstring& instance) {
+  DEVINST node;
+  ULONG flags = 0, problem = 0;
+  if (CM_Locate_DevNodeW(&node, instance.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+      CM_Get_DevNode_Status(&flags, &problem, node, 0) != CR_SUCCESS ||
+      !(flags & DN_HAS_PROBLEM) || problem != CM_PROB_FAILED_ADD) return false;
+
+  DEVPROPTYPE type;
+  ULONG status = 0, bytes = sizeof(status);
+  if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_ProblemStatus, &type,
+          reinterpret_cast<BYTE*>(&status), &bytes, 0) == CR_SUCCESS &&
+      type == DEVPROP_TYPE_NTSTATUS && bytes == sizeof(status)) {
+    LOG_WARN("VDD: {} failed to load, problem={}, status=0x{:08X}",
+             Narrow(instance), problem, status);
+  } else {
+    LOG_WARN("VDD: {} failed to load, problem={}, status unavailable", Narrow(instance), problem);
+  }
+  return true;
+}
+
 }  // namespace
 
 VddDisplay::~VddDisplay() {
@@ -1044,12 +1066,24 @@ VddDisplay::~VddDisplay() {
   if (device_) SwDeviceClose(device_);
 }
 
-bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled) {
-  return WaitUntil(10000, [&] {
-    const bool activate_explicitly = for_privacy || !_wcsicmp(instance_.c_str(), kVddExtendedInstance);
-    return cancelled.load() || (activate_explicitly ? Connected(instance_) :
-                                                      !FindVddSource({instance_.c_str()}).empty());
-  }) && !cancelled.load();
+bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled,
+                               std::string* error) {
+  const bool activate_explicitly = for_privacy || !_wcsicmp(instance_.c_str(), kVddExtendedInstance);
+  const auto started = GetTickCount64();
+  bool failed_add = false;
+  const bool arrived = WaitUntil(10000, [&] {
+    if (cancelled.load()) return true;
+    if (activate_explicitly) return Connected(instance_);
+    if (!FindVddSource({instance_.c_str()}).empty()) return true;
+    // Allow PnP to clear any previous state on a re-enumerated node.
+    failed_add = GetTickCount64() - started >= 1000 && DeviceAddFailed(instance_);
+    return failed_add;
+  });
+  if (cancelled.load()) SetError(error, "cancelled");
+  else if (failed_add) SetError(error, "vdd_device_add_failed:" + std::to_string(CM_PROB_FAILED_ADD));
+  else if (!arrived) SetError(error, "vdd_monitor_not_attached");
+  else return true;
+  return false;
 }
 
 bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
@@ -1075,10 +1109,16 @@ bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privac
     } else if ((!settings.extended_output || !IsVddDriverStaged()) &&
                InstallVddDriver(error) != ERROR_SUCCESS) return false;
   }
-  if (cancelled.load()) return false;
-  return Create(settings, for_privacy, error, [&](const std::wstring&) {
-    return WaitForTarget(for_privacy, cancelled);
-  });
+  if (cancelled.load()) {
+    SetError(error, "cancelled");
+    return false;
+  }
+  if (!Create(settings, for_privacy, error, [&](const std::wstring&) {
+        return WaitForTarget(for_privacy, cancelled, error);
+      })) return false;
+  if (!for_privacy && !settings.extended_output && !cancelled.load())
+    RetireLegacyDisplayAfterVddAttach();
+  return true;
 }
 
 bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy, std::string* error,
@@ -1131,12 +1171,13 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   instance_ = std::move(creation.instance);
   // The privacy guard can activate an inactive target itself. A headless
   // capturer needs a source on the desktop before it can start duplication.
+  if (error) error->clear();
   const bool attached = arrived(instance_);
   // A newly enumerated monitor did not exist before SwDeviceCreate. Cover
   // its removal and subsequent arrivals once the driver exposes the target.
   if (quiet) SuppressVddMonitorSounds(instance_.c_str());
   if (!attached) {
-    SetError(error, "vdd_monitor_not_attached");
+    if (error && error->empty()) *error = "vdd_monitor_not_attached";
     Release(nullptr);
     return false;
   }

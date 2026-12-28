@@ -168,6 +168,7 @@ struct RemoteSessionView: View {
     @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
     @State private var showViewOnlyNotice = false
+    @State private var vddWarningExpired = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
@@ -402,12 +403,25 @@ struct RemoteSessionView: View {
         }
         .overlay(alignment: .top) {
             ZStack {
-                if session.adjustingResolution && !statusMenuVisible && !disconnectConfirmationVisible
+                if !statusMenuVisible && !disconnectConfirmationVisible
                     && !session.privacyScreen.unlockNotice && session.visiblePrivacyWarning.isEmpty
                     && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                     && session.remoteUpdateMessage == nil && scenePhase == .active {
-                    ResolutionProgress()
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                    if session.isConnected && session.displayResolutions.vddUnavailable && !vddWarningExpired {
+                        Text("被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。")
+                            .font(.subheadline.weight(.medium))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18).padding(.vertical, 11)
+                            .background(sessionStatusBackground)
+                            .task {
+                                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                                if !Task.isCancelled { vddWarningExpired = true }
+                            }
+                    } else if session.adjustingResolution {
+                        ResolutionProgress()
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                    }
                 }
             }
             .animation(.easeOut(duration: 0.2), value: session.adjustingResolution)
@@ -423,6 +437,9 @@ struct RemoteSessionView: View {
                     .padding(.horizontal, 16).padding(.top, 64)
                     .allowsHitTesting(false)
             }
+        }
+        .onValueChange(of: session.isConnected && session.displayResolutions.vddUnavailable) {
+            if !$0 { vddWarningExpired = false }
         }
         .task(id: session.isConnected) {
             showViewOnlyNotice = session.isConnected && session.viewOnly

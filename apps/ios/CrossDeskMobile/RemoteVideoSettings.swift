@@ -248,6 +248,7 @@ struct RemoteDisplayResolutionRequest: Decodable, Equatable {
 
 struct RemoteDisplayResolutionState {
     private(set) var displays: [RemoteDisplayResolutionInfo] = []
+    private(set) var vddUnavailable = false
     private(set) var requested: RemoteDisplayResolutionRequest?
     var following = Set<String>()
     private var physicalModes: [String: RemoteDisplayResolution] = [:]
@@ -377,7 +378,10 @@ struct RemoteDisplayResolutionState {
     }
     @discardableResult
     mutating func receive(_ data: Data, onScale: (RemoteDisplayResolutionInfo) -> Void = { _ in }) -> RemoteDisplayResolutionPreference? {
-        struct Host: Decodable { let display_resolutions: [RemoteDisplayResolutionInfo]? }
+        struct Host: Decodable {
+            let display_resolutions: [RemoteDisplayResolutionInfo]?
+            let vdd_unavailable: Bool?
+        }
         struct Message: Decodable {
             let type: Int
             let host_info: Host?
@@ -387,6 +391,7 @@ struct RemoteDisplayResolutionState {
         guard let message = try? JSONDecoder().decode(Message.self, from: data) else { return nil }
         let actual: [RemoteDisplayResolutionInfo]
         if message.type == 3, let host = message.host_info {
+            vddUnavailable = host.vdd_unavailable == true
             actual = host.display_resolutions ?? []
         } else if message.type == 16, let response = message.display_resolution,
                   let requested, response.matches(requested), let values = message.display_resolutions {

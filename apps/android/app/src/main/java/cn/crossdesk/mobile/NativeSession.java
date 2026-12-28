@@ -328,6 +328,7 @@ final class NativeSession implements AutoCloseable {
     int selectedDisplay;
     boolean displayFixed;
     private long captureEpoch = -1;
+    private boolean vddUnavailable;
     float cursorX, cursorY;
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
@@ -645,6 +646,10 @@ final class NativeSession implements AutoCloseable {
                     ui(() -> {
                         if (info != null) {
                             updateCapture(info);
+                            boolean unavailable = info.optBoolean("vdd_unavailable");
+                            if (unavailable && !vddUnavailable)
+                                listener.controlFeedback(L10n.tr("被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。"));
+                            vddUnavailable = unavailable;
                             Object policy = info.opt("lock_on_disconnect");
                             lockOnDisconnect = policy instanceof Boolean ? (Boolean)policy : null;
                             otherControllersConnected = info.optBoolean("other_controllers_connected");

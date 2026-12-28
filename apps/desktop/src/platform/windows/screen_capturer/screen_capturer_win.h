@@ -52,6 +52,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   // the capture thread drains callbacks. Destroy() waits for final ownership.
   std::optional<int> TryStop();
   bool Running() const { return running_.load(); }
+  bool HeadlessVddUnavailable() const { return headless_recovery_.HasFailure(); }
   void SetCaptureNeeded(std::function<bool()> needed) { capture_needed_ = std::move(needed); }
   void SetWaitingForVdd(std::function<bool()> waiting) { waiting_for_vdd_ = std::move(waiting); }
   void SetCaptureFrameRate(int fps) override;
@@ -108,6 +109,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   bool web_cursor_frames_ = false;
   CaptureDib web_cursor_patch_;
   std::vector<uint8_t> web_cursor_nv12_;  // Borrowed through the synchronous send.
+  bool AcquireHeadlessDisplay(const VirtualDisplaySettings& settings);
   bool PrepareUnattendedDisplay();
   bool DeferHeadlessCapture();
   void UpdateNativeCursor(ScreenCapturer* backend);

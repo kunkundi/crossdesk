@@ -8240,6 +8240,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   std::optional<bool> remote_service_available;
   bool elevated_input_blocked = false;
   bool wayland_share_ended = false;
+  bool vdd_unavailable = false;
   std::string remote_version;
   HostPlatform remote_platform = HostPlatform::Unknown;
   if (status == MiniRtcConnectionConnected) {
@@ -8253,6 +8254,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     elevated_input_blocked = props->remote_elevated_input_blocked_;
     if (props->net_traffic_stats_button_pressed_) remote_version = props->remote_app_version_;
     wayland_share_ended = props->wayland_share_ended_;
+    vdd_unavailable = props->vdd_unavailable_;
     // Wait for host_info: a version still in transit is not a legacy peer.
     if (props->remote_host_info_received_ && !props->remote_update_dismissed_) {
       remote_update_available = props->remote_app_version_.empty() ||
@@ -8320,6 +8322,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       ? localization::wayland_share_ended[localization_language_index_]
       : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]
                      : std::string{}));
+  stream->set_vdd_warning(vdd_unavailable
+      ? UiText(localization::Literal("被控端无法启用虚拟显示驱动（VDD），分辨率可能受限。", localization_language_index_))
+      : slint::SharedString{});
   const bool waiting_for_frame =
       status == MiniRtcConnectionConnected &&
       !hevc_timeout && !wayland_share_ended && !stream->get_has_frame();

@@ -516,6 +516,19 @@ void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
   native_cursor_transition_.store(false, std::memory_order_release);
 }
 
+bool ScreenCapturerWin::AcquireHeadlessDisplay(const VirtualDisplaySettings& settings) {
+  std::string error;
+  if (virtual_display_.Acquire(settings, &error)) {
+    headless_recovery_.Succeeded();
+    return true;
+  }
+  if (headless_recovery_.RecordFailure(error)) {
+    LOG_WARN("Windows capturer: suspending automatic VDD attempts until reconnect "
+             "or physical display recovery, error={}", error);
+  }
+  return false;
+}
+
 bool ScreenCapturerWin::PrepareUnattendedDisplay() {
   const bool needs_display = virtual_display_.active() ||
                              DetectDisplayPresence() == DisplayPresence::headless;
@@ -531,12 +544,15 @@ bool ScreenCapturerWin::PrepareUnattendedDisplay() {
     return false;
   }
   if (!unattended_host_ || !needs_display) return false;
-  virtual_display_.PrepareAcquire();
-  std::string error;
-  if (!virtual_display_.Acquire(ResolveVirtualDisplaySettings(false), &error)) {
-    LOG_WARN("Cannot prepare unattended capture display: {}", error);
-    return false;
+  // Init and the first Start share the same attempt budget. Revalidating
+  // an existing display must still work on an immediate reconnect.
+  if (!virtual_display_.active()) {
+    const auto now = GetTickCount64();
+    if (!headless_recovery_.RetryAllowed(now)) return false;
+    headless_recovery_.Attempted(now);
   }
+  virtual_display_.PrepareAcquire();
+  if (!AcquireHeadlessDisplay(ResolveVirtualDisplaySettings(false))) return false;
   const auto name = GetDisplayLabel(FindVddDisplayDeviceName());
   std::lock_guard lock(alias_mutex_);
   replacement_display_name_ = name;
@@ -546,8 +562,10 @@ bool ScreenCapturerWin::PrepareUnattendedDisplay() {
 
 bool ScreenCapturerWin::DeferHeadlessCapture() {
   // A GUI host must not install a driver or prompt for elevation at idle.
-  // Only defer a failed backend on the console with no usable display.
-  if (unattended_host_ || GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive ||
+  // Keep an unattended host alive after a failed VDD attempt even if
+  // Windows exposes no compatibility output. Recreating it loses the limit.
+  if ((unattended_host_ && !headless_recovery_.HasFailure()) ||
+      GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive ||
       GetSystemMetrics(SM_REMOTESESSION) || !IsCurrentProcessSession(WTSGetActiveConsoleSessionId()))
     return false;
   bool unknown_empty = false;
@@ -713,6 +731,7 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
   };
 
   JoinVirtualDisplayThread();
+  headless_recovery_.Reset();
   const bool prepared_display = PrepareUnattendedDisplay();
   impl_.reset();
   const bool headless = DetectDisplayPresence() == DisplayPresence::headless;
@@ -1036,7 +1055,8 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
 bool ScreenCapturerWin::StartPreferredBackend(int monitor_index, ScreenCaptureMethod after) {
   bool include = after == ScreenCaptureMethod::Auto;
   if (include) {
-    backend_order_ = WindowsCaptureBackendOrder(prefer_closed_panel_gdi_ &&
+    const bool headless_fallback = headless_recovery_.HasFailure() && pre_privacy_monitor_ < 0;
+    backend_order_ = WindowsCaptureBackendOrder((prefer_closed_panel_gdi_ || headless_fallback) &&
                                                 !virtual_display_.active());
   }
   for (const auto method : backend_order_) {
@@ -1110,7 +1130,6 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   display_return_recovery_.Reset();
   last_virtual_adoption_tick_ = 0;
   physical_display_since_ = 0;
-  headless_recovery_.Reset();
   const bool user_desktop = IsCurrentSessionUserDesktopActive();
   ResetPostSecureDesktopState(!user_desktop);
   // A reconnect can find the guard already active. Preserve the original
@@ -1185,6 +1204,7 @@ int ScreenCapturerWin::FinishStop() {
   last_capture_progress_tick_.store(0, std::memory_order_relaxed);
   NotifyPrivacyCapture(false);
   JoinVirtualDisplayThread();
+  headless_recovery_.Reset();
   ResetPostSecureDesktopState();
   physical_display_since_ = 0;
   int ret = 0;
@@ -1228,7 +1248,6 @@ void ScreenCapturerWin::BeginVirtualDisplayProvisioning() {
   virtual_display_thread_ = std::thread([this] {
     // A VDD virtual monitor turns the phantom desktop into a real
     // display target, so the GPU backends and a chosen resolution apply.
-    std::string error;
     auto requested = ResolveVirtualDisplaySettings(false);
     if (virtual_display_.active()) {
       // A driver restart may allocate a different DISPLAYn. Rebind with
@@ -1241,12 +1260,8 @@ void ScreenCapturerWin::BeginVirtualDisplayProvisioning() {
           requested.mode = {display.width, display.height};
       }
     }
-    if (virtual_display_.Acquire(requested, &error)) {
+    if (AcquireHeadlessDisplay(requested)) {
       virtual_display_ready_.store(true, std::memory_order_release);
-    } else if (error != "cancelled") {
-      LOG_WARN("Windows capturer: no VDD virtual display ({}); "
-               "will retry while headless",
-               error);
     }
     virtual_display_busy_.store(false, std::memory_order_release);
   });
@@ -1712,7 +1727,7 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
           replacement_display_name_ != GetDisplayLabel(physical_device);
     }
     if (physical_present && (owns_display || physical_binding_changed ||
-                             physical_mode_recovery_pending_)) {
+                             physical_mode_recovery_pending_ || headless_recovery_.HasFailure())) {
       // Debounce a hotplug before removing the fallback that is still carrying
       // the stream. This runs on the management thread, never a frame callback.
       if (physical_display_since_ == 0) physical_display_since_ = now;
@@ -1723,6 +1738,13 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       return;
     }
     physical_display_since_ = 0;
+    if (headless && !owns_display && headless_recovery_.HasFailure()) {
+      // A lost VDD may have used another DISPLAYn. Don't require the
+      // compatibility backend to bind to that removed source.
+      std::lock_guard lock(alias_mutex_);
+      replacement_display_name_.clear();
+      replacement_display_slot_ = -1;
+    }
     // A lid transition can preserve the same DISPLAYn in CCD. Switch once
     // when the panel disappears, and return to the normal order on reattach.
     if (desktop_available && !headless && !owns_display && impl_ &&

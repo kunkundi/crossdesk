@@ -12,7 +12,7 @@ Start with [download and installation](../README.md#download). This guide covers
 
 Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. VDD requires x64 or ARM64 Windows. In the portable edition, connecting to a headless host or enabling **Turn off physical displays** may require someone at the host to approve driver installation or grant administrator privileges.
 
-**Match window** uses a virtual display only when it can do so without installing a driver or requesting administrator privileges. Otherwise, the controller selects a resolution supported by the physical display, which may leave black bars around the video.
+**Match window** uses a virtual display only when it can do so without installing a driver or requesting administrator privileges. If the host cannot enable VDD, the controller displays a notice and selects a resolution supported by the physical display. You may see black bars around the video.
 
 Windows may switch the default output to the virtual cable when installing VB-CABLE. CrossDesk tries to restore your previous output. If the driver requires a restart, open CrossDesk under the same account after restarting Windows to complete the check. If you ran the installer with a different administrator account, check the output for your usual account manually.
 

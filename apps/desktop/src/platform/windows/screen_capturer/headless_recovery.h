@@ -7,15 +7,45 @@
 #ifndef _HEADLESS_RECOVERY_H_
 #define _HEADLESS_RECOVERY_H_
 
+#include <atomic>
 #include <cstdint>
+#include <string_view>
 
 namespace crossdesk {
 
-// Management-thread policy. Debounce mode changes and bound retries after a
-// failed install. Capture progress is intentionally separate from DXGI retries.
+// Debounce topology probes on the management thread. Only the result of
+// provisioning is shared with the worker. A transient desktop switch or
+// notifications from our own failed adapter must not restart the retry loop.
 class HeadlessRecovery {
  public:
-  void Reset() { *this = {}; }
+  void Reset() {
+    suspected_ = false;
+    attempted_ = false;
+    Succeeded();
+  }
+
+  void Succeeded() { failures_ = 0; }
+  bool HasFailure() const { return failures_ != 0; }
+
+  bool RetryAllowed(uint64_t now) const {
+    return failures_ < kMaxFailures &&
+           (!attempted_ || now - last_attempt_ >= 15000);
+  }
+
+  // Return true when automatic attempts must stop. A timed-out PnPUtil
+  // can still be running and a rejected elevation needs user intervention.
+  bool RecordFailure(std::string_view error) {
+    if (error == "cancelled") return false;
+    const auto operation = error.substr(0, error.find(':'));
+    if (operation == "vdd_device_add_failed" || operation == "vdd_stage_failed" ||
+        operation == "vdd_restart_required" || operation == "vdd_package_missing" ||
+        operation == "vdd_unsupported_architecture" || operation == "vdd_elevation_failed" ||
+        operation == "vdd_elevation_declined") {
+      failures_ = kMaxFailures;
+      return true;
+    }
+    return ++failures_ >= kMaxFailures;
+  }
 
   bool ShouldProvision(uint64_t now, bool headless, bool busy, bool active) {
     if (!headless) {
@@ -26,8 +56,7 @@ class HeadlessRecovery {
       suspected_ = true;
       since_ = now;
     }
-    return !busy && !active && now - since_ >= 1000 &&
-           (!attempted_ || now - last_attempt_ >= 15000);
+    return !busy && !active && now - since_ >= 1000 && RetryAllowed(now);
   }
 
   void Attempted(uint64_t now) {
@@ -36,6 +65,8 @@ class HeadlessRecovery {
   }
 
  private:
+  static constexpr unsigned kMaxFailures = 3;
+  std::atomic<unsigned> failures_{0};
   bool suspected_ = false;
   bool attempted_ = false;
   uint64_t since_ = 0;

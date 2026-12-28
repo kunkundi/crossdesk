@@ -714,6 +714,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
           props->capture_display_ = remote_action.active_display.value_or(-1);
         }
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
+        props->vdd_unavailable_ = remote_action.i.vdd_unavailable;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
         props->display_input_supported_ = remote_action.i.supports_display_input;
         props->separate_display_cursor_supported_ = remote_action.i.supports_separate_display_cursor;

@@ -58,6 +58,13 @@ bool GuiRuntime::ApplyHostDisplayScale(const DisplayResolutionChange &change) {
          SetWindowsDisplayScale(device, current, percent);
 }
 
+void GuiRuntime::SetVirtualFollowFailed(bool failed) {
+  auto &session = virtual_follow_;
+  const auto connection = failed ? session.connection : 0;
+  if (session.failed_connection.exchange(connection) != connection)
+    display_geometry_changed_ = true;
+}
+
 void GuiRuntime::StopVirtualFollow() {
   auto &session = virtual_follow_;
   session.following = false;
@@ -109,6 +116,8 @@ void GuiRuntime::PollVirtualFollow() {
       (!reserved && (!session.following || !CanFollowDisplay(session.owner, session.source->display_id, true)))) {
     LOG_INFO("Display resolution: virtual follow ended, reason={}",
              !health.failure.empty() ? health.failure : "session changed");
+    if (session.following && phase == VirtualFollow::Phase::starting && !health.failure.empty())
+      SetVirtualFollowFailed(true);
     StopVirtualFollow();
     return;
   }
@@ -132,6 +141,7 @@ void GuiRuntime::PollVirtualFollow() {
       LOG_INFO("Display resolution: confirmed virtual desktop {}x{} on slot {}",
                display.current.width, display.current.height, display.display_id);
       session.phase = VirtualFollow::Phase::live;
+      SetVirtualFollowFailed(false);
       session.guard.ConfirmFollowCapture();
       return;
     }
@@ -144,6 +154,7 @@ void GuiRuntime::PollVirtualFollow() {
     return;
   }
   LOG_INFO("Display resolution: virtual follow ended, reason=capture timed out");
+  if (session.following && phase == VirtualFollow::Phase::starting) SetVirtualFollowFailed(true);
   StopVirtualFollow();
 }
 
@@ -203,6 +214,12 @@ bool GuiRuntime::StartVirtualFollow(const std::string &owner, const DisplayResol
   if (!QueryAttachedPhysicalDisplayMode(&device).width ||
       !WindowsResolutionDeviceKey(device, key) || key != source.display_key) return false;
 
+  {
+    std::shared_lock lock(connection_status_mutex_);
+    const auto connection = controller_connection_epochs_.find(owner);
+    if (connection == controller_connection_epochs_.end()) return false;
+    session.connection = connection->second;
+  }
   const auto target = follow ? follow->resolution : source.current;
   const auto frame = privacy_.LocalDisplayFrame().sequence;
   std::string error;
@@ -210,6 +227,7 @@ bool GuiRuntime::StartVirtualFollow(const std::string &owner, const DisplayResol
   if (!session.guard.Start(error, target, /*allow_setup=*/!follow,
                            follow ? follow->viewport_modes : std::vector<DisplayResolution>{})) {
     LOG_WARN("Display resolution: cannot start virtual display, error={}", error);
+    if (follow) SetVirtualFollowFailed(true);
     return false;
   }
   {

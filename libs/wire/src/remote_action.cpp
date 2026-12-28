@@ -192,6 +192,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_native_pen = false;
   info.uses_wayland_pointer = false;
   info.wayland_share_ended = false;
+  info.vdd_unavailable = false;
   info.supports_relative_mouse = false;
   info.supports_precise_wheel = false;
   info.supports_side_buttons = false;
@@ -638,6 +639,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       }
       if (action.i.uses_wayland_pointer) object["host_info"]["uses_wayland_pointer"] = true;
       if (action.i.wayland_share_ended) object["host_info"]["wayland_share_ended"] = true;
+      if (action.i.vdd_unavailable) object["host_info"]["vdd_unavailable"] = true;
       if (!action.display_resolutions.empty())
         object["host_info"]["display_resolutions"] =
             DisplayResolutionsJson(action.display_resolutions);
@@ -1094,6 +1096,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_native_pen = host_info_object.value("supports_native_pen", false);
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
+        output.i.vdd_unavailable = host_info_object.value("vdd_unavailable", false);
         output.i.supports_display_input = host_info_object.value("supports_display_input", false);
         output.i.supports_separate_display_cursor = host_info_object.value("supports_separate_display_cursor", false);
         output.i.can_create_virtual_display = host_info_object.value("can_create_virtual_display", false);

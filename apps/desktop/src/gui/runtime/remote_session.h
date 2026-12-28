@@ -384,6 +384,7 @@ struct RemoteSession {
   } virtual_display_;
   uint32_t next_virtual_display_request_ = 0;
   bool wayland_share_ended_ = false;
+  bool vdd_unavailable_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
   std::atomic<bool> precise_wheel_supported_{false};
   std::atomic<bool> side_buttons_supported_{false};
