@@ -50,7 +50,7 @@ target_end()
 
 target("crossdesk-cli")
     set_kind("binary")
-    set_version("1.7.14")
+    set_version("1.7.14-1")
     on_load(function (target)
         target:add("defines", 'CROSSDESK_CLI_VERSION="' .. target:version() .. '"')
     end)
