@@ -11,7 +11,6 @@
 #include <multimodalinput/oh_input_manager.h>
 #include <chrono>
 #include <atomic>
-#include <cstring>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -56,21 +55,12 @@ int SDL_PeepEvents(SDL_Event* out, int count, int, uint32_t first, uint32_t last
   }
   return copied;
 }
-char* SDL_GetClipboardText() {
-  auto result = Request({{"op", "clipboardRead"}});
-  if (!result.value("ok", false)) {
-    service_error = result.value("message", "Harmony clipboard read failed");
-    return nullptr;
-  }
-  return strdup(result.value("text", "").c_str());
-}
 bool SDL_SetClipboardText(const char* text) {
   auto result = Request({{"op", "clipboardWrite"}, {"text", text ? text : ""}});
   if (result.value("ok", false)) return true;
   service_error = result.value("message", "Harmony clipboard write failed");
   return false;
 }
-bool SDL_HasClipboardText() { return Request({{"op", "clipboardHas"}}).value("ok", false); }
 const char* SDL_GetCurrentVideoDriver() { return "harmony"; }
 const SDL_DisplayMode* SDL_GetCurrentDisplayMode(SDL_DisplayID id) {
   static thread_local SDL_DisplayMode mode;
@@ -165,6 +155,22 @@ const char* tinyfd_openFileDialog(const char* title, const char*, int, const cha
   return result.empty() ? nullptr : result.c_str();
 }
 namespace crossdesk {
+std::optional<std::string> Clipboard::TryGetText(bool* permission_denied) {
+  const auto result = Request({{"op", "clipboardRead"}});
+  if (permission_denied) *permission_denied = result.value("permissionDenied", false);
+  if (!result.value("ok", false)) {
+    service_error = result.value("message", "Harmony clipboard read failed");
+    return std::nullopt;
+  }
+  return result.value("text", "");
+}
+
+std::optional<std::string> Clipboard::ReadPasteText() {
+  const auto result = Request({{"op", "clipboardPaste"}});
+  if (!result.value("ok", false)) return std::nullopt;
+  return result.value("text", "");
+}
+
 // Only metadata is needed on the transport thread. Do not ask the ArkTS
 // thread to read clipboard data or wait for its queued update notification.
 uint64_t Clipboard::ChangeCount() {

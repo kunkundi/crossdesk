@@ -69,7 +69,8 @@ public:
     bool image = false;
     bool files = false;
   };
-  PasteSample PreparePaste(bool sample_local = true);
+  enum class PasteStep { Sample, CtrlV, AwaitWrite };
+  PasteSample PreparePaste(PasteStep step);
   std::shared_ptr<ClipboardWriteReceipt> RequestFilePaste();
   bool FilePasteCurrent(const ClipboardWriteReceipt& receipt, uint64_t sequence);
   void ReportPasteFailure(const char* reason, uint64_t unread_sequence = 0);
@@ -188,6 +189,14 @@ private:
   // No sample until the first eligible peer establishes a local baseline.
   std::optional<uint64_t> sampled_change_;
   bool read_interrupted_ = false;
+#ifdef __OHOS__
+  std::optional<uint64_t> denied_change_;
+  struct ManualPaste {
+    uint64_t revision, change;
+    size_t bytes;
+  } manual_paste_{};
+  bool SendManualPaste(const std::shared_ptr<gui_detail::RemoteSession>& viewer, uint64_t change);
+#endif
   struct PausedText {
     std::optional<uint64_t> change;
     bool had_sample = false;

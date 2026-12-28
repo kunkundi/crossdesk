@@ -408,7 +408,15 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   if (!preserve_metadata && HandleLocalShortcut(key_code, is_down, extended))
     return 0;
   if (is_down && IsPasteShortcut(key_code)) {
-    const auto sample = owner_.clipboard_.PreparePaste();
+    auto step = ClipboardController::PasteStep::Sample;
+#ifdef __OHOS__
+    // Only a physical Ctrl+V can authorize a one-time pasteboard read.
+    // Mapped shortcuts, held-key repeats and receipt polls are not gestures.
+    if (key_code == 'V' && !IsKeyPressed('V') &&
+        (IsKeyPressed(0x11) || IsKeyPressed(0xA2) || IsKeyPressed(0xA3)))
+      step = ClipboardController::PasteStep::CtrlV;
+#endif
+    const auto sample = owner_.clipboard_.PreparePaste(step);
     if (sample.files && StartFilePaste(key_code, sample.copy_sequence)) return 0;
     if (sample.send_failed) {
       suppressed_paste_key_ = key_code;
@@ -595,7 +603,8 @@ void KeyboardController::QueueAfterPaste(DeferredInput event) {
 
 void KeyboardController::FlushPendingPaste() {
   if (paste_queue_.empty()) return;
-  const auto sample = owner_.clipboard_.PreparePaste(!paste_receipt_);
+  const auto sample = owner_.clipboard_.PreparePaste(paste_receipt_ ?
+      ClipboardController::PasteStep::AwaitWrite : ClipboardController::PasteStep::Sample);
   if (!paste_receipt_) paste_receipt_ = sample.receipt;
   // A pending read or transport retry can precede the write receipt.
   if (!paste_sequence_) paste_sequence_ = sample.copy_sequence;

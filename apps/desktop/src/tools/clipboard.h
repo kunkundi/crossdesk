@@ -26,6 +26,11 @@ class Clipboard {
   ~Clipboard() = default;
 
   static std::string GetText();
+#ifdef __OHOS__
+  // Only an explicit Ctrl+V may consume the system's one-use paste grant.
+  static std::optional<std::string> TryGetText(bool* permission_denied = nullptr);
+  static std::optional<std::string> ReadPasteText();
+#endif
 #ifdef _WIN32
   // An empty string means there is no text. A failed snapshot can be retried.
   static std::optional<std::string> TryGetText();

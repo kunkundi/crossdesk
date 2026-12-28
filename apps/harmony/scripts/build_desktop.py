@@ -116,7 +116,9 @@ def main():
     parser.add_argument('--device', default='127.0.0.1:5555')
     parser.add_argument('--slint-compiler', default=os.environ.get('SLINT_COMPILER'))
     parser.add_argument('--desktop-permissions', action='store_true',
-                        help='Declare HOOK_KEY_EVENT/READ_PASTEBOARD (requires approved signing-profile ACLs)')
+                        help='Declare HOOK_KEY_EVENT and enable READ_PASTEBOARD unless explicitly disabled')
+    parser.add_argument('--clipboard-permission', action=argparse.BooleanOptionalAction,
+                        help='Declare READ_PASTEBOARD for automatic text sync (default for release or --desktop-permissions)')
     parser.add_argument('--host-permissions', action='store_true',
                         help='Declare CUSTOM_SCREEN_RECORDING/CONTROL_DEVICE for persistent host authorization (requires approved signing-profile ACLs)')
     parser.add_argument('--cursor-position-permission', action='store_true',
@@ -126,6 +128,8 @@ def main():
     parser.add_argument('--bundle-name', choices=[bundle],
                         help='Compatibility option; only the registered PC bundle name is accepted (requires --signing-config)')
     args = parser.parse_args()
+    if args.clipboard_permission is None:
+        args.clipboard_permission = args.release or args.desktop_permissions
     if sys.version_info < (3, 12):
         parser.error('Use Python >= 3.12 (for example /opt/homebrew/bin/python3).')
     if args.bundle_name and not args.signing_config:
@@ -259,11 +263,13 @@ def main():
         ability['srcEntry'] = './ets/entryability/EntryAbility.ets'
         ability.pop('backgroundModes', None)
     if args.desktop_permissions:
-        module['module']['requestPermissions'] += [
+        module['module']['requestPermissions'].append(
             {'name': 'ohos.permission.HOOK_KEY_EVENT', 'reason': '$string:keyboard_permission_reason',
-             'usedScene': {'abilities': ['EntryAbility'], 'when': 'inuse'}},
+             'usedScene': {'abilities': ['EntryAbility'], 'when': 'inuse'}})
+    if args.clipboard_permission:
+        module['module']['requestPermissions'].append(
             {'name': 'ohos.permission.READ_PASTEBOARD', 'reason': '$string:clipboard_permission_reason',
-             'usedScene': {'abilities': ['EntryAbility'], 'when': 'always'}}]
+             'usedScene': {'abilities': ['EntryAbility'], 'when': 'always'}})
     if args.host_permissions:
         module['module']['requestPermissions'] += [
             {'name': 'ohos.permission.CUSTOM_SCREEN_RECORDING', 'reason': '$string:screen_recording_permission_reason',
@@ -273,7 +279,8 @@ def main():
     if args.cursor_position_permission:
         module['module']['requestPermissions'].append({'name': 'ohos.permission.INPUT_MONITORING'})
     write(PROJECT / 'entry/src/main/ets/pages/DesktopCapabilities.ets',
-          f'export const desktopPermissions: boolean = {str(args.desktop_permissions).lower()};\n'
+          f'export const keyboardPermission: boolean = {str(args.desktop_permissions).lower()};\n'
+          f'export const clipboardPermission: boolean = {str(args.clipboard_permission).lower()};\n'
           f'export const hostPermissions: boolean = {str(args.host_permissions).lower()};\n')
     write_json(PROJECT / 'entry/src/main/module.json5', module)
     profile = json.loads((APP / 'entry/build-profile.json5').read_text())
@@ -328,6 +335,7 @@ set(PACKAGE_MANIFESTS {' '.join(map(quote, manifests))})
     hap = PROJECT / ('entry/build/default/outputs/default/entry-default-' +
                      ('signed' if signing else 'unsigned') + '.hap')
     verify = [sys.executable, APP / 'tests/verify_hap.py', hap, '--bundle-name', bundle]
+    verify.append('--clipboard-permission' if args.clipboard_permission else '--no-clipboard-permission')
     for option in ['desktop_permissions', 'host_permissions', 'cursor_position_permission']:
         if getattr(args, option):
             verify.append('--' + option.replace('_', '-'))

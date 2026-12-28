@@ -5,7 +5,9 @@ import { DesktopEvent } from './DesktopHost';
 // OS authorization only; session policy stays in the shared desktop runtime.
 export class DesktopAccess {
   private static context: common.UIAbilityContext;
-  private static enabled: boolean = false;
+  private static keyboardEnabled: boolean = false;
+  private static clipboardEnabled: boolean = false;
+  private static clipboardNoticeQueued: boolean = false;
   private static hostEnabled: boolean = false;
   private static hostRequested: boolean = false;
   private static running: boolean = false;
@@ -17,16 +19,20 @@ export class DesktopAccess {
   private static permissions: Permissions[] = [];
   private static changed: (info: abilityAccessCtrl.PermissionStateChangeInfo) => void = () => DesktopAccess.refresh();
 
-  static start(context: common.UIAbilityContext, enabled: boolean, notify: (event: DesktopEvent) => void,
-    hostEnabled: boolean = false): void {
+  static start(context: common.UIAbilityContext, keyboardEnabled: boolean, notify: (event: DesktopEvent) => void,
+    hostEnabled: boolean = false, clipboardEnabled: boolean = keyboardEnabled): void {
     if (DesktopAccess.running) DesktopAccess.stop();
-    DesktopAccess.context = context; DesktopAccess.enabled = enabled;
+    DesktopAccess.context = context;
+    DesktopAccess.keyboardEnabled = keyboardEnabled;
+    DesktopAccess.clipboardEnabled = clipboardEnabled;
+    DesktopAccess.clipboardNoticeQueued = false;
     DesktopAccess.hostEnabled = hostEnabled;
     DesktopAccess.hostRequested = false;
     DesktopAccess.running = true; DesktopAccess.notify = notify;
     ++DesktopAccess.generation; DesktopAccess.requested.clear();
     DesktopAccess.permissions = [];
-    if (enabled) DesktopAccess.permissions.push('ohos.permission.HOOK_KEY_EVENT', 'ohos.permission.READ_PASTEBOARD');
+    if (keyboardEnabled) DesktopAccess.permissions.push('ohos.permission.HOOK_KEY_EVENT');
+    if (clipboardEnabled) DesktopAccess.permissions.push('ohos.permission.READ_PASTEBOARD');
     if (hostEnabled) DesktopAccess.permissions.push('ohos.permission.CUSTOM_SCREEN_RECORDING', 'ohos.permission.CONTROL_DEVICE');
     if (DesktopAccess.permissions.length > 0) {
       try { DesktopAccess.manager.on('selfPermissionStateChange', DesktopAccess.permissions, DesktopAccess.changed); }
@@ -55,6 +61,7 @@ export class DesktopAccess {
 
   static refresh(): void {
     if (!DesktopAccess.running) return;
+    if (DesktopAccess.granted('ohos.permission.READ_PASTEBOARD')) DesktopAccess.clipboardNoticeQueued = false;
     DesktopAccess.notify({ op: 'keyboardPermission', ok: DesktopAccess.granted('ohos.permission.HOOK_KEY_EVENT') });
     DesktopAccess.notify({ op: 'clipboardChanged' });
     DesktopAccess.notify({ op: 'hostPermissions',
@@ -63,11 +70,20 @@ export class DesktopAccess {
   }
 
   static requestKeyboard(): void {
-    if (DesktopAccess.enabled) DesktopAccess.request('ohos.permission.HOOK_KEY_EVENT', true);
+    if (DesktopAccess.keyboardEnabled) DesktopAccess.request('ohos.permission.HOOK_KEY_EVENT', true);
   }
 
   static requestClipboard(): void {
-    if (DesktopAccess.enabled) DesktopAccess.request('ohos.permission.READ_PASTEBOARD', false);
+    if (!DesktopAccess.running || DesktopAccess.clipboardNoticeQueued) return;
+    DesktopAccess.clipboardNoticeQueued = true;
+    const generation = DesktopAccess.generation;
+    if (DesktopAccess.clipboardEnabled) DesktopAccess.request('ohos.permission.READ_PASTEBOARD', false);
+    // The native clipboard reader must not wait for the user to dismiss a prompt.
+    // Report denial only after the request settles, once until access is restored.
+    DesktopAccess.requests = DesktopAccess.requests.then(() => {
+      if (generation === DesktopAccess.generation && !DesktopAccess.granted('ohos.permission.READ_PASTEBOARD'))
+        DesktopAccess.notify({ op: 'clipboardUnavailable' });
+    });
   }
 
   static requestHost(ui: UIContext): void {

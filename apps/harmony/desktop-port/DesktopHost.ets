@@ -6,7 +6,7 @@ import { FileHost } from './FileHost';
 import { DisplayHost, DesktopDisplay } from './DisplayHost';
 import { DesktopAccess } from './DesktopAccess';
 import { AutostartHost, AutostartEvent } from './AutostartHost';
-import { desktopPermissions, hostPermissions } from './DesktopCapabilities';
+import { keyboardPermission, clipboardPermission, hostPermissions } from './DesktopCapabilities';
 import { pointer } from '@kit.InputKit';
 import { common, abilityAccessCtrl, ConfigurationConstant } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
@@ -27,6 +27,7 @@ export interface DesktopEvent {
   id?: number;
   request?: number;
   ok?: boolean;
+  permissionDenied?: boolean;
   controlDevice?: boolean;
   screenRecording?: boolean;
   text?: string;
@@ -140,10 +141,11 @@ export class DesktopHost {
       const screens = await DisplayHost.snapshot();
       DesktopHost.observe(1, stage.getMainWindowSync());
       // Publish actual grants before native auto-connect can start capture.
-      DesktopAccess.start(context, desktopPermissions, (event: DesktopEvent) => {
+      DesktopAccess.start(context, keyboardPermission, (event: DesktopEvent) => {
         if (event.op === 'clipboardChanged') DesktopHost.clipboardChanged();
+        else if (event.op === 'clipboardUnavailable') DesktopHost.showClipboardNotice();
         else DesktopHost.send(event);
-      }, hostPermissions);
+      }, hostPermissions, clipboardPermission);
       const colorMode = context.config?.colorMode;
       native.start(JSON.stringify({ loginLaunch, language: i18n.System.getSystemLanguage(), filesDir: context.filesDir, cacheDir: context.cacheDir,
         dark: colorMode !== undefined && colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK,
@@ -416,6 +418,19 @@ export class DesktopHost {
     } else if (status === window.WindowStatusType.MAXIMIZE || status === window.WindowStatusType.FULL_SCREEN) await target.recover();
   }
 
+  private static showClipboardNotice(): void {
+    try {
+      const target = DesktopHost.windows.get(DesktopHost.activeWindow) ?? DesktopHost.stage.getMainWindowSync();
+      const chinese = i18n.System.getSystemLanguage().startsWith('zh');
+      const message = clipboardPermission ?
+        (chinese ? '本机复制的文本无法自动发送。请在系统设置中允许 CrossDesk 读取剪贴板。' :
+          'To send copied text automatically, allow CrossDesk to read the clipboard in system settings.') :
+        (chinese ? '此版本无法自动发送本机剪贴板文本。可在远程窗口按 Ctrl+V 尝试粘贴。' :
+          'This build cannot send copied text automatically. Try Ctrl+V in the remote window.');
+      target.getUIContext().getPromptAction().showToast({ message, duration: 4000 });
+    } catch (error) { console.warn(`Slint clipboard notice: ${error.message}`); }
+  }
+
   private static async service(event: DesktopEvent): Promise<void> {
     const response: DesktopEvent = { op: 'reply', request: event.request, ok: true };
     const board = pasteboard.getSystemPasteboard();
@@ -426,6 +441,7 @@ export class DesktopHost {
       abilityAccessCtrl.createAtManager().checkAccessTokenSync(DesktopHost.context.applicationInfo.accessTokenId,
         'ohos.permission.READ_PASTEBOARD') !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
       response.ok = false;
+      response.permissionDenied = true;
       DesktopHost.clearClipboardCache();
       DesktopAccess.requestClipboard();
       response.message = 'Clipboard synchronization requires READ_PASTEBOARD permission';
@@ -445,7 +461,8 @@ export class DesktopHost {
           DesktopHost.context.applicationInfo.accessTokenId, 'ohos.permission.READ_PASTEBOARD') !==
           abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
           DesktopHost.clearClipboardCache();
-          DesktopHost.send({ op: 'reply', request: event.request, ok: false, message: 'Clipboard permission revoked' });
+          DesktopHost.send({ op: 'reply', request: event.request, ok: false, permissionDenied: true,
+            message: 'Clipboard permission revoked' });
           return;
         }
         response.text = text;

@@ -108,6 +108,9 @@ ClipboardController::LocalVersion ClipboardController::CurrentLocalVersion() con
 void ClipboardController::ResetLocalSamples(bool enabled) {
 #ifdef _WIN32
   expired_reads_.clear();
+#elif defined(__OHOS__)
+  denied_change_.reset();
+  manual_paste_ = {};
 #endif
   sampled_change_.reset();
   paused_text_ = {};
@@ -544,7 +547,7 @@ void ClipboardController::ApplyPendingRemoteText() {
     reads.swap(pending_reads_);
   }
   if (!reads.empty()) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__OHOS__)
     const auto text = Clipboard::TryGetText();
 #else
     char* value = SDL_GetClipboardText();
@@ -705,6 +708,9 @@ void ClipboardController::ApplyRemoteCopyNotices() {
 void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!sync_generation_.load()) return;
   read_interrupted_ = false;
+#ifdef __OHOS__
+  denied_change_.reset();
+#endif
   ApplyRemoteCopyNotices();
   if (kPollClipboardContents && update == LocalUpdate::ExternalChange && !LocalChangeCount()) {
     excluded_text_changes_.clear();
@@ -823,6 +829,22 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   const auto clipboard_text = Clipboard::TryGetText();
   if (!clipboard_text) {
     if (update != LocalUpdate::Poll) next_poll_ = now + std::chrono::milliseconds(16);
+    return;
+  }
+  text = *clipboard_text;
+#elif defined(__OHOS__)
+  // ArkTS checks the type as part of the read. A separate SDL "has text"
+  // check used to turn permission errors into successful empty samples.
+  bool denied = false;
+  const auto clipboard_text = Clipboard::TryGetText(&denied);
+  if (!clipboard_text) {
+    if (denied) {
+      denied_change_ = change;
+      pending_text_devices_.clear();
+    } else {
+      LOG_WARN("Failed to read local clipboard text: {}", SDL_GetError());
+      read_interrupted_ = true;
+    }
     return;
   }
   text = *clipboard_text;
@@ -986,13 +1008,54 @@ ClipboardController::SendResult ClipboardController::SendToViewer(
   return result;
 }
 
-ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_local) {
+#ifdef __OHOS__
+bool ClipboardController::SendManualPaste(
+    const std::shared_ptr<gui_detail::RemoteSession>& viewer, uint64_t change) {
+  const auto eligible = [&] {
+    const auto it = owner_.remote_sessions_.find(viewer->remote_id_);
+    return it != owner_.remote_sessions_.end() && it->second == viewer && ConnectedViewer(*viewer) &&
+           viewer->CanSyncClipboard() && viewer->control_mouse_ && !viewer->view_only_;
+  };
+  std::shared_lock lock(owner_.remote_sessions_mutex_);
+  if (!eligible()) return false;
+  // A newer remote copy takes precedence over an older local one.
+  const auto excluded = excluded_text_changes_.find(viewer->device_preference_key_);
+  if (excluded != excluded_text_changes_.end() && excluded->second == change) return true;
+  if (change && sampled_change_ == change && !last_text_.empty()) return true;
+  const auto input = viewer->input_generation_.load();
+  lock.unlock();
+  const auto text = Clipboard::ReadPasteText();
+  if (!text || change != LocalChangeCount()) return false;
+
+  // A gesture grants access for this paste only. Do not store its text in
+  // last_text_ or enqueue it for other viewers or connected controllers.
+  lock.lock();
+  if (!eligible() || viewer->input_generation_.load() != input) return false;
+  if (text->empty()) return true;
+  // Restoring automatic access must not broadcast this paste to other peers.
+  sampled_change_.reset();
+  paused_text_ = {};
+  if (change) paused_text_.change = change;
+  last_text_.clear();
+  manual_paste_ = {++clipboard_revision_, change, text->size()};
+  return SendToViewer(*viewer, *text) == SendResult::Sent;
+}
+#endif
+
+ClipboardController::PasteSample ClipboardController::PreparePaste(PasteStep step) {
   const auto generation = sync_generation_.load();
   const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
   if (!generation || !session || !session->CanSyncClipboard()) return {};
+  const bool sample_local = step != PasteStep::AwaitWrite;
   if (sample_local) {
     HandleLocalUpdate(PendingLocalUpdate());
     if (read_interrupted_) return {{}, true, generation};
+#ifdef __OHOS__
+    if (step == PasteStep::CtrlV && denied_change_ && !SendManualPaste(session, *denied_change_)) {
+      ReportPasteFailure("Harmony clipboard paste failed");
+      return {.generation = generation, .send_failed = true};
+    }
+#endif
   } else {
     ApplyRemoteCopyNotices();
   }
@@ -1025,7 +1088,15 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
             .bytes = last_text_.size(), .send_failed = pending->second.failed};
   }
   const auto events = session->peer_events_;
-  auto receipt = events && !last_text_.empty()
+  auto bytes = last_text_.size();
+#ifdef __OHOS__
+  if (manual_paste_.bytes && manual_paste_.revision == revision) {
+    if (!sample_local && manual_paste_.change != LocalChangeCount())
+      return {.generation = generation, .send_failed = true};
+    bytes = manual_paste_.bytes;
+  }
+#endif
+  auto receipt = events && bytes
       ? events->ClipboardText().LastWrite(session->remote_id_, revision) : nullptr;
   if (receipt && receipt->state == ClipboardTextChannels::WriteState::Pending &&
       std::chrono::steady_clock::now() >= receipt->query_at) {
@@ -1037,7 +1108,7 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
       MiniRtcSendReliableDataFrame(session->peer_, query.data(), query.size(),
                                    session->clipboard_label_.c_str());
   }
-  return {std::move(receipt), false, generation, sequence, last_text_.size()};
+  return {std::move(receipt), false, generation, sequence, bytes};
 }
 
 void ClipboardController::ReportPasteFailure(const char* reason,

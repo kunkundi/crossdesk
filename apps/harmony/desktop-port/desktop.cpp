@@ -8,6 +8,7 @@
 #include "platform/harmony/gui/window_state.h"
 #include "platform/harmony/harmony_autostart.h"
 #include "application/gui_application.h"
+#include "clipboard.h"
 #include "SDL3/SDL.h"
 #include "rd_log.h"
 #include "platform/path_backend.h"
@@ -284,9 +285,9 @@ class DesktopPlatform final : public slint::platform::Platform {
   }
   std::optional<slint::SharedString> clipboard_text(Clipboard kind) override {
     if (kind != Clipboard::DefaultClipboard) return {};
-    const auto result = Request({{"op", "clipboardPaste"}});
-    if (!result.value("ok", false)) return {};
-    return slint::SharedString(result.value("text", ""));
+    const auto text = crossdesk::Clipboard::ReadPasteText();
+    if (!text) return {};
+    return slint::SharedString(*text);
   }
   void run_event_loop() override {
     while (!stopping) {

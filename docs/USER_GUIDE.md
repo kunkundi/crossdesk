@@ -688,6 +688,8 @@ Android 可接收 H.264 和 AV1 画面，具备 HEVC 硬解能力的设备还可
 
 手机和平板通过系统文件选择器发送和导出文件；PC 可在设置中选择接收目录。
 
+鸿蒙 PC 自动发送本机复制的文本需要剪贴板读取权限。若只能从远端复制到本机，请检查系统设置中 CrossDesk 的剪贴板权限。没有读取权限时，可在开启剪贴板同步的远程窗口按 `Ctrl+V` 尝试单次粘贴。若系统中没有这项权限，请确认安装包和签名支持[剪贴板读取](../apps/harmony/README.md#pc-剪贴板权限)。
+
 当前为开发版，需按 [鸿蒙构建说明](../apps/harmony/README.md) 使用 DevEco 构建并签名后安装。PC 录屏和输入控制需获得相应系统授权，真机与长期会话验收仍在进行；具体权限、平台差异及验证范围见 [PC 说明](../apps/harmony/desktop-port/README.md) 与 [移动端功能说明](../apps/harmony/MOBILE_PARITY.md)。
 
 <a id="linux-x11-login"></a>

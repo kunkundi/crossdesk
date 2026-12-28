@@ -16,6 +16,7 @@ parser.add_argument('hap', nargs='?', type=Path)
 parser.add_argument('--mobile', action='store_true')
 parser.add_argument('--bundle-name', default='com.chunkdash.crossdesk', help='Expected PC bundle name')
 parser.add_argument('--desktop-permissions', action='store_true')
+parser.add_argument('--clipboard-permission', action=argparse.BooleanOptionalAction)
 parser.add_argument('--host-permissions', action='store_true')
 parser.add_argument('--cursor-position-permission', action='store_true')
 args = parser.parse_args()
@@ -49,8 +50,12 @@ with zipfile.ZipFile(args.hap) as hap, tempfile.TemporaryDirectory(prefix='cross
     else:
         expected_permissions = {'ohos.permission.INTERNET', 'ohos.permission.FILE_ACCESS_PERSIST',
                                 'ohos.permission.PREPARE_APP_TERMINATE'}
+        clipboard = args.clipboard_permission
+        if clipboard is None:
+            clipboard = args.desktop_permissions or manifest['app'].get('buildMode') == 'release'
         for enabled, names in [
-            (args.desktop_permissions, ['ohos.permission.HOOK_KEY_EVENT', 'ohos.permission.READ_PASTEBOARD']),
+            (args.desktop_permissions, ['ohos.permission.HOOK_KEY_EVENT']),
+            (clipboard, ['ohos.permission.READ_PASTEBOARD']),
             (args.host_permissions, ['ohos.permission.CUSTOM_SCREEN_RECORDING', 'ohos.permission.CONTROL_DEVICE']),
             (args.cursor_position_permission, ['ohos.permission.INPUT_MONITORING'])]:
             if enabled:

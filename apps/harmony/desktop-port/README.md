@@ -71,22 +71,33 @@ python3 apps/harmony/tests/run.py --desktop
 
 鸿蒙输入法可能消费硬件 Ctrl 组合键。`KeyboardHost` 在 `onKeyPreIme` 中把 Ctrl/Meta 及组合键交给原 Slint 按键分发；普通文本与 Ctrl+Space 保留系统输入法路径。输入法自身的全选、剪切、复制、粘贴、移动和选区回调也交给 Slint TextInput。公共 ID 格式化定时器改为通过 `running` 属性启停，避免原生重复定时器持续清除选区，修复同时适用于其他桌面平台。
 
-系统 Ctrl+V 提供的剪贴板读取授权只能使用一次。显式粘贴使用独立的 `clipboardPaste` 请求，后台同步先检查 `READ_PASTEBOARD` 权限，避免公共剪贴板轮询抢先消费粘贴授权。剪贴板服务按顺序执行，读取失败不会伪装成成功的空字符串。已接入 `SystemPasteboard.update` 变更通知，隐藏/失焦窗口也向公共桌面投递 `SDL_EVENT_CLIPBOARD_UPDATE`，同步去重、大小限制及会话过滤继续复用 `ClipboardController`。后台读取使用按变更版本失效的缓存，读取期间再次变更会重读，撤权会清空缓存并拒绝结果。显式粘贴不进入后台缓存。当前普通调试包没有 `READ_PASTEBOARD` 的签名 ACL，因此跨应用后台同步的授权实机验收尚未完成。权限限制参见[系统剪贴板说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-v5/use_pasteboard_to_copy_and_paste-V5)。
+自动同步通过 `SystemPasteboard.update` 和轮询检测新复制的文本。后台读取先检查 `READ_PASTEBOARD`，读取失败和剪贴板无文本分别处理。失去读取权限时会清空 ArkTS 缓存，远端复制的文本仍可写入本机。恢复权限后自动重新检查剪贴板。
+
+没有自动读取权限时，在已开启同步的远程窗口按 `Ctrl+V`，CrossDesk 会尝试使用系统为这次粘贴提供的单次读取授权。显式读取走 `clipboardPaste`，文本只发给当前控制的设备，不进入后台同步缓存。支持写入确认的远端会先确认剪贴板写入，随后才收到按键。后台轮询和等待确认都不会消耗单次授权。该路径仍需在真机上验证系统是否提供单次授权。
 
 ## 全局输入和后台剪贴板权限
 
 `KeyboardHook` 使用 API 21 的 `OH_Input_AddKeyEventHook`，而不是局部窗口监听或热键订阅。共享 `SessionDeviceManager` 决定捕获生命周期，原生回调仅进入公共按键队列；窗口失焦、撤权和取消时释放捕获状态，未知按键/未捕获的释放事件交回系统。卸载失败后回调只放行，不再访问已销毁的会话。未授权时继续使用原 Slint 窗口事件；收到授权变化后自动重试，不因周期性失败重试打断用户正按住的回退组合键。
 
-本机 API 26 SDK 的 `PermissionDefinitions.json` 将 `HOOK_KEY_EVENT` 定义为 `system_basic / manual_settings`（tablet、2in1），将 `READ_PASTEBOARD` 定义为 `system_basic / user_grant`，二者均需签名 profile 中获批的 ACL。代码声明不能替代签名授权。`DesktopAccess` 串行处理系统授权界面，每次启动只引导一次；用户取消后不循环弹窗，并监听自身权限变化。键盘使用 `openPermissionOnSetting`，剪贴板使用 `requestPermissionsFromUser`。普通开发包不声明这两项权限，也不打开无法使用的授权页。
+PC 发布包和 CI 产物默认声明 `READ_PASTEBOARD`，普通调试包默认不声明。请为 PC 包名 `com.chunkdash.crossdesk` [申请相应 ACL 并配置签名 Profile](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/get-pastedata-permission-guidelines/)。运行时仍以系统授权为准。`DesktopAccess` 使用 `requestPermissionsFromUser` 申请读取权限，监听授权变化，未获授权时提示一次。全局键盘钩子单独使用 `openPermissionOnSetting`。
+
+| 构建参数 | 剪贴板读取 | 全局键盘钩子 |
+| --- | --- | --- |
+| 默认调试构建 | 关闭 | 关闭 |
+| `--release` 或 `--clipboard-permission` | 开启 | 关闭 |
+| `--desktop-permissions` | 开启 | 开启 |
+| `--desktop-permissions --no-clipboard-permission` | 关闭 | 开启 |
+
+使用没有剪贴板 ACL 的 Profile 时，可加 `--no-clipboard-permission` 覆盖发布包的默认值。自动同步文本不需要申请 `HOOK_KEY_EVENT`。
 
 获得获批 profile 后，导出一项 DevEco `signingConfigs` 配置到仓库外的私有 JSON 文件，`material.certpath`、`material.storeFile`、`material.profile` 使用绝对路径：
 
 ```sh
 python3 apps/harmony/scripts/build.py --reuse-runtime \
-  --desktop-permissions --signing-config /absolute/private/signing.json --install
+  --clipboard-permission --signing-config /absolute/private/signing.json --install
 ```
 
-`--desktop-permissions` 生成权限声明、用途说明和授权流程开关；`--signing-config` 生成签名配置并选择 `entry-default-signed.hap` 安装。生成的配置仅位于忽略的 `.native` 缓存，文件权限为 `0600`。无签名参数时仍输出普通 `entry-default-unsigned.hap`。可单独用 `--desktop-permissions` 做带权限声明的编译检查，不能据此认为已获得权限或可安装到真机。
+`--signing-config` 生成签名配置并选择 `entry-default-signed.hap` 安装。生成的配置仅位于忽略的 `.native` 缓存，文件权限为 `0600`。无签名参数时输出 `entry-default-unsigned.hap`，仅验证构建和权限声明。
 
 远程 `lock_workstation` 命令已接到经过采集/输入授权检查的 Meta+L 路径，先释放残留键鼠，发送后配对释放，失败保留待清理状态。Windows `send_sas` 没有等价的鸿蒙公开接口，明确返回不支持；移动端仅在被控端为 Windows 时显示系统组合键按钮。普通 Ctrl/Alt/Meta 组合键由原生钩子按原顺序转发，系统最终允许拦截哪些保留键仍需授权后的真机验证。
 

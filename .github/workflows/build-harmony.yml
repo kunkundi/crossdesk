@@ -163,7 +163,7 @@ jobs:
         run: |
           args=(--release)
           if [[ "$CLIENT" == desktop ]]; then
-            args+=(--version "$(python3 scripts/version.py show desktop --field version)")
+            args+=(--clipboard-permission --version "$(python3 scripts/version.py show desktop --field version)")
           else
             args+=(--mobile)
           fi

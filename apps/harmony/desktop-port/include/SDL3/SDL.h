@@ -39,9 +39,7 @@ void SDL_Delay(uint32_t);
 bool SDL_PollEvent(SDL_Event*);
 int SDL_PeepEvents(SDL_Event*, int, int, uint32_t, uint32_t);
 bool SDL_PushEvent(SDL_Event*);
-char* SDL_GetClipboardText();
 bool SDL_SetClipboardText(const char*);
-bool SDL_HasClipboardText();
 inline void SDL_free(void* p) { std::free(p); }
 const char* SDL_GetCurrentVideoDriver();
 const SDL_DisplayMode* SDL_GetCurrentDisplayMode(SDL_DisplayID);

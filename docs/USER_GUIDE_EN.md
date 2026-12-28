@@ -670,6 +670,8 @@ HarmonyOS PC, phone, and tablet clients are development builds that need buildin
 
 Mobile clients use the system file picker to send and export files; PC users can choose the receiving directory in Settings.
 
+On HarmonyOS PC, CrossDesk needs clipboard read access to send copied text automatically. If you can only copy from the remote computer, check CrossDesk's clipboard permission in system settings. With clipboard sync enabled, you can also try pressing `Ctrl+V` in the remote window for a one-time paste. If the permission is missing, check that the [PC build and signing profile](../apps/harmony/README.md#pc-剪贴板权限) include it.
+
 These are development builds. Follow the [HarmonyOS build guide](../apps/harmony/README.md) to build and sign them with DevEco before installation. PC screen capture and input control require system authorization, and physical-device and long-session validation are ongoing. See the [PC guide](../apps/harmony/desktop-port/README.md) and [mobile feature guide](../apps/harmony/MOBILE_PARITY.md) for permissions, platform differences, and validation coverage (Chinese).
 
 <a id="linux-x11-login"></a>
