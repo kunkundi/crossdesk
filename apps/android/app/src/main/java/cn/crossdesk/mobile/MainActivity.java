@@ -65,6 +65,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String announcementServer="";
     private static final boolean SHOW_WAKE_ON_LAN = false;
     private static final String FIXED_PICTURE = "fixedPicture";
+    private static final String AUTO_CAPTURE_MOUSE = "autoCaptureMouse";
     private static final String EDGE_VIDEO = "edgeVideo";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
@@ -993,6 +994,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         video=new RemoteVideoView(this,session);
         cursorChanged(session.cursorShape, session.cursorBitmap, true);
         video.setImmersiveSession(!isInMultiWindowMode() && !isInPictureInPictureMode());
+        video.setAutoCaptureDesktopMouse(sessionDefaults.getBoolean(AUTO_CAPTURE_MOUSE, false));
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         video.setMouseBarMode(virtualMousePreference.mode());
@@ -1195,7 +1197,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 SessionControls.copyOrbPlacement(preferences, edit);
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
-                        SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.AUTO_KEYBOARD,
+                        AUTO_CAPTURE_MOUSE, SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.AUTO_KEYBOARD,
                         "gameMode", "nativeTouch", FIXED_PICTURE, MUTED, CLIPBOARD_SYNC}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
@@ -1213,7 +1215,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Switch toggle = new Switch(this);
         toggle.setText(label);
         toggle.setChecked(checked);
-        section.addView(toggle, ui.size(-1, 44));
+        toggle.setMinHeight(dp(44));
+        section.addView(toggle, ui.size(-1, -2));
         return toggle;
     }
 
@@ -1248,6 +1251,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("翻转滚轮方向"), defaults, VirtualMousePreference.INVERT_WHEEL_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
+        addModeSwitch(mouse, L10n.tr("全屏时自动捕获外接鼠标"), defaults, AUTO_CAPTURE_MOUSE, false);
+        mouse.addView(text(L10n.tr("捕获后更容易点击桌面边缘，但鼠标速度可能改变。按 Ctrl+Alt+Enter 可切换捕获。"), 12, false));
         LinearLayout keyboard = section(content, L10n.tr("键盘"), MobileUi.SETTINGS_CARD_RADIUS);
         keyboard.setPadding(dp(12), dp(12), dp(12), dp(12));
         addModeSwitch(keyboard, L10n.tr("点击输入框自动弹出键盘"), defaults, SessionControls.AUTO_KEYBOARD, false);

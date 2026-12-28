@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Theo con trỏ"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Các nút chuột ảo di chuyển theo con trỏ"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Đảo chiều cuộn"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"Tự động giữ chuột ở chế độ toàn màn hình"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"Giữ chuột giúp bạn dễ nhấp vào các cạnh màn hình nền hơn nhưng có thể thay đổi tốc độ con trỏ. Nhấn Ctrl+Alt+Enter để bật hoặc tắt chế độ giữ chuột."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Hoán đổi Ctrl và Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Kéo chuột ảo"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Màn hình riêng tư trên thiết bị từ xa đã được mở khóa bằng phím tắt trên thiết bị đó. Bấm “Khóa” để bật lại màn hình riêng tư và tắt tính năng mở khóa bằng phím tắt trên thiết bị đó."</string>

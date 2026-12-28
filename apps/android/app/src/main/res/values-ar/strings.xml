@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"تتبع المؤشر"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"تتبع أزرار الفأرة الافتراضية المؤشر"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"عكس اتجاه التمرير"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"التقاط الماوس تلقائيًا في وضع ملء الشاشة"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"يسهّل التقاط الماوس النقر على حواف سطح المكتب، لكنه قد يغيّر سرعة المؤشر. اضغط على Ctrl+Alt+Enter لتفعيل الالتقاط أو إيقافه."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"تبديل Ctrl وCmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"سحب الفأرة الافتراضية"</string>
     <string name="text_62c199f37bf95869" formatted="false">"فُتح قفل شاشة الخصوصية على الجهاز المتحكَّم به باستخدام الاختصار. اضغط «قفل» لإعادة تشغيل شاشة الخصوصية ومنع فتح قفلها بالاختصار من ذلك الجهاز."</string>

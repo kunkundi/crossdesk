@@ -123,6 +123,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final SynthesizedMouseWheel synthesizedWheel;
     private boolean synthesizedWheelInside;
     private boolean gameMode, nativeTouch;
+    private boolean autoCaptureDesktopMouse;
     private boolean captureOnMove = true, mouseCaptureRequested, desktopCaptureHintShown;
     private float gameDeltaX, gameDeltaY;
     // Android can ignore a request without delivering a capture change.
@@ -682,6 +683,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         cursor.invalidate();
     }
+    void setAutoCaptureDesktopMouse(boolean enabled) { autoCaptureDesktopMouse = enabled; }
     void setImmersiveSession(boolean enabled) {
         immersiveSession = enabled;
         if (!enabled && !gameMode && mouseCaptureRequested) releaseMouse();
@@ -1227,12 +1229,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         if (inside && (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE ||
                 action == MotionEvent.ACTION_DOWN)) {
+            // Capture bypasses Android's pointer speed and acceleration. Keep the
+            // shortcut available even when automatic desktop capture is off.
             physicalMouse = isPhysicalMouse(event);
-            // A click after an explicit release still goes to its target. Re-arm on the next hover.
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (physicalMouse) captureOnMove = true;
-            } else if (physicalMouse && captureOnMove && !mouseCaptureRequested && event.getButtonState() == 0) {
-                toggleMouseCapture();
+            if (physicalMouse && autoCaptureDesktopMouse && !mouseCaptureRequested) {
+                // Send the click normally before recapturing on the next hover.
+                if (action == MotionEvent.ACTION_DOWN) captureOnMove = true;
+                else if (captureOnMove && event.getButtonState() == 0) toggleMouseCapture();
             }
         }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||

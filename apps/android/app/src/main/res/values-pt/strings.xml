@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Seguir ponteiro"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Os botões do mouse virtual seguem o ponteiro"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Inverter rolagem"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"Capturar o mouse automaticamente em tela cheia"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"A captura facilita os cliques nas bordas da área de trabalho, mas pode alterar a velocidade do ponteiro. Pressione Ctrl+Alt+Enter para ativar ou desativar a captura."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Trocar Ctrl e Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover o mouse virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais."</string>

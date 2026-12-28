@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"포인터 따라가기"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"가상 마우스 버튼이 포인터를 따라 이동"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"스크롤 방향 반전"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"전체 화면에서 외장 마우스 자동 캡처"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"마우스를 캡처하면 바탕 화면 가장자리를 클릭하기 쉽지만 포인터 속도가 달라질 수 있습니다. Ctrl+Alt+Enter로 캡처를 켜거나 끌 수 있습니다."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Ctrl과 Cmd 맞바꾸기"</string>
     <string name="text_537f1d58c460e682" formatted="false">"가상 마우스 드래그"</string>
     <string name="text_62c199f37bf95869" formatted="false">"로컬 단축키를 사용하여 원격 개인정보 보호 화면을 잠금 해제했습니다. 개인정보 보호를 복원하고 로컬 바로가기 잠금 해제를 비활성화하려면 다시 잠그세요."</string>

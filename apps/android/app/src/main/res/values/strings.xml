@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"Follow pointer"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Virtual mouse buttons follow the pointer"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Reverse scroll direction"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"Auto-capture mouse in full screen"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"Mouse capture makes it easier to click the edges of the desktop but may change pointer speed. Press Ctrl+Alt+Enter to toggle capture."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Swap Ctrl and Cmd"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Drag virtual mouse"</string>
     <string name="text_62c199f37bf95869" formatted="false">"The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking."</string>

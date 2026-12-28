@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"ポインタに追従"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"仮想マウスのボタンをポインタに追従させる"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"スクロール方向を反転"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"全画面で外付けマウスを自動キャプチャ"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"マウスをキャプチャするとデスクトップの端をクリックしやすくなりますが、ポインターの速度が変わることがあります。Ctrl+Alt+Enter でキャプチャのオンとオフを切り替えます。"</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Ctrl と Cmd を入れ替える"</string>
     <string name="text_537f1d58c460e682" formatted="false">"仮想マウスをドラッグ"</string>
     <string name="text_62c199f37bf95869" formatted="false">"ローカル ショートカットを使用してリモート プライバシー画面のロックが解除されました。再度ロックするとプライバシーが回復され、ローカル ショートカットのロック解除が無効になります。"</string>

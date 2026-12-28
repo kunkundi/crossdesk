@@ -249,6 +249,8 @@
     <string name="text_b6cd8dc78a0aa7dd" formatted="false">"İşaretçiyi izle"</string>
     <string name="text_98bb56f75aa477fa" formatted="false">"Sanal fare düğmeleri işaretçiyi takip etsin"</string>
     <string name="text_2e567e3045bf92aa" formatted="false">"Kaydırma yönünü ters çevir"</string>
+    <string name="text_6d34e03048a5c20a" formatted="false">"Tam ekranda fareyi otomatik yakala"</string>
+    <string name="text_ed8969ca7594f5ce" formatted="false">"Fareyi yakalamak masaüstü kenarlarına tıklamayı kolaylaştırır ancak işaretçi hızını değiştirebilir. Yakalamayı açmak veya kapatmak için Ctrl+Alt+Enter tuşlarına basın."</string>
     <string name="text_7d1a4301da31092e" formatted="false">"Ctrl ve Cmd tuşlarını değiştir"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Sanal fareyi sürükle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir."</string>
