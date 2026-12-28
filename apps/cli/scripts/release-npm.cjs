@@ -151,6 +151,8 @@ async function readRegistry(name) {
 function checkPublished(pkg, document) {
   const published = document?.versions?.[pkg.version];
   if (!published) return false;
+  assert.equal(published.name, pkg.name, 'Unexpected npm package name.');
+  assert.equal(published.version, pkg.version, `${pkg.name}: unexpected npm version.`);
   assert.equal(published.dist?.integrity, pkg.integrity,
     `${pkg.name}@${pkg.version} already exists with different content. Bump the version; do not overwrite it.`);
   return true;
@@ -171,6 +173,18 @@ async function waitForPackages(packages, tag) {
     pending = remaining;
     await sleep(15000);
   }
+}
+
+// Both trusted publishers write this only after verifying their tarballs on npm.
+function writeReleaseResult(packages, tag) {
+  const { RELEASE_RESULT, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA, GITHUB_REF } = process.env;
+  if (!RELEASE_RESULT) return;
+  const result = {
+    runId: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT, sha: GITHUB_SHA, ref: GITHUB_REF,
+    version: packages[0].version, tag,
+    packages: Object.fromEntries(packages.map(({ name, integrity }) => [name, integrity])),
+  };
+  fs.writeFileSync(RELEASE_RESULT, JSON.stringify(result, null, 2) + '\n');
 }
 
 async function publishPackages(packages, { tag, dryRun }) {
@@ -213,7 +227,10 @@ async function publishPackages(packages, { tag, dryRun }) {
   if (!dryRun) await waitForPackages(native, tag);
   const entry = packages.at(-1);
   publish(entry);
-  if (!dryRun) await waitForPackages([entry], tag);
+  if (!dryRun) {
+    await waitForPackages([entry], tag);
+    writeReleaseResult(packages, tag);
+  }
   const report = `${dryRun ? 'Validated (no packages published)' : 'Published and verified'} CLI ${entry.version} with npm tag ${tag}.\n\n` +
     '| Package | Integrity (SHA-512) |\n| --- | --- |\n' + packages.map((pkg) => `| ${pkg.name} | ${pkg.integrity} |`).join('\n') + '\n';
   console.log(report);
@@ -239,4 +256,4 @@ if (require.main === module) main().catch((error) => {
   process.exitCode = 1;
 });
 
-module.exports = { releasePlan, compareVersions, collectPackages, publishPackages };
+module.exports = { releasePlan, compareVersions, collectPackages, publishPackages, writeReleaseResult, waitForPackages };

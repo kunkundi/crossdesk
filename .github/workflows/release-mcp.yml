@@ -35,6 +35,13 @@ jobs:
         run: |
           python3 scripts/version.py check mcp
           node apps/mcp/scripts/release-npm.cjs plan
+      # Persist the selected mode before building so retries can find this run.
+      - uses: actions/upload-artifact@v6.0.0
+        with:
+          name: release-plan-${{ steps.release.outputs.dry_run == 'false' && 'publish' || 'preview' }}
+          path: apps/mcp/package.json
+          if-no-files-found: error
+          overwrite: true
 
   build:
     needs: prepare
@@ -120,4 +127,10 @@ jobs:
         env:
           RELEASE_DRY_RUN: "false"
           RELEASE_ARTIFACTS: ${{ runner.temp }}/mcp-release
+          RELEASE_RESULT: ${{ runner.temp }}/release-result.json
         run: node apps/mcp/scripts/release-npm.cjs publish "$RELEASE_ARTIFACTS"
+      - uses: actions/upload-artifact@v6.0.0
+        with:
+          name: release-result-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-result.json
+          if-no-files-found: error

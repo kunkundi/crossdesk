@@ -893,6 +893,10 @@ jobs:
       - uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       # GITHUB_TOKEN tag pushes do not start workflows. Dispatch the two
       # trusted publishers separately so each keeps its npm OIDC identity.
       - name: Publish and verify the five native packages and CLI

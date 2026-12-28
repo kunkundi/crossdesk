@@ -37,6 +37,13 @@ jobs:
         run: |
           python3 scripts/version.py check cli
           node apps/cli/scripts/release-npm.cjs plan
+      # Persist the selected mode before building so retries can find this run.
+      - uses: actions/upload-artifact@v6.0.0
+        with:
+          name: release-plan-${{ steps.release.outputs.dry_run == 'false' && 'publish' || 'preview' }}
+          path: apps/cli/package.json
+          if-no-files-found: error
+          overwrite: true
 
   build:
     needs: prepare
@@ -76,4 +83,11 @@ jobs:
       - name: Validate and publish six packages
         env:
           RELEASE_ARTIFACTS: ${{ runner.temp }}/cli-release
+          RELEASE_RESULT: ${{ runner.temp }}/release-result.json
         run: node apps/cli/scripts/release-npm.cjs publish "$RELEASE_ARTIFACTS"
+      - uses: actions/upload-artifact@v6.0.0
+        if: needs.prepare.outputs.dry_run == 'false'
+        with:
+          name: release-result-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-result.json
+          if-no-files-found: error
