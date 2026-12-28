@@ -1922,7 +1922,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func scheduleDisplayFollow() {
         displayFollowTask?.cancel()
         guard let display = displayResolutions.display(selectedDisplay), !displayResolutions.pending,
-              displayResolutions.following.contains(display.display_key) || displayResolutions.needsScaleCheck(display) else { return }
+              displayResolutions.follows(display) || displayResolutions.needsScaleCheck(display) else { return }
         let delay: Duration = displayResolutions.retryingResize ? .seconds(1) : .milliseconds(350)
         displayFollowTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }

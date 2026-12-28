@@ -355,6 +355,8 @@ Desktop and mobile controllers remember each confirmed DPI setting by remote dev
 
 **Resolution matching is off by default on desktop and mobile.** CrossDesk remembers your choice for each remote device and display. When you reconnect or switch displays, CrossDesk matches the resolution only if you enabled matching for that display.
 
+When you control a Mac, CrossDesk remembers resolution matching, fixed resolution, and DPI by display UUID. A virtual display can keep these settings when macOS assigns it a new display number, provided its UUID stays the same and is unique among online displays. If multiple online displays share a UUID, CrossDesk uses their display numbers to distinguish them. Update both the remote Mac and the controller to use this feature.
+
 On desktop, open **Video settings** to find **Match window** just below the **Resolution** selector. The selector shows the actual remote resolution and lists only supported fixed sizes.
 
 On Android, iOS, and HarmonyOS, open **Video settings** from the floating menu to find **Match this screen** just below the **Remote display resolution** selector. With matching enabled, CrossDesk waits for the video area to settle after rotation or a split-screen resize before adjusting the remote resolution. When controlling a Mac in landscape, CrossDesk scales shorter virtual desktops to 720 points high where supported, preserving the aspect ratio and leaving room for app windows, the menu bar, and the Dock. Pinch zoom affects only the local view. Matching pauses in view-only mode, in picture-in-picture, in the background, and while another controller is connected.

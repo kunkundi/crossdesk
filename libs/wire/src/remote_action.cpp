@@ -25,7 +25,8 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
     json modes = json::array();
     for (const auto& mode : display.modes)
       modes.push_back({{"width", mode.width}, {"height", mode.height}});
-    auto value = DisplayResolutionPreferenceJson(display.CurrentPreference());
+    auto value = DisplayResolutionPreferenceJson({display.display_key, display.current, display.pixel_size});
+    if (!display.preference_key.empty()) value["preference_key"] = display.preference_key;
     value["display_id"] = display.display_id;
     if (display.independent_resize) value["independent_resize"] = true;
     if (display.supports_virtual_follow) value["supports_virtual_follow"] = true;
@@ -118,6 +119,12 @@ bool ReadDisplayResolutions(const json& values,
     if (!ReadDisplayKey(value, display.display_id, display.display_key) ||
         !ReadResolution(value, display.current) ||
         !ReadDisplayPixelSize(value, display.pixel_size)) return false;
+    if (const auto key = value.find("preference_key"); key != value.end()) {
+      if (!key->is_string()) return false;
+      display.preference_key = key->get<std::string>();
+      if (display.preference_key.size() > 1024 ||
+          !MatchesDisplayPreference(display.display_key, display.preference_key)) return false;
+    }
     display.independent_resize = value.value("independent_resize", json{}) == true;
     display.supports_virtual_follow = value.value("supports_virtual_follow", json{}) == true;
     display.virtual_follow = value.value("virtual_follow", json{}) == true;

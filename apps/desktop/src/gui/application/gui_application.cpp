@@ -8021,7 +8021,7 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
     }
     if (!display->follow_enabled.has_value())
       display->follow_enabled = remote_display_settings_.FollowsController(
-          props.device_preference_key_, info->display_key);
+          props.device_preference_key_, info->PreferenceKey());
     if (!info->modes.empty() && *display->follow_enabled && state.desktop_available &&
         !props.view_only_ && active && (!other_controllers || !viewport_capable)) {
       if (!display->pending && now >= poll.next) {

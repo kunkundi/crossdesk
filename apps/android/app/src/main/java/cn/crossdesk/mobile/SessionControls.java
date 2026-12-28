@@ -708,7 +708,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
             followScreen.setSwitchPadding(ui.dp(8));
             followScreen.setOnCheckedChangeListener((button, checked) -> {
                 RemoteDisplayResolutions.Display display = resolutions.display(resolutionDisplay);
-                if (display == null || checked == resolutions.following.contains(display.key)) return;
+                if (display == null || checked == resolutions.follows(display)) return;
                 actions.followScreen(checked);
                 // A fixed mode on a virtual display needs host confirmation.
                 renderResolutions();
@@ -861,7 +861,7 @@ final class SessionControls extends FrameLayout implements RemoteVideoView.Deskt
         boolean enabled = canAdjust && supported;
         followScreen.setVisibility(supported ? VISIBLE : GONE);
         followScreen.setEnabled(enabled);
-        followScreen.setChecked(display != null && resolutions.following.contains(display.key));
+        followScreen.setChecked(display != null && resolutions.follows(display));
         resolutionButton.setText(display==null?L10n.tr("设备不支持"):display.current.label()+" ▾");
         resolutionButton.setEnabled(enabled);resolutionButton.setAlpha(enabled?1f:.45f);
         String feedback = resolutions.pending && (resolutions.requested.scalePercent == 0 ||

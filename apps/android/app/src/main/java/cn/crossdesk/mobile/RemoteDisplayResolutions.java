@@ -20,23 +20,27 @@ final class RemoteDisplayResolutions {
     }
     static final class Display {
         final int id;
-        final String key;
+        final String key, preferenceKey;
         final Mode current, pixelSize;
         final JSONObject snapshot;
         final boolean virtualFollow;
         final List<Mode> modes=new ArrayList<>();
         final List<Integer> scaleOptions = new ArrayList<>();
         final int scalePercent;
-        final String scaleKey;
+        final String scaleKey, scalePrefix;
         Display(JSONObject value)throws Exception{
             id=(int)integer(value,"display_id",0,31);
             Object identity=value.get("display_key");
             if(!(identity instanceof String))throw new IllegalArgumentException();
             key=(String)identity;
             if(key.isEmpty()||key.getBytes(StandardCharsets.UTF_8).length>1024||key.indexOf('\0')>=0)throw new IllegalArgumentException();
+            String stable = value.optString("preference_key", "");
+            preferenceKey = stable.getBytes(StandardCharsets.UTF_8).length <= 1024
+                    && RemoteResolutionStore.matches(key, stable) ? stable : key;
             snapshot=value;
             virtualFollow=value.optBoolean("virtual_follow");
-            scaleKey = (virtualFollow ? ".dpi.virtual." : ".dpi.physical.") + key;
+            scalePrefix = virtualFollow ? ".dpi.virtual." : ".dpi.physical.";
+            scaleKey = scalePrefix + key;
             scalePercent = value.optInt("scale_percent", (int)Math.round(value.optDouble("desktop_scale", 1) * 100));
             JSONArray levels = value.optJSONArray("scale_percentages");
             if (levels != null && levels.length() >= 2 && levels.length() <= 32) {
@@ -151,15 +155,19 @@ final class RemoteDisplayResolutions {
         return false;
     }
     void invalidateViewport() { lastKey=""; canRetryResize=false; }
+    boolean follows(Display display) {
+        return following.stream().anyMatch(key -> RemoteResolutionStore.matches(key, display.preferenceKey));
+    }
     void select(Display display,boolean follow) {
-        if(follow)following.add(display.key);else following.remove(display.key);
+        following.removeIf(key -> RemoteResolutionStore.matches(key, display.preferenceKey));
+        if(follow)following.add(display.preferenceKey);
         invalidateViewport();fallback=false;failed=false;
         // Retire a timed-out request without recycling its ID.
         requested=null;
     }
     Request match(Display display,int width,int height,boolean mac,boolean privacy) {
         Mode size=new Mode(width&~1,height&~1);
-        if(pending||!following.contains(display.key)||size.width<320||size.height<320||display.modes.isEmpty())return null;
+        if(pending||!follows(display)||size.width<320||size.height<320||display.modes.isEmpty())return null;
         boolean same=display.key.equals(lastKey)&&size.same(lastSize);
         boolean retry = same && retryingResize();
         if (same && !retry && !fallback) return null;

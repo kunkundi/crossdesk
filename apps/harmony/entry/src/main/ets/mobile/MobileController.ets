@@ -1,7 +1,7 @@
 import { RemoteShortcuts } from './RemoteShortcuts';
 import { tr } from './Localization';
 import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest,
-  ResolutionPreference, resolutionLabel, scaleKey, scaleOptions, scalePercent } from './RemoteDisplayResolutions';
+  ResolutionPreference, displayPreference, resolutionLabel, scaleKey, scaleOptions, scalePercent } from './RemoteDisplayResolutions';
 import { RemotePrivacyScreen, PrivacyStatus } from './RemotePrivacyScreen';
 import bridge from 'libcrossdesk.so';
 import { common, abilityAccessCtrl, bundleManager } from '@kit.AbilityKit';
@@ -285,8 +285,8 @@ export class MobileController {
     this.context = context; this.store = new MobileStore(context);
     this.clipboardSync = new MobileClipboardSync(context, (text: string) => this.clipboard(text),
       (message: string) => { this.state.clipboardStatus = message; });
-    this.resolutionStore = new RemoteResolutionStore((key: string) => this.store.text(key, '[]'),
-      (key: string, value: string) => this.store.put(key, value));
+    this.resolutionStore = new RemoteResolutionStore((key: string) => this.store.text(key),
+      (key: string, value: string) => this.store.put(key, value), () => this.store.keys());
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.signalingProxy = this.store.text('signalingProxy');
     this.state.proxyRemoteSession = this.store.flag('proxyRemoteSession');
@@ -906,7 +906,7 @@ export class MobileController {
     }
     this.clearResizeNotice();
     this.resolutions.select(display, follow);
-    this.resolutionStore.remember(this.resolutionScope, this.connectingId, display, follow);
+    this.resolutionStore.remember(this.resolutionScope, this.connectingId, displayPreference(display), follow);
     this.syncResolutions();
   }
   updateDisplayScale(percent: number, output: string): void {
@@ -1000,7 +1000,7 @@ export class MobileController {
     this.syncResizeNotice(display);
     this.state.resolutionModes = display?.modes ?? [];
     this.state.resolutionKey = display?.display_key ?? '';
-    this.state.resolutionFollowing = this.resolutions.following.has(this.state.resolutionKey);
+    this.state.resolutionFollowing = display !== undefined && this.resolutions.follows(display);
     this.scheduleDisplayFollow();
     this.state.resolutionCurrent = display ? resolutionLabel(display) : tr("设备不支持");
     const enabled = !this.state.viewOnly && this.state.ready && this.privacyScreen.isUserDesktop && !this.resolutions.pending;

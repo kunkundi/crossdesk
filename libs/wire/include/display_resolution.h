@@ -8,9 +8,11 @@
 #define _DISPLAY_RESOLUTION_H_
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,35 @@ inline bool ValidDesktopScale(double scale) {
   return scale >= 1.0 && scale <= 5.0;
 }
 
+// A choice made for one of several screens sharing a UUID must not become
+// a legacy "<id>|<uuid>" preference when only its sibling is left online.
+inline constexpr std::string_view kMacDisplayInstancePrefix = "CrossDeskMac/Instance/";
+
+// Match saved identities only. Live requests must still match display_key exactly.
+inline bool MatchesDisplayPreference(std::string_view saved, std::string_view current) {
+  if (saved == current) return true;
+  if (current.substr(0, kMacDisplayInstancePrefix.size()) == kMacDisplayInstancePrefix)
+    return current.substr(kMacDisplayInstancePrefix.size()) == saved;
+  // Older Mac hosts used "<CGDirectDisplayID>|<CFUUID>". Windows and
+  // Linux keys also contain pipes, so only accept the complete Mac format.
+  const auto sep = saved.find('|');
+  if (current.size() != 36 || sep == 0 || sep > 10 || saved.front() == '0' ||
+      saved.substr(sep + 1) != current) return false;
+  uint32_t id = 0;
+  const auto end = saved.data() + sep;
+  const auto parsed = std::from_chars(saved.data(), end, id);
+  if (parsed.ec != std::errc{} || parsed.ptr != end || !id) return false;
+  for (size_t i = 0; i < current.size(); ++i) {
+    const char c = current[i];
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (c != '-') return false;
+    } else if (!(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F') && !(c >= 'a' && c <= 'f')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Persist the native identity, never the display's position in a session.
 struct DisplayResolutionPreference {
   std::string display_key;
@@ -97,6 +128,13 @@ struct DisplayResolutionInfo {
   // Independent virtual desktop. Changing its size never isolates a panel.
   bool independent_resize = false;
 
+  // A host can supply a stable identity for saved settings. Commands and
+  // acknowledgements always use the full, current display_key.
+  std::string preference_key;
+  const std::string &PreferenceKey() const {
+    return preference_key.empty() ? display_key : preference_key;
+  }
+
   bool UsesLogicalViewport() const {
     return viewport_follow != ViewportFollow::none && viewport_follow != ViewportFollow::pixel_modes;
   }
@@ -106,7 +144,7 @@ struct DisplayResolutionInfo {
   }
 
   DisplayResolutionPreference CurrentPreference() const {
-    return {display_key, current, pixel_size};
+    return {PreferenceKey(), current, pixel_size};
   }
   bool operator==(const DisplayResolutionInfo &other) const {
     return display_id == other.display_id && display_key == other.display_key &&
@@ -114,7 +152,8 @@ struct DisplayResolutionInfo {
            desktop_scale == other.desktop_scale &&
            supports_virtual_follow == other.supports_virtual_follow &&
            virtual_follow == other.virtual_follow && viewport_follow == other.viewport_follow &&
-           viewport_limit == other.viewport_limit && scale_percentages == other.scale_percentages &&
+           preference_key == other.preference_key && viewport_limit == other.viewport_limit &&
+           scale_percentages == other.scale_percentages &&
            scale_percent == other.scale_percent && independent_resize == other.independent_resize;
   }
 };

@@ -4,6 +4,7 @@ export interface ResolutionMode { width: number; height: number; }
 export interface ResolutionPreference extends ResolutionMode { display_key: string; pixel_size?: ResolutionMode; follow?: boolean; }
 export interface ResolutionDisplay extends ResolutionPreference {
   display_id: number; display_key: string; width: number; height: number; modes: ResolutionMode[];
+  preference_key?: string;
   virtual_follow?: boolean; supports_virtual_follow?: boolean; viewport_follow?: string;
   desktop_scale?: number; scale_percent?: number; scale_percentages?: number[];
 }
@@ -17,8 +18,22 @@ export interface ResolutionRequest {
   display_id: number; display_key: string; width?: number; height?: number; request_id: number; accepted: boolean;
   virtual_follow?: boolean; viewport_scale?: number; scale_percent?: number;
 }
+function matchesKey(saved: string, current: string): boolean {
+  if (saved === current) return true;
+  if (current.startsWith('CrossDeskMac/Instance/')) return current === 'CrossDeskMac/Instance/' + saved;
+  return current.length === 36 && saved.endsWith(current) &&
+    /^[1-9][0-9]{0,9}\|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/.test(saved) &&
+    Number(saved.slice(0, saved.indexOf('|'))) <= 0xffffffff;
+}
+function preferenceKey(display: ResolutionDisplay): string {
+  const stable = display.preference_key;
+  return typeof stable === 'string' && matchesKey(display.display_key, stable) ? stable : display.display_key;
+}
+function scalePrefix(display: ResolutionDisplay): string {
+  return display.virtual_follow ? 'virtual:' : 'physical:';
+}
 export function scaleKey(display: ResolutionDisplay): string {
-  return (display.virtual_follow ? 'virtual:' : 'physical:') + display.display_key;
+  return scalePrefix(display) + display.display_key;
 }
 export function scalePercent(display: ResolutionDisplay): number {
   return display.scale_percent ?? Math.round((display.desktop_scale ?? 1) * 100);
@@ -55,6 +70,11 @@ function resolutionPreference(value: ResolutionPreference): ResolutionPreference
   if (value.pixel_size) result.pixel_size = { width: value.pixel_size.width, height: value.pixel_size.height };
   return result;
 }
+export function displayPreference(display: ResolutionDisplay): ResolutionPreference {
+  const result = resolutionPreference(display);
+  result.display_key = preferenceKey(display);
+  return result;
+}
 export function readResolutionPreferences(text: string): ResolutionPreference[] {
   if (text.length > 65536) return [];
   try {
@@ -75,8 +95,9 @@ export function readResolutionPreferences(text: string): ResolutionPreference[] 
 export class RemoteResolutionStore {
   private read: (key: string) => string;
   private write: (key: string, value: string) => void;
-  constructor(read: (key: string) => string, write: (key: string, value: string) => void) {
-    this.read = read; this.write = write;
+  private keys: () => string[];
+  constructor(read: (key: string) => string, write: (key: string, value: string) => void, keys: () => string[]) {
+    this.read = read; this.write = write; this.keys = keys;
   }
   load(scope: string, id: string): ResolutionPreference[] {
     if (!id) return [];
@@ -85,18 +106,37 @@ export class RemoteResolutionStore {
   }
   scale(scope: string, id: string, display: ResolutionDisplay): number {
     if (!id) return 0;
-    try { return Number(this.read(`dpi:${JSON.stringify([scope, id, scaleKey(display)])}`)) || 0; }
+    try {
+      const key = preferenceKey(display);
+      const prefix = scalePrefix(display);
+      const value = this.read(`dpi:${JSON.stringify([scope, id, prefix + key])}`);
+      if (value || key === display.display_key) return Number(value) || 0;
+      const instance = this.read(`dpi:${JSON.stringify([scope, id, scaleKey(display)])}`);
+      if (instance) return Number(instance) || 0;
+      let legacy: number | undefined = undefined;
+      for (const name of this.keys()) {
+        if (!name.startsWith('dpi:')) continue;
+        let parts: string[];
+        try { parts = JSON.parse(name.slice(4)) as string[]; } catch { continue; }
+        if (!Array.isArray(parts) || parts[0] !== scope || parts[1] !== id || typeof parts[2] !== 'string' ||
+            !parts[2].startsWith(prefix) || !matchesKey(parts[2].slice(prefix.length), key)) continue;
+        const percent = Number(this.read(name)) || 0;
+        if (legacy !== undefined && legacy !== percent) return 0;
+        legacy = percent;
+      }
+      return legacy ?? 0;
+    }
     catch { return 0; }
   }
   rememberScale(scope: string, id: string, display: ResolutionDisplay): void {
     if (!id || !scaleOptions(display).length) return;
-    try { this.write(`dpi:${JSON.stringify([scope, id, scaleKey(display)])}`, String(scalePercent(display))); }
+    try { this.write(`dpi:${JSON.stringify([scope, id, scalePrefix(display) + preferenceKey(display)])}`, String(scalePercent(display))); }
     catch { console.warn('Could not save remote display scale'); }
   }
   remember(scope: string, id: string, preference: ResolutionPreference, follow: boolean = false): void {
     if (!id || !validResolutionPreference(preference)) return;
     try {
-      const values = this.load(scope, id).filter((value: ResolutionPreference) => value.display_key !== preference.display_key);
+      const values = this.load(scope, id).filter((value: ResolutionPreference) => !matchesKey(value.display_key, preference.display_key));
       if (values.length >= 32) values.shift();
       const entry = resolutionPreference(preference);
       if (follow) entry.follow = true;
@@ -139,9 +179,14 @@ export class RemoteDisplayResolutions {
     this.failed = true;
     return undefined;
   }
+  follows(display: ResolutionDisplay): boolean {
+    const key = preferenceKey(display);
+    return Array.from(this.following).some((saved: string) => matchesKey(saved, key));
+  }
   select(display: ResolutionDisplay, follow: boolean): void {
-    if (follow) this.following.add(display.display_key);
-    else this.following.delete(display.display_key);
+    const key = preferenceKey(display);
+    this.following.forEach((saved: string) => { if (matchesKey(saved, key)) this.following.delete(saved); });
+    if (follow) this.following.add(key);
     this.requested = undefined;
     this.invalidateViewport();
     this.fallback = false;
@@ -184,7 +229,7 @@ export class RemoteDisplayResolutions {
     resolve: (query: string) => string): ResolutionRequest | undefined {
     const display = this.display(id);
     if (this.pending || !display || size.width < 320 || size.height < 320 ||
-        !this.following.has(display.display_key) || !display.modes.length) return undefined;
+        !this.follows(display) || !display.modes.length) return undefined;
     const same = this.lastKey === display.display_key && !!this.lastSize && sameMode(this.lastSize, size);
     const retry = same && this.retryingResize();
     if (same && !retry && !this.fallback) return undefined;
@@ -275,7 +320,7 @@ export class RemoteDisplayResolutions {
       if (confirmed.virtual_follow) this.checkedScaleKey = '';
       if (this.automatic) return undefined;
       this.select(confirmed, false);
-      return resolutionPreference(confirmed);
+      return displayPreference(confirmed);
     }
     return undefined;
   }

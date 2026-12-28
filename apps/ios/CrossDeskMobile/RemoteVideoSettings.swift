@@ -129,6 +129,13 @@ struct RemoteDisplayResolutionPreference: Codable, Equatable {
 }
 
 enum RemoteDisplayResolutionStore {
+    static func matches(_ saved: String, _ current: String) -> Bool {
+        if saved == current { return true }
+        if current.hasPrefix("CrossDeskMac/Instance/") { return current == "CrossDeskMac/Instance/" + saved }
+        guard current.utf8.count == 36, saved.hasSuffix("|" + current), UUID(uuidString: current) != nil,
+              let id = UInt32(saved.dropLast(37)), id != 0 else { return false }
+        return saved == "\(id)|\(current)"
+    }
     static func key(host: String, port: Int, remoteID: String) -> String {
         let scope = [host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), String(port), remoteID]
         guard !remoteID.isEmpty, let data = try? JSONEncoder().encode(scope) else { return "" }
@@ -144,23 +151,39 @@ enum RemoteDisplayResolutionStore {
     static func remember(_ preference: RemoteDisplayResolutionPreference, key: String,
                          defaults: UserDefaults = .standard) {
         guard !key.isEmpty, preference.valid else { return }
-        var values = load(key: key, defaults: defaults).filter { $0.display_key != preference.display_key }
+        var values = load(key: key, defaults: defaults).filter { !matches($0.display_key, preference.display_key) }
         if values.count >= 32 { values.removeFirst() }
         values.append(preference)
         if let data = try? JSONEncoder().encode(values) { defaults.set(data, forKey: key) }
         // A fixed macOS mode also selects the backing density.
         if preference.follow != true && preference.pixel_size != nil {
-            defaults.removeObject(forKey: key + ".dpi.physical." + preference.display_key)
+            // Suppress legacy DPI entries as well as the current value.
+            defaults.set(0, forKey: key + ".dpi.physical." + preference.display_key)
         }
     }
     static func scale(for display: RemoteDisplayResolutionInfo, key: String,
                       defaults: UserDefaults = .standard) -> Int {
-        key.isEmpty ? 0 : defaults.integer(forKey: key + display.scaleKey)
+        guard !key.isEmpty else { return 0 }
+        let prefix = key + display.scalePrefix
+        let stable = display.preferenceKey
+        let name = prefix + stable
+        if stable == display.display_key || defaults.object(forKey: name) != nil {
+            return defaults.integer(forKey: name)
+        }
+        let instance = prefix + display.display_key
+        if defaults.object(forKey: instance) != nil { return defaults.integer(forKey: instance) }
+        var legacy: Int?
+        for (name, value) in defaults.dictionaryRepresentation() where name.hasPrefix(prefix) {
+            guard matches(String(name.dropFirst(prefix.count)), stable), let percent = value as? Int else { continue }
+            if let legacy, legacy != percent { return 0 }
+            legacy = percent
+        }
+        return legacy ?? 0
     }
     static func rememberScale(_ display: RemoteDisplayResolutionInfo, key: String,
                               defaults: UserDefaults = .standard) {
         guard !key.isEmpty, display.scaleOptions.contains(display.scalePercent) else { return }
-        defaults.set(display.scalePercent, forKey: key + display.scaleKey)
+        defaults.set(display.scalePercent, forKey: key + display.scalePrefix + display.preferenceKey)
     }
     static func message(key: String, defaults: UserDefaults = .standard) -> Data {
         (try? JSONEncoder().encode(load(key: key, defaults: defaults).filter { $0.follow != true })) ?? Data("[]".utf8)
@@ -170,6 +193,12 @@ enum RemoteDisplayResolutionStore {
 struct RemoteDisplayResolutionInfo: Codable {
     let display_id: Int
     let display_key: String
+    var preference_key: String?
+    var preferenceKey: String {
+        guard !display_key.isEmpty, let preference_key,
+              RemoteDisplayResolutionStore.matches(display_key, preference_key) else { return display_key }
+        return preference_key
+    }
     let width: Int
     let height: Int
     let modes: [RemoteDisplayResolution]
@@ -182,7 +211,8 @@ struct RemoteDisplayResolutionInfo: Codable {
     var desktop_scale: Double?
     var scale_percentages: [Int]?
     var scale_percent: Int?
-    var scaleKey: String { (virtual_follow == true ? ".dpi.virtual." : ".dpi.physical.") + display_key }
+    var scalePrefix: String { virtual_follow == true ? ".dpi.virtual." : ".dpi.physical." }
+    var scaleKey: String { scalePrefix + display_key }
     var scalePercent: Int {
         if let scale_percent { return scale_percent }
         let scale = desktop_scale ?? 1
@@ -195,7 +225,7 @@ struct RemoteDisplayResolutionInfo: Codable {
         return levels
     }
     var preference: RemoteDisplayResolutionPreference {
-        RemoteDisplayResolutionPreference(pixel_size: pixel_size, display_key: display_key,
+        RemoteDisplayResolutionPreference(pixel_size: pixel_size, display_key: preferenceKey,
                                           width: width, height: height)
     }
     var current: RemoteDisplayResolution { RemoteDisplayResolution(width: width, height: height) }
@@ -300,9 +330,13 @@ struct RemoteDisplayResolutionState {
         lastKey = ""
         canRetryResize = false
     }
+    func follows(_ display: RemoteDisplayResolutionInfo) -> Bool {
+        let key = display.preferenceKey
+        return following.contains { RemoteDisplayResolutionStore.matches($0, key) }
+    }
     mutating func select(_ display: RemoteDisplayResolutionInfo, follow: Bool) -> RemoteDisplayResolutionPreference {
-        if follow { following.insert(display.display_key) }
-        else { following.remove(display.display_key) }
+        following = following.filter { !RemoteDisplayResolutionStore.matches($0, display.preferenceKey) }
+        if follow { following.insert(display.preferenceKey) }
         requested = nil
         invalidateViewport()
         fallback = false
@@ -350,7 +384,7 @@ struct RemoteDisplayResolutionState {
     mutating func match(displayID: Int, size: RemoteDisplayResolution, mac: Bool, privacy: Bool,
                         resolve: (String) -> String) -> RemoteDisplayResolutionRequest? {
         guard !pending, size.width >= 320, size.height >= 320, let display = display(displayID),
-              !display.modes.isEmpty, following.contains(display.display_key) else { return nil }
+              !display.modes.isEmpty, follows(display) else { return nil }
         let same = lastKey == display.display_key && lastSize == size
         let retry = same && retryingResize
         if same && !retry && !fallback { return nil }

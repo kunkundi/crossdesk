@@ -1959,7 +1959,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         mainHandler.removeCallbacks(matchDisplay);
         RemoteDisplayResolutions.Display display = displayResolutions.display(selectedDisplay);
         if (!displayResolutions.pending && display != null &&
-                (displayResolutions.following.contains(display.key) || displayResolutions.needsScaleCheck(display)))
+                (displayResolutions.follows(display) || displayResolutions.needsScaleCheck(display)))
             mainHandler.postDelayed(matchDisplay, displayResolutions.retryingResize() ? 1000 : 350);
     }
     private void updateDisplayResolution(boolean follow, RemoteDisplayResolutions.Mode mode) {

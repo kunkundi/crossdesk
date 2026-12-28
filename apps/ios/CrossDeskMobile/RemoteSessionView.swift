@@ -2756,7 +2756,7 @@ private struct FloatingVideoSettings: View {
                 .disabled(!canChooseResolution)
                 if let display, !display.modes.isEmpty {
                     Toggle(isOn: Binding(
-                        get: { session.displayResolutions.following.contains(display.display_key) },
+                        get: { session.displayResolutions.follows(display) },
                         set: { session.updateDisplayResolution(for: display, follow: $0) }
                     )) {
                         Text(NSLocalizedString("跟随本机屏幕", comment: "")).font(.subheadline)

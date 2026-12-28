@@ -50,6 +50,7 @@ export class MobileStore {
   flag(key: string, fallback: boolean = false): boolean { const value = this.data.getSync(key, fallback); return typeof value === 'boolean' ? value : fallback; }
   remove(key: string): void { this.data.deleteSync(key); this.data.flushSync(); }
   has(key: string): boolean { return this.data.hasSync(key); }
+  keys(): string[] { return Object.keys(this.data.getAllSync()); }
   setRotation(autoRotate: boolean, lockedLandscape: boolean): void {
     this.data.putSync('lockedLandscape', lockedLandscape);
     this.put('autoRotate', autoRotate);

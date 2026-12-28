@@ -66,6 +66,7 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
       // Retain the physical menu and preference key while reporting the
       // temporary output's real point size and Retina backing dimensions.
       display.display_key = source->display_key;
+      display.preference_key = source->preference_key;
       display.modes = source->modes;
       display.viewport_follow = source->viewport_follow;
       display.virtual_follow = true;
@@ -678,12 +679,20 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     std::vector<DisplayResolutionPreference> deferred_vdd;
 #endif
     bool applied = false;
-    for (const auto &preference : startup.state.preferences) {
+    const auto &preferences = startup.state.preferences;
+    for (auto it = preferences.begin(); it != preferences.end(); ++it) {
+      const auto &preference = *it;
       RestoreHostDisplayResolutions();
       if (!active()) break;
       const auto available = QueryHostDisplayResolutions();
       const auto display = std::find_if(available.begin(), available.end(),
-          [&](const auto &info) { return info.display_key == preference.display_key; });
+          [&](const auto &info) { return MatchesDisplayPreference(preference.display_key, info.PreferenceKey()); });
+      // A controller may have saved several old IDs for this UUID. Apply
+      // only the last selection, as stores append each new manual choice.
+      if (display != available.end() && !display->preference_key.empty() &&
+          std::any_of(it + 1, preferences.end(), [&](const auto &later) {
+            return MatchesDisplayPreference(later.display_key, display->PreferenceKey());
+          })) continue;
 #ifdef _WIN32
       if (display == available.end() && IsManagedVddKey(preference.display_key)) {
         deferred_vdd.push_back(preference);
@@ -856,6 +865,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       return;
     }
 #endif
+    const auto *actual = FindResolutionDisplay(reply.display_resolutions, change);
     if (change.accepted && !change.scale_percent) {
 #ifdef _WIN32
       if (command.virtual_started) virtual_follow_.following = change.virtual_follow;
@@ -864,7 +874,8 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       std::lock_guard lock(display_resolution_commands_mutex_);
       for (auto &[_, startup] : initial_display_resolutions_) {
         const auto matches = [&](const auto &preference) {
-          return preference.display_key == change.display_key;
+          return preference.display_key == change.display_key ||
+                 (actual && MatchesDisplayPreference(preference.display_key, actual->PreferenceKey()));
         };
         std::erase_if(startup.state.preferences, matches);
 #ifdef _WIN32
@@ -872,7 +883,6 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
 #endif
       }
     }
-    const auto *actual = FindResolutionDisplay(reply.display_resolutions, change);
     const auto message = reply.to_json();
     const int result = SendControllerData(command.remote_id, message.data(), message.size(),
                                           control_data_label_.c_str());
