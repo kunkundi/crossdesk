@@ -456,6 +456,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   friend class DeviceRegistration;
   std::atomic<std::shared_ptr<DeviceRegistration>> registration_;
   int StartDeviceRegistration(const std::string& diagnostics, const std::string& announcements);
+  // A frontend in another Windows session can query presence as a controller.
+  // It must never take the service's device registration or enable host commands.
+  std::shared_ptr<PeerEventHandler> detached_presence_;
+  std::chrono::steady_clock::time_point detached_presence_retry_{};
+  void UpdateDetachedPresence(bool other_session_online);
+  void CloseDetachedPresence();
   IdSessionRouter id_router_{*this};
   std::map<std::string, EndpointRoute> endpoint_routes_;
   bool endpoint_transport_configured_ = false;

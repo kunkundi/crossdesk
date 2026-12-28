@@ -6215,9 +6215,9 @@ void GuiApplication::SyncMainWindow() {
       signature_builder << connection.controller_id << '\0' << connection.connected_at << '\n';
       continue;
     }
+    const auto online = device_presence_cache_.GetOnline(connection.remote_id);
     signature_builder << group_labels[connection.remote_id] << '\0'
-                      << device_presence_cache_.IsOnline(connection.remote_id)
-                      << '\0';
+                      << online.has_value() << online.value_or(false) << '\0';
     for (const bool flag : card_state(connection.remote_id)) signature_builder << flag;
     signature_builder << '\n';
   }
@@ -6259,8 +6259,9 @@ void GuiApplication::SyncMainWindow() {
     if (item.lan)
       item.endpoint = UiText(lan::FormatEndpoint(connection.lan.address,
                                                  connection.lan.port));
-    item.online =
-        !item.lan && device_presence_cache_.IsOnline(connection.remote_id);
+    const auto online = item.lan ? std::nullopt : device_presence_cache_.GetOnline(connection.remote_id);
+    item.online = online.value_or(false);
+    item.presence_known = online.has_value();
     const auto [connected, files_only, view_only] = card_state(connection.remote_id);
     item.connected = connected;
     item.files_only = files_only;
@@ -10458,6 +10459,7 @@ void GuiApplication::StopIdConnections() {
   if (!managed_host_frontend_) CloseConnectionPeer();
   else announcements_.Reset();
 #ifdef _WIN32
+  CloseDetachedPresence();
   local_reconnect_deadline_ = 0;
   local_reconnect_on_attach_ = false;
 #endif
@@ -12721,7 +12723,9 @@ void GuiApplication::GalleryAction(const std::string& action,
       device.id = UiText(id);
       if (direct) device.endpoint = UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port));
       device.name = UiText(settings_.RecentConnectionDisplayName(recent));
-      device.online = !direct && device_presence_cache_.IsOnline(id);
+      const auto online = direct ? std::nullopt : device_presence_cache_.GetOnline(id);
+      device.online = online.value_or(false);
+      device.presence_known = online.has_value();
       device.added = wall.Contains(id);
       device.selected = device.added;
       if (!device.added) ++available;
@@ -13245,12 +13249,14 @@ void GuiApplication::SyncGallery() {
     for (size_t i = 0; i < ui_->gallery_recent_model->row_count(); ++i) {
       auto device = *ui_->gallery_recent_model->row_data(i);
       const auto props = device.endpoint.empty() ? nullptr : FindRemoteSession(std::string(device.id));
-      const bool online = device.endpoint.empty()
-          ? device_presence_cache_.IsOnline(std::string(device.id))
-          : props && props->connection_status_ == MiniRtcConnectionConnected && !props->closing_;
+      const auto presence = device.endpoint.empty()
+          ? device_presence_cache_.GetOnline(std::string(device.id)) : std::nullopt;
+      const bool online = presence.value_or(false) ||
+          (props && props->connection_status_ == MiniRtcConnectionConnected && !props->closing_);
       const bool added = ui_->gallery.Contains(std::string(device.id));
-      if (device.online != online || device.added != added) {
+      if (device.online != online || device.presence_known != presence.has_value() || device.added != added) {
         device.online = online;
+        device.presence_known = presence.has_value();
         if (device.added != added) device.selected = added;
         device.added = added;
         ui_->gallery_recent_model->set_row_data(i, device);

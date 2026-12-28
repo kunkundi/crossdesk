@@ -35,6 +35,7 @@ export struct RecentConnection {
     host-name: string,
     group-names: string,
     online: bool,
+    presence-known: bool,
     lan: bool,
     endpoint: string,
     connected: bool,
@@ -2310,7 +2311,9 @@ export component MainWindow inherits Window {
                                     }
                                     presence-label := Text {
                                         x: 17px; width: parent.width - 22px; height: parent.height; overflow: elide;
-                                        text: connection.files-only ? GalleryStrings.texts[370] : connection.lan ? "LAN" : connection-card.available ? UiStrings.online : UiStrings.offline;
+                                        text: connection.files-only ? GalleryStrings.texts[370] : connection.lan ? "LAN"
+                                            : connection-card.available ? UiStrings.online
+                                            : connection.presence-known ? UiStrings.offline : GalleryStrings.texts[100];
                                         color: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
                                         font-size: 10px; font-weight: 500; vertical-alignment: center;
                                     }
@@ -2737,7 +2740,8 @@ export component MainWindow inherits Window {
         private property <string> endpoint: root.gallery-mode ? gallery.hovered-device.endpoint : self.recent.endpoint;
         private property <string> group-names: root.gallery-mode ? gallery.hovered-device.group-names : self.recent.group-names;
         private property <bool> online: root.gallery-mode ? gallery.hovered-device.online : !self.incoming && (self.recent.online || self.recent.lan || self.recent.connected);
-        private property <bool> presence-known: !root.gallery-mode || gallery.hovered-device.presence-known;
+        private property <bool> presence-known: (root.gallery-mode && gallery.hovered-device.presence-known)
+            || (!root.gallery-mode && self.recent.presence-known);
         private property <bool> has-host-name: self.host-name != "" && self.host-name != self.device-name;
         private property <color> status-color: self.online ? WorkbenchStyle.success : WorkbenchStyle.muted;
         private property <length> label-width: max(tooltip-id.label-text-width, tooltip-detail-label.preferred-width);

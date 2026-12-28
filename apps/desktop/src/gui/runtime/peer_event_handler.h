@@ -99,6 +99,8 @@ private:
 #ifdef _WIN32
   friend class GuiRuntime;
   friend class DeviceRegistration;
+  std::string presence_id_;
+  std::atomic<bool> presence_connected_{false};
   // Immutable for the lifetime of this admission's SDK callback context.
   std::string endpoint_id_, endpoint_device_;
   uint64_t endpoint_epoch_ = 0;

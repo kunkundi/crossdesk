@@ -736,6 +736,7 @@ void GuiApplication::TickLocalHost() {
       }
 
       if (op == "attached" || op == "detached") {
+        CloseDetachedPresence();
         if (host_ip_policy_.Detach())
           error(localization::ip_only_host_unconfirmed[localization_language_index_]);
         host_ip_policy_deadline_ = 0;
@@ -1028,6 +1029,7 @@ void GuiApplication::TickLocalHost() {
   if (managed_host_frontend_) {
     const auto now = GetTickCount64();
     if (!local_host_->Connected()) PollHostPresence(now);
+    UpdateDetachedPresence(service_host_in_other_session_ && service_host_online_.value_or(false));
     if (host_ip_policy_deadline_ && now >= host_ip_policy_deadline_) {
       host_ip_policy_deadline_ = 0;
       host_ip_policy_.Detach();

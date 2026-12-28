@@ -216,6 +216,9 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
   }
   std::string type = j["type"].get<std::string>();
 #ifdef _WIN32
+  if (!handler->presence_id_.empty() &&
+      ((type != "presence" && type != "presence_update") || j.contains("probe_id") ||
+       j.contains("power_v") || !handler->presence_connected_)) return;
   if (runtime->unattended_host_ && runtime->local_host_ &&
       (type == "presence" || type == "presence_update" ||
        type == "announcements" || type == "announcements_changed" ||
@@ -300,49 +303,27 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {
     runtime->announcements_.Receive(j);
-  } else if (type == "presence") {
-    if (j.contains("devices") && j["devices"].is_array()) {
-      for (auto& dev : j["devices"]) {
-        if (!dev.is_object()) {
-          continue;
-        }
-        if (!dev.contains("id") || !dev["id"].is_string()) {
-          continue;
-        }
-        if (!dev.contains("online") || !dev["online"].is_boolean()) {
-          continue;
-        }
-        std::string id = dev["id"].get<std::string>();
-        bool online = dev["online"].get<bool>();
-        runtime->device_presence_cache_.SetOnline(id, online);
-        {
-          std::lock_guard<std::mutex> lock(
-              runtime->pending_presence_probe_mutex_);
-          if (runtime->pending_presence_probe_ &&
-              runtime->pending_presence_remote_id_ == id) {
-            runtime->pending_presence_result_ready_ = true;
-            runtime->pending_presence_online_ = online;
-          }
-        }
+  } else if (type == "presence" || type == "presence_update") {
+    const auto receive = [&](const nlohmann::json& device) {
+      const auto id = device.find("id");
+      const auto online = device.find("online");
+      if (id == device.end() || !id->is_string() || id->get_ref<const std::string&>().empty() ||
+          online == device.end() || !online->is_boolean()) return;
+      const auto& remote = id->get_ref<const std::string&>();
+      runtime->device_presence_cache_.SetOnline(remote, online->get<bool>());
+#ifdef _WIN32
+      if (!handler->presence_id_.empty()) return;  // Never complete an interactive probe.
+#endif
+      std::lock_guard lock(runtime->pending_presence_probe_mutex_);
+      if (runtime->pending_presence_probe_ && runtime->pending_presence_remote_id_ == remote) {
+        runtime->pending_presence_result_ready_ = true;
+        runtime->pending_presence_online_ = online->get<bool>();
       }
-    }
-  } else if (type == "presence_update") {
-    if (j.contains("id") && j["id"].is_string() && j.contains("online") &&
-        j["online"].is_boolean()) {
-      std::string id = j["id"].get<std::string>();
-      bool online = j["online"].get<bool>();
-      if (!id.empty()) {
-        runtime->device_presence_cache_.SetOnline(id, online);
-        {
-          std::lock_guard<std::mutex> lock(
-              runtime->pending_presence_probe_mutex_);
-          if (runtime->pending_presence_probe_ &&
-              runtime->pending_presence_remote_id_ == id) {
-            runtime->pending_presence_result_ready_ = true;
-            runtime->pending_presence_online_ = online;
-          }
-        }
-      }
+    };
+    if (type == "presence_update") {
+      receive(j);
+    } else if (auto devices = j.find("devices"); devices != j.end() && devices->is_array()) {
+      for (const auto& device : *devices) receive(device);
     }
   } else if (type == "change_password") {
     std::lock_guard<std::mutex> lock(runtime->password_change_mutex_);
@@ -391,6 +372,15 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   GuiRuntime* runtime = &handler->owner_;
   if (runtime->config_center_->IsIpDirectOnly()) return;
 
+#ifdef _WIN32
+  if (!handler->presence_id_.empty()) {
+    const bool online = status == MiniRtcSignalConnected;
+    runtime->device_presence_cache_.SetSignalConnected(online);
+    if (online) runtime->need_to_send_recent_connections_ = true;
+    handler->presence_connected_ = online;
+    return;
+  }
+#endif
   // The managed desktop mirrors the registration owner's status over IPC.
   if (runtime->managed_host_frontend_ && handler->viewer_target_.empty()) return;
   std::string client_id(user_id, user_id_size);

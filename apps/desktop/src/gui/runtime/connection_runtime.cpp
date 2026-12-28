@@ -187,10 +187,84 @@ void GuiRuntime::UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props) 
                         props->control_data_label_.c_str());
 }
 
-void GuiRuntime::HandleConnectionStatusChange() {
-  if (!IdConnectionsAllowed() || !signal_connected_ || !HasRegistration()) {
+#ifdef _WIN32
+void GuiRuntime::CloseDetachedPresence() {
+  detached_presence_retry_ = {};
+  if (!detached_presence_) return;
+  auto events = std::move(detached_presence_);
+  // Drain only these short signaling callbacks before the host can take the
+  // cache back. Socket teardown stays off the GUI thread.
+  events->Deactivate();
+  device_presence_cache_.SetSignalConnected(false);
+  need_to_send_recent_connections_ = true;
+  QueueIdClose([events] { MiniRtcDestroyPeer(&events->bound_peer_); }, events->presence_id_);
+}
+
+void GuiRuntime::UpdateDetachedPresence(bool other_session_online) {
+  if (!other_session_online || !DetachedHostFrontend() || !IdConnectionsAllowed() ||
+      !HasRegistration() || server_switching_ || !trusted_devices_ || !client_id_[0] ||
+      (recent_connection_ids_.empty() && gallery_presence_ids_.empty())) {
+    CloseDetachedPresence();
     return;
   }
+  const auto now = std::chrono::steady_clock::now();
+  if (detached_presence_) {
+    if (!detached_presence_->CurrentRegistration() ||
+        detached_presence_->presence_id_.compare(2, std::string::npos, client_id_) != 0) {
+      CloseDetachedPresence();
+    } else if (detached_presence_->presence_connected_) {
+      detached_presence_retry_ = now + kSignalRetryInterval;
+      return;
+    } else if (now >= detached_presence_retry_) {
+      // MiniRTC owns transport retries. Recover a terminal login or stalled setup.
+      CloseDetachedPresence();
+    } else {
+      return;
+    }
+  }
+  if (now < detached_presence_retry_ || !peer_events_->CurrentRegistration()) return;
+  const auto id = "C-" + std::string(client_id_);
+  if (FindIdPeerClose(id)) return;
+
+  // Use the same authenticated controller identity as outbound ID sessions.
+  // No media, incoming sessions, host commands or second device login.
+  auto events = std::make_shared<PeerEventHandler>(*this);
+  events->BindRegistration(config_center_->ActiveServer().Key(), registration_generation_.load());
+  events->presence_id_ = id;
+  MiniRtcParams params{};
+  std::memcpy(params.signal_server_ip, params_.signal_server_ip, sizeof(params.signal_server_ip));
+  params.signal_server_port = params_.signal_server_port;
+  params.user_id = events->presence_id_.c_str();
+  params.user_data = events.get();
+  params.on_signal_exchange = PeerEventHandler::OnSignalExchange;
+  params.on_signal_message = PeerEventHandler::OnSignalMessage;
+  params.on_signal_status = PeerEventHandler::OnSignalStatus;
+  events->BindPeer(config_center_->CreateIdPeer(&params, dll_log_path_.c_str(), preferred_video_codec_));
+  detached_presence_ = events;
+  if (!events->bound_peer_ || MiniRtcInitRegistration(events->bound_peer_,
+          [](const MiniRtcSessionSignal*, void*) { return -1; }) != 0) {
+    CloseDetachedPresence();
+    detached_presence_retry_ = now + kPresenceRefreshInterval;
+    LOG_WARN("Could not start device presence queries in another Windows session");
+    return;
+  }
+  detached_presence_retry_ = now + kSignalRetryInterval;
+  LOG_INFO("Started controller presence queries in another Windows session");
+}
+#endif
+
+void GuiRuntime::HandleConnectionStatusChange() {
+  if (!IdConnectionsAllowed() || !HasRegistration()) return;
+  MiniRtcPeerPtr* presence_peer = nullptr;
+  const char* user = client_id_;
+#ifdef _WIN32
+  if (detached_presence_) {
+    if (!detached_presence_->presence_connected_ || !DetachedHostFrontend()) return;
+    presence_peer = detached_presence_->bound_peer_;
+    user = detached_presence_->presence_id_.c_str();
+  }
+#endif
+  if (!presence_peer && !signal_connected_) return;
   const auto now = std::chrono::steady_clock::now();
   if (now - last_presence_request_attempt_at_ < kPresenceRetryInterval) {
     return;
@@ -203,9 +277,12 @@ void GuiRuntime::HandleConnectionStatusChange() {
   }
   last_presence_request_attempt_at_ = now;
   const auto message =
-      BuildDevicePresenceRequest(client_id_, recent_connection_ids_, true, {},
+      BuildDevicePresenceRequest(user, recent_connection_ids_, true, {},
                                  gallery_presence_ids_).dump();
-  if (SendRegistrationMessage(message.data(), message.size()) == 0) {
+  const int result = presence_peer
+      ? MiniRtcSendSignalMessage(presence_peer, message.data(), message.size())
+      : SendRegistrationMessage(message.data(), message.size());
+  if (result == 0) {
     next_presence_refresh_at_ = now + kPresenceRefreshInterval;
   } else {
     need_to_send_recent_connections_ = true;
@@ -852,6 +929,9 @@ void GuiRuntime::CloseServerController(const std::string& remote_id) {
 }
 
 void GuiRuntime::CloseConnectionPeer() {
+#ifdef _WIN32
+  CloseDetachedPresence();
+#endif
   signal_retry_at_ = {};
   if (!HasRegistration()) {
     announcements_.Reset();
