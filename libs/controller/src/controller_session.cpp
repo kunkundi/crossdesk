@@ -109,7 +109,7 @@ void ControllerSession::Video(const MiniRtcVideoFrame *f, const char *, size_t,
     std::lock_guard lock(s.mutex_);
     if (f && s.AcceptsVideoLocked(stream, n) &&
         (!f->received_timestamp || f->received_timestamp >= s.capture_since_us_) &&
-        s.frames_.Submit(*f, s.generation_))
+        s.frames_.Submit(*f, s.generation_) && s.catalog_.AcceptFrame(std::string_view(stream, n)))
       s.last_frame_received_ = std::chrono::steady_clock::now();
   } catch (...) {
   }
@@ -148,6 +148,7 @@ MiniRtcParams ControllerSession::Parameters() {
   p.on_net_status_report = Network;
   p.on_receive_data_buffer = Data;
   p.on_receive_video_frame = Video;
+  EnableDisplayReception(p);
   p.on_receive_encoded_video = EncodedVideo;
   p.on_receive_audio_buffer = Audio;
   p.user_id = "cli";
@@ -197,6 +198,8 @@ void ControllerSession::Start(SessionOptions options, std::string device,
   capability_request_ = 0;
   clipboard_ready_ = false;
   clipboard_assembler_ = {};
+  catalog_.Reset();
+  view_epoch_ = 0;
   displays_.clear();
   fixed_display_.reset();
   capture_epoch_.reset();
@@ -368,6 +371,7 @@ void ControllerSession::Tick() {
       if (e.code == MiniRtcConnectionConnected && !Connected()) {
         state_ = "connected";
         auto hello = MakeHostInformation("CrossDesk CLI", {}, false);
+        catalog_.Stamp(hello);
         Send(kControlStream, hello.to_json());
         FreeRemoteAction(hello);
         RemoteAction mute{};
@@ -480,9 +484,9 @@ void ControllerSession::Tick() {
                 (video_output_ && video_wait_key_);
     }
     if (first_frame_retry_.Due(waiting, now)) {
-      const auto stream = MakeDisplayStreamId(options_.display);
+      const auto stream = catalog_.Stream(options_.display);
       const auto remote = direct_mode_ ? direct_.RemotePeerId() : device_;
-      if (!remote.empty())
+      if (!remote.empty() && !stream.empty())
         MiniRtcRequestRemoteVideoKeyFrame(peer_, remote.data(), remote.size(), stream.c_str());
     }
   }
@@ -535,12 +539,35 @@ void ControllerSession::Disconnect() {
 }
 bool ControllerSession::UpdateDisplays(const RemoteAction &host) {
   std::vector<HostDisplay> displays;
+  if (!catalog_.Update(host)) return true;
   const auto &info = host.i;
   for (size_t i = 0; i < std::min(info.display_num, size_t(64)); ++i)
     displays.push_back({SafeText(info.display_list[i]), info.left[i], info.top[i],
                         info.right[i], info.bottom[i]});
   const size_t selected = options_.display;
   const bool initial = displays_.empty();
+  if (host.display_revision) {
+    const int target = host.active_display.value_or(-1);
+    const bool changed = initial || view_epoch_ != host.view_epoch ||
+                         options_.display != target;
+    displays_.swap(displays);
+    view_epoch_ = host.view_epoch;
+    fixed_display_ = host.fixed_display;
+    if (!changed) return true;
+    keys_.clear();
+    buttons_.clear();
+    action_keys_.clear();
+    action_buttons_.clear();
+    if (target < 0) {
+      std::lock_guard lock(mutex_);
+      ResetVideoLocked(-1);
+    } else {
+      FollowDisplay(target);
+      if (initial && selected != size_t(target) && CanSelectDisplay(int(selected)))
+        SelectDisplay(int(selected));
+    }
+    return true;
+  }
   if (displays.empty() || (initial && !host.fixed_display && selected >= displays.size())) return false;
   fixed_display_ = host.fixed_display;
   if (fixed_display_ && size_t(*fixed_display_) >= displays.size()) return false;
@@ -591,7 +618,7 @@ void ControllerSession::FollowDisplay(int index) {
   ResetVideoLocked(active ? index : -1, now > 0 ? now : 0);
 }
 void ControllerSession::ResetVideoLocked(int display, uint64_t since_us) {
-  video_stream_ = display < 0 ? std::string{} : MakeDisplayStreamId(display);
+  video_stream_ = catalog_.Stream(display);
   capture_since_us_ = since_us;
   last_frame_received_ = {};
   first_frame_retry_ = {};
@@ -602,7 +629,7 @@ void ControllerSession::ResetVideoLocked(int display, uint64_t since_us) {
 }
 bool ControllerSession::CanSelectDisplay(int index) const {
   return Connected() && capture_epoch_ != 0 && index >= 0 && size_t(index) < displays_.size() &&
-         AvailableDisplay(displays_[index]) && (!fixed_display_ || *fixed_display_ == index);
+         !catalog_.Stream(index).empty() && AvailableDisplay(displays_[index]) && (!fixed_display_ || *fixed_display_ == index);
 }
 bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
   if (!CanSelectDisplay(index)) return false;
@@ -610,8 +637,9 @@ bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
   RemoteAction a{};
   a.type = display_id;
   a.d = index;
-  if (!Send(kControlStream, a.to_json())) return false;
-  FollowDisplay(index);
+  if (!catalog_.Send(std::move(a), [&](const auto& bytes) { return Send(kControlStream, bytes); }))
+    return false;
+  if (!catalog_.Live()) FollowDisplay(index);
   return true;
 }
 void ControllerSession::SetPreview(int fps, int w, int h, int quality,
@@ -744,10 +772,12 @@ std::optional<DecodedFrame> ControllerSession::TakeFrame(DecodedFrame *recycle) 
 }
 json ControllerSession::Status() const {
   json ds = json::array();
-  for (size_t i = 0; i < displays_.size(); ++i)
+  for (size_t i = 0; i < displays_.size(); ++i) {
+    if (!AvailableDisplay(displays_[i]) || catalog_.Stream(int(i)).empty()) continue;
     ds.push_back({{"index", i}, {"name", displays_[i].name},
                   {"left", displays_[i].left}, {"top", displays_[i].top},
                   {"right", displays_[i].right}, {"bottom", displays_[i].bottom}});
+  }
   std::lock_guard lock(mutex_);
   return {{"state", state_},
           {"transport", direct_mode_ ? "lan" : "id"},

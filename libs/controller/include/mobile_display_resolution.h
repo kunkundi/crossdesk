@@ -14,7 +14,7 @@ namespace crossdesk::mobile_controller {
 // JSON keeps the bridge independent of platform-specific display types.
 std::string MatchDisplayResolution(const std::string& request);
 
-inline std::string DisplayResolutionMessage(int display_id, const std::string& display_key,
+inline RemoteAction DisplayResolutionAction(int display_id, const std::string& display_key,
                                             int width, int height, uint32_t request_id,
                                             bool virtual_follow = false, int viewport_scale = 0,
                                             int scale_percent = 0) {
@@ -29,7 +29,7 @@ inline std::string DisplayResolutionMessage(int display_id, const std::string& d
   // orientation and allow an existing VDD to resize in place.
   if (virtual_follow && !viewport_scale && !scale_percent)
     change.viewport_modes.push_back({height, width});
-  return action.to_json();
+  return action;
 }
 
 }  // namespace crossdesk::mobile_controller

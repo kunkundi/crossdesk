@@ -1041,7 +1041,7 @@ struct Mobile {
     } else if (this.state.modal === 'displays') {
       Column({ space: 12 }) {
         this.SheetHeader(tr("显示器"))
-        if (!this.state.displays.length) { this.Footer(tr("等待远端屏幕信息")) }
+        if (!this.state.displays.some((screen: RemoteDisplay) => screen.available !== false)) { this.Footer(tr("等待远端屏幕信息")) }
         ForEach(this.state.displays, (screen: RemoteDisplay, index: number) => {
           Button({ type: ButtonType.Normal }) {
             Row({ space: 12 }) {
@@ -1050,6 +1050,7 @@ struct Mobile {
               if (index === this.state.selectedDisplay) { MobileIcon({ name: 'check', iconExtent: 20, color: this.theme.blue }) }
             }.padding(14).width('100%')
           }.width('100%').padding(0).backgroundColor(index === this.state.selectedDisplay ? this.theme.selectedDisplay : this.theme.background).borderRadius(12)
+            .visibility(screen.available === false ? Visibility.None : Visibility.Visible)
             .enabled(!this.state.displayFixed && (this.controller?.canSelectDisplay(index) ?? false))
             .onClick(() => this.controller?.selectDisplay(index))
         })

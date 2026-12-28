@@ -334,8 +334,12 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         const uint64_t capture_generation =
             RecordCaptureCadence(now_time, fps, from_secure_desktop);
         const auto stream_count = DisplayStreamCount();
+#ifdef __APPLE__
+        const std::string stream_id = display_name ? display_name : "";
+#else
         const std::string stream_id = ResolveDisplayStreamId(
             display_name, stream_count, -1, last_video_frame_stream_id_);
+#endif
         const bool source_changed = from_secure_desktop != last_frame_from_secure_desktop_ ||
                                     stream_id != last_video_frame_stream_id_;
         if (!ShouldSendCapturedFrame(now_time, fps) &&
@@ -371,7 +375,12 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         // A late callback from the old output must not be delivered to the
         // new output's subscribers. Detached windows can also use this feed.
         const int slot = owner_.selected_display_.load();
+#ifdef __APPLE__
+        if (stream_id != CaptureBinding(slot).stream_id) return;
+        owner_.UpdateDisplaySelections(slot, stream_id);
+#else
         if (stream_id != MakeDisplayStreamId(slot)) return;
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
         const auto output = ScreenCapturerX11::CurrentFrameOutput();
         if (output != ScreenCapturerX11::FollowOutput()) return;
@@ -691,13 +700,32 @@ std::vector<DisplayInfo> SessionDeviceManager::SyncDisplayInfo() {
   // changed so readers on other threads rarely contend for the lock.
 #ifdef __APPLE__
   bool release_buttons = false;
+  bool cancel_touch = false;
 #endif
   {
     std::lock_guard<std::mutex> lock(display_info_mutex_);
-    if (extended_display_) displays.push_back(*extended_display_);
+    if (extended_display_) {
+      const size_t slot = DisplayStreamCount();
+      if (slot < displays.size()) displays[slot] = *extended_display_;
+      else if (slot == displays.size()) displays.push_back(*extended_display_);
+#ifdef __APPLE__
+      if (slot < displays.size())
+        displays[slot].stream = {extension_binding_, MakeDisplayStreamId(slot)};
+#endif
+    }
     if (displays == display_info_list_) return displays;
 #ifdef __APPLE__
     const size_t selected = owner_.selected_display_.load();
+    for (size_t i = 0; i < display_info_list_.size(); ++i) {
+      const auto& old = display_info_list_[i];
+      if (!old.handle) continue;
+      if (i >= displays.size() || old.handle != displays[i].handle ||
+          old.left != displays[i].left || old.top != displays[i].top ||
+          old.width != displays[i].width || old.height != displays[i].height) {
+        cancel_touch = true;
+        break;
+      }
+    }
     release_buttons = selected < display_info_list_.size() &&
                       (selected >= displays.size() ||
                        displays[selected].handle != display_info_list_[selected].handle);
@@ -705,16 +733,21 @@ std::vector<DisplayInfo> SessionDeviceManager::SyncDisplayInfo() {
     display_info_list_ = displays;
   }
 #ifdef __APPLE__
+  owner_.live_displays_dirty_ = true;
   if (release_buttons) ReleaseRemoteMouseButtons();
 #endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // A native mode poll can precede the capture topology callback. Publish
   // the updated geometry even when the next mode list compares equal.
   owner_.display_geometry_changed_ = true;
 #endif
   std::lock_guard lock(mouse_controller_mutex_);
   if (mouse_controller_) {
+#ifdef __APPLE__
+    if (cancel_touch) touch_.Cancel(mouse_controller_);
+#else
     touch_.Cancel(mouse_controller_);
+#endif
     mouse_controller_->UpdateDisplayInfoList(displays);
   }
   return displays;
@@ -1053,7 +1086,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   auto controllers = owner_.ConnectedControllers();
 #endif
 #ifdef __APPLE__
-  if (newest_epoch > mac_permission_epoch_) {
+  const bool new_controller = newest_epoch > mac_permission_epoch_;
+  if (new_controller) {
     mac_permission_epoch_ = newest_epoch;
     owner_.RefreshMacPermissionStatus(true);
   }
@@ -1088,6 +1122,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 
   // Restore the previous session's modes and apply the new controller's saved
   // selections before starting capture or allowing an early input return.
+#ifdef __APPLE__
+  UpdateLiveDisplays(controllers, new_controller);
+#endif
   owner_.HandleDisplayResolutionChanges();
 #ifdef _WIN32
   // A worker can have started draining before the UI sees a disconnect.
@@ -1251,7 +1288,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
       owner_.focus_on_stream_window_ && !input_blocked;
 #ifdef __APPLE__
   UpdateMacRelayTarget(stream_keyboard_active || gallery_keyboard_active);
-  if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
+  if (!controllers.empty()) owner_.SyncMacHostInformation(controllers);
 #endif
   if (stream_keyboard_active) {
     // Keep repeats and releases with the window handler that saw the press.
@@ -1444,17 +1481,26 @@ bool SessionDeviceManager::SetExtendedDisplay(std::optional<DisplayInfo> display
     if (display) {
       if (!screen_capturer_ || !display->handle || display->width <= 0 || display->height <= 0 ||
           slot <= 0 || slot >= kMaxResolutionDisplays ||
-          int(display_info_list_.size()) != slot + bool(extended_display_)) return false;
+          int(display_info_list_.size()) < slot) return false;
       for (int i = 0; i < slot; ++i)
         if (display_info_list_[i].handle == display->handle) return false;
     }
     if (display == extended_display_) return true;
+#ifdef __APPLE__
+    owner_.live_displays_dirty_ = true;
+    if (display && (!extended_display_ || display->handle != extended_display_->handle))
+      ++extension_binding_;
+#endif
     extended_display_ = std::move(display);
   }
   if (removing) {
     std::erase_if(display_captures_, [slot](const auto& item) { return item.first.slot == slot; });
     std::unique_lock lock(owner_.connection_status_mutex_);
     for (auto& [id, sub] : owner_.controller_displays_) {
+#ifdef __APPLE__
+      // The per-controller view chooses a fallback from its confirmed streams.
+      if (sub.view.revision) continue;
+#endif
       if (sub.main_slot == slot) sub.main_slot = owner_.selected_display_.load();
       std::erase(sub.windows, slot);
     }
@@ -1469,7 +1515,11 @@ int SessionDeviceManager::SwitchDisplay(const std::string& remote_id, int displa
   if (!screen_capturer_ || display_id < 0) return -1;
   std::unique_lock captures_lock(display_captures_mutex_);
   const bool extended = display_id == ExtendedDisplaySlot();
+#ifdef __APPLE__
+  if (CaptureBinding(display_id).stream_id.empty()) return -1;
+#else
   if (!extended && size_t(display_id) >= DisplayStreamCount()) return -1;
+#endif
   const int primary = owner_.selected_display_.load();
   uint64_t epoch;
   bool separate_cursor;
@@ -1516,7 +1566,11 @@ int SessionDeviceManager::SwitchDisplay(const std::string& remote_id, int displa
   }
   captures_lock.unlock();
   // Rejoining an already-running stream does not change its capture source.
+#ifdef __APPLE__
+  const auto stream = CaptureBinding(display_id).stream_id;
+#else
   const auto stream = MakeDisplayStreamId(display_id);
+#endif
   owner_.WithController(remote_id, [&](MiniRtcPeerPtr* peer, const std::string&) {
     return MiniRtcRequestVideoKeyFrame(peer, stream.c_str());
   });

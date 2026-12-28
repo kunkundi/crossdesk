@@ -8,6 +8,10 @@
 #define _RUNTIME_STATE_H_
 
 #include <stream_names.h>
+#include <remote_action.h>
+#ifdef __APPLE__
+#include "runtime/live_displays.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -230,6 +234,18 @@ struct ConnectionState {
     bool separate_main_cursor = true;
     std::vector<int> windows;
     bool separate_window_cursor = false;
+#ifdef __APPLE__
+    DisplayView view;
+    DisplaySelection selection;
+    bool publish_view = false;
+
+    bool StartSelection(const RemoteAction& action, bool available);
+    void FinishSelection(uint64_t request, bool accepted) {
+      selection = {request, -1, 0, {}, accepted};
+      publish_view = true;
+    }
+    bool RefreshView(std::vector<DisplayInfo> outputs, int extension, bool live);
+#endif
 
     bool Wants(int slot) const {
       return main_slot == slot || std::binary_search(windows.begin(), windows.end(), slot);
@@ -241,12 +257,20 @@ struct ConnectionState {
   std::unordered_map<std::string, ControllerDisplays> controller_displays_;
   std::unordered_set<std::string> file_controllers_;  // Guarded by connection_status_mutex_.
   std::unordered_set<std::string> cursor_image_controllers_;
+#ifdef __APPLE__
+  std::atomic<bool> live_displays_dirty_{true};
+  std::atomic<bool> waiting_for_display_frame_{false};
+  void UpdateDisplaySelections(int slot = -1, const std::string& stream = {});
+  void RejectDisplaySelection(const std::string& id, uint64_t connection, uint64_t request);
+#endif
   struct ControllerHost {
     std::string name;
     HostPlatform platform = HostPlatform::Unknown;
 #ifdef __APPLE__
+    bool display_updates = false;
+    VideoNegotiationState video;
     std::optional<bool> advertised_key_events;
-    std::chrono::steady_clock::time_point keyboard_retry_at{};
+    std::chrono::steady_clock::time_point host_info_retry_at{};
     bool NeedsLegacyImeHint() const {
       return platform == HostPlatform::Windows || platform == HostPlatform::Linux;
     }

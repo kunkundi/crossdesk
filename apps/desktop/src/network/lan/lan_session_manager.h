@@ -54,7 +54,7 @@ struct Session {
       failed{false};
   std::atomic<int> failure_code{-1};
   std::mutex signal_mutex;
-  size_t signal_count = 0, signal_bytes = 0;
+  size_t signal_bytes = 0;
   std::deque<std::string> signals, pending_receive;
   std::shared_ptr<void> callback_owner;
   std::function<void()> drain_callbacks;

@@ -56,6 +56,7 @@ class Transport {
     uint64_t id = 0, listener = 0;
     bool incoming = false, power = false;
     bool Closing() const;
+    void MediaConnected();
     // Published by Open, immutable thereafter.
     std::string local_address, remote_address, peer_fingerprint,
         dial_diagnostic, unlock_channel_binding;

@@ -89,9 +89,17 @@ bool SessionDeviceManager::SupportsDisplayWindows() const {
 std::vector<std::string> SessionDeviceManager::DisplayViewers(
     int slot, std::optional<bool> separate_cursor) const {
   std::vector<std::string> viewers;
+#ifdef __APPLE__
+  const auto binding = CaptureBinding(slot);
+  if (!binding.binding) return viewers;
+  const bool legacy = binding.stream_id == MakeDisplayStreamId(slot);
+#endif
   std::shared_lock lock(owner_.connection_status_mutex_);
   for (const auto& [id, sub] : owner_.controller_displays_) {
     if (!sub.Wants(slot)) continue;
+#ifdef __APPLE__
+    if (sub.view.revision ? !sub.view.Matches(slot, binding) : !legacy) continue;
+#endif
     // The primary backend handles cursor presentation itself. Independent
     // captures have distinct versions with and without an embedded cursor.
     if (separate_cursor && *separate_cursor != sub.SeparateCursor(slot)) continue;
@@ -136,8 +144,14 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
     std::shared_lock lock(owner_.connection_status_mutex_);
     for (const auto& [id, sub] : owner_.controller_displays_) {
       if (owner_.UsesHostMirror(id)) continue;
+#ifdef __APPLE__
+      if (const auto slot = sub.selection.target; slot >= 0) {
+        if (slot == primary) primary_needed = true;
+        else requested[{slot, sub.separate_main_cursor, *revision}] = true;
+      }
+#endif
       if (sub.Wants(primary)) primary_needed = true;
-      if (sub.main_slot != primary)
+      if (sub.main_slot >= 0 && sub.main_slot != primary)
         requested[{sub.main_slot, sub.separate_main_cursor, *revision}] = true;
       for (int slot : sub.windows)
         if (slot != primary && slot != sub.main_slot)
@@ -155,7 +169,11 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
     const int slot = request.first.slot;
     const bool extended = slot == ExtendedDisplaySlot();
     return slot < 0 || size_t(slot) >= displays.size() || !IndependentCaptureAvailable(extended) ||
+#ifdef __APPLE__
+           !displays[slot].stream.binding ||
+#else
            (size_t(slot) >= DisplayStreamCount() && !extended) ||
+#endif
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
   // The last viewer of the primary output may have disconnected or closed
@@ -165,7 +183,7 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
     // The extra stream has no slot in the original backend. Its independent
     // capturer stays live even when it is the only main view.
     const auto main = std::find_if(requested.begin(), requested.end(), [&](const auto& entry) {
-      return entry.second && size_t(entry.first.slot) < DisplayStreamCount();
+      return entry.second && entry.first.slot != ExtendedDisplaySlot();
     });
     if (main != requested.end()) {
       const int slot = main->first.slot;
@@ -247,7 +265,12 @@ bool SessionDeviceManager::StartIndependentCapture(
 bool SessionDeviceManager::StartDisplayWindowCapture(
     DisplayCaptureKey key, DisplayCapture& capture, std::unique_ptr<ScreenCapturer> backend, int fps) {
   if (!backend) return false;
-  const std::string wire_stream = MakeDisplayStreamId(key.slot);
+#ifdef __APPLE__
+  const auto binding = capture.target->stream;
+  if (!binding.binding) return false;
+#else
+  const RemoteDisplayBinding binding{1, MakeDisplayStreamId(key.slot)};
+#endif
   // The backend's local index can differ from the negotiated stream slot.
   const auto input = std::make_shared<DisplayCapture::Source>();
 #ifdef _WIN32
@@ -260,7 +283,7 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
     if (device.empty() || GetDisplayLabel(device) != capture.target->name) return false;
   }
 #endif
-  const auto send = [this, key, wire_stream, input, extension](
+  const auto send = [this, key, binding, input, extension](
       unsigned char* data, int size, int width, int height, const char* source,
       const MiniRtcNativeVideoFrame* native) {
 #ifdef _WIN32
@@ -281,12 +304,17 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
       SharedCapturedCursorState().UpdateIndependent(input->embedded, input->cursor_monitor);
     }
 #endif
+    const auto& wire_stream = binding.stream_id;
     MiniRtcVideoFrame frame{};
     frame.data = reinterpret_cast<const char*>(data);
     frame.size = size;
     frame.width = width;
     frame.height = height;
     frame.native_frame = native;
+#ifdef __APPLE__
+    if (CaptureBinding(key.slot) != binding) return;
+    owner_.UpdateDisplaySelections(key.slot, wire_stream);
+#endif
     for (const auto& id : DisplayViewers(key.slot, key.separate_cursor)) {
       if (owner_.UsesHostMirror(id)) continue;
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
@@ -319,7 +347,7 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
 #ifdef _WIN32
         const char* method = dynamic_cast<ScreenCapturerDxgi*>(backend.get()) ? "DXGI"
             : dynamic_cast<WgcPluginCapturer*>(backend.get()) ? "WGC" : "GDI";
-        LOG_INFO("Independent capture for {}: {} on {}, target {} fps, separate_cursor={}", wire_stream,
+        LOG_INFO("Independent capture for {}: {} on {}, target {} fps, separate_cursor={}", binding.stream_id,
                  method, match->name, fps, key.separate_cursor);
 #endif
         capture.source = input;

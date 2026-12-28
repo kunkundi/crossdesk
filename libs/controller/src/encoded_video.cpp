@@ -42,7 +42,8 @@ int ControllerSession::EncodedVideo(const uint8_t *data, size_t size, int64_t,
   try {
     std::lock_guard lock(s.mutex_);
     if (!s.video_output_ || !data || !size || size > kMaxAccessUnit ||
-        !s.AcceptsVideoLocked(stream, stream_size))
+        !s.AcceptsVideoLocked(stream, stream_size) ||
+        !s.catalog_.AcceptFrame(std::string_view(stream, stream_size)))
       return 0;
     const auto now = std::chrono::steady_clock::now();
     bool key = false;

@@ -75,10 +75,9 @@ int Session::SendSignal(const char* data, size_t size, void* context) {
   auto* s = static_cast<Session*>(context);
   if (!s || s->closing || !data || !size || size > 256 * 1024) return -1;
   std::lock_guard lock(s->signal_mutex);
-  if (s->closing || s->signal_count >= 256 ||
+  if (s->closing || s->signals.size() >= 256 ||
       s->signal_bytes + size > 1024 * 1024)
     return -1;
-  ++s->signal_count;
   s->signal_bytes += size;
   s->signals.emplace_back(data, size);
   return 0;
@@ -716,6 +715,9 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
   } else if (type == "answer") {
     Check(!s->incoming && s->phase == Session::AwaitAnswer);
     s->phase = Session::Negotiating;
+  } else if (type == "video_update") {
+    Check(!s->files_only &&
+          (s->phase == Session::Negotiating || s->phase == Session::Connected));
   } else
     Check(type == "candidate" &&
           (s->phase == Session::AwaitAnswer ||
@@ -1013,6 +1015,7 @@ void SessionManager::Tick() {
     {
       std::lock_guard lock(s->signal_mutex);
       signals.swap(s->signals);
+      s->signal_bytes = 0;
     }
     for (const auto& raw : signals) try {
         auto j = Json::parse(raw);
@@ -1021,9 +1024,14 @@ void SessionManager::Tick() {
               j.at("remote_user_id") == s->remote_id);
         const auto type = j.at("type").get<std::string>();
         Json out;
-        if (type == "offer" || type == "answer")
+        if (type == "offer" || type == "answer") {
           out = {{"type", type}, {"sdp", j.at("sdp")}};
-        else {
+          if (j.contains("video_update")) out["video_update"] = j.at("video_update");
+        } else if (type == "video_update") {
+          Check(!s->files_only &&
+                (s->phase == Session::Negotiating || s->phase == Session::Connected));
+          out = {{"type", type}, {"ufrag", j.at("ufrag")}, {"update", j.at("update")}};
+        } else {
           Check(type == "new_candidate");
           out = {{"type", "candidate"}, {"ufrag", j.at("ufrag")}};
           if (j.at("sdp") == "a=end-of-candidates\r\n")
@@ -1043,6 +1051,7 @@ void SessionManager::Tick() {
         continue;
       }
       s->phase = Session::Connected;
+      s->channel->MediaConnected();
       s->authorized = true;
       if (!s->DataAllowed()) {
         Fail(s, FailureReason(*s, "SecureTransportFailed"));

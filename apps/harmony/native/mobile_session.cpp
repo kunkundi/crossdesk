@@ -19,7 +19,7 @@
 #include <mobile_file_browser.h>
 #include <mobile_video_timing.h>
 #include <web_clipboard_protocol.h>
-#include <display_stream_id.h>
+#include <display_receiver.h>
 #include <first_frame_retry.h>
 #include <display_resolution_preferences.h>
 #include <libyuv.h>
@@ -214,6 +214,7 @@ class MobileSession {
         auto info = MakeHostInformation("CrossDesk HarmonyOS Mobile", {}, true, s->version_, HostPlatform::HarmonyOS);
         info.i.supports_video_codec_status = true;
         info.i.supports_cursor_image = true;
+        info.display_updates_version = 1;
         info.preferred_display_resolutions = s->preferred_display_resolutions_;
         const auto message = mobile_controller::DeviceTrustIdentity::Advertise(info.to_json());
         MiniRtcSendReliableDataFrame(s->controller_, message.data(), message.size(), kControlStream);
@@ -287,6 +288,7 @@ class MobileSession {
             return;
           }
           if (action.type == host_infomation) {
+            if (!s->displays_.Update(action)) { FreeRemoteAction(action); return; }
             if (!IsValidAppVersion(action.i.app_version)) action.i.app_version[0] = '\0';
             if (s->browser_) s->browser_->SetSupported(action.i.supports_file_browser);
             s->microphone_windows_ = action.i.platform == HostPlatform::Windows;
@@ -311,7 +313,8 @@ class MobileSession {
     auto* c = static_cast<Context*>(user); auto* s = c->owner;
     const auto generation = s->video_generation_.load();
     if (c->controller && c->generation == s->connection_ && s->connected_ && !s->suspended_ && frame && stream &&
-        std::string(stream,size) == MakeDisplayStreamId(s->display_)) s->renderer_.Video(*frame, generation);
+        std::string_view(stream,size) == s->displays_.Stream(s->display_) &&
+        s->displays_.AcceptFrame(std::string_view(stream,size))) s->renderer_.Video(*frame, generation);
   }
   static void Audio(const char* data, size_t size, const char*, size_t, const char* stream, size_t length, void* user) {
     if (!system_audio::IsSystemStream(stream, length)) return;
@@ -327,6 +330,7 @@ class MobileSession {
     p.video_degradation_preference = MiniRtcVideoDegradationPreferenceMaintainResolution;
     p.hardware_acceleration = true;
     p.native_video_output = controller;
+    if (controller) EnableDisplayReception(p);
     p.user_id = controller ? controller_login_.c_str() : login_.c_str();
     p.user_data = controller ? control_context_.get() : identity_context_.get();
     p.on_signal_status = Signal; p.on_signal_message = SignalMessage; p.on_connection_status = Connection;
@@ -337,7 +341,7 @@ class MobileSession {
     if (!controller_) return;
     // Includes the periodic keyboard-state packet, even when no keys are held.
     if (view_only_ && (std::string_view(stream) == kKeyboardStream || std::string_view(stream) == kMouseStream)) return;
-    const auto bytes = action.to_json(); MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),stream);
+    SendDisplayAction(controller_, displays_, action, stream);
   }
   void UpdateAudioPlayback() {
     if (!connected_) return;
@@ -390,6 +394,7 @@ class MobileSession {
     browser_.reset(); files_.reset(); audio_.Stop();
     preferred_display_resolutions_.clear();
     if (active) Event({{"type","ended"},{"reason",reason}},true);
+    displays_.Reset();
     ++connection_; display_=0; frame_id_=0;
   }
   void Stop() {
@@ -622,9 +627,15 @@ class MobileSession {
         stroke(key,true); stroke(key,false);
         for (auto it=ordered.rbegin();it!=ordered.rend();++it) stroke(*it,false);
       } else if (op=="display" || op=="followDisplay") {
-        const int index=v.at("index").get<int>(); if(index<0||index>=32)return;
-        Release(); display_=index; renderer_.Clear(++video_generation_);
-        first_frame_retry_ = {};
+        const int index = v.at("index").get<int>();
+        if (index >= 32 || index < (op == "followDisplay" ? -1 : 0) ||
+            (op == "display" && displays_.Stream(index).empty())) return;
+        Release();
+        if (op == "followDisplay" || !displays_.Live()) {
+          display_ = index;
+          renderer_.Clear(++video_generation_);
+          first_frame_retry_ = {};
+        }
         if (op=="display") {
           RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
         }
@@ -655,12 +666,11 @@ class MobileSession {
         if (view_only_ || v.at("connection").get<uint64_t>() != connection_) return;
         const auto request = v.at("request").get<int64_t>();
         if (request <= 0 || request > UINT32_MAX) return;
-        const auto bytes = mobile_controller::DisplayResolutionMessage(
+        auto action = mobile_controller::DisplayResolutionAction(
             v.at("displayId").get<int>(), v.at("displayKey").get<std::string>(),
             v.value("width", 0), v.value("height", 0), uint32_t(request),
             v.value("virtualFollow", false), v.value("viewportScale", 0), v.value("scalePercent", 0));
-        if (bytes.empty() || MiniRtcSendReliableDataFrame(
-                controller_, bytes.data(), bytes.size(), kControlStream) != 0)
+        if (!SendDisplayAction(controller_, displays_, std::move(action)))
           Event({{"type", "resolutionFailed"}, {"request", request}}, true);
       } else if (op=="privacy") {
         const auto bytes = mobile_controller::PrivacyMessage(
@@ -690,7 +700,7 @@ class MobileSession {
     microphone_.Tick();
     if (first_frame_retry_.Due(surface_id_ && !suspended_ && rendered_generation_ != video_generation_.load(), now)) {
       const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
-      const auto stream = MakeDisplayStreamId(display_.load());
+      const auto stream = displays_.Stream(display_.load());
       MiniRtcRequestRemoteVideoKeyFrame(controller_, id.data(), id.size(), stream.c_str());
     }
     if (browser_) browser_->Tick(now);
@@ -740,6 +750,7 @@ class MobileSession {
   std::atomic<bool> connected_{false},muted_{false},suspended_{false};
   std::atomic<uint64_t> session_{0},connection_{0},video_generation_{1},frame_id_{0};
   std::atomic<int64_t> clock_offset_{0};
+  RemoteDisplayCatalog displays_;
   std::atomic<int> display_{0};
   std::atomic<uint64_t> rendered_generation_{0};
   uint64_t surface_id_ = 0;

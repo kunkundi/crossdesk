@@ -42,6 +42,9 @@ class ScreenCapturerSck : public ScreenCapturer {
 
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;
 
+  // Called by the primary capture owner, including while preview is paused.
+  bool RefreshActiveDisplays(size_t baseline, bool connected, bool force);
+
   void OnFrame();
 
  protected:

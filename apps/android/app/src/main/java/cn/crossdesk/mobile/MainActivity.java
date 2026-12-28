@@ -1631,7 +1631,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         java.util.List<String> labels = new java.util.ArrayList<>();
         for (int i = 0; i < Math.min(outputs.length(), 32); ++i) {
             JSONObject output = outputs.optJSONObject(i);
-            if (output == null) continue;
+            if (output == null || !output.optBoolean("available", true)) continue;
             if ("linux".equals(hostPlatform) && (output.optInt("right") <= output.optInt("left")
                     || output.optInt("bottom") <= output.optInt("top"))) continue;
             slots.add(i);
@@ -1643,7 +1643,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     if (session != current || current.displayFixed || displays != outputs) return;
                     int slot = slots.get(which);
                     current.control(4, slot);
-                    showDisplay(slot);
+                    if (!current.displayUpdates) showDisplay(slot);
                 }).show();
     }
     private void showDisplay(int slot) {

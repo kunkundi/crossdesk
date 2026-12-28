@@ -326,7 +326,7 @@ final class NativeSession implements AutoCloseable {
     int cursorDisplay = -1;
     int frameDisplay = -1;
     int selectedDisplay;
-    boolean displayFixed;
+    boolean displayFixed, displayUpdates;
     private long captureEpoch = -1;
     private boolean vddUnavailable;
     float cursorX, cursorY;
@@ -872,8 +872,9 @@ final class NativeSession implements AutoCloseable {
         int fixed = info.optInt("fixed_display", -1);
         displayFixed = fixed >= 0 && fixed < count;
         int actual = displayFixed ? fixed : info.optInt("active_display", -1);
-        long epoch = info.optLong("capture_epoch", -1);
-        if (actual >= 0 && actual < count &&
+        long epoch = info.optLong("view_epoch", info.optLong("capture_epoch", -1));
+        displayUpdates = info.has("display_revision");
+        if ((actual >= 0 || displayUpdates) && actual < count &&
                 (actual != selectedDisplay || (captureEpoch >= 0 && epoch != captureEpoch)))
             control(4, actual, true);
         captureEpoch = epoch;
@@ -883,7 +884,8 @@ final class NativeSession implements AutoCloseable {
         control(type, value, false);
     }
     private void control(int type, int value, boolean follow) {
-        if (type == 4) {
+        final boolean changeDisplay = type == 4 && (follow || !displayUpdates);
+        if (changeDisplay) {
             selectedDisplay = value;
             frameDisplay = -1;
         }
@@ -892,9 +894,9 @@ final class NativeSession implements AutoCloseable {
         execute(() -> {
             if (!connected) return;
             nControl(handle, type, value, follow);
-            if (type == 4) {
+            if (changeDisplay) {
                 touchDisplay = value;
-                scheduleFirstFrameRetry(1);
+                if (value >= 0) scheduleFirstFrameRetry(1);
                 networkStatistics.resetVideo();
             }
         });

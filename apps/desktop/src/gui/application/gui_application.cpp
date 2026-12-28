@@ -163,7 +163,8 @@ void RequestDisplayKeyFrame(gui_detail::RemoteSession& session, int display) {
     if (session.wayland_share_ended_) return;
   }
   const auto& id = session.lan_session_ ? session.lan_session_->remote_id : session.remote_id_;
-  const auto stream = MakeDisplayStreamId(display);
+  const auto stream = session.displays_.Stream(display);
+  if (stream.empty()) return;
   MiniRtcRequestRemoteVideoKeyFrame(session.peer_, id.data(), id.size(), stream.c_str());
 }
 
@@ -1169,6 +1170,7 @@ void SendDisplayResolution(gui_detail::RemoteSession& session, const DisplayReso
   RemoteAction action{};
   action.type = ControlType::display_resolution;
   action.resolution_change = change;
+  if (!session.displays_.Stamp(action)) return;
   const auto message = action.to_json();
   const int result = MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
                                                   session.control_data_label_.c_str());
@@ -1690,6 +1692,7 @@ struct GuiApplication::StreamView {
   std::optional<PendingDetach> detach_after_switch;
   int pending_dock = -1;
   std::vector<int> subscribed_displays;
+  uint64_t subscription_revision = 0;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
   CursorImageCache<CursorTexture> cursor_textures;
@@ -7018,7 +7021,7 @@ void GuiApplication::ResetRemoteCapture(RemoteSession& session) {
   if (session.capture_state_ != State::ResetPending) return;
   session.received_display_ = -1;
   session.first_frame_retry_ = {};
-  session.display_windows_.Reset();
+  if (!session.displays_.Live()) session.display_windows_.Reset();
   {
     std::lock_guard lock(session.video_frame_mutex_);
     session.ResetVideoFramesLocked();
@@ -7651,11 +7654,13 @@ bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot, bool dock) 
   action.d = slot;
   const auto& channel = reliable ? props->control_data_label_ : props->data_label_;
   const auto send = reliable ? MiniRtcSendReliableDataFrame : MiniRtcSendDataFrame;
-  if (!props->display_input_supported_ && props->legacy_display_input_.Target() >= 0) {
+  if (!props->displays_.Live() && !props->display_input_supported_ &&
+      props->legacy_display_input_.Target() >= 0) {
     if (!props->legacy_display_input_.Select(props->peer_, slot)) return false;
-  } else {
-    const auto message = action.to_json();
-    if (send(props->peer_, message.data(), message.size(), channel.c_str()) != 0) return false;
+  } else if (!props->displays_.Send(std::move(action), [&](const auto& message) {
+    return send(props->peer_, message.data(), message.size(), channel.c_str()) == 0;
+  })) {
+    return false;
   }
   LOG_DEBUG("Requested display {} for {} on {}", slot + 1, props->remote_id_, channel);
   view.detach_after_switch.reset();
@@ -7723,6 +7728,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     const auto slot = it->first;
     auto& display = it->second;
     if (!available || size_t(slot) >= count || slot == selected ||
+        (session.displays_.Live() && session.displays_.Stream(slot) != display.frame->stream) ||
         (docked && slot == dock) || !display.window->window().is_visible()) {
       if (controlled_remote_id_ == session.remote_id_ && ui_->input_display == slot)
         ReleaseControl();
@@ -7827,17 +7833,20 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   if (!available) {
     view.subscribed_displays.clear();
     session.display_windows_.Reset();
-  } else if (requested != view.subscribed_displays && session.peer_ &&
-             now >= view.retry_display_subscription) {
+  } else if (session.peer_ && now >= view.retry_display_subscription &&
+             (requested != view.subscribed_displays ||
+              view.subscription_revision != session.displays_.Revision())) {
     RemoteAction action{};
     action.type = ControlType::display_windows;
     action.window_displays = requested;
     action.separate_display_cursor = true;
+    if (!session.displays_.Stamp(action)) return;
     const auto message = action.to_json();
     if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
-                                     session.control_data_label_.c_str()) == 0)
+                                     session.control_data_label_.c_str()) == 0) {
       view.subscribed_displays = std::move(requested);
-    else
+      view.subscription_revision = action.display_revision;
+    } else
       view.retry_display_subscription = now + std::chrono::milliseconds(250);
   }
   if (view.display_windows.empty() && view.subscribed_displays.empty())
@@ -7898,6 +7907,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   tab_labels.reserve(display_info.size());
   for (size_t index = 0; index < display_info.size(); ++index) {
     if (fixed_display && int(index) != *fixed_display) continue;
+    if (props->displays_.Live() && props->displays_.Stream(int(index)).empty()) continue;
     if (linux_host && (display_info[index].width <= 0 || display_info[index].height <= 0)) continue;
     const auto& name = display_info[index].name;
     auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
@@ -8318,7 +8328,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
   const bool hevc_timeout = status == MiniRtcConnectionConnected &&
       !codecs.hevc_timeout_stream.empty() &&
-      codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
+      codecs.hevc_timeout_stream == props->displays_.Stream(props->selected_display_);
   stream->set_video_warning(UiText(wayland_share_ended
       ? localization::wayland_share_ended[localization_language_index_]
       : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]

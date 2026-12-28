@@ -71,7 +71,7 @@ void PeerEventHandler::OnReceiveVideoBuffer(
       return;
     if (props->capture_state_ == GuiRuntime::RemoteSession::CaptureState::WaitingForFrame) {
       const int display = props->capture_display_;
-      if (display >= 0 && source != MakeDisplayStreamId(display)) return;
+      if (display >= 0 && source != props->displays_.Stream(display)) return;
     }
     const uint64_t sequence = ++props->video_input_sequence_;
     const int selected = props->display_windows_.Deliver(source, *video_frame);

@@ -134,6 +134,7 @@ void GuiRuntime::InitializeLan() {
     params.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
     params.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
     params.on_connection_status = PeerEventHandler::OnConnectionStatus;
+    params.enable_renegotiation = !session->files_only;
     params.on_net_status_report = PeerEventHandler::OnNetStatusReport;
     params.user_id = session->local_id.c_str();
     params.user_data = events.get();
@@ -143,6 +144,7 @@ void GuiRuntime::InitializeLan() {
       params.hardware_acceleration = false;
     }
     if (session->incoming && !session->files_only) {
+      params.on_renegotiation = PeerEventHandler::OnRenegotiation;
       if (devices_.EnsureCaptureReady() != 0)
         throw std::runtime_error("Capture initialization failed");
       displays = devices_.DisplayStreamCount();

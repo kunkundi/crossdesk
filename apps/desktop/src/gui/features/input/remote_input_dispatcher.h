@@ -21,6 +21,7 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "input_outcome.h"
 
@@ -91,7 +92,7 @@ class RemoteInputDispatcher {
   static bool IsMove(const RemoteAction& action);
   static unsigned MouseUpMask(const RemoteAction& action);
   void RemoveResetsLocked();
-  void QueueReleaseLocked(const std::string& id);
+  std::vector<Completion> QueueReleaseLocked(const std::string& id);
   void QueueMouseReleaseLocked(const std::string& id, unsigned mask);
   void RemoveQueuedCleanupLocked(const std::string& id);
   void ScheduleRetryLocked(const std::string& id, unsigned mouse_mask,

@@ -1307,7 +1307,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         }
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
+        props->params_.on_renegotiation = nullptr;
         if (mode.FilesOnly()) {
+          props->params_.enable_renegotiation = false;
           props->params_.on_receive_video_frame = nullptr;
           props->params_.on_receive_audio_buffer = nullptr;
           props->params_.hardware_acceleration = false;

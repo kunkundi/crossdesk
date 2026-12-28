@@ -646,6 +646,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var selectedDisplay = 0
     @Published private(set) var displayFixed = false
     private var captureEpoch = -1
+    private var displayUpdates = false
     @Published var connectViewOnly = false
     @Published var viewOnly = false {
         didSet {
@@ -1261,6 +1262,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func resetRemoteHostInfo() {
         displayFixed = false
         captureEpoch = -1
+        displayUpdates = false
         remoteFiles.reset()
         lockTimeout?.cancel()
         lockTimeout = nil
@@ -1814,15 +1816,24 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
+    func isDisplayVisible(_ index: Int) -> Bool {
+        guard displayUpdates else { return true }
+        return displaySizes.indices.contains(index) && displaySizes[index].width > 0 && displaySizes[index].height > 0
+    }
+
     func canSelectDisplay(_ index: Int) -> Bool {
-        guard !displayFixed, displays.indices.contains(index), index < 32 else { return false }
+        guard !displayFixed, displays.indices.contains(index), index < 32, isDisplayVisible(index) else { return false }
         guard remotePlatform == .linux, displaySizes.indices.contains(index) else { return true }
         return displaySizes[index].width > 0 && displaySizes[index].height > 0
     }
 
     func selectDisplay(_ index: Int) {
         guard canSelectDisplay(index) else { return }
-        applyDisplay(index, follow: false)
+        if displayUpdates {
+            bridge.switch(toDisplay: index)
+        } else {
+            applyDisplay(index, follow: false)
+        }
     }
 
     private func applyDisplay(_ index: Int, follow: Bool) {
@@ -2621,7 +2632,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    platform: String,
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
-                   activeDisplay: Int, displayFixed: Bool, captureEpoch: Int,
+                   activeDisplay: Int, displayFixed: Bool, captureEpoch: Int, displayUpdates: Bool,
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, prefersImeKeys: NSNumber?,
                    supportsRelativeMouse: Bool, supportsPreciseWheel: Bool, supportsNativeTouch: Bool,
@@ -2668,7 +2679,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         // Keep the current video stream when the displays have not changed.
         let sizes = remoteDisplaySizes.map(\.cgSizeValue)
         let changed = firstHostInfo || names != displays || sizes != displaySizes
-        let newCapture = self.captureEpoch != captureEpoch
+        let newCapture = self.captureEpoch != captureEpoch && (!displayUpdates || self.displayUpdates)
+        self.displayUpdates = displayUpdates
         self.captureEpoch = captureEpoch
         self.displayFixed = displayFixed
         if !names.isEmpty && changed {
@@ -2679,6 +2691,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if activeDisplay != selectedDisplay || newCapture {
                 applyDisplay(activeDisplay, follow: true)
             }
+        } else if displayUpdates {
+            if selectedDisplay != -1 { applyDisplay(-1, follow: true) }
         } else if !names.isEmpty && changed {
             let index = min(selectedDisplay, names.count - 1)
             if canSelectDisplay(index) { selectDisplay(index) }
@@ -2785,6 +2799,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     // accumulator unpublished: submitting pixels occurs during a SwiftUI update.
     func recordVideoFrameSubmission(id: UInt64, captureUptime: TimeInterval) {
         guard isConnected, !videoWasBackgrounded, id == videoFrames.latest?.id else { return }
+        if displayUpdates && selectedDisplay >= 0 {
+            bridge.submittedDisplay(selectedDisplay, epoch: captureEpoch)
+        }
         if resizeFrameTask != nil { resizeFrame = videoFrames.latest }
         networkStatistics.recordSubmittedFrame(id: id, captureUptime: captureUptime,
                                                at: ProcessInfo.processInfo.systemUptime)
@@ -2796,6 +2813,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     var videoStatus: String {
+        if isConnected && displayUpdates && selectedDisplay < 0 {
+            return NSLocalizedString("正在等待可用显示器", comment: "")
+        }
         return isConnected ? NSLocalizedString("正在取回远程画面…", comment: "") : NSLocalizedString("等待连接", comment: "")
     }
 }

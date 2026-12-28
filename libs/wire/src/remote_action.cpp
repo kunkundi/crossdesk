@@ -1,4 +1,7 @@
 #include <remote_action.h>
+#include <remote_action_json.h>
+#include <remote_display_catalog.h>
+#include <set>
 #include <display_resolution_preferences.h>
 
 #include <algorithm>
@@ -343,6 +346,37 @@ bool CanRequestTextFocus(const RemoteAction& action) {
 }  // namespace
 
 std::string RemoteAction::ToJson(const RemoteAction& action) {
+  auto object = wire::ActionJson(action);
+  return object.is_null() ? std::string{} : object.dump();
+}
+
+json wire::DisplayJson(const HostDisplay& bounds, const RemoteDisplayBinding* stream) {
+  json item{{"name", bounds.name}, {"left", bounds.left}, {"top", bounds.top},
+            {"right", bounds.right}, {"bottom", bounds.bottom}};
+  if (!stream) return item;
+  item["available"] = stream->binding != 0;
+  if (stream->binding) {
+    item["binding"] = stream->binding;
+    item["stream_id"] = stream->stream_id;
+  }
+  return item;
+}
+
+void wire::SetHostDisplays(json& host, json displays, int active, uint64_t revision,
+                           uint64_t epoch, uint64_t request, bool accepted) {
+  if (active >= 0 && size_t(active) < displays.size()) host["active_display"] = active;
+  else host.erase("active_display");
+  host["display_num"] = displays.size();
+  host["displays"] = std::move(displays);
+  if (!revision) return;
+  host["display_updates_version"] = 1;
+  host["display_revision"] = revision;
+  host["view_epoch"] = epoch;
+  if (request)
+    host["selection_result"] = {{"request_id", request}, {"accepted", accepted}};
+}
+
+json wire::ActionJson(const RemoteAction& action) {
   if (action.type == ControlType::invalid) return {};
 
   json object;
@@ -587,22 +621,20 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
         object["privacy_status"]["lock_screen_supported"] = true;
       break;
     case ControlType::host_infomation: {
+      if (action.display_revision && action.display_bindings.size() != action.i.display_num)
+        return {};
       json displays = json::array();
-      for (std::size_t index = 0; index < action.i.display_num; ++index) {
-        displays.push_back(
-            {{"name", action.i.display_list ? action.i.display_list[index]
-                                             : ""},
-             {"left", action.i.left ? action.i.left[index] : 0},
-             {"top", action.i.top ? action.i.top[index] : 0},
-             {"right", action.i.right ? action.i.right[index] : 0},
-             {"bottom", action.i.bottom ? action.i.bottom[index] : 0}});
+      for (size_t i = 0; i < action.i.display_num; ++i) {
+        displays.push_back(DisplayJson(
+            {action.i.display_list ? action.i.display_list[i] : "",
+             action.i.left ? action.i.left[i] : 0, action.i.top ? action.i.top[i] : 0,
+             action.i.right ? action.i.right[i] : 0, action.i.bottom ? action.i.bottom[i] : 0},
+            action.display_revision ? &action.display_bindings[i] : nullptr));
       }
       object["host_info"] = {
           {"host_name", action.i.host_name},
           {"app_version", action.i.app_version},
           {"platform", HostPlatformName(action.i.platform)},
-          {"display_num", action.i.display_num},
-          {"displays", displays},
           {"supports_privacy_screen", action.i.supports_privacy_screen},
           {"supports_video_settings", action.i.supports_video_settings},
           {"supports_microphone", action.i.supports_microphone},
@@ -633,12 +665,15 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_file_paste_request", action.i.supports_file_paste_request},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      auto& host = object["host_info"];
+      if (action.display_updates_version == 1) host["display_updates_version"] = 1;
+      SetHostDisplays(host, std::move(displays), action.active_display.value_or(-1),
+                      action.display_revision, action.view_epoch, action.selection_request,
+                      action.selection_accepted);
       if (action.prefers_ime_keys.has_value())
         object["host_info"]["prefers_ime_keys"] = *action.prefers_ime_keys;
       if (action.fixed_display && static_cast<size_t>(*action.fixed_display) < action.i.display_num)
         object["host_info"]["fixed_display"] = *action.fixed_display;
-      if (action.active_display && static_cast<size_t>(*action.active_display) < action.i.display_num)
-        object["host_info"]["active_display"] = *action.active_display;
       if (action.capture_epoch) object["host_info"]["capture_epoch"] = *action.capture_epoch;
       if (action.lock_on_disconnect.has_value()) {
         object["host_info"]["lock_on_disconnect"] = *action.lock_on_disconnect;
@@ -659,7 +694,13 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     default:
       return {};
   }
-  return object.dump();
+  if (action.type != ControlType::host_infomation && action.display_revision) {
+    object["display_revision"] = action.display_revision;
+    if (action.view_epoch) object["view_epoch"] = action.view_epoch;
+    if (action.binding) object["binding"] = action.binding;
+    if (action.type == ControlType::display_id) object["request_id"] = action.selection_request;
+  }
+  return object;
 }
 
 bool RemoteAction::FromJson(const std::string& json_string,
@@ -670,6 +711,20 @@ bool RemoteAction::FromJson(const std::string& json_string,
     output.display_resolutions.clear();
     output.preferred_display_resolutions.clear();
     output.type = static_cast<ControlType>(object.at("type").get<int>());
+    output.display_updates_version = 0;
+    output.display_bindings.clear();
+    output.display_revision = output.binding = output.view_epoch = output.selection_request = 0;
+    output.selection_accepted = false;
+    const auto counter = [](const json& item, const char* key) -> uint64_t {
+      auto it = item.find(key);
+      return it != item.end() && it->is_number_unsigned() ? it->get<uint64_t>() : 0;
+    };
+    if (output.type != ControlType::host_infomation) {
+      output.display_revision = counter(object, "display_revision");
+      output.view_epoch = counter(object, "view_epoch");
+      output.binding = counter(object, "binding");
+      if (output.type == ControlType::display_id) output.selection_request = counter(object, "request_id");
+    }
     output.focus_request = 0;
     if ((output.type == ControlType::mouse || output.type == ControlType::touch_frame) &&
         object.contains("focus_request")) {
@@ -1158,6 +1213,38 @@ bool RemoteAction::FromJson(const std::string& json_string,
         };
         output.fixed_display = slot("fixed_display");
         output.active_display = slot("active_display");
+        if (counter(host_info_object, "display_updates_version") == 1) {
+          output.display_updates_version = 1;
+          if (host_info_object.contains("display_revision")) {
+            output.display_revision = counter(host_info_object, "display_revision");
+            output.view_epoch = counter(host_info_object, "view_epoch");
+            if (!output.display_revision || !output.view_epoch || displays.empty() ||
+                displays.size() > kMaxResolutionDisplays) return false;
+            std::set<std::string> names;
+            for (const auto& item : displays) {
+              auto& slot = output.display_bindings.emplace_back();
+              if (!item.at("available").get<bool>()) {
+                if (item.contains("binding") || item.contains("stream_id") ||
+                    item.at("name") != "" || item.at("left") != 0 || item.at("right") != 0 ||
+                    item.at("top") != 0 || item.at("bottom") != 0) return false;
+                continue;
+              }
+              slot.binding = counter(item, "binding");
+              slot.stream_id = item.at("stream_id").get<std::string>();
+              if (!slot.binding || slot.stream_id.empty() || slot.stream_id.size() > 127 ||
+                  slot.stream_id.find('\0') != std::string::npos || !names.insert(slot.stream_id).second ||
+                  item.at("left").get<int>() >= item.at("right").get<int>() ||
+                  item.at("top").get<int>() >= item.at("bottom").get<int>()) return false;
+            }
+            if (host_info_object.contains("active_display") &&
+                (!output.active_display || !output.display_bindings[*output.active_display].binding)) return false;
+            if (const auto result = host_info_object.find("selection_result"); result != host_info_object.end()) {
+              output.selection_request = counter(*result, "request_id");
+              output.selection_accepted = result->at("accepted").get<bool>();
+              if (!output.selection_request) return false;
+            }
+          }
+        }
         output.capture_epoch.reset();
         if (auto it = host_info_object.find("capture_epoch"); it != host_info_object.end() &&
             it->is_number_unsigned() && it->get<uint64_t>() <= UINT32_MAX)
@@ -1222,6 +1309,40 @@ void FreeRemoteAction(RemoteAction& action) {
   std::free(action.i.right);
   std::free(action.i.bottom);
   ResetHostInfo(action.i);
+}
+
+bool RemoteDisplayCatalog::Stamp(RemoteAction& action) {
+  if (action.type == ControlType::host_infomation) {
+    action.display_updates_version = 1;
+    return true;
+  }
+  std::lock_guard lock(mutex_);
+  if (!revision_) return true;
+  int slot = active_;
+  switch (action.type) {
+    case ControlType::display_id: slot = action.d; break;
+    case ControlType::display_resolution: slot = action.resolution_change.display_id; break;
+    case ControlType::mouse:
+      if (action.mouse_display >= 0) slot = action.mouse_display;
+      break;
+    case ControlType::touch_frame: slot = action.touch_display; break;
+    case ControlType::display_windows:
+      action.display_revision = revision_;
+      return true;
+    default: return true;
+  }
+  if (!Valid(slot)) return false;
+  if (action.type == ControlType::display_id) {
+    action.selection_request = ++next_;
+    pending_slot_ = slot;
+  } else if ((action.type == ControlType::mouse || action.type == ControlType::touch_frame) &&
+             slot == active_ && (pending_slot_ >= 0 || !ready_)) {
+    return false;
+  }
+  action.display_revision = revision_;
+  action.view_epoch = epoch_;
+  action.binding = slots_[slot].binding;
+  return true;
 }
 
 }  // namespace crossdesk

@@ -1,6 +1,7 @@
 #include "runtime/display_window_frames.h"
 
 #include <display_stream_id.h>
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <utility>
@@ -69,33 +70,40 @@ void DisplayWindowFrame::Update(const MiniRtcVideoFrame& frame) {
 void DisplayWindowFrames::SetDisplayCount(size_t count) {
   std::lock_guard lock(mutex_);
   count_ = count;
-  if (size_t(selection_.current) >= count) selection_.current = 0;
-  if (selection_.pending >= int(count)) selection_.pending = -1;
+  if (displays_.Live()) {
+    std::erase_if(windows_, [&](const auto& entry) { return displays_.Slot(entry.first) < 0; });
+    return;
+  }
+  if (size_t(legacy_.current) >= count) legacy_.current = 0;
+  if (legacy_.pending >= int(count)) legacy_.pending = -1;
   if (!count) last_received_ = 0;
 }
 
 void DisplayWindowFrames::Request(int display) {
   std::lock_guard lock(mutex_);
-  selection_.pending = display;
+  if (displays_.Live()) return;
+  legacy_.pending = display;
   request_deadline_ = Clock::now() + std::chrono::seconds(2);
 }
 
 DisplayWindowFrames::Selection DisplayWindowFrames::Poll(Clock::time_point now) {
   std::lock_guard lock(mutex_);
-  if (now >= request_deadline_) selection_.pending = -1;
+  if (now >= request_deadline_) legacy_.pending = -1;
   if (follow_after_ != Clock::time_point{} && now >= follow_after_) {
     routing_ = false;
     follow_after_ = {};
   }
-  return selection_;
+  return displays_.SelectionOr(legacy_);
 }
 
 std::shared_ptr<DisplayWindowFrame> DisplayWindowFrames::Open(
     int display, DisplayWindowFrame::Wakeup wakeup) {
-  const auto stream = MakeDisplayStreamId(display);
   std::lock_guard lock(mutex_);
-  if (display == selection_.current || display == selection_.pending || size_t(display) >= count_)
+  const auto selection = displays_.SelectionOr(legacy_);
+  if (display == selection.current || display == selection.pending || size_t(display) >= count_)
     return {};
+  const auto stream = displays_.Stream(display);
+  if (stream.empty()) return {};
   auto& target = windows_[stream];
   if (!target) target = std::make_shared<DisplayWindowFrame>(stream, std::move(wakeup));
   follow_after_ = {};
@@ -105,7 +113,7 @@ std::shared_ptr<DisplayWindowFrame> DisplayWindowFrames::Open(
 
 void DisplayWindowFrames::Close(int display) {
   std::lock_guard lock(mutex_);
-  windows_.erase(MakeDisplayStreamId(display));
+  windows_.erase(displays_.Stream(display));
 }
 
 void DisplayWindowFrames::Unsubscribed() {
@@ -121,13 +129,18 @@ void DisplayWindowFrames::Reset() {
   windows_.clear();
   routing_ = false;
   follow_after_ = {};
-  selection_.pending = -1;
+  legacy_.pending = -1;
   last_received_ = 0;
 }
 
 int DisplayWindowFrames::Deliver(std::string_view stream, const MiniRtcVideoFrame& frame) {
   int slot = -1;
-  if (stream.starts_with("Display")) {
+  std::unique_lock lock(mutex_);
+  const bool live = displays_.Live();
+  if (live) {
+    slot = displays_.Slot(stream);
+    if (slot < 0) return -1;
+  } else if (stream.starts_with("Display")) {
     const auto digits = stream.substr(7);
     if (digits.empty() || digits.front() == '0') return -1;
     const auto end = digits.data() + digits.size();
@@ -136,28 +149,29 @@ int DisplayWindowFrames::Deliver(std::string_view stream, const MiniRtcVideoFram
     --slot;
   }
   std::shared_ptr<DisplayWindowFrame> target;
-  {
-    std::lock_guard lock(mutex_);
-    if (slot < 0) {
-      if (routing_) return -1;
-      // Legacy unnamed streams have no other way to identify a switch.
-      slot = selection_.pending >= 0 ? selection_.pending : selection_.current;
-    }
-    if (count_ && size_t(slot) >= count_) return -1;
-    if (routing_) {
-      const auto found = windows_.find(std::string(stream));
-      if (found != windows_.end()) target = found->second;
-      if (!target && slot != selection_.current && slot != selection_.pending) return -1;
-    }
-    if (!target) {
-      // Display decoders can finish out of order across a switch.
-      if (frame.received_timestamp && frame.received_timestamp < last_received_) return -1;
-      last_received_ = frame.received_timestamp;
-      selection_.current = slot;
-      if (selection_.pending == slot) selection_.pending = -1;
-      return slot;
-    }
+  if (slot < 0) {
+    if (routing_) return -1;
+    // Legacy unnamed streams have no other way to identify a switch.
+    slot = legacy_.pending >= 0 ? legacy_.pending : legacy_.current;
   }
+  if (count_ && size_t(slot) >= count_) return -1;
+  if (routing_) {
+    const auto found = windows_.find(std::string(stream));
+    if (found != windows_.end()) target = found->second;
+    if (!live && !target && slot != legacy_.current && slot != legacy_.pending) return -1;
+  }
+  if (!target) {
+    // Display decoders can finish out of order across a switch.
+    if (frame.received_timestamp && frame.received_timestamp < last_received_) return -1;
+    if (live && !displays_.AcceptFrame(stream)) return -1;
+    last_received_ = frame.received_timestamp;
+    if (!live) {
+      legacy_.current = slot;
+      if (legacy_.pending == slot) legacy_.pending = -1;
+    }
+    return slot;
+  }
+  lock.unlock();
   target->Update(frame);
   return -1;
 }

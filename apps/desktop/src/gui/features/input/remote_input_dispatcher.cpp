@@ -4,6 +4,16 @@
 #include <utility>
 
 namespace crossdesk {
+namespace {
+
+// Completions can re-enter the dispatcher or acquire the connection lock.
+void RejectDiscarded(const std::vector<RemoteInputDispatcher::Completion>& discarded) {
+  for (const auto& complete : discarded) {
+    try { complete(InputOutcome::failed); } catch (...) {}
+  }
+}
+
+}  // namespace
 
 RemoteInputDispatcher::RemoteInputDispatcher(Apply apply, Release release,
                                              Report report,
@@ -43,7 +53,7 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     const std::string& id, const RemoteAction& action, Completion completion) {
   // HostInfo owns raw arrays; it must never enter this value-copy queue.
   if (!Accepts(action)) return Result::rejected;
-  std::lock_guard lock(mutex_);
+  std::unique_lock lock(mutex_);
   if (stopping_ || !connected_.count(id)) return Result::rejected;
   if (action.type == ControlType::mouse && action.pointer_sequence) {
     auto& latest = last_pointer_sequence_[id];
@@ -79,7 +89,9 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     }
   }
   if (pending_counts_[id] >= kMaxPendingPerController) {
-    QueueReleaseLocked(id);
+    auto discarded = QueueReleaseLocked(id);
+    lock.unlock();
+    RejectDiscarded(discarded);
     return Result::overflow;
   }
   pending_.push_back({id, action, Clock::now(), ItemKind::input, 0, std::move(completion)});
@@ -158,11 +170,14 @@ void RemoteInputDispatcher::RemoveResetsLocked() {
   if (pending_.empty() && !executing_) idle_.notify_all();
 }
 
-void RemoteInputDispatcher::QueueReleaseLocked(const std::string& id) {
-  pending_.erase(
-      std::remove_if(pending_.begin(), pending_.end(),
-                     [&](const Item& item) { return item.id == id; }),
-      pending_.end());
+std::vector<RemoteInputDispatcher::Completion>
+RemoteInputDispatcher::QueueReleaseLocked(const std::string& id) {
+  std::vector<Completion> discarded;
+  pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](Item& item) {
+    if (item.id != id) return false;
+    if (item.completion) discarded.push_back(std::move(item.completion));
+    return true;
+  }), pending_.end());
   pending_counts_.erase(id);
   blocked_.insert(id);
   // Repeated overflow/disconnect must not defeat the retry backoff.
@@ -173,6 +188,7 @@ void RemoteInputDispatcher::QueueReleaseLocked(const std::string& id) {
     pending_counts_[id] = 1;
   }
   ready_.notify_one();
+  return discarded;
 }
 
 void RemoteInputDispatcher::QueueMouseReleaseLocked(const std::string& id,
@@ -336,15 +352,16 @@ void RemoteInputDispatcher::Run() {
         std::chrono::duration_cast<std::chrono::milliseconds>(finished -
                                                               started)
             .count();
+    std::vector<Completion> discarded;
     lock.lock();
     if (item.IsCleanup()) {
       CompleteCleanupLocked(item, outcome, finished);
     } else if (item.IsInput() && !stopping_) {
       if (threw && connected_.count(item.id)) {
-        QueueReleaseLocked(item.id);
+        discarded = QueueReleaseLocked(item.id);
       } else if (outcome == InputOutcome::failed) {
         if (item.action->type == ControlType::touch_frame)
-          QueueReleaseLocked(item.id);
+          discarded = QueueReleaseLocked(item.id);
         else if (const unsigned mask = MouseUpMask(*item.action))
           QueueMouseReleaseLocked(item.id, mask);
       }
@@ -355,6 +372,7 @@ void RemoteInputDispatcher::Run() {
         !pending_counts_.count(item.id))
       logs_.erase(item.id);
     lock.unlock();
+    RejectDiscarded(discarded);
     if (item.completion) {
       try { item.completion(outcome); } catch (...) {}
     }

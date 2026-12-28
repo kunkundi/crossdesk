@@ -139,7 +139,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   const bool map_keys = keyboard && keyboard_source == KeyboardSource::Physical;
-  auto message = (wheel || map_keys) ? std::string{} : action.to_json();
+  auto message = (mouse || map_keys) ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
       MacosModifierSwap::kSupported && map_keys && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
@@ -179,7 +179,12 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       scaled.mouse_display = action.mouse_display;
       scaled.m.s = precise ? 0 : amount;
       scaled.m.wheel_delta = precise ? amount : 0;
+      if (!props->displays_.Stamp(scaled)) continue;
       message = scaled.to_json();
+    } else if (mouse) {
+      auto input = action;
+      if (!props->displays_.Stamp(input)) continue;
+      message = input.to_json();
     }
     if (map_keys) {
       // Map separately for every member of a group. Do not hold the metadata
@@ -654,6 +659,8 @@ int GuiRuntime::CreateConnectionPeer() {
   params_.on_signal_message = PeerEventHandler::OnSignalMessage;
   params_.on_signal_exchange = PeerEventHandler::OnSignalExchange;
   params_.on_connection_status = PeerEventHandler::OnConnectionStatus;
+  params_.enable_renegotiation = true;
+  params_.on_renegotiation = PeerEventHandler::OnRenegotiation;
   params_.on_net_status_report = PeerEventHandler::OnNetStatusReport;
 
   params_.user_data = peer_events_.get();

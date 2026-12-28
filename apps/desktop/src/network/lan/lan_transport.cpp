@@ -216,7 +216,23 @@ std::shared_ptr<Context> TlsContext() {
 struct Transport::Channel::State {
   std::atomic<bool> closing{false};
   std::mutex budget_mutex;
-  size_t sent_count = 0, sent_bytes = 0, received_count = 0, received_bytes = 0;
+  // Setup has a fixed budget. Once media is connected, bound traffic per
+  // second so successive display changes cannot exhaust a lifetime counter.
+  std::atomic<bool> connected{false};
+  struct Budget {
+    Clock::time_point start{};
+    size_t count = 0, bytes = 0;
+    bool Allow(size_t size, bool live) {
+      if (live && Clock::now() - start >= std::chrono::seconds(1)) {
+        start = Clock::now();
+        count = bytes = 0;
+      }
+      if (count >= 256 || bytes + size > 1024 * 1024) return false;
+      ++count;
+      bytes += size;
+      return true;
+    }
+  } sent, received;
   bool authenticated = false, opened = false, terminal = false;
   std::function<bool()> media_active;
   Clock::time_point created = Clock::now(), last_ping = Clock::now(),
@@ -229,6 +245,7 @@ struct Transport::Channel::State {
   std::string candidate_address;
   bool selected = false;
 };
+void Transport::Channel::MediaConnected() { state->connected = true; }
 bool Transport::Channel::Closing() const { return state && state->closing; }
 
 struct Transport::Impl {
@@ -842,8 +859,7 @@ struct Transport::Impl {
           const auto& text = message->get_payload();
           if (message->get_opcode() != websocketpp::frame::opcode::text ||
               text.empty() || text.size() > 256 * 1024 ||
-              ++s.received_count > 256 ||
-              (s.received_bytes += text.size()) > 1024 * 1024) {
+              !s.received.Allow(text.size(), (s.logical ? s.logical : c)->state->connected)) {
             Abort(c);
             return;
           }
@@ -1016,11 +1032,7 @@ bool Transport::Send(const ChannelPtr& c, std::string message,
     return false;
   {
     std::lock_guard lock(c->state->budget_mutex);
-    if (c->state->sent_count >= 256 ||
-        c->state->sent_bytes + message.size() > 1024 * 1024)
-      return false;
-    ++c->state->sent_count;
-    c->state->sent_bytes += message.size();
+    if (!c->state->sent.Allow(message.size(), c->state->connected)) return false;
   }
   asio::post(impl_->io, [c, message = std::move(message), discard_on_close] {
     if (!c->state->terminal && c->state->send &&

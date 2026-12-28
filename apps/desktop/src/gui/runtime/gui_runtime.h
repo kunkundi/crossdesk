@@ -498,7 +498,7 @@ class GuiRuntime : protected gui_detail::GuiState {
                            uint64_t retry_connection = 0);
   std::mutex host_information_mutex_;
 #ifdef __APPLE__
-  void SyncMacKeyboardInput(const std::vector<std::string>& controllers);
+  void SyncMacHostInformation(const std::vector<std::string>& controllers);
 #endif
 #ifdef _WIN32
   bool WaitingForPrivacyDisplay();
@@ -740,6 +740,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::vector<DisplayResolutionInfo> last_display_resolutions_;
   uint64_t next_display_resolution_poll_ = 0;
   std::atomic<bool> display_geometry_changed_{false};
+#ifdef __APPLE__
+  void ProjectDisplayInformation(const std::string& id, nlohmann::json& host);
+  bool CheckDisplayAction(const std::string& id, const RemoteAction& action);
+#endif
 #ifdef _WIN32
   bool resolution_used_privacy_display_ = false;
   std::map<std::string, MaximizedWindowRecovery> pending_window_recovery_;

@@ -8,6 +8,9 @@
 #define _DISPLAY_INFO_H_
 
 #include <string>
+#ifdef __APPLE__
+#include <display_stream_id.h>
+#endif
 
 namespace crossdesk {
 
@@ -15,6 +18,7 @@ inline constexpr char kCrossDeskVirtualDisplayName[] = "CrossDesk Virtual Displa
 
 class DisplayInfo {
  public:
+  DisplayInfo() = default;
   DisplayInfo(std::string name, int left, int top, int right, int bottom)
       : name(name), left(left), top(top), right(right), bottom(bottom) {
     width = right - left;
@@ -34,12 +38,19 @@ class DisplayInfo {
   }
   ~DisplayInfo() {}
   bool operator==(const DisplayInfo& other) const {
+#ifdef __APPLE__
+    if (!(stream == other.stream)) return false;
+#endif
     return handle == other.handle && name == other.name &&
            is_primary == other.is_primary && left == other.left &&
            top == other.top && right == other.right && bottom == other.bottom &&
            width == other.width && height == other.height;
   }
 
+#ifdef __APPLE__
+  // ScreenCaptureKit publishes the source identity and bounds in one snapshot.
+  RemoteDisplayBinding stream;
+#endif
   void* handle = nullptr;
   std::string name = "";
   bool is_primary = false;

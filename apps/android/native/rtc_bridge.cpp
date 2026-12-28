@@ -10,7 +10,7 @@
 #include <stream_names.h>
 #include <system_audio_stream.h>
 #include <web_clipboard_protocol.h>
-#include <display_stream_id.h>
+#include <display_receiver.h>
 #include <nlohmann/json.hpp>
 #include <array>
 #include <atomic>
@@ -83,6 +83,7 @@ struct Session {
   std::atomic<bool> stopping{false};
   std::atomic<uint64_t> signal_generation{0};
   std::atomic<int> signal_status{-1};
+  RemoteDisplayCatalog displays;
   std::atomic<int> display{0};
   std::atomic<bool> surface_ready{false};
   std::atomic<uint64_t> video_generation{0};
@@ -158,7 +159,7 @@ struct Session {
         const int button = MouseButtonIndex(action.m.flag);
         if (button >= 0 && buttons[button] == ButtonState::relative_down) return;
       }
-      Send(action.type == mouse ? kMouseStream : kKeyboardStream, action.to_json());
+      Send(action.type == mouse ? kMouseStream : kKeyboardStream, action);
     });
   }
   std::set<int> pressed_keys;
@@ -206,8 +207,11 @@ struct Session {
     const std::string data = value.dump(-1, ' ', false, json::error_handler_t::replace); Event(type, data.data(), data.size());
   }
   void Send(const char* stream, const std::string& data) {
-    if (controller && !stopping && !data.empty())
-      MiniRtcSendReliableDataFrame(controller, data.data(), data.size(), stream);
+    if (!controller || stopping || data.empty()) return;
+    MiniRtcSendReliableDataFrame(controller, data.data(), data.size(), stream);
+  }
+  void Send(const char* stream, RemoteAction action) {
+    if (!stopping) SendDisplayAction(controller, displays, std::move(action), stream);
   }
   void Surface(JNIEnv* env, jobject surface) {
     std::lock_guard<std::mutex> lock(render_mutex);
@@ -228,18 +232,18 @@ struct Session {
       for (int key : pressed_keys) {
         RemoteAction action{}; action.type = keyboard;
         action.k = {static_cast<size_t>(key), 0, false, key_up};
-        Send(kKeyboardStream, action.to_json());
+        Send(kKeyboardStream, action);
       }
       for (size_t button = 0; button < buttons.size(); ++button) {
         if (buttons[button] == ButtonState::up) continue;
         const auto flag = static_cast<MouseFlag>(MouseFlag::left_up + button * 2);
         if (buttons[button] == ButtonState::relative_down) {
-          Send(kMouseStream, android_controller::RelativeMouseMessage(flag, 0, 0, 0));
+          Send(kMouseStream, android_controller::RelativeMouseAction(flag, 0, 0, 0));
         } else {
           RemoteAction action{};
           action.type = mouse;
           action.m = {game_pointer.x, game_pointer.y, 0, flag};
-          Send(kMouseStream, action.to_json());
+          Send(kMouseStream, action);
         }
       }
     }
@@ -344,6 +348,7 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
       if (action.type == ControlType::host_infomation) {
+        if (!s->displays.Update(action)) { FreeRemoteAction(action); return; }
         std::lock_guard lock(ctx->owner->cursor_mutex);
         ctx->owner->cursor.platform = action.i.platform;
         ctx->owner->PublishCursor();
@@ -388,7 +393,8 @@ void Video(const MiniRtcVideoFrame* frame, const char*, size_t,
   auto* s = ctx->owner;
   const auto generation = s->video_generation.load();
   if (!ctx->controller || s->stopping || !s->surface_ready || !frame || !stream ||
-      std::string(stream, stream_size) != MakeDisplayStreamId(s->display.load())) return;
+      std::string_view(stream, stream_size) != s->displays.Stream(s->display.load()) ||
+      !s->displays.AcceptFrame(std::string_view(stream, stream_size))) return;
   auto picture = VideoPicture::RetainOrCopy(*frame, generation);
   if (picture) s->renderer.Submit(std::move(*picture));
 }
@@ -478,6 +484,7 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   // MediaCodec returns retained Surface buffers; software fallback returns
   // pooled CPU NV12 with the same ownership contract.
   p.native_video_output = controller;
+  if (controller) EnableDisplayReception(p);
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
   p.video_content_type = MiniRtcVideoContentTypeScreenContent;
@@ -635,6 +642,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
   s->windows_unlock.Start(unlock, s->host, s->port, s->remote);
+  s->displays.Reset();
   auto params = Parameters(s, true);
   if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
   s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session,
@@ -673,6 +681,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nWindowsUnlock)(
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jstring version, jbyteArray preferences) {
   auto* s = From(handle); if (!s || !s->controller) return;
   auto action = MakeHostInformation("CrossDesk Android", {}, true, String(env, version), HostPlatform::Android);
+  action.display_updates_version = 1;
   action.i.supports_video_codec_status = true;
   action.i.supports_cursor_image = true;
   if (preferences && env->GetArrayLength(preferences) <= 65536) {
@@ -702,7 +711,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nTouch)(
     frame.contacts.push_back(p);
   }
   session->focus_tap.Observe(frame, focus_request);
-  session->Send(kMouseStream, frame.to_json());
+  session->Send(kMouseStream, frame);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
     JNIEnv*, jclass, jlong handle, jfloat x, jfloat y, jint flag, jint wheel, jboolean compatibility_click, jint focus_request) {
@@ -714,7 +723,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   s->game_pointer.x = action.m.x; s->game_pointer.y = action.m.y;
   s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
-  s->Send(kMouseStream, action.to_json());
+  s->Send(kMouseStream, action);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass, jbyteArray request) {
   if (!request) return nullptr;
@@ -733,8 +742,8 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
     JNIEnv*, jclass, jlong handle, jint flag, jfloat dx, jfloat dy, jint wheel) {
   auto* s = From(handle); if (!s) return;
-  const std::string message = android_controller::RelativeMouseMessage(flag, dx, dy, wheel);
-  if (message.empty()) return;
+  const auto message = android_controller::RelativeMouseAction(flag, dx, dy, wheel);
+  if (message.type == ControlType::invalid) return;
   s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
   if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
@@ -753,7 +762,7 @@ static void SendKey(Session* s, int key, bool down) {
   RemoteAction action{}; action.type = keyboard;
   action.k = {static_cast<size_t>(key), 0, false, down ? key_down : key_up};
   if (down) s->pressed_keys.insert(key); else s->pressed_keys.erase(key);
-  s->Send(kKeyboardStream, action.to_json());
+  s->Send(kKeyboardStream, action);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
   auto* s = From(handle); if (!s) return;
@@ -778,20 +787,28 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nText)(JNIEnv* env, jclass, jlong h
   env->GetByteArrayRegion(bytes, 0, size, reinterpret_cast<jbyte*>(action.text.data()));
   if (env->ExceptionCheck() || action.text.find('\0') != std::string::npos) return;
   // Java supplies standard UTF-8, including supplementary Unicode characters.
-  s->Send(kKeyboardStream, action.to_json());
+  s->Send(kKeyboardStream, action);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
     JNIEnv*, jclass, jlong handle, jint type, jint value, jboolean follow) {
   auto* s = From(handle); if (!s) return;
   RemoteAction action{};
-  if (type == display_id && value >= 0 && value < kMaxResolutionDisplays) {
-    { std::lock_guard<std::mutex> lock(s->render_mutex); s->display = value; ++s->video_generation; s->renderer.Clear(); s->DetachDecoderSurface(); s->width = s->height = 0; }
+  if (type == display_id && (value >= 0 || (follow && value == -1)) && value < kMaxResolutionDisplays) {
+    if (!follow && s->displays.Stream(value).empty()) return;
+    if (follow || !s->displays.Live()) {
+      std::lock_guard<std::mutex> lock(s->render_mutex);
+      s->display = value;
+      ++s->video_generation;
+      s->renderer.Clear();
+      s->DetachDecoderSurface();
+      s->width = s->height = 0;
+    }
     if (follow) return;
     action.type = display_id; action.d = value;
   } else if (type == audio_capture) {
     action.type = audio_capture; action.a = value != 0;
   } else return;
-  s->Send(kControlStream, action.to_json());
+  s->Send(kControlStream, action);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nMicrophone)(
     JNIEnv*, jclass, jlong handle, jlong request, jboolean windows) {
@@ -830,11 +847,9 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
     jint scale_percent) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id <= 0 || request_id > UINT32_MAX) return false;
-  const auto data = mobile_controller::DisplayResolutionMessage(
+  return SendDisplayAction(s->controller, s->displays, mobile_controller::DisplayResolutionAction(
       display_id, String(env, display_key), width, height, static_cast<uint32_t>(request_id),
-      virtual_follow, viewport_scale, scale_percent);
-  return !data.empty() && MiniRtcSendReliableDataFrame(
-      s->controller, data.data(), data.size(), kControlStream) == 0;
+      virtual_follow, viewport_scale, scale_percent));
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSecureAttention)(JNIEnv*, jclass, jlong handle) {
   auto* s = From(handle);
@@ -954,7 +969,8 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRefreshWaitingVideo)(JNIEnv*, 
     if (!s->window || s->width != 0) return false;
   }
   const auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
-  const auto stream = MakeDisplayStreamId(s->display.load());
+  const auto stream = s->displays.Stream(s->display.load());
+  if (stream.empty()) return false;
   MiniRtcRequestRemoteVideoKeyFrame(s->controller, id.data(), id.size(), stream.c_str());
   return true;
 }

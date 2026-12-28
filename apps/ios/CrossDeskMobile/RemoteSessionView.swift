@@ -2063,7 +2063,7 @@ private struct FloatingSessionMenu: View {
                         }
                     }
                     Menu {
-                        ForEach(Array(session.displays.enumerated()), id: \.offset) { index, name in
+                        ForEach(session.displays.enumerated().filter { session.isDisplayVisible($0.offset) }, id: \.offset) { index, name in
                             Button {
                                 releaseMouse()
                                 session.selectDisplay(index)

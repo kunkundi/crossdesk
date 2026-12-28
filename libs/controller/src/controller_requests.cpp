@@ -36,8 +36,10 @@ void ControllerSession::BeginInput(bool acknowledge) {
 }
 
 bool ControllerSession::SendInput(const char *stream, const RemoteAction &action) {
-  if (!input_ack_transport_) return Send(stream, action.to_json());
-  const auto id = RequestRemote("input", json::parse(action.to_json()));
+  auto input = action;
+  if (!catalog_.Stamp(input)) return false;
+  if (!input_ack_transport_) return Send(stream, input.to_json());
+  const auto id = RequestRemote("input", json::parse(input.to_json()));
   if (!id) return false;
   if (input_ack_active_) input_requests_.push_back(id);
   else remote_results_.erase(id);

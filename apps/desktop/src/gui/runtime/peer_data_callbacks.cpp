@@ -355,6 +355,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
     }
     return;
   }
+#ifdef __APPLE__
+  if (!viewer && (remote_action.type == ControlType::display_windows ||
+      remote_action.type == ControlType::display_resolution ||
+      remote_action.type == ControlType::mouse || remote_action.type == ControlType::touch_frame) &&
+      !runtime->CheckDisplayAction(remote_id, remote_action)) {
+    if (remote_action.type == ControlType::display_windows) {
+      std::unique_lock lock(runtime->connection_status_mutex_);
+      auto sub = runtime->controller_displays_.find(remote_id);
+      if (sub != runtime->controller_displays_.end()) sub->second.publish_view = true;
+    }
+    return;
+  }
+#endif
   if (remote_action.type == ControlType::display_windows) {
     if (viewer || source_id != runtime->control_data_label_ ||
         !runtime->IsAuthorizedController(remote_id) ||
@@ -542,8 +555,23 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (remote_action.type == ControlType::touch_frame && source_id != runtime->mouse_label_) return;
     if (remote_action.type == ControlType::text_input &&
         source_id != runtime->keyboard_label_) return;
-    if (runtime->remote_input_.Push(remote_id, remote_action) ==
-        RemoteInputDispatcher::Result::overflow)
+    RemoteInputDispatcher::Completion completion;
+#ifdef __APPLE__
+    if (remote_action.type == ControlType::display_id && remote_action.selection_request) {
+      std::shared_lock lock(runtime->connection_status_mutex_);
+      const auto epoch = runtime->controller_connection_epochs_.find(remote_id);
+      if (epoch == runtime->controller_connection_epochs_.end()) return;
+      completion = [runtime, remote_id, connection = epoch->second,
+                    request = remote_action.selection_request](InputOutcome outcome) {
+        if (outcome != InputOutcome::applied)
+          runtime->RejectDisplaySelection(remote_id, connection, request);
+      };
+    }
+#endif
+    const auto result = runtime->remote_input_.Push(remote_id, remote_action, completion);
+    if (completion && result != RemoteInputDispatcher::Result::queued)
+      completion(InputOutcome::failed);
+    if (result == RemoteInputDispatcher::Result::overflow)
       LOG_WARN(
           "Remote input queue overflow: clearing stale input and releasing "
           "keys/buttons");
@@ -683,6 +711,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
     if (is_client_mode) {
       if (props && source_id == props->control_data_label_) {
+        if (!props->displays_.Update(remote_action)) {
+          FreeRemoteAction(remote_action);
+          return;
+        }
         if (json_str.find("\"wake_on_lan\"") != std::string::npos) {
           const auto message = nlohmann::json::parse(json_str, nullptr, false);
           const auto info = message.find("host_info");
@@ -705,6 +737,14 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->lock_on_disconnect_ = remote_action.lock_on_disconnect;
         props->other_controllers_connected_ = remote_action.other_controllers_connected;
         props->fixed_display_ = remote_action.fixed_display;
+        if (remote_action.display_revision && remote_action.view_epoch != props->display_view_) {
+          const int active = remote_action.active_display.value_or(-1);
+          if (props->display_view_ || active != props->selected_display_.load())
+            props->capture_state_ = GuiRuntime::RemoteSession::CaptureState::ResetPending;
+          props->display_view_ = remote_action.view_epoch;
+          props->capture_display_ = active;
+          props->capture_epoch_ = active >= 0 ? 1u : 0u;
+        }
         if (const auto epoch = remote_action.capture_epoch) {
           // Ignore repeated policy announcements. A fast login can go
           // straight from greeter to desktop without the waiting message.
@@ -833,6 +873,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
         std::unique_lock lock(runtime->connection_status_mutex_);
         auto& host = runtime->controller_hosts_[remote_id];
         host.name = host_name;
+#ifdef __APPLE__
+        if ((source_id == runtime->control_data_label_ || source_id == kWebControlStream) &&
+            remote_action.display_updates_version == 1 && !host.display_updates) {
+          host.display_updates = true;
+          runtime->live_displays_dirty_ = true;
+        }
+#endif
         if (source_id == runtime->control_data_label_)
           host.platform = remote_action.i.platform;
         if (handler->incoming_history_) {
@@ -894,6 +941,10 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   if (greeter_ && !greeter_->Active()) return InputOutcome::ignored;
 #endif
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+#ifdef __APPLE__
+  if ((remote_action.type == ControlType::mouse || remote_action.type == ControlType::touch_frame) &&
+      !CheckDisplayAction(remote_id, remote_action)) return InputOutcome::ignored;
+#endif
   if (ViewportPending() && (remote_action.type == ControlType::mouse ||
                             remote_action.type == ControlType::touch_frame))
     return InputOutcome::ignored;
@@ -969,6 +1020,24 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   } else if (remote_action.type == ControlType::keyboard_state) {
     return keyboard_.ApplyRemoteState(remote_id, remote_action);
   } else if (remote_action.type == ControlType::display_id) {
+#ifdef __APPLE__
+    const bool valid = CheckDisplayAction(remote_id, remote_action);
+    {
+      std::unique_lock lock(connection_status_mutex_);
+      auto it = controller_displays_.find(remote_id);
+      if (it != controller_displays_.end() && it->second.view.revision) {
+        if (it->second.StartSelection(remote_action, valid)) {
+          waiting_for_display_frame_ = true;
+          lock.unlock();
+          keyboard_.ReleaseRemotePressedKeys(remote_id, "display_switch");
+          devices_.ReleaseRemoteMouseButtons(remote_id);
+          devices_.ReleaseTouch(remote_id);
+        }
+        return InputOutcome::applied;
+      }
+    }
+    if (!valid) return InputOutcome::ignored;
+#endif
     const int ret = devices_.SwitchDisplay(remote_id, remote_action.d);
     if (ret == 0) return InputOutcome::applied;
     LOG_WARN("Display switch failed, display_id={}", remote_action.d);

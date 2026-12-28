@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <remote_action.h>
+#include <remote_display_catalog.h>
 #include <keyboard_mapper.h>
 #include <first_frame_retry.h>
 #include <preview_subscription.h>
@@ -320,7 +321,8 @@ struct RemoteSession {
   std::atomic<bool> display_input_supported_{false};
   std::atomic<bool> separate_display_cursor_supported_{false};
   std::atomic<bool> display_subscription_reset_{false};
-  DisplayWindowFrames display_windows_;
+  RemoteDisplayCatalog displays_;
+  DisplayWindowFrames display_windows_{displays_};
   LegacyDisplayInput legacy_display_input_;
   // Assign before conversion. Only publish a completed frame if its
   // sequence is newer than the last frame or session reset (under the lock).
@@ -437,6 +439,7 @@ struct RemoteSession {
   bool privacy_restore_pending_ = false;
   PrivacyRequest privacy_request_;
   uint64_t privacy_status_tick_ = 0;
+  uint64_t display_view_ = 0;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;
   DisplayResolutionState display_resolution_;

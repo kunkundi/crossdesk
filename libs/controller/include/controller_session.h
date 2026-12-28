@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <remote_action.h>
+#include <display_receiver.h>
 #include <web_clipboard_protocol.h>
 #include <set>
 #include <string>
@@ -169,6 +170,8 @@ private:
   bool high_frame_rate_ = false, fps15_ = false, bandwidth_ = false, text_supported_ = false;
   bool preview_accepted_ = false;
   HostPlatform host_platform_ = HostPlatform::Unknown;
+  RemoteDisplayCatalog catalog_;
+  uint64_t view_epoch_ = 0;
   std::vector<HostDisplay> displays_;
   std::optional<int> fixed_display_;
   std::optional<uint32_t> capture_epoch_;

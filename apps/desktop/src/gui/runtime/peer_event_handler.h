@@ -87,6 +87,7 @@ public:
                               size_t size, char* response, size_t capacity,
                               void* user_data);
   static void OnIceFailure(MiniRtcIceFailure failure, const char* id, size_t size, void* context);
+  static void OnRenegotiation(const MiniRtcRenegotiationEvent* event, void* context);
   static void OnConnectionStatus(MiniRtcConnectionStatus status, const char *user_id,
                                  size_t user_id_size, void *user_data);
   static void OnNetStatusReport(const char *client_id, size_t client_id_size,

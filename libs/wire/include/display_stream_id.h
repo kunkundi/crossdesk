@@ -8,9 +8,19 @@
 #define _DISPLAY_STREAM_ID_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace crossdesk {
+
+struct RemoteDisplayBinding {
+  uint64_t binding = 0;  // Zero represents a hole in the slot table.
+  std::string stream_id;
+
+  bool operator==(const RemoteDisplayBinding& other) const {
+    return binding == other.binding && stream_id == other.stream_id;
+  }
+};
 
 // MiniRTC stream identifiers are wire-facing logical identifiers. Keep
 // them independent from platform display handles and user-visible names, both

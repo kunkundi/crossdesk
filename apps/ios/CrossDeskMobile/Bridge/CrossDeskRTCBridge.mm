@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include <display_stream_id.h>
+#include "../../../../libs/controller/include/display_receiver.h"
 #include <app_version.h>
 #include "../../../../libs/controller/include/file_transfer_core.h"
 #include "../../../../libs/controller/include/mobile_file_browser.h"
@@ -97,14 +97,13 @@ struct RTCState {
   crossdesk::mobile_controller::GameInput game;
   crossdesk::mobile_controller::MobileKeyboardMapping keyboard_mapping;
   crossdesk::mobile_controller::GamePointer game_pointer;
+  crossdesk::RemoteDisplayCatalog displays;
   bool wayland_pointer = false;
   void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
                  float y = 0, int binding = 0) {
     game.Update(control, x, y, binding, game_pointer, [this](const RemoteAction& action) {
-      if (!controller_peer) return;
-      const auto bytes = action.to_json();
-      MiniRtcSendReliableDataFrame(controller_peer, bytes.data(), bytes.size(),
-                                   action.type == ControlType::mouse ? kMouseStream : kKeyboardStream);
+      crossdesk::SendDisplayAction(controller_peer, displays, action,
+          action.type == ControlType::mouse ? kMouseStream : kKeyboardStream);
     });
   }
   DirectConnection direct;
@@ -313,13 +312,13 @@ std::string BaseIdentity(const std::string &identity) {
                                         : identity.substr(0, separator);
 }
 
-std::string MouseJSON(float x, float y, int wheel, MouseFlag flag, bool precise = false) {
+RemoteAction MouseAction(float x, float y, int wheel, MouseFlag flag, bool precise = false) {
   RemoteAction action{};
   action.type = ControlType::mouse;
   action.m = {std::clamp(x, 0.0f, 1.0f), std::clamp(y, 0.0f, 1.0f),
               precise ? 0 : wheel, flag};
   if (precise) action.m.wheel_delta = wheel;
-  return action.to_json();
+  return action;
 }
 
 std::string KeyJSON(NSUInteger key_code, bool is_down) {
@@ -437,9 +436,7 @@ void DispatchMain(dispatch_block_t block) {
 - (void)handleStats:(const MiniRtcNetTrafficStats *)stats
                mode:(MiniRtcTraversalMode)mode
          generation:(uint64_t)generation;
-- (void)sendMessage:(const std::string &)message
-            reliable:(BOOL)reliable
-              stream:(const char *)stream;
+- (void)sendAction:(const RemoteAction &)input stream:(const char *)stream;
 - (void)createIdentityPeer;
 - (void)createControllerPeer;
 - (void)destroyIdentityPeer;
@@ -565,6 +562,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.on_receive_audio_buffer = OnAudioBuffer;
   params.on_receive_data_buffer = OnDataBuffer;
   params.on_receive_video_frame = OnVideoFrame;
+  if (context->role == PeerRole::Controller) crossdesk::EnableDisplayReception(params);
   params.on_signal_status = OnSignalState;
   params.on_signal_message = OnSignalMessage;
   params.on_connection_status = OnConnectionState;
@@ -956,11 +954,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (![self isControllerGenerationActive:generation] ||
         !self->_state->controller_peer) return;
     if (self.viewOnly) return;
-    const auto message = crossdesk::mobile_controller::DisplayResolutionMessage(
+    auto action = crossdesk::mobile_controller::DisplayResolutionAction(
         int(displayID), key.UTF8String ?: "", int(width), int(height), requestID,
         virtualFollow, int(viewportScale), int(scalePercent));
-    if (message.empty() || MiniRtcSendReliableDataFrame(self->_state->controller_peer,
-            message.data(), message.size(), kControlStream) != 0) {
+    if (!crossdesk::SendDisplayAction(self->_state->controller_peer, self->_state->displays,
+                                      std::move(action))) {
       DispatchMain(^{
         if (![self isControllerGenerationActive:generation]) return;
         id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
@@ -1143,7 +1141,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const auto& target = self->_state->pending_remote_id;
     const auto id = target.find(':') == std::string::npos
         ? target : self->_state->direct.RemotePeerId();
-    const auto stream = crossdesk::MakeDisplayStreamId(static_cast<size_t>(display));
+    const auto stream = self->_state->displays.Stream(display);
+    if (stream.empty()) return;
     MiniRtcRequestRemoteVideoKeyFrame(self->_state->controller_peer, id.data(),
                                     id.size(), stream.c_str());
   });
@@ -1177,7 +1176,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     frame.contacts.push_back(contact);
   }
   _focusTap.Observe(frame, request);
-  [self sendMessage:frame.to_json() reliable:YES stream:kMouseStream];
+  [self sendAction:frame stream:kMouseStream];
 }
 
 - (void)sendPointerAtX:(float)x
@@ -1189,7 +1188,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   pointer.type = ControlType::mouse;
   pointer.m = {std::clamp(x, 0.0f, 1.0f), std::clamp(y, 0.0f, 1.0f), 0, static_cast<MouseFlag>(action)};
   _focusTap.Observe(pointer, request);
-  const std::string message = pointer.to_json();
   // Keep movement, button transitions, and scrolling ordered on the reliable
   // mouse stream.
 #if DEBUG
@@ -1198,7 +1196,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
           static_cast<long>(action), x, y);
   }
 #endif
-  [self sendMessage:message reliable:YES stream:kMouseStream];
+  [self sendAction:pointer stream:kMouseStream];
 }
 
 - (void)sendScrollX:(float)x y:(float)y vertical:(BOOL)vertical
@@ -1216,11 +1214,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const bool invert = linux_host && (vertical == state.wayland_pointer);
     state.cursor.NoteInput();
     if (linux_host) {
-      const auto move = MouseJSON(x, y, 0, MouseFlag::move);
-      MiniRtcSendReliableDataFrame(state.controller_peer, move.data(), move.size(), kMouseStream);
+      crossdesk::SendDisplayAction(state.controller_peer, state.displays,
+                                   MouseAction(x, y, 0, MouseFlag::move), kMouseStream);
     }
-    const auto scroll = MouseJSON(x, y, invert ? -wheel : wheel, flag, precise);
-    MiniRtcSendReliableDataFrame(state.controller_peer, scroll.data(), scroll.size(), kMouseStream);
+    crossdesk::SendDisplayAction(state.controller_peer, state.displays,
+        MouseAction(x, y, invert ? -wheel : wheel, flag, precise), kMouseStream);
   });
 }
 
@@ -1302,23 +1300,29 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   RemoteAction action{};
   action.type = ControlType::text_input;
   action.text.assign(static_cast<const char *>(utf8.bytes), utf8.length);
-  [self sendMessage:action.to_json() reliable:YES stream:kKeyboardStream];
+  [self sendAction:action stream:kKeyboardStream];
 }
 
 - (void)followDisplay:(NSInteger)displayIndex {
-  if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
+  if (displayIndex < -1 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
   [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
   [self requestKeyFrame];
 }
 
 - (void)switchToDisplay:(NSInteger)displayIndex {
   if (displayIndex < 0 || displayIndex >= crossdesk::kMaxResolutionDisplays) return;
-  [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
+  const bool live = _state->displays.Live();
+  if (!live) [self resetVideoDeliveryForDisplay:static_cast<int>(displayIndex)];
   RemoteAction action{};
   action.type = ControlType::display_id;
   action.d = static_cast<int>(displayIndex);
-  [self sendMessage:action.to_json() reliable:YES stream:kControlStream];
-  [self requestKeyFrame];
+  [self sendAction:action stream:kControlStream];
+  if (!live) [self requestKeyFrame];
+}
+
+- (void)submittedDisplay:(NSInteger)displayIndex epoch:(NSInteger)epoch {
+  if (epoch > 0 && _selectedDisplay.load() == displayIndex)
+    _state->displays.Presented(static_cast<int>(displayIndex), static_cast<uint64_t>(epoch));
 }
 
 + (BOOL)activatePlaybackAudio {
@@ -1360,7 +1364,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   RemoteAction action{};
   action.type = ControlType::audio_capture;
   action.a = enabled;
-  [self sendMessage:action.to_json() reliable:YES stream:kControlStream];
+  [self sendAction:action stream:kControlStream];
 }
 
 - (void)sendClipboardText:(NSString *)text completion:(void (^)(BOOL))completion {
@@ -1525,26 +1529,22 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)sendMessage:(const std::string &)message
-            reliable:(BOOL)reliable
-              stream:(const char *)stream {
-  // This method always hops to the RTC queue. Own both values before the
-  // caller's stack frame disappears; several callers pass local/temporary
-  // std::strings.
-  const std::string owned_message(message);
-  const std::string owned_stream(stream ? stream : "");
+- (void)sendAction:(const RemoteAction &)input stream:(const char *)stream {
+  // Bind the input to the view seen by the caller before hopping to the RTC queue.
   const uint64_t generation = _activeControllerGeneration.load();
+  auto action = input;
+  if (!_state->displays.Stamp(action)) return;
+  const auto request = action.selection_request;
+  const auto message = action.to_json();
+  const std::string owned_stream(stream);
   dispatch_async(_rtcQueue, ^{
-    if (![self isControllerGenerationActive:generation] ||
-        !self->_state->controller_peer) return;
-    if (owned_stream == kMouseStream) self->_state->cursor.NoteInput();
-    if (reliable) {
-      MiniRtcSendReliableDataFrame(self->_state->controller_peer,
-                            owned_message.data(), owned_message.size(),
-                            owned_stream.c_str());
-    } else {
-      MiniRtcSendDataFrame(self->_state->controller_peer, owned_message.data(),
-                    owned_message.size(), owned_stream.c_str());
+    if (![self isControllerGenerationActive:generation]) return;
+    auto &state = *self->_state;
+    if (owned_stream == kMouseStream) state.cursor.NoteInput();
+    if (!state.controller_peer || message.empty() ||
+        MiniRtcSendReliableDataFrame(state.controller_peer, message.data(), message.size(),
+                                     owned_stream.c_str()) != 0) {
+      state.displays.CancelSelection(request);
     }
   });
 }
@@ -1593,6 +1593,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->cursor = {};
   _state->rendered_cursor.reset();
   _state->cursor_image = nil;
+  _state->displays.Reset();
   _state->controller_context.generation = generation;
   _activeControllerGeneration.store(generation);
   _state->controller_login = "C-" + _state->identity_base;
@@ -1949,6 +1950,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
               : "iPhone-" + self->_state->identity_base;
       RemoteAction action{};
       action.type = ControlType::host_infomation;
+      action.display_updates_version = 1;
       action.preferred_display_resolutions = self->_state->preferred_display_resolutions;
       action.i.platform = crossdesk::HostPlatform::IOS;
       action.i.supports_privacy_screen = true;
@@ -2017,9 +2019,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   }
   if (sourceID && sourceIDSize > 0) {
     const std::string source(sourceID, sourceIDSize);
-    const std::string expected = crossdesk::MakeDisplayStreamId(
-        static_cast<size_t>(display));
-    if (source != expected) return;
+    if (source != _state->displays.Stream(display) || _state->displays.Active(display) != display) return;
+  } else if (_state->displays.Live()) {
+    return;
   }
   // Translate the transport's calibrated capture time once, while the peer is
   // alive. Carry it with the exact pixels through coalescing and UI submission.
@@ -2379,12 +2381,18 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
     if (action.type != ControlType::host_infomation) return;
+    if (!_state->displays.Update(action)) {
+      crossdesk::FreeRemoteAction(action);
+      return;
+    }
+    const BOOL displayUpdates = action.display_revision != 0;
     const auto wake = crossdesk::mobile_controller::MobileWake::Offer(std::string_view(data, size));
     NSData *wakeOffer = wake.empty() ? nil : [NSData dataWithBytes:wake.data() length:wake.size()];
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const NSInteger activeDisplay = action.fixed_display.value_or(action.active_display.value_or(-1));
     const BOOL displayFixed = action.fixed_display.has_value();
-    const NSInteger captureEpoch = action.capture_epoch ? NSInteger(*action.capture_epoch) : -1;
+    const NSInteger captureEpoch = displayUpdates ? (activeDisplay < 0 ? 0 : NSInteger(action.view_epoch))
+        : (action.capture_epoch ? NSInteger(*action.capture_epoch) : -1);
     const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
     const BOOL supports_focus = action.i.supports_text_focus;
@@ -2441,7 +2449,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         [delegate rtcBridge:self didReceiveWakeOffer:wakeOffer];
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:activeDisplay:displayFixed:captureEpoch:
+                                  displaySizes:activeDisplay:displayFixed:captureEpoch:displayUpdates:
                                   supportsVideoSettings:supportsHighFrameRate:
                                   supportsTextInput:prefersImeKeys:supportsRelativeMouse:
                                   supportsPreciseWheel:supportsNativeTouch:supportsNativePen:supportsMicrophone:
@@ -2455,6 +2463,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                  activeDisplay:activeDisplay
                   displayFixed:displayFixed
                   captureEpoch:captureEpoch
+                displayUpdates:displayUpdates
          supportsVideoSettings:supports_video_settings
          supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input

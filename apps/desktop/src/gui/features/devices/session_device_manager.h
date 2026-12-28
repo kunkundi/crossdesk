@@ -74,6 +74,10 @@ public:
   // The X11 desktop can have fewer active outputs than the greeter negotiated.
   size_t DisplayStreamCount() const { return registered_display_stream_count_.load(); }
   int StartScreenCapturer();
+#ifdef __APPLE__
+  RemoteDisplayBinding CaptureBinding(int slot) const;
+  void UpdateLiveDisplays(const std::vector<std::string>& controllers, bool force);
+#endif
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   void CommitViewport() {
     SyncDisplayInfo();
@@ -263,6 +267,9 @@ private:
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
+  uint64_t extension_binding_ = 0;
+  // Device thread only. Callbacks signal live_displays_dirty_.
+  std::chrono::steady_clock::time_point next_live_update_{};
   uint64_t mac_permission_epoch_ = 0;
   MacKeyboardInputSource mac_keyboard_source_;
   std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;

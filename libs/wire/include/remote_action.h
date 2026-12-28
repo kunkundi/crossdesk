@@ -17,6 +17,7 @@
 #include <remote_cursor_shape.h>
 #include <video_frame_rates.h>
 #include <display_resolution.h>
+#include <display_stream_id.h>
 
 namespace crossdesk {
 
@@ -373,6 +374,13 @@ struct RemoteAction {
   // Zero means that no session is attached during the handoff.
   std::optional<int> active_display;
   std::optional<uint32_t> capture_epoch;
+  int display_updates_version = 0;
+  uint64_t display_revision = 0;
+  uint64_t view_epoch = 0;
+  uint64_t binding = 0;
+  uint64_t selection_request = 0;
+  bool selection_accepted = false;
+  std::vector<RemoteDisplayBinding> display_bindings;
   uint32_t virtual_display_request = 0;
   int virtual_display_slot = -1;  // A negative result means creation failed.
   uint32_t lock_request_id = 0;

@@ -1,6 +1,7 @@
 #include "runtime/peer_event_handler.h"
 
 #include <remote_action.h>
+#include <remote_action_json.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -403,6 +404,9 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
       runtime->signal_connected_ = false;
     } else if (MiniRtcSignalConnected == status) {
       runtime->signal_connected_ = true;
+#ifdef __APPLE__
+      runtime->live_displays_dirty_ = true;
+#endif
       runtime->refresh_cloud_invite_ = true;
       runtime->need_to_send_recent_connections_ = true;
       LOG_INFO("Connected to signal server");
@@ -462,6 +466,29 @@ void PeerEventHandler::OnIceFailure(MiniRtcIceFailure failure, const char* id,
                                     size_t size, void* context) {
   // For ID viewers a classified failure replaces the generic Failed callback.
   DispatchConnectionStatus(MiniRtcConnectionFailed, id, size, context, 0, failure);
+}
+
+void PeerEventHandler::OnRenegotiation(const MiniRtcRenegotiationEvent* event, void* context) {
+#ifdef __APPLE__
+  auto* handler = static_cast<PeerEventHandler*>(context);
+  if (!handler || !event || !handler->viewer_target_.empty()) return;
+  auto callback = handler->EnterCallback();
+  if (!callback) return;
+  auto& runtime = handler->owner_;
+  const auto id = handler->ConnectionKey(event->remote_id, event->remote_id_size);
+  if (id.empty()) return;
+  std::shared_lock peers(runtime.remote_sessions_mutex_);
+  if (runtime.ControllerEventsLocked(id).get() != handler) return;
+  std::unique_lock lock(runtime.connection_status_mutex_);
+  if (event->status == MiniRtcRenegotiationReady) {
+    runtime.controller_hosts_[id].video.Observe(*event);
+  } else {
+    const auto host = runtime.controller_hosts_.find(id);
+    if (host == runtime.controller_hosts_.end()) return;
+    host->second.video.Observe(*event);
+  }
+  runtime.live_displays_dirty_ = true;
+#endif
 }
 
 void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
@@ -633,6 +660,8 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->lock_on_disconnect_.reset();
           props->other_controllers_connected_ = false;
           props->fixed_display_.reset();
+          props->displays_.Reset();
+          props->display_view_ = 0;
           props->capture_epoch_.reset();
           props->capture_display_ = -1;
           props->capture_state_ = GuiRuntime::RemoteSession::CaptureState::Live;
@@ -812,6 +841,11 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           runtime->controller_connection_epochs_.erase(remote_id)) {
         runtime->cursor_image_controllers_.erase(remote_id);
         runtime->controller_displays_.erase(remote_id);
+#ifdef __APPLE__
+        if (auto host = runtime->controller_hosts_.find(remote_id);
+            host != runtime->controller_hosts_.end()) host->second.video = {};
+        runtime->live_displays_dirty_ = true;
+#endif
       }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
@@ -927,7 +961,7 @@ bool GuiRuntime::SupportsClipboardWriteAck() const {
 nlohmann::json GuiRuntime::FileHostInformation(bool viewer) {
   auto action = MakeHostInformation(GetHostName(), {}, false, CROSSDESK_VERSION, ClientPlatform());
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
-  auto message = nlohmann::json::parse(action.to_json());
+  auto message = wire::ActionJson(action);
   FreeRemoteAction(action);
   if (viewer) message["device_trust_version"] = 1;
   return message;
@@ -936,7 +970,13 @@ nlohmann::json GuiRuntime::FileHostInformation(bool viewer) {
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences,
     const std::vector<DisplayResolutionInfo>* resolutions) {
-  auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
+  // macOS hosts publish the confirmed view for each controller at send time.
+#ifdef __APPLE__
+  auto displays = advertise_trust ? devices_.host_display_list() : std::vector<HostDisplay>{};
+#else
+  auto displays = devices_.host_display_list();
+#endif
+  auto action = MakeHostInformation(GetHostName(), displays,
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
   action.display_resolutions = resolutions ? *resolutions : QueryHostDisplayResolutions();
 #if defined(__linux__) && !defined(__OHOS__)
@@ -946,6 +986,7 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
              main.viewport_follow == ViewportFollow::isolate_exact, main.virtual_follow);
   }
 #endif
+  if (advertise_trust) action.display_updates_version = 1;
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
 #ifndef __OHOS__
@@ -992,9 +1033,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   for (std::size_t i = 0; i < action.i.display_num; ++i)
     LOG_INFO("Local display [{}:{}] {}x{}", i + 1, action.i.display_list[i],
              action.i.right[i] - action.i.left[i], action.i.bottom[i] - action.i.top[i]);
-  auto message = action.to_json();
+  auto information = wire::ActionJson(action);
   FreeRemoteAction(action);
-  auto information = nlohmann::json::parse(message);
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
@@ -1036,7 +1076,7 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id, uint64_t retry_
 }
 
 #ifdef __APPLE__
-void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controllers) {
+void GuiRuntime::SyncMacHostInformation(const std::vector<std::string>& controllers) {
   const auto now = std::chrono::steady_clock::now();
   const bool prefer_key_events =
       devices_.MacInputMethodActive() || keyboard_.MacRelayActive();
@@ -1047,15 +1087,18 @@ void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controller
       const auto it = controller_hosts_.find(id);
       if (it == controller_hosts_.end()) continue;
       const auto& host = it->second;
-      if (host.PrefersImeKeys(prefer_key_events) != host.advertised_key_events &&
-          now >= host.keyboard_retry_at)
+      const auto sub = controller_displays_.find(id);
+      const bool publish = sub != controller_displays_.end() && sub->second.publish_view;
+      if (now >= host.host_info_retry_at &&
+          (publish || host.PrefersImeKeys(prefer_key_events) != host.advertised_key_events ||
+           host.host_info_retry_at != std::chrono::steady_clock::time_point{}))
         changed.push_back(id);
     }
   }
   nlohmann::json message;
   for (const auto& id : changed) {
     if (!IsAuthorizedController(id)) continue;
-    if (message.empty()) message = BuildHostInformation();
+    if (message.empty()) message = BuildHostInformation(false, {}, &last_display_resolutions_);
     SendHostInformation(id, message);
   }
 }
@@ -1151,6 +1194,7 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   }
 #endif
 #ifdef __APPLE__
+  ProjectDisplayInformation(id, information.at("host_info"));
   std::optional<bool> key_events;
   bool legacy_ime_hint = false;
   {
@@ -1190,7 +1234,7 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   std::unique_lock lock(connection_status_mutex_);
   if (auto peer = controller_hosts_.find(id); peer != controller_hosts_.end()) {
     if (ret == 0) peer->second.advertised_key_events = key_events;
-    peer->second.keyboard_retry_at = ret == 0 ? std::chrono::steady_clock::time_point{}
+    peer->second.host_info_retry_at = ret == 0 ? std::chrono::steady_clock::time_point{}
         : std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
   }
 #endif

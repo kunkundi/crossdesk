@@ -46,10 +46,10 @@ interface NativeEvent {
   surface?: string; displayId?: number; detail?: string; frame?: number; latency?: number; latencyCount?: number; text?: string; reason?: string; name?: string; progress?: number;
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
-export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
+export interface RemoteDisplay { name: string; available?: boolean; left?: number; top?: number; right?: number; bottom?: number; }
 interface WakeCommand extends WakeProfile { action: string; id: string; token: number; online: boolean; }
 interface WakeResult extends WakeProfile { token: number; saved: boolean; busy: boolean; status: string; }
-interface HostInfo { supports_text_focus?: boolean; fixed_display?: number; active_display?: number; capture_epoch?: number;
+interface HostInfo { supports_text_focus?: boolean; fixed_display?: number; active_display?: number; capture_epoch?: number; view_epoch?: number; display_revision?: number;
   vdd_unavailable?: boolean;
   wake_on_lan?: WakeProfile; uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; prefers_ime_keys?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
@@ -548,7 +548,7 @@ export class MobileController {
     this.state.transfers = new MobileTransfers();
     this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
-    this.state.selectedDisplay = 0; this.state.displayFixed = false; this.captureEpoch = -1;
+    this.state.selectedDisplay = 0; this.state.displayFixed = false; this.captureEpoch = -1; this.displayUpdates = false;
     this.vddUnavailable = false;
     this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false; this.wakeOffer = undefined;
     this.serviceAvailable = this.checkedRemote = false;
@@ -794,15 +794,22 @@ export class MobileController {
     else this.store.setOrbPlacement(left, fraction);
   }
   private captureEpoch: number = -1;
+  private displayUpdates: boolean = false;
   canSelectDisplay(index: number): boolean {
     if (this.state.displayFixed || index < 0 || index >= this.state.displays.length) return false;
     const d = this.state.displays[index];
+    if (d.available === false) return false;
     return this.state.platform !== 'linux' ||
       ((d.right ?? 0) > (d.left ?? 0) && (d.bottom ?? 0) > (d.top ?? 0));
   }
   selectDisplay(index: number): void {
     if (!this.canSelectDisplay(index)) return;
-    this.applyDisplay(index, false);
+    if (this.displayUpdates) {
+      this.release();
+      this.send({ op: 'display', index: index });
+    } else {
+      this.applyDisplay(index, false);
+    }
     this.state.modal = '';
   }
   private applyDisplay(index: number, follow: boolean): void {
@@ -1560,8 +1567,9 @@ export class MobileController {
       const fixed = info.fixed_display ?? -1;
       this.state.displayFixed = fixed >= 0 && fixed < this.state.displays.length;
       const actual = this.state.displayFixed ? fixed : (info.active_display ?? -1);
-      const epoch = info.capture_epoch ?? -1;
-      if (actual >= 0 && actual < this.state.displays.length &&
+      const epoch = info.view_epoch ?? info.capture_epoch ?? -1;
+      this.displayUpdates = info.display_revision !== undefined;
+      if ((actual >= 0 || this.displayUpdates) && actual < this.state.displays.length &&
           (actual !== this.state.selectedDisplay || (this.captureEpoch >= 0 && epoch !== this.captureEpoch))) {
         this.applyDisplay(actual, true);
       }

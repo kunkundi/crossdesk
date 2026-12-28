@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "minirtc.h"
+#include <remote_display_catalog.h>
 
 namespace crossdesk::gui_detail {
 
@@ -25,10 +26,8 @@ struct DisplayWindowFrame;
 class DisplayWindowFrames {
  public:
   using Clock = std::chrono::steady_clock;
-  struct Selection {
-    int current = 0;
-    int pending = -1;
-  };
+  using Selection = RemoteDisplayCatalog::Selection;
+  explicit DisplayWindowFrames(RemoteDisplayCatalog& displays) : displays_(displays) {}
   void SetDisplayCount(size_t count);
   void Request(int display);
   Selection Poll(Clock::time_point now);
@@ -45,8 +44,9 @@ class DisplayWindowFrames {
  private:
   std::atomic<bool> routing_{false};
   std::mutex mutex_;
+  RemoteDisplayCatalog& displays_;
   size_t count_ = 0;
-  Selection selection_;
+  Selection legacy_;
   Clock::time_point request_deadline_{};
   Clock::time_point follow_after_{};
   uint64_t last_received_ = 0;

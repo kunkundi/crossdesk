@@ -11,15 +11,17 @@ using Json = nlohmann::json;
 std::string GuiRuntime::SignalRecipient(const Json& signal, const std::string& device) {
   if (!signal.is_object() || signal.value("transmission_id", "") != device) return {};
   const auto type = signal.value("type", "");
-  if ((type == "offer" || type == "new_candidate" || type == "new_candidate_mid" ||
+  if ((type == "offer" || type == "video_update" || type == "new_candidate" ||
+       type == "new_candidate_mid" ||
        type == "disconnect_peer") &&
       signal.value("user_id", "") == device)
     return signal.value("remote_user_id", "");
   return {};
 }
 
-static bool IsAnswerOrCandidate(const std::string& type) {
-  return type == "answer" || type == "new_candidate" || type == "new_candidate_mid";
+static bool IsSessionSignal(const std::string& type) {
+  return type == "answer" || type == "video_update" || type == "new_candidate" ||
+         type == "new_candidate_mid";
 }
 
 void GuiRuntime::AnnounceEndpoint() {
@@ -359,7 +361,7 @@ bool GuiRuntime::HandleEndpointMessage(const Json& message) {
     const auto type = signal.value("type", "");
     const bool join = type == "start";
     if (join && !signal.contains("ice")) return true;
-    if (!join && type != "end" && !IsAnswerOrCandidate(type)) return true;
+    if (!join && type != "end" && !IsSessionSignal(type)) return true;
     if (signal.value("remote_user_id", "") != id ||
         signal.value("transmission_id", "") != it->second.device ||
         (!join && it->second.state != EndpointState::Active))
