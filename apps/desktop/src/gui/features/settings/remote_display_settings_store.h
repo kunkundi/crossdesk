@@ -52,6 +52,7 @@ private:
   mutable std::mutex mutex_;
   std::filesystem::path path_;
   std::map<std::string, std::vector<DisplayResolutionPreference>> fixed_resolutions_;
+  std::map<std::string, std::vector<std::string>> followed_displays_;
   std::map<std::string, std::map<std::string, int>> scales_;
   std::map<std::string, VideoSettings> video_;
   std::map<std::string, ToolbarPreferences> toolbars_;
