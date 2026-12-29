@@ -378,6 +378,16 @@ std::optional<unsigned long> X11GetWindowProcessId(Display* display,
   return process_id;
 }
 
+bool X11GeometryMatches(const slint::Window& window, int x, int y, int width, int height) {
+  const auto position = window.position();
+  const auto size = window.size();
+  constexpr int kGeometryTolerance = 4;
+  return std::abs(x - position.x) <= kGeometryTolerance &&
+         std::abs(y - position.y) <= kGeometryTolerance &&
+         std::abs(width - static_cast<int>(size.width)) <= kGeometryTolerance &&
+         std::abs(height - static_cast<int>(size.height)) <= kGeometryTolerance;
+}
+
 bool X11WindowMatches(Display* display, ::Window x11_window,
                       const slint::Window& slint_window) {
   if (!display || !x11_window) {
@@ -397,15 +407,7 @@ bool X11WindowMatches(Display* display, ::Window x11_window,
     return false;
   }
 
-  const auto position = slint_window.position();
-  const auto size = slint_window.size();
-  constexpr int kGeometryTolerance = 4;
-  return std::abs(root_x - position.x) <= kGeometryTolerance &&
-         std::abs(root_y - position.y) <= kGeometryTolerance &&
-         std::abs(attributes.width - static_cast<int>(size.width)) <=
-             kGeometryTolerance &&
-         std::abs(attributes.height - static_cast<int>(size.height)) <=
-             kGeometryTolerance;
+  return X11GeometryMatches(slint_window, root_x, root_y, attributes.width, attributes.height);
 }
 
 ::Window ActiveX11StreamWindow(Display* display, const slint::Window& window) {
@@ -894,17 +896,24 @@ std::optional<ScreenPoint> RemoteFilePoint(gui_detail::RemoteSession& session, V
                      d.top + std::clamp(static_cast<int>(position.y * d.height), 0, d.height - 1)};
 }
 
-std::optional<ScreenPoint> DragScreenPoint(const slint::Window& window, float x, float y,
-                                            [[maybe_unused]] WindowDragState& drag) {
+struct DragPoint {
+  int x, y;
+#ifdef __linux__
+  ::Window root_child;
+#endif
+};
+
+std::optional<DragPoint> DragScreenPoint(const slint::Window& window, float x, float y,
+                                         [[maybe_unused]] WindowDragState& drag) {
   // Winit can deliver a captured release after CursorLeft with (-1, -1)
   // instead of a final CursorMoved. Never treat that sentinel as a folder.
 #if defined(__APPLE__)
   int sx, sy;
-  if (MacFileDragScreenPoint(window.appkit_view(), x, y, sx, sy)) return ScreenPoint{sx, sy};
+  if (MacFileDragScreenPoint(window.appkit_view(), x, y, sx, sy)) return DragPoint{sx, sy};
 #elif defined(_WIN32)
   POINT point{std::lround(x * window.scale_factor()), std::lround(y * window.scale_factor())};
   if ((x == -1 && y == -1) ? GetCursorPos(&point) : ClientToScreen(window.win32_hwnd(), &point))
-    return ScreenPoint{point.x, point.y};
+    return DragPoint{point.x, point.y};
 #elif defined(__linux__)
   if (window.wayland_surface()) return {};
   auto& display = drag.x11_display;
@@ -917,7 +926,7 @@ std::optional<ScreenPoint> DragScreenPoint(const slint::Window& window, float x,
     int local_x, local_y;
     unsigned buttons;
     if (XQueryPointer(display.get(), DefaultRootWindow(display.get()), &root, &child,
-                      &sx, &sy, &local_x, &local_y, &buttons)) return ScreenPoint{sx, sy};
+                      &sx, &sy, &local_x, &local_y, &buttons)) return DragPoint{sx, sy, child};
     return {};
   }
   ScopedX11ErrorTrap trap(display.get());
@@ -925,52 +934,84 @@ std::optional<ScreenPoint> DragScreenPoint(const slint::Window& window, float x,
   if (active && XTranslateCoordinates(display.get(), active, DefaultRootWindow(display.get()),
       std::lround(x * window.scale_factor()), std::lround(y * window.scale_factor()), &sx, &sy, &child) &&
       !trap.FinishAfterReply())
-    return ScreenPoint{sx, sy};
+    return DragPoint{sx, sy, child};
 #endif
   return {};
 }
 
 // An implicit grab delivers events to the source window even outside it.
-// Test the topmost native window, never a covered video at the same position.
-std::optional<VideoPoint> DisplayDragPosition(const slint::Window& window, ScreenPoint screen,
-    bool& external, [[maybe_unused]] WindowDragState& drag, [[maybe_unused]] const slint::SharedString& title) {
-  const auto [x, y] = screen;
+// Resolve the topmost native window once per event, including on release.
+struct DisplayDragTarget {
+  bool external = false;
 #if defined(_WIN32)
-  POINT point{x, y};
-  const auto top = GetAncestor(WindowFromPoint(point), GA_ROOT);
-  DWORD pid = 0;
-  if (top && GetWindowThreadProcessId(top, &pid)) external = pid != GetCurrentProcessId();
-  if (top && top == window.win32_hwnd() && ScreenToClient(top, &point))
-    return VideoPoint{point.x / window.scale_factor(), point.y / window.scale_factor()};
+  HWND top = nullptr;
+  POINT client{};
 #elif defined(__APPLE__)
-  VideoPoint point{};
-  if (MacDisplayDragPosition(window.appkit_view(), x, y, point.x, point.y, external)) return point;
+  std::int64_t top = 0;
+  ScreenPoint screen;
 #elif defined(__linux__)
-  auto* display = drag.x11_display.get();
-  if (!display || window.wayland_surface()) return {};
-  // The window under the pointer may close between X11 replies.
-  ScopedX11ErrorTrap trap(display);
-  const auto root = DefaultRootWindow(display);
-  std::optional<VideoPoint> position;
-  ::Window child = root;
-  while (child) {
-    const auto current = child;
-    int local_x, local_y;
-    if (!XTranslateCoordinates(display, root, current, x, y, &local_x, &local_y, &child)) break;
-    if (current == root) continue;
-    const auto pid = X11GetWindowProcessId(display, current);
-    if (!pid) continue;
-    external = *pid != static_cast<unsigned long>(getpid());
-    if (!external && X11WindowMatches(display, current, window) &&
-        X11WindowTitle(display, current) == std::string(title))
-      position = VideoPoint{local_x / window.scale_factor(), local_y / window.scale_factor()};
-    break;
-  }
-  if (!trap.FinishAfterReply()) return position;
-  external = false;
+  std::string title;
+  int left = 0, top = 0, width = 0, height = 0, local_x = 0, local_y = 0;
 #endif
-  return {};
-}
+
+  DisplayDragTarget(DragPoint point, [[maybe_unused]] WindowDragState& drag) {
+    const int x = point.x, y = point.y;
+#if defined(_WIN32)
+    client = {x, y};
+    top = GetAncestor(WindowFromPoint(client), GA_ROOT);
+    DWORD pid = 0;
+    if (top && GetWindowThreadProcessId(top, &pid)) external = pid != GetCurrentProcessId();
+    if (top && !external && !ScreenToClient(top, &client)) top = nullptr;
+#elif defined(__APPLE__)
+    screen = {x, y};
+    top = MacDisplayDragWindow(x, y, external);
+#elif defined(__linux__)
+    auto* display = drag.x11_display.get();
+    if (!display || !point.root_child) return;
+    ScopedX11ErrorTrap trap(display);
+    const auto root = DefaultRootWindow(display);
+    // Both screen-coordinate queries already returned the root's child.
+    ::Window child = point.root_child;
+    while (child) {
+      const auto current = child;
+      if (!XTranslateCoordinates(display, root, current, x, y, &local_x, &local_y, &child)) break;
+      const auto pid = X11GetWindowProcessId(display, current);
+      if (!pid) continue;
+      external = *pid != static_cast<unsigned long>(getpid());
+      XWindowAttributes attributes{};
+      if (!external && XGetWindowAttributes(display, current, &attributes)) {
+        title = X11WindowTitle(display, current);
+        left = x - local_x;
+        top = y - local_y;
+        width = attributes.width;
+        height = attributes.height;
+      }
+      break;
+    }
+    if (trap.FinishAfterReply()) {
+      external = false;
+      width = 0;
+    }
+#endif
+  }
+
+  std::optional<VideoPoint> LocalPoint(const slint::Window& window,
+                                       [[maybe_unused]] const slint::SharedString& name) const {
+#if defined(_WIN32)
+    if (top && top == window.win32_hwnd())
+      return VideoPoint{client.x / window.scale_factor(), client.y / window.scale_factor()};
+#elif defined(__APPLE__)
+    VideoPoint point{};
+    if (MacDisplayDragPosition(window.appkit_view(), top, screen.first, screen.second, point.x, point.y))
+      return point;
+#elif defined(__linux__)
+    if (width && !window.wayland_surface() && title == std::string_view(name) &&
+        X11GeometryMatches(window, left, top, width, height))
+      return VideoPoint{local_x / window.scale_factor(), local_y / window.scale_factor()};
+#endif
+    return {};
+  }
+};
 
 std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
   float x = 0, y = 0;
@@ -11519,10 +11560,11 @@ bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, V
   DisplayDrag::Hit hit;
   bool external = false;
   if (screen) {
+    const DisplayDragTarget target(*screen, view.drag);
+    external = target.external;
     const int selected = session->selected_display_.load();
-    if (view.Visible()) {
-      if (auto local = DisplayDragPosition(main->window(), *screen, external, view.drag,
-                                           main->get_session_title())) {
+    if (!external && view.Visible()) {
+      if (auto local = target.LocalPoint(main->window(), main->get_session_title())) {
         hit.display = selected;
         const float inset = main->get_video_area_top();
         if (view.DisplayDragReady(selected) &&
@@ -11536,8 +11578,7 @@ bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, V
         const auto& window = display.window;
         const auto& native = window->window();
         if (!native.is_visible() || native.is_minimized()) continue;
-        if (auto local = DisplayDragPosition(native, *screen, external, view.drag,
-                                             window->get_display_title())) {
+        if (auto local = target.LocalPoint(native, window->get_display_title())) {
           hit.display = slot;
           const float inset = window->get_video_area_top();
           if (!view.DisplayDragReady(slot) ||
@@ -11648,7 +11689,7 @@ bool GuiApplication::HandleFileDrag(StreamView& view, int button, int kind, Vide
   if (release) {
     const auto point = DragScreenPoint(window, position.x, y, view.drag);
     if (!point) { view.file_drag.reset(); return drag->handed_off; }
-    drag->drop_target = transfers_.browser().CaptureDropTarget(view.session->remote_id_, point->first, point->second);
+    drag->drop_target = transfers_.browser().CaptureDropTarget(view.session->remote_id_, point->x, point->y);
     drag->release_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   }
   FinishFileDrag(view);

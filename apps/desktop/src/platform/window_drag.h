@@ -71,8 +71,9 @@ int MacWindowShortcut(int fallback);
 // Zero until the window first becomes key. Newer activations have larger values.
 std::uint64_t StreamWindowActivationOrder(void* slint_view);
 bool MacFileDragScreenPoint(void* slint_view, float x, float y, int& screen_x, int& screen_y);
-bool MacDisplayDragPosition(void* slint_view, int screen_x, int screen_y,
-                            float& x, float& y, bool& external);
+std::int64_t MacDisplayDragWindow(int screen_x, int screen_y, bool& external);
+bool MacDisplayDragPosition(void* slint_view, std::int64_t window_number,
+                            int screen_x, int screen_y, float& x, float& y);
 bool MacFileDropPosition(void* slint_view, float& x, float& y);
 // Coordinates are in logical points relative to the stream view.
 bool PlaceMacStreamControlPointer(void* slint_view, float x, float y);

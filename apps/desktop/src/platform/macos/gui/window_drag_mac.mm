@@ -1011,15 +1011,20 @@ bool MacFileDragScreenPoint(void* slint_view, float x, float y, int& screen_x, i
   return true;
 }
 
-bool MacDisplayDragPosition(void* slint_view, int screen_x, int screen_y,
-                            float& x, float& y, bool& external) {
-  NSView* view = (__bridge NSView*)slint_view;
-  if (!view.window || !NSScreen.screens.count) return false;
+std::int64_t MacDisplayDragWindow(int screen_x, int screen_y, bool& external) {
+  if (!NSScreen.screens.count) return 0;
   const NSPoint screen = NSMakePoint(screen_x, NSMaxY(NSScreen.screens.firstObject.frame) - screen_y);
   const NSInteger top = [NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0];
   external = top > 0 && ![NSApp windowWithWindowNumber:top];
-  return top == view.window.windowNumber &&
-         PointInStreamView(view, [view.window convertPointFromScreen:screen], x, y);
+  return top;
+}
+
+bool MacDisplayDragPosition(void* slint_view, std::int64_t window_number,
+                            int screen_x, int screen_y, float& x, float& y) {
+  NSView* view = (__bridge NSView*)slint_view;
+  if (window_number <= 0 || view.window.windowNumber != window_number) return false;
+  const NSPoint screen = NSMakePoint(screen_x, NSMaxY(NSScreen.screens.firstObject.frame) - screen_y);
+  return PointInStreamView(view, [view.window convertPointFromScreen:screen], x, y);
 }
 
 bool MacFileDropPosition(void* slint_view, float& x, float& y) {
