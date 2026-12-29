@@ -8196,13 +8196,20 @@ void GuiApplication::SyncStreamResolution(StreamView& view, bool other_controlle
     int selected = -1;
     std::vector<slint::SharedString> resolutions;
     resolutions.reserve(display.modes.size());
+    // macOS reports modes in points and the current backing size separately.
+    const auto format_mode = [&](DisplayResolution mode) {
+      return FormatResolution(mode.width, mode.height) + (display.pixel_size ? " pt" : "");
+    };
     for (const auto& mode : display.modes) {
       if (mode == display.current) selected = int(resolutions.size());
-      resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
+      resolutions.emplace_back(UiText(format_mode(mode)));
     }
     view.window->set_remote_resolution_visible(!resolutions.empty());
+    view.window->set_remote_resolution_virtual(display.virtual_follow);
+    view.window->set_remote_resolution_pixels(UiText(display.pixel_size
+        ? FormatResolution(display.pixel_size->width, display.pixel_size->height) + " px" : ""));
     view.window->set_remote_resolution_text(UiText(selected < 0 && !resolutions.empty()
-        ? FormatResolution(display.current.width, display.current.height) : ""));
+        ? format_mode(display.current) : ""));
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     view.window->set_remote_resolution_index(selected);
     view.window->set_remote_scale_options(
