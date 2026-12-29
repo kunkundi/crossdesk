@@ -62,8 +62,11 @@ export global WakeUi {
     }
 }
 
-component PowerButton inherits SettingsButton {
-    width: min(400px, max(112px, self.label-width));
+component PowerButton inherits WorkbenchButton {
+    width: min(400px, max(112px, self.content-width));
+    height: 32px;
+    text-size: 12px;
+    label-padding: 12px;
 }
 
 component PowerConfirmButton inherits WorkbenchButton {

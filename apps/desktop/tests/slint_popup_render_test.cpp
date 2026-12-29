@@ -325,6 +325,159 @@ bool VerifyGalleryPopups(RenderTestPlatform& platform) {
   return Check(!wall->get_gallery_adding(), "Add dialog Cancel must respond immediately");
 }
 
+bool VerifyGalleryCardActions(RenderTestPlatform& platform) {
+  using namespace slint::platform::key_codes;
+  using crossdesk::ui::GalleryTile;
+  auto wall = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  auto& window = wall->window();
+  wall->set_gallery_mode(true);
+  window.set_size(slint::LogicalSize({900, 600}));
+  GalleryTile first{}, second{};
+  first.id = "one"; first.name = "Office";
+  second.id = "two"; second.name = "Lab";
+  second.connected = second.view_only = true;
+  auto tiles = std::make_shared<slint::VectorModel<GalleryTile>>(
+      std::vector{first, second});
+  wall->set_gallery_tiles(tiles);
+  wall->set_gallery_count(2);
+  std::vector<std::string> actions;
+  auto& power = wall->global<crossdesk::ui::WakeUi>();
+  power.on_action([&](auto code, auto) {
+    actions.push_back(std::string(code));
+    power.set_opened(false);
+  });
+  wall->on_gallery_action([&](auto code, auto id) {
+    if (code != "release") actions.push_back(std::string(code) + "/" + std::string(id));
+    if (code == "power") {
+      power.set_device(id);
+      power.set_page("home");
+      power.set_can_send(true);
+      power.set_opened(true);
+    }
+  });
+  wall->on_gallery_swap([&](auto from, auto to) {
+    actions.push_back(std::string(from) + "/" + std::string(to));
+    return true;
+  });
+  wall->on_recent_edit_alias([&](auto id, auto name) {
+    if (name != first.name) actions.push_back("alias/" + std::string(id));
+  });
+  crossdesk::ui::DeviceGroupOption group{};
+  group.name = "Test group";
+  wall->set_device_group_options(std::make_shared<slint::VectorModel<crossdesk::ui::DeviceGroupOption>>(
+      std::vector{group}));
+  wall->on_device_group_action([&](auto code, auto value) {
+    actions.push_back(std::string(code) + "/" + std::string(value));
+  });
+  wall->show();
+  screen.Settle();
+
+  // Find the first trigger through Tab alone, independent of the number
+  // of focusable controls in the window header.
+  auto badge = [&] { return screen.Region(201, 60, 32, 24); };
+  const auto unfocused = badge();
+  for (int i = 0; i < 16 && badge() == unfocused; ++i) screen.Key(Tab);
+  if (!Check(badge() != unfocused, "Tab must visibly focus a card without hover")) return false;
+  screen.Key(Return);
+  screen.Key(Escape);
+  screen.Key(" ");
+  screen.Key(Return);
+  if (!Check(wall->get_alias_open() && wall->get_alias_input() == first.name,
+             "Escape must restore focus and Space must reopen the same card menu")) return false;
+  screen.Key("a");
+  screen.Key(Return);
+  if (!Check(!wall->get_alias_open() && actions == std::vector<std::string>{"alias/one"},
+             "The alias editor must take input instead of reopening the menu")) return false;
+  actions.clear();
+  screen.Key(Return);
+  screen.Key(DownArrow);
+  screen.Key(Return);
+  screen.Key(" ");
+  screen.Key(Escape);
+  if (!Check(!wall->get_device_group_open() &&
+             actions == std::vector<std::string>{"open/one", "toggle/Test group", "close/"},
+             "Keyboard group editing must stay on the original device")) return false;
+  actions.clear();
+  screen.Key(Tab);
+  screen.Key(Return);
+  for (int i = 0; i < 3; ++i) screen.Key(DownArrow);
+  screen.Key(Return);
+  if (!Check(actions.empty(), "View-only file transfers must not activate")) return false;
+  screen.Key(UpArrow);
+  screen.Key(Return);
+  if (!Check(actions == std::vector<std::string>{"disconnect/two"},
+             "Tab must reach the connected device and use its current action")) return false;
+
+  // Unlike Click(), send a first contact without a preceding pointer move.
+  auto tap = [&](float x, float y) {
+    const slint::LogicalPosition point({x, y});
+    window.dispatch_pointer_press_event(point, slint::PointerEventButton::Left);
+    window.dispatch_pointer_release_event(point, slint::PointerEventButton::Left);
+    screen.Settle(3);
+  };
+  actions.clear();
+  tap(217, 72);
+  first.status = "Updated preview";
+  tiles->set_row_data(0, first);
+  screen.Settle(3);
+  tap(110, 167);
+  tap(217, 72); tap(110, 197);
+  tap(217, 72); tap(110, 227);
+  if (!Check(actions == std::vector<std::string>{"connect/one", "file-manager/one", "power/one"},
+             "Taps must survive a preview refresh and never activate the card below")) return false;
+  screen.Key(Tab);
+  screen.Key(Return);
+  if (!Check(!power.get_opened() && actions.back() == "reboot",
+             "Keyboard must reach the power chooser without bypassing its action handler")) return false;
+  actions.clear();
+  tap(217, 72); tap(110, 264);
+  if (!Check(wall->get_delete_open() && actions.empty(), "Remove must ask before acting")) return false;
+  screen.Key(Escape);
+  if (!Check(!wall->get_delete_open() && actions.empty(), "Cancel must preserve the device")) return false;
+  tap(217, 72); tap(110, 264);
+  screen.Key(Tab);
+  screen.Key(Return);
+  if (!Check(actions == std::vector<std::string>{"remove/one"},
+             "Only explicit confirmation may remove the target")) return false;
+
+  actions.clear();
+  const auto empty = screen.Region(50, 215, 140, 54);
+  tap(217, 72);
+  if (!Check(screen.Region(50, 215, 140, 54) != empty, "Card menu must be open before replacing a tile")) return false;
+  first.id = "replacement";
+  tiles->set_row_data(0, first);
+  screen.Settle();
+  if (!Check(screen.Region(50, 215, 140, 54) == empty,
+             "Replacing a tile must close the previous device's menu")) return false;
+  wall->set_gallery_batch(true);
+  screen.Settle();
+  tap(217, 72);
+  wall->set_gallery_batch(false);
+  wall->set_gallery_simplified(true);
+  screen.Settle();
+  tap(190, 72);
+  if (!Check(actions == std::vector<std::string>{"select/replacement", "view-mode/", "focus/replacement"},
+             "Batch and compact mode must keep their original card gestures")) return false;
+  wall->set_gallery_simplified(false);
+  screen.Settle();
+  actions.clear();
+  screen.Click(225, 181);
+  const slint::LogicalPosition preview({140, 110}), corner({433, 72});
+  window.dispatch_pointer_press_event(preview, slint::PointerEventButton::Left);
+  window.dispatch_pointer_move_event(corner);
+  window.dispatch_pointer_release_event(corner, slint::PointerEventButton::Left);
+  screen.Settle();
+  if (!Check(actions == std::vector<std::string>{"connect/replacement", "replacement/two"},
+             "The hover toolbar and dragging onto a menu corner must still work")) return false;
+  const slint::LogicalPosition edge({245, 72}), wider({255, 72});
+  window.dispatch_pointer_press_event(edge, slint::PointerEventButton::Left);
+  window.dispatch_pointer_move_event(wider);
+  window.dispatch_pointer_release_event(wider, slint::PointerEventButton::Left);
+  return Check(!wall->get_gallery_resizing() && wall->get_gallery_tile_width() > 216 && actions.size() == 2,
+               "The divider next to a menu must only resize the grid");
+}
+
 bool VerifyUpdateRecovery(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -427,5 +580,6 @@ int main() {
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
+  if (!VerifyGalleryCardActions(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }

@@ -1295,9 +1295,9 @@ export component MainWindow inherits Window {
     }
     in property <bool> release-welcome-pending: false;
     in-out property <bool> release-welcome-open: false;
-    // Automatic prompts must not interrupt another dialog or menu.
-    private property <bool> main-unobstructed: !root.gallery-mode
-        && !root.controller-panel-open && !root.menu-open && !root.settings-open
+    // Keep automatic prompts and card shortcuts behind open dialogs.
+    private property <bool> main-unobstructed: !root.gallery-mode && root.dialogs-closed;
+    private property <bool> dialogs-closed: !root.controller-panel-open && !root.menu-open && !root.settings-open
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
         && !root.confirm-registration && root.server-notice == "" && !root.update-confirm-open
@@ -2545,6 +2545,7 @@ export component MainWindow inherits Window {
             remote-cursor-suppressed: root.gallery-remote-cursor-suppressed;
             group-controlling: root.gallery-group-controlling;
             input-suspended: root.gallery-transitioning || root.lan-open;
+            card-dialog-open: !root.dialogs-closed || root.gallery-network-open;
             ip-direct-enabled: root.ip-direct-enabled;
             pointer-input(button, kind, x, y) => { root.gallery-pointer(button, kind, x, y); }
             scroll-input(dx, dy, x, y) => { root.gallery-scroll(dx, dy, x, y); }
@@ -3157,11 +3158,27 @@ export component MainWindow inherits Window {
         cancel => { root.device-group-action("close", ""); root.device-group-open = false; }
     }
 
-    // Recent connection alias modal.
-    if root.alias-open: Rectangle {
-        background: UiTheme.scrim(#00000042);
-        z: 40;
-        TouchArea { clicked => { focus-sink.focus(); } }
+    // Both the recent list and DeskHub can open this dialog from a keyboard menu.
+    if root.alias-open: FocusScope {
+        width: parent.width; height: parent.height; z: 40;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.alias-open = false; return accept; }
+            if event.text == Key.Tab {
+                if alias-confirm.has-focus {
+                    if event.modifiers.shift { alias-editor.focus(); } else { alias-cancel.focus-from-keyboard(); }
+                } else if alias-cancel.has-focus {
+                    if event.modifiers.shift { alias-confirm.focus-from-keyboard(); } else { alias-editor.focus(); }
+                } else if event.modifiers.shift { alias-cancel.focus-from-keyboard(); } else { alias-confirm.focus-from-keyboard(); }
+                return accept;
+            }
+            return reject;
+        }
+        Timer {
+            interval: 1ms; running: true;
+            triggered => { self.running = false; alias-editor.focus(); }
+        }
+        Rectangle { background: UiTheme.scrim(#00000042); }
+        TouchArea { clicked => { alias-editor.focus(); } }
         DialogSurface {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
@@ -3170,7 +3187,7 @@ export component MainWindow inherits Window {
             VerticalLayout {
                 padding: 20px; spacing: 14px;
                 DialogPromptText { prompt: UiStrings.edit-alias; }
-                RoundedLineEdit {
+                alias-editor := RoundedLineEdit {
                     height: 28px;
                     normal-outline-color: UiSurface.edge;
                     text <=> root.alias-input;
@@ -3181,8 +3198,8 @@ export component MainWindow inherits Window {
                 }
                 HorizontalLayout {
                     alignment: center; spacing: 8px;
-                    PrimaryButton { text: UiStrings.ok; clicked => { root.recent-edit-alias(root.alias-remote-id, root.alias-input); root.alias-open = false; } }
-                    SecondaryButton { text: UiStrings.cancel; clicked => { root.alias-open = false; } }
+                    alias-confirm := WorkbenchButton { width: 72px; height: 32px; primary: true; text: UiStrings.ok; clicked => { alias-editor.accepted(); } }
+                    alias-cancel := WorkbenchButton { width: 72px; height: 32px; text: UiStrings.cancel; clicked => { root.alias-open = false; } }
                 }
             }
         }
@@ -3307,8 +3324,8 @@ export component MainWindow inherits Window {
         key-pressed(event) => {
             if event.text == Key.Escape { root.delete-open = false; return accept; }
             if event.text == Key.Tab {
-                if delete-cancel.has-focus { delete-confirm.focus(); }
-                else { delete-cancel.focus(); }
+                if delete-cancel.has-focus { delete-confirm.focus-from-keyboard(); }
+                else { delete-cancel.focus-from-keyboard(); }
             }
             return accept;
         }
