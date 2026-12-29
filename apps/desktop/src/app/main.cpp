@@ -18,6 +18,7 @@
 #ifdef _WIN32
 #include <cstdio>
 
+#include "common/recent_shortcut.h"
 #include "platform/windows/autostart_task.h"
 #include "platform/windows/executable_path.h"
 #include "platform/windows/privacy/privacy_display_off.h"
@@ -289,10 +290,22 @@ static crossdesk::platform::InstanceResult AcquireInstance(
 }
 
 static int ExitForExistingInstance(
-    crossdesk::platform::InstanceResult result, bool interactive_launch) {
+    crossdesk::platform::InstanceResult result, bool interactive_launch,
+    const std::string& shortcut_token) {
   if (interactive_launch &&
       result == crossdesk::platform::InstanceResult::kAlreadyRunning) {
     std::string error;
+#ifdef _WIN32
+    if (!shortcut_token.empty()) {
+      if (crossdesk::platform::RequestShortcutActivation(shortcut_token, error)) return 0;
+      MessageBoxW(nullptr, L"Could not open the shortcut in the running CrossDesk client. "
+                           L"Check that the same application is open and try again.",
+                  L"CrossDesk", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+      return 1;
+    }
+#else
+    (void)shortcut_token;
+#endif
     if (!crossdesk::platform::RequestInstanceActivation(error)) {
       std::cerr << error << '\n';
 #ifdef _WIN32
@@ -307,7 +320,8 @@ static int ExitForExistingInstance(
   return result == crossdesk::platform::InstanceResult::kAlreadyRunning ? 0 : 1;
 }
 
-static int RunApplication(int argc, char* argv[], bool login_launch) {
+static int RunApplication(int argc, char* argv[], bool login_launch,
+                          const std::string& shortcut_token = {}) {
   // The instance guards are held before any configuration or logger is opened.
   auto path_manager = std::make_unique<crossdesk::PathManager>("CrossDesk");
   crossdesk::InitLogger(path_manager->GetLogPath());
@@ -368,7 +382,7 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
   }
 #endif
   crossdesk::Render render(std::move(config));
-  const int result = render.Run(login_launch);
+  const int result = render.Run(login_launch, shortcut_token);
 #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
   runtime_daemon.Shutdown(result != 0);
 #endif
@@ -376,6 +390,16 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 }
 
 int main(int argc, char* argv[]) {
+  std::string shortcut_token;
+#ifdef _WIN32
+  std::string_view argument;
+  if (!crossdesk::shortcut::ParseArguments(argc, argv, argument)) {
+    MessageBoxW(nullptr, L"Invalid CrossDesk shortcut. Recreate it from recent connections.",
+                L"CrossDesk", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    return 2;
+  }
+  shortcut_token = argument;
+#endif
 #ifdef __linux__
   const bool login_host = HasArgument(argc, argv, "--x11-login");
   if (login_host && argc != 2) return 2;
@@ -589,11 +613,11 @@ int main(int argc, char* argv[]) {
   if (!child) {
     const auto result = AcquireInstance(launcher_instance, InstanceRole::kLauncher);
     if (result != InstanceResult::kAcquired)
-      return ExitForExistingInstance(result, !login_launch);
+      return ExitForExistingInstance(result, !login_launch, shortcut_token);
   }
   const auto result = AcquireInstance(client_instance, InstanceRole::kClient, login_launch && !child);
   if (result != InstanceResult::kAcquired)
-    return ExitForExistingInstance(result, !child && !login_launch);
+    return ExitForExistingInstance(result, !child && !login_launch, shortcut_token);
 
 #ifdef __linux__
   if (login_host) {
@@ -615,7 +639,7 @@ int main(int argc, char* argv[]) {
   return exit_code;
 #elif defined(_WIN32)
   try {
-    return RunApplication(argc, argv, login_launch);
+    return RunApplication(argc, argv, login_launch, shortcut_token);
   } catch (const std::exception& error) {
     crossdesk::platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
     std::string message = "CrossDesk could not continue.\n\n";

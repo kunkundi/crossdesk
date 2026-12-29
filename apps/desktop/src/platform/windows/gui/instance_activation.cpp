@@ -1,5 +1,7 @@
 #include "platform/instance_activation.h"
+#include "common/recent_shortcut.h"
 #include "platform/single_instance.h"
+#include "platform/windows/service/named_pipe_deadline.h"
 
 #include <sddl.h>
 
@@ -12,9 +14,46 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"CrossDesk.InstanceActivationWindow";
 constexpr wchar_t kActivationMessage[] = L"CrossDesk.ActivateMainWindow.v1";
 constexpr ULONGLONG kStartupWaitMs = 5000;
+constexpr DWORD kShortcutSize = 32;
+using pipe_deadline_detail::Handle;
+
+std::wstring ShortcutPipe(DWORD pid) {
+  return L"\\\\.\\pipe\\CrossDesk.Shortcut.v1." + std::to_wstring(pid);
+}
+
+// A window name alone does not authenticate its owner. Keep portable and
+// installed copies separate, even if their single-instance lease is shared.
+bool SameClient(DWORD pid) {
+  Handle peer(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+  if (!peer.value) return false;
+  struct Identity {
+    TOKEN_STATISTICS stats{};
+    TOKEN_ELEVATION elevation{};
+    DWORD session = 0;
+    std::wstring image;
+  } ours, theirs;
+  const auto identity = [](HANDLE process, Identity& id) {
+    Handle token;
+    DWORD bytes = 0, size = 32768;
+    id.image.resize(size);
+    if (!OpenProcessToken(process, TOKEN_QUERY, &token.value) ||
+        !GetTokenInformation(token.value, TokenStatistics, &id.stats, sizeof(id.stats), &bytes) ||
+        !GetTokenInformation(token.value, TokenSessionId, &id.session, sizeof(id.session), &bytes) ||
+        !GetTokenInformation(token.value, TokenElevation, &id.elevation, sizeof(id.elevation), &bytes) ||
+        !QueryFullProcessImageNameW(process, 0, id.image.data(), &size)) return false;
+    id.image.resize(size);
+    return true;
+  };
+  return identity(GetCurrentProcess(), ours) && identity(peer.value, theirs) &&
+         ours.session == theirs.session &&
+         ours.elevation.TokenIsElevated == theirs.elevation.TokenIsElevated &&
+         ours.stats.AuthenticationId.HighPart == theirs.stats.AuthenticationId.HighPart &&
+         ours.stats.AuthenticationId.LowPart == theirs.stats.AuthenticationId.LowPart &&
+         !_wcsicmp(ours.image.c_str(), theirs.image.c_str());
+}
 
 std::wstring ActivationWindowName(const std::string& application,
-                                  std::string& error) {
+                                  std::string& error, std::wstring* user_sid = nullptr) {
   if (!ValidInstanceApplication(application)) {
     error = "Invalid activation application name";
     return {};
@@ -44,6 +83,7 @@ std::wstring ActivationWindowName(const std::string& application,
   }
   const std::wstring name =
       std::wstring(application.begin(), application.end()) + L".Activation." + sid;
+  if (user_sid) *user_sid = sid;
   LocalFree(sid);
   return name;
 }
@@ -54,13 +94,15 @@ InstanceActivationReceiver::InstanceActivationReceiver(std::string application)
     : application_(std::move(application)) {}
 
 InstanceActivationReceiver::~InstanceActivationReceiver() {
+  if (shortcut_pipe_ != INVALID_HANDLE_VALUE) CloseHandle(shortcut_pipe_);
   if (window_) DestroyWindow(window_);
 }
 
 bool InstanceActivationReceiver::Start(std::string& error) {
   error.clear();
   if (window_) return true;
-  const auto name = ActivationWindowName(application_, error);
+  std::wstring sid;
+  const auto name = ActivationWindowName(application_, error, &sid);
   if (name.empty()) return false;
   activation_message_ = RegisterWindowMessageW(kActivationMessage);
   if (!activation_message_) {
@@ -96,7 +138,51 @@ bool InstanceActivationReceiver::Start(std::string& error) {
     window_ = nullptr;
     return false;
   }
+  // Failure to create the private channel must not disable normal activation.
+  const std::wstring acl = L"D:P(A;;GA;;;" + sid + L")";
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  if (ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          acl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) {
+    SECURITY_ATTRIBUTES security{sizeof(security), descriptor, FALSE};
+    shortcut_pipe_ = CreateNamedPipeW(
+        ShortcutPipe(GetCurrentProcessId()).c_str(),
+        PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, 1, kShortcutSize, 0, &security);
+    LocalFree(descriptor);
+  }
   return true;
+}
+
+std::string InstanceActivationReceiver::TakeShortcutRequest() {
+  if (shortcut_pipe_ == INVALID_HANDLE_VALUE || ConnectNamedPipe(shortcut_pipe_, nullptr))
+    return {};
+  const DWORD status = GetLastError();
+  if (status == ERROR_PIPE_LISTENING) return {};
+  const auto now = GetTickCount64();
+  if (status != ERROR_PIPE_CONNECTED || (shortcut_deadline_ && now >= shortcut_deadline_)) {
+    DisconnectNamedPipe(shortcut_pipe_);
+    shortcut_deadline_ = 0;
+    shortcut_replied_ = false;
+    return {};
+  }
+  // Keep the acknowledgement buffered until the caller closes its handle.
+  if (shortcut_replied_) return {};
+  if (!shortcut_deadline_) shortcut_deadline_ = now + kStartupWaitMs;
+  char token[kShortcutSize];
+  DWORD count = 0;
+  const bool read = ReadFile(shortcut_pipe_, token, sizeof(token), &count, nullptr);
+  if (!read && GetLastError() == ERROR_NO_DATA) return {};
+  ULONG pid = 0;
+  if (read && count == sizeof(token) && shortcut::ValidToken({token, count}) &&
+      GetNamedPipeClientProcessId(shortcut_pipe_, &pid) && SameClient(pid) &&
+      WriteFile(shortcut_pipe_, "1", 1, &count, nullptr) && count == 1) {
+    shortcut_replied_ = true;
+    return {token, sizeof(token)};
+  }
+  DisconnectNamedPipe(shortcut_pipe_);
+  shortcut_deadline_ = 0;
+  return {};
 }
 
 bool InstanceActivationReceiver::TakeRequest(std::string* activation_token) {
@@ -155,6 +241,50 @@ bool RequestInstanceActivation(std::string& error, const std::string& applicatio
   } while (true);
   error = "Cannot notify the existing CrossDesk window on this desktop: " +
           std::to_string(last_error);
+  return false;
+}
+
+bool RequestShortcutActivation(const std::string& token, std::string& error,
+                               const std::string& application) {
+  error.clear();
+  if (!shortcut::ValidToken(token)) {
+    error = "Invalid shortcut token";
+    return false;
+  }
+  const auto name = ActivationWindowName(application, error);
+  if (name.empty()) return false;
+  const auto deadline = GetTickCount64() + kStartupWaitMs;
+  while (GetTickCount64() < deadline) {
+    const HWND window = FindWindowExW(HWND_MESSAGE, nullptr, kWindowClass, name.c_str());
+    DWORD pid = 0;
+    if (window && GetWindowThreadProcessId(window, &pid) && pid) {
+      Handle pipe(CreateFileW(ShortcutPipe(pid).c_str(), GENERIC_READ | GENERIC_WRITE,
+                              0, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+                              nullptr));
+      if (pipe.value != INVALID_HANDLE_VALUE) {
+        ULONG owner = 0;
+        if (!GetNamedPipeServerProcessId(pipe.value, &owner) || owner != pid ||
+            !SameClient(owner)) break;
+        AllowSetForegroundWindow(pid);
+        Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+        DWORD count = 0, code = 0;
+        char ack = 0;
+        using pipe_deadline_detail::Transfer;
+        if (event.value &&
+            Transfer(pipe.value, event.value, true, const_cast<char*>(token.data()),
+                     kShortcutSize, deadline, &count, &code) && count == kShortcutSize &&
+            Transfer(pipe.value, event.value, false, &ack, 1, deadline, &count, &code) &&
+            count == 1 && ack == '1') return true;
+        // Never resend after a write, even if the acknowledgement timed out.
+        break;
+      }
+      const DWORD code = GetLastError();
+      if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PIPE_BUSY) break;
+    }
+    Sleep(50);
+  }
+  error = "Cannot deliver shortcut to the running CrossDesk client";
   return false;
 }
 

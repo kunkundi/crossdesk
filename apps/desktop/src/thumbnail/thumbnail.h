@@ -50,9 +50,16 @@ class Thumbnail {
     std::string controller_id;
     bool incoming_lan = false;
     int64_t connected_at = 0;
+    // Assigned on demand. Unlike remote_id, deletion and recreation retire it.
+    std::string shortcut_nonce;
   };
 
  public:
+  static bool SupportsShortcut(const RecentConnection& record);
+  std::string CreateShortcutToken(RecentConnection& record);
+  std::string ResolveShortcut(const std::string& token,
+      const std::vector<std::pair<std::string, RecentConnection>>& history);
+
   Thumbnail(std::string save_path);
   explicit Thumbnail(std::string save_path, unsigned char* aes128_key,
                      unsigned char* aes128_iv);
@@ -139,6 +146,7 @@ class Thumbnail {
   bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection,
                   ReadMode mode = ReadMode::Load, WriteMode* next_write = nullptr);
   bool ReadLegacyFilename(const std::string& name, RecentConnection& connection);
+  std::string ShortcutToken(const RecentConnection& record) const;
   std::string CredentialTarget(const std::string& id) const;
   bool DeleteMetadata(const std::filesystem::path& path, bool legacy_password);
 

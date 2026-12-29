@@ -214,6 +214,23 @@ function setup_targets()
             add_files("apps/desktop/src/platform/common/posix_instance_activation.cpp")
         end
 
+    target("recent_shortcut_test")
+        set_kind("binary")
+        set_default(false)
+        add_packages("libyuv", "openssl3", "nlohmann_json")
+        add_deps("rd_log", "crossdesk_wire", "private_file", "minirtc")
+        add_defines("CROSSDESK_LAN_CONTROLLER_ONLY")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/thumbnail",
+            "deps/submodules/minirtc/src/api")
+        add_files("apps/desktop/tests/recent_shortcut_test.cpp",
+            "apps/desktop/src/thumbnail/thumbnail.cpp",
+            "apps/desktop/src/common/windows_unlock_credentials.cpp",
+            "apps/desktop/src/network/lan/lan_identity.cpp",
+            "apps/desktop/src/network/lan/lan_password.cpp")
+        if is_os("windows") then
+            add_syslinks("Iphlpapi", "Ws2_32")
+        end
+
     target("repository_structure_test")
         set_kind("binary")
         set_default(false)
@@ -258,6 +275,21 @@ function setup_targets()
         add_files("apps/desktop/tests/windows_mouse_controller_safety_test.cpp")
 
     if is_os("windows") then
+        target("windows_desktop_shortcut_test")
+            set_kind("binary")
+            set_default(false)
+            add_includedirs("apps/desktop/src")
+            add_files("apps/desktop/tests/windows_desktop_shortcut_test.cpp",
+                "apps/desktop/src/platform/windows/gui/desktop_shortcut.cpp")
+            add_syslinks("Shell32", "Ole32", "Uuid", "Shlwapi")
+
+        target("windows_shortcut_activation_test")
+            set_kind("binary")
+            set_default(false)
+            add_deps("single_instance")
+            add_files("apps/desktop/tests/windows_shortcut_activation_test.cpp")
+            add_syslinks("Advapi32", "User32")
+
         target("windows_keyboard_capturer_test")
             set_kind("binary")
             set_default(false)
@@ -822,10 +854,12 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
             add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
             add_syslinks("Credui", "Crypt32", "Cfgmgr32", {public = true})
-            add_syslinks("Wtsapi32", "Shell32", "Ole32")
+            add_syslinks("Wtsapi32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
+            add_syslinks("Shlwapi", "Shell32", "Ole32", "Uuid", {public = true})
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
+                "apps/desktop/src/platform/windows/gui/desktop_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
                 "apps/desktop/src/platform/windows/gui/folder_dialog.cpp",

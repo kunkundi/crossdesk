@@ -76,6 +76,7 @@
 #include <GL/gl.h>
 
 #include "platform/path_backend.h"
+#include "platform/windows/gui/desktop_shortcut.h"
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
@@ -2169,6 +2170,9 @@ struct GuiApplication::SlintUi {
   std::unique_ptr<platform::InstanceActivationReceiver> activation_receiver;
 #endif
 #if _WIN32
+  std::string shortcut_token;
+  std::string shortcut_target;
+  std::chrono::steady_clock::time_point shortcut_deadline{};
   std::unique_ptr<WinTray> tray;
   WindowFullscreenShortcut window_shortcut;
 #elif defined(__APPLE__)
@@ -2208,7 +2212,7 @@ GuiApplication::~GuiApplication() {
 #endif
 }
 
-int GuiApplication::Run(bool login_launch) {
+int GuiApplication::Run(bool login_launch, [[maybe_unused]] const std::string& shortcut_token) {
 #ifndef __OHOS__
   // Publish the GUI endpoint before configuration/media initialization, so a
   // second launch can queue activation even while this window is starting.
@@ -2368,6 +2372,7 @@ int GuiApplication::Run(bool login_launch) {
 #endif
   InitializeUi();
 #ifdef _WIN32
+  ui_->shortcut_token = shortcut_token;
   if (!autostart_migration_error.empty()) {
     const auto& reason = localization::Literal(autostart_migration_error, localization_language_index_);
     const auto& retry = localization::Literal("Startup settings will be retried on the next launch",
@@ -3498,6 +3503,21 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     return UiText(FormatRemotePeerIdInput(std::string_view(value)));
   });
   main->on_recent_connect(connect);
+#ifdef _WIN32
+  main->on_recent_create_shortcut([this, main](slint::SharedString id) {
+    const std::string remote_id(id);
+    const auto row = std::find_if(recent_connections_.begin(), recent_connections_.end(),
+        [&](const auto& entry) { return entry.second.remote_id == remote_id; });
+    bool created = false;
+    if (thumbnail_ && !server_switching_ && row != recent_connections_.end()) {
+      const auto token = thumbnail_->CreateShortcutToken(row->second);
+      created = !token.empty() && thumbnail_->ResolveShortcut(token, recent_connections_) == remote_id &&
+          platform::CreateDesktopShortcut(settings_.RecentConnectionDisplayName(row->second), token);
+    }
+    main->set_offline_warning(UiText(localization::Literal(
+        created ? "已创建桌面快捷方式。" : "无法创建桌面快捷方式。", localization_language_index_)));
+  });
+#endif
   main->on_recent_file_transfer([this](slint::SharedString id) {
     RequestFileTransfer(std::string(id), false);
   });
@@ -3582,6 +3602,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         return;
       }
       if (thumbnail_->DeleteThumbnail(connection->first) != 0) return;
+#ifdef _WIN32
+      // A presence probe can outlive its history row before a session exists.
+      if (!connection->second.shortcut_nonce.empty() && !FindRemoteSession(remote_id))
+        CancelPendingConnection(remote_id);
+#endif
       if (auto session = FindRemoteSession(remote_id);
           session && !session->lan_session_ && !session->was_connected_) {
         if (session->rejoin_ || pending_reconnects_.count(remote_id))
@@ -5000,6 +5025,9 @@ void GuiApplication::Tick() {
     ui_->recent_preview_images.clear();
   }
   HandleConnectionStatusChange();
+#ifdef _WIN32
+  TickRecentShortcut();
+#endif
   TickPower();
   TickWake();
   HandlePendingPresenceProbe();
@@ -6258,6 +6286,9 @@ void GuiApplication::SyncMainWindow() {
       model.push_back(std::move(item));
       continue;
     }
+#ifdef _WIN32
+    item.shortcut_available = Thumbnail::SupportsShortcut(connection);
+#endif
     item.group_names = UiText(group_labels[connection.remote_id]);
     if (item.lan)
       item.endpoint = UiText(lan::FormatEndpoint(connection.lan.address,
@@ -11091,6 +11122,78 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
     }
   }
 }
+
+#ifdef _WIN32
+void GuiApplication::TickRecentShortcut() {
+  if (exit_ || stopping_) return;
+  const auto warn = [this](const char* message) {
+    ui_->main->set_offline_warning(UiText(localization::Literal(message, localization_language_index_)));
+  };
+  auto& token = ui_->shortcut_token;
+  auto& target = ui_->shortcut_target;
+  if (ui_->activation_receiver) {
+    auto request = ui_->activation_receiver->TakeShortcutRequest();
+    if (!request.empty()) {
+      ShowMainWindow();
+      if (token.empty()) token = std::move(request);
+      else if (request != token) warn("设备正忙，请稍后重试。");
+    }
+  }
+  if (token.empty()) return;
+
+  const auto now = std::chrono::steady_clock::now();
+  const bool first_tick = target.empty();
+  if (first_tick && thumbnail_) {
+    target = thumbnail_->ResolveShortcut(token, recent_connections_);
+    ui_->shortcut_deadline = now + 20s;
+  }
+  const auto cancel = [&](const char* message) {
+    token.clear();
+    target.clear();
+    if (message) warn(message);
+  };
+  if (server_switching_ || !thumbnail_ || target.empty())
+    return cancel("快捷方式已失效，请从近期连接重新创建。");
+
+  const bool direct = Thumbnail::IsLanRecordId(target);
+  const auto session = FindRemoteSession(target);
+  const bool connected = session && session->connection_established_ &&
+                         !session->closing_ && !session->FilesOnly();
+  if (!connected) {
+    // A second double-click should keep the original prompt or presence
+    // request. A different target must not replace it.
+    std::string probing;
+    {
+      std::lock_guard lock(pending_presence_probe_mutex_);
+      if (pending_presence_probe_) probing = pending_presence_remote_id_;
+    }
+    if (probing == target || (show_connection_status_window_ && connection_dialog_target_ == target))
+      return cancel(nullptr);
+    if (!probing.empty() || show_connection_status_window_ || lan_connecting_ ||
+        ui_->main->get_lan_open() || ui_->wall->get_lan_open() ||
+        ui_->main->get_connection_pending() || ui_->wall->get_connection_pending())
+      return cancel("设备正忙，请稍后重试。");
+    if (!direct && !IdConnectionsAllowed()) {
+      ui_->main->set_offline_warning(UiText(localization::ip_only_id_disabled[localization_language_index_]));
+      return cancel(nullptr);
+    }
+    if (direct && !config_center_->IsIpDirectEnabled()) return cancel("IP 连接未就绪");
+    // Registration and LAN initialization can finish after the first UI tick.
+    if (now >= ui_->shortcut_deadline)
+      return cancel(direct ? "IP 连接未就绪" : "尚未连接服务器，请稍后重试");
+    const bool ready = direct ? LanAvailable()
+                              : HasRegistration() && (signal_connected_ || DetachedHostFrontend());
+    if (!ready) return;
+  }
+
+  // The user can delete a row or change server while startup is pending.
+  if (!first_tick && thumbnail_->ResolveShortcut(token, recent_connections_) != target)
+    return cancel("快捷方式已失效，请从近期连接重新创建。");
+  const auto id = std::move(target);
+  cancel(nullptr);
+  ConnectFromUi(id, ui_->main->get_connect_view_only());
+}
+#endif
 
 void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
   if (server_switching_) return;

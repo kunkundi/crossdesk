@@ -23839,6 +23839,70 @@
       "he": "אישור לפני סגירת חלון נפרד להעברת קבצים",
       "vi": "Xác nhận trước khi đóng cửa sổ truyền tệp độc lập",
       "ar": "التأكيد قبل إغلاق نافذة نقل الملفات المستقلة"
+    },
+    "创建桌面快捷方式": {
+      "zh-Hans": "创建桌面快捷方式",
+      "en": "Create desktop shortcut",
+      "ru": "Создать ярлык на рабочем столе",
+      "zh-Hant": "建立桌面捷徑",
+      "ja": "デスクトップにショートカットを作成",
+      "ko": "바탕 화면에 바로 가기 만들기",
+      "de": "Desktopverknüpfung erstellen",
+      "fr": "Créer un raccourci sur le bureau",
+      "es": "Crear acceso directo en el escritorio",
+      "pt-BR": "Criar atalho na área de trabalho",
+      "tr": "Masaüstü kısayolu oluştur",
+      "he": "יצירת קיצור דרך בשולחן העבודה",
+      "vi": "Tạo lối tắt trên màn hình nền",
+      "ar": "إنشاء اختصار على سطح المكتب"
+    },
+    "已创建桌面快捷方式。": {
+      "zh-Hans": "已创建桌面快捷方式。",
+      "en": "Desktop shortcut created.",
+      "ru": "Ярлык создан на рабочем столе.",
+      "zh-Hant": "已建立桌面捷徑。",
+      "ja": "デスクトップにショートカットを作成しました。",
+      "ko": "바탕 화면에 바로 가기를 만들었습니다.",
+      "de": "Desktopverknüpfung erstellt.",
+      "fr": "Raccourci créé sur le bureau.",
+      "es": "Se ha creado el acceso directo en el escritorio.",
+      "pt-BR": "Atalho criado na área de trabalho.",
+      "tr": "Masaüstü kısayolu oluşturuldu.",
+      "he": "נוצר קיצור דרך בשולחן העבודה.",
+      "vi": "Đã tạo lối tắt trên màn hình nền.",
+      "ar": "تم إنشاء اختصار على سطح المكتب."
+    },
+    "无法创建桌面快捷方式。": {
+      "zh-Hans": "无法创建桌面快捷方式。",
+      "en": "Could not create the desktop shortcut.",
+      "ru": "Не удалось создать ярлык на рабочем столе.",
+      "zh-Hant": "無法建立桌面捷徑。",
+      "ja": "デスクトップにショートカットを作成できませんでした。",
+      "ko": "바탕 화면에 바로 가기를 만들 수 없습니다.",
+      "de": "Die Desktopverknüpfung konnte nicht erstellt werden.",
+      "fr": "Impossible de créer le raccourci sur le bureau.",
+      "es": "No se pudo crear el acceso directo en el escritorio.",
+      "pt-BR": "Não foi possível criar o atalho na área de trabalho.",
+      "tr": "Masaüstü kısayolu oluşturulamadı.",
+      "he": "לא ניתן ליצור קיצור דרך בשולחן העבודה.",
+      "vi": "Không thể tạo lối tắt trên màn hình nền.",
+      "ar": "تعذّر إنشاء اختصار على سطح المكتب."
+    },
+    "快捷方式已失效，请从近期连接重新创建。": {
+      "zh-Hans": "快捷方式已失效，请从近期连接重新创建。",
+      "en": "This shortcut is no longer valid. Recreate it from Recent Connections.",
+      "ru": "Ярлык больше не действует. Создайте его заново в разделе «Недавние подключения».",
+      "zh-Hant": "捷徑已失效，請從近期連線重新建立。",
+      "ja": "このショートカットは無効です。最近の接続から作成し直してください。",
+      "ko": "바로 가기가 더 이상 유효하지 않습니다. 최근 연결에서 다시 만드세요.",
+      "de": "Die Verknüpfung ist ungültig. Erstellen Sie sie unter „Aktuelle Verbindungen“ neu.",
+      "fr": "Ce raccourci n’est plus valide. Recréez-le depuis les connexions récentes.",
+      "es": "Este acceso directo ya no es válido. Vuelve a crearlo desde las conexiones recientes.",
+      "pt-BR": "Este atalho não é mais válido. Crie-o novamente nas conexões recentes.",
+      "tr": "Bu kısayol artık geçerli değil. Son bağlantılardan yeniden oluşturun.",
+      "he": "קיצור הדרך אינו תקף עוד. יש ליצור אותו מחדש מתוך החיבורים האחרונים.",
+      "vi": "Lối tắt này không còn hợp lệ. Hãy tạo lại từ các kết nối gần đây.",
+      "ar": "لم يعد هذا الاختصار صالحًا. أعد إنشاءه من الاتصالات الأخيرة."
     }
   },
   "desktop": {
@@ -24652,7 +24716,8 @@
     "对方不支持仅文件传输，请更新对方客户端。",
     "文件传输",
     "当前处于仅观看模式",
-    "打开后，对方可在本次连接中浏览本机目录并发送文件。"
+    "打开后，对方可在本次连接中浏览本机目录并发送文件。",
+    "创建桌面快捷方式"
   ],
   "platforms": {
     "desktop": [
@@ -25606,7 +25671,11 @@
       "关闭文件传输窗口？",
       "关闭后将断开连接，并取消正在传输和排队的任务。",
       "下次不再提示",
-      "关闭独立文件传输窗口前确认"
+      "关闭独立文件传输窗口前确认",
+      "创建桌面快捷方式",
+      "已创建桌面快捷方式。",
+      "无法创建桌面快捷方式。",
+      "快捷方式已失效，请从近期连接重新创建。"
     ],
     "android": [
       "主题模式",

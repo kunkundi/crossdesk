@@ -42,6 +42,7 @@ export struct RecentConnection {
     files-only: bool,
     view-only: bool,
     incoming: bool,
+    shortcut-available: bool,
     source: string,
     last-connected: string,
     thumbnail: image,
@@ -1178,6 +1179,7 @@ export component MainWindow inherits Window {
     callback recent-connect(string);
     callback recent-view-only(string);
     callback recent-file-transfer(string);
+    callback recent-create-shortcut(string);
     callback recent-disconnect(string);
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
@@ -2341,6 +2343,12 @@ export component MainWindow inherits Window {
                             // The gap between the buttons must not activate the card.
                             mouse-cursor: connection.incoming || self.over-actions ? default : pointer;
                             clicked => { if !self.over-actions { connection-card.connect(); } }
+                            pointer-event(event) => {
+                                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up
+                                    && connection.shortcut-available && !connection.incoming && !self.over-actions {
+                                    card-menu.open-menu();
+                                }
+                            }
                             private property <bool> over-menu: self.mouse-x >= card-menu.x - 4px
                                 && self.mouse-y <= card-menu.y + card-menu.height + 4px;
                             private property <bool> over-actions: !connection.incoming
@@ -2370,23 +2378,31 @@ export component MainWindow inherits Window {
                                 compact-menu: true;
                                 enabled: !root.gallery-mode;
                                 text: GalleryStrings.texts[94];
-                                menu-width: connection.incoming ? (root.compact-language ? 116px : 156px) : (root.compact-language ? 142px : 250px);
-                                private property <[GalleryMenuItem]> incoming-actions: [
-                                    {label: GalleryStrings.texts[35], icon: FontAwesomeIcons.pen, enabled: true},
-                                    {label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true},
-                                ];
-                                private property <[GalleryMenuItem]> outgoing-actions: [
-                                    {label: GalleryStrings.texts[35], icon: FontAwesomeIcons.pen, enabled: true},
-                                    {label: GalleryStrings.texts[30], icon: FontAwesomeIcons.tags, enabled: true},
-                                    {label: GalleryStrings.texts[251], icon: FontAwesomeIcons.key, enabled: true},
-                                    {label: GalleryStrings.texts[252], icon: FontAwesomeIcons.lock,
-                                     enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
-                                     disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
-                                    {label: GalleryStrings.texts[313], icon: FontAwesomeIcons.power-off, enabled: true},
-                                    {label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true},
-                                ];
-                                items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
-                                destructive-index: connection.incoming ? 1 : 5;
+                                menu-width: connection.incoming ? (root.compact-language ? 116px : 156px)
+                                    : root.compact-language && (!connection.shortcut-available || self.shortcut-item.label.character-count <= 9)
+                                        ? 142px : 250px;
+                                private property <GalleryMenuItem> alias-item: {
+                                    label: GalleryStrings.texts[35], icon: FontAwesomeIcons.pen, enabled: true};
+                                private property <GalleryMenuItem> groups-item: {
+                                    label: GalleryStrings.texts[30], icon: FontAwesomeIcons.tags, enabled: true};
+                                private property <GalleryMenuItem> password-item: {
+                                    label: GalleryStrings.texts[251], icon: FontAwesomeIcons.key, enabled: true};
+                                private property <GalleryMenuItem> lock-item: {
+                                    label: GalleryStrings.texts[252], icon: FontAwesomeIcons.lock,
+                                    enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
+                                    disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]};
+                                private property <GalleryMenuItem> power-item: {
+                                    label: GalleryStrings.texts[313], icon: FontAwesomeIcons.power-off, enabled: true};
+                                private property <GalleryMenuItem> shortcut-item: {
+                                    action: "shortcut", label: GalleryStrings.texts[375], icon: FontAwesomeIcons.arrow-up-right-from-square, enabled: true};
+                                private property <GalleryMenuItem> delete-item: {
+                                    label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true};
+                                items: connection.incoming ? [self.alias-item, self.delete-item] : connection.shortcut-available
+                                    ? [self.alias-item, self.groups-item, self.password-item, self.lock-item,
+                                       self.power-item, self.shortcut-item, self.delete-item]
+                                    : [self.alias-item, self.groups-item, self.password-item, self.lock-item,
+                                       self.power-item, self.delete-item];
+                                destructive-index: self.items.length - 1;
                                 private property <string> power-disabled-reason;
                                 submenu-index: connection.incoming ? -1 : 4;
                                 submenu-width: root.compact-language ? 116px : 178px;
@@ -2418,6 +2434,8 @@ export component MainWindow inherits Window {
                                         root.delete-remote-id = connection.remote-id;
                                         root.delete-from-gallery = false;
                                         root.delete-open = true;
+                                    } else if self.items[action].action == "shortcut" {
+                                        root.recent-create-shortcut(connection.remote-id);
                                     } else if (action == 2 || action == 3) && !connection.incoming {
                                         root.edit-lock-password = action == 3;
                                         root.edit-windows-lock = action == 3 && connection.platform == "windows";

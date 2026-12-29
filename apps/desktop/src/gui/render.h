@@ -8,6 +8,7 @@
 #define _RENDER_H_
 
 #include <memory>
+#include <string>
 
 namespace crossdesk {
 
@@ -27,7 +28,7 @@ public:
   Render(const Render &) = delete;
   Render &operator=(const Render &) = delete;
 
-  int Run(bool login_launch = false);
+  int Run(bool login_launch = false, const std::string& shortcut_token = {});
 #if defined(__linux__) && !defined(__OHOS__)
   int RunX11Login(const X11Greeter& greeter);
   int ServeX11LoginProfile();
