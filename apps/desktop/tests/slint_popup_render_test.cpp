@@ -496,8 +496,8 @@ int main() {
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;
+  if (!VerifyInterruptedTransfers(*backend)) return 10;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
-  if (!VerifyInterruptedTransfers(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
