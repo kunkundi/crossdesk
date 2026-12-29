@@ -67,5 +67,20 @@ int main() {
   ok &= ExpectEqual("parsed scan 1", parsed.ks.pressed_keys[1].scan_code, 29);
   ok &= ExpectTrue("parsed extended 1", parsed.ks.pressed_keys[1].extended);
 
+  ok &= ExpectTrue("legacy snapshot is unmarked",
+                   !parsed.keyboard_relayed && json.find("keyboard_relayed") == std::string::npos);
+  action.keyboard_relayed = true;
+  ok &= ExpectTrue("terminal snapshot", parsed.from_json(action.to_json()) &&
+                   parsed.keyboard_relayed && parsed.ks.pressed_count == 2);
+  action.type = crossdesk::ControlType::keyboard;
+  for (auto flag : {crossdesk::key_down, crossdesk::key_up}) {
+    action.k = {0xA3, 29, true, flag};
+    ok &= ExpectTrue("terminal edge", parsed.from_json(action.to_json()) &&
+                     parsed.keyboard_relayed && parsed.k.flag == flag && parsed.k.extended);
+  }
+  action.keyboard_relayed = false;
+  ok &= ExpectTrue("legacy edge clears marker", parsed.from_json(action.to_json()) &&
+                   !parsed.keyboard_relayed);
+
   return ok ? 0 : 1;
 }

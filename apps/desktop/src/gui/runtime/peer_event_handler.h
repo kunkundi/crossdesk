@@ -41,6 +41,7 @@ public:
   }
   std::string ConnectionKey(const char* id, size_t size) const;
   std::string WireId(const std::string& key) const;
+  std::string ControllerDeviceId(const std::string& remote_id) const;
   std::string UnlockChannelBinding() const;
   bool DataAllowed() const;
   ClipboardTextChannels& ClipboardText() { return clipboard_text_; }
@@ -113,7 +114,6 @@ private:
   static void DispatchConnectionStatus(MiniRtcConnectionStatus status, const char* id,
                                        size_t size, void* context, int64_t connected_at = 0,
                                        MiniRtcIceFailure failure = MiniRtcIceFailureUnknown);
-  std::string HistoryControllerId(const std::string& remote_id) const;
   void RecordIncomingConnection(const std::string& remote_id, int64_t connected_at);
   void SendClientInfo(MiniRtcPeerPtr* viewer = nullptr);
   bool QueueEarlyData(const char* data, size_t size, const char* label,

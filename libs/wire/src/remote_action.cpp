@@ -448,6 +448,7 @@ json wire::ActionJson(const RemoteAction& action) {
       object["text"] = action.text;
       break;
     case ControlType::keyboard:
+      if (action.keyboard_relayed) object["keyboard_relayed"] = true;
       object["keyboard"] = {{"key_value", action.k.key_value},
                             {"scan_code", action.k.scan_code},
                             {"extended", action.k.extended},
@@ -463,6 +464,7 @@ json wire::ActionJson(const RemoteAction& action) {
              {"scan_code", action.ks.pressed_keys[index].scan_code},
              {"extended", action.ks.pressed_keys[index].extended}});
       }
+      if (action.keyboard_relayed) object["keyboard_relayed"] = true;
       auto& state = object["keyboard_state"];
       state = {{"seq", action.ks.seq}, {"pressed_keys", keys}};
       const auto& locks = action.keyboard_locks;
@@ -852,6 +854,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             output.text.find('\0') != std::string::npos) return false;
         break;
       case ControlType::keyboard:
+        output.keyboard_relayed = object.value("keyboard_relayed", false);
         output.k.key_value =
             object.at("keyboard").at("key_value").get<std::size_t>();
         output.k.scan_code = object.at("keyboard").value("scan_code", 0u);
@@ -860,6 +863,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             object.at("keyboard").at("flag").get<int>());
         break;
       case ControlType::keyboard_state: {
+        output.keyboard_relayed = object.value("keyboard_relayed", false);
         const auto& keyboard_state_object = object.at("keyboard_state");
         output.keyboard_locks = {};
         output.ks.seq = keyboard_state_object.value("seq", 0u);
