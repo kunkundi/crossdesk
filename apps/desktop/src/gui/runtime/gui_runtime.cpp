@@ -37,7 +37,7 @@ GuiRuntime::GuiRuntime()
     : clipboard_(*this), devices_(*this), transfers_(*this), settings_(*this),
       keyboard_(*this),
       remote_input_(
-          [this](const std::string& id, const RemoteAction& action) {
+          [this](const std::string& id, const RemoteInputDispatcher::Input& action) {
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
 #endif
@@ -110,7 +110,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool mouse = action.type == ControlType::mouse;
   const bool absolute_move = mouse && action.m.flag == MouseFlag::move && !action.m.relative;
   const bool drag_endpoint = absolute_move && input_source == InputSource::DragEndpoint;
-  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll, drag_endpoint)) return;
+  if (mouse && input_source != InputSource::RemoteCommand &&
+      keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll, drag_endpoint)) return;
   const bool text = action.type == ControlType::text_input;
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;

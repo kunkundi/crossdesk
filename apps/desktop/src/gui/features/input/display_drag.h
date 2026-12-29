@@ -1,5 +1,11 @@
-#ifndef CROSSDESK_DISPLAY_DRAG_H
-#define CROSSDESK_DISPLAY_DRAG_H
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-29
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _DISPLAY_DRAG_H_
+#define _DISPLAY_DRAG_H_
 
 #include <cstdint>
 #include <optional>
@@ -40,7 +46,9 @@ struct DisplayDrag {
     // Traversing a gap is not a drop. After visiting another remote screen
     // the gesture belongs to the host even if it subsequently leaves the app.
     if (!release) return Route::Hold;
-    if (crossed) return Route::Cancel;
+    // A quick release can be the first event over the destination. A black
+    // bar, toolbar or unavailable window is never a drop on the source.
+    if (crossed || (!external && hit.display != source)) return Route::Cancel;
     return external ? Route::LocalDrop : Route::LastPoint;
   }
 };

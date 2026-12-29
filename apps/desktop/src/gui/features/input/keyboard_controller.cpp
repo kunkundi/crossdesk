@@ -126,6 +126,7 @@ bool KeyboardController::HasWindowPress(int key_code) {
   // pressed_keys_ only includes forwarded keys. A pending paste and the
   // keystrokes queued behind it must still receive their window releases.
   for (auto it = paste_queue_.rbegin(); it != paste_queue_.rend(); ++it) {
+    if (std::holds_alternative<DeferredKeyRelease>(*it)) return false;
     const auto* event = std::get_if<CapturedKeyboardQueue::Event>(&*it);
     if (event && event->key.key_code == key_code) return event->key.is_down;
   }
@@ -198,6 +199,19 @@ void KeyboardController::SendText(const std::string& text, const std::string& re
   owner_.SendRemoteInput(std::move(action), 0, false, relay_target);
 }
 
+void KeyboardController::ReleaseKeysOnPointerLeave() {
+  // Finishing a cross-display drop leaves the source window without changing
+  // focus. Keep its modifiers, endpoint and up in order behind the paste.
+  if (std::any_of(paste_queue_.begin(), paste_queue_.end(), [](const DeferredInput& event) {
+        const auto* pointer = std::get_if<DeferredPointer>(&event);
+        return pointer && pointer->drag_endpoint;
+      })) {
+    QueueAfterPaste(DeferredKeyRelease{});
+  } else {
+    ForceReleasePressedKeys();
+  }
+}
+
 void KeyboardController::ForceReleasePressedKeys(bool switching_display) {
   file_paste_.reset();
   auto cancelled = std::exchange(paste_queue_, {});
@@ -207,9 +221,22 @@ void KeyboardController::ForceReleasePressedKeys(bool switching_display) {
     consumed_shortcuts_.clear();
     window_shift_ = {};
   }
+  // Only a press sent before the paste needs a matching release. Never send
+  // the drop point of an entirely unsent gesture during a focus reset.
+  unsigned unsent = 0;
   for (const auto& event : cancelled) {
     const auto* pointer = std::get_if<DeferredPointer>(&event);
-    if (pointer && IsMouseButtonUp(pointer->mouse.flag)) ReplayPointer(*pointer);
+    if (!pointer) continue;
+    const int index = MouseButtonIndex(pointer->mouse.flag);
+    if (index < 0) continue;
+    const unsigned bit = 1u << index;
+    if (!IsMouseButtonUp(pointer->mouse.flag)) {
+      unsent |= bit;
+    } else if (unsent & bit) {
+      unsent &= ~bit;
+    } else {
+      ReplayPointer(*pointer);
+    }
   }
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();
@@ -585,6 +612,27 @@ bool KeyboardController::DeferPointerForPaste(const RemoteAction& action, float 
   return true;
 }
 
+bool KeyboardController::DiscardDeferredDrag() {
+  // Keep earlier completed gestures and intervening keyboard input in order.
+  auto first = paste_queue_.end();
+  bool deferred_down = false;
+  while (first != paste_queue_.begin()) {
+    const auto* pointer = std::get_if<DeferredPointer>(&*std::prev(first));
+    if (pointer && pointer->mouse.flag == MouseFlag::left_up) break;
+    --first;
+    if (pointer && pointer->mouse.flag == MouseFlag::left_down) {
+      deferred_down = true;
+      break;
+    }
+  }
+  paste_queue_.erase(std::remove_if(first, paste_queue_.end(), [](const DeferredInput& event) {
+    const auto* pointer = std::get_if<DeferredPointer>(&event);
+    return pointer && (pointer->mouse.flag == MouseFlag::left_down ||
+                       pointer->mouse.flag == MouseFlag::move);
+  }), paste_queue_.end());
+  return deferred_down;
+}
+
 void KeyboardController::ReplayPointer(const DeferredPointer& pointer) {
   RemoteAction action{};
   action.type = ControlType::mouse;
@@ -653,8 +701,13 @@ void KeyboardController::FlushPendingPaste() {
   for (const auto& event : queued) {
     if (const auto* key_event = std::get_if<CapturedKeyboardQueue::Event>(&event)) {
       SendCapturedEvent(*key_event);
+    } else if (const auto* pointer = std::get_if<DeferredPointer>(&event)) {
+      ReplayPointer(*pointer);
+    } else if (paste_queue_.empty()) {
+      ForceReleasePressedKeys();
     } else {
-      ReplayPointer(std::get<DeferredPointer>(event));
+      // An earlier event in this batch started another pending paste.
+      QueueAfterPaste(DeferredKeyRelease{});
     }
   }
 }

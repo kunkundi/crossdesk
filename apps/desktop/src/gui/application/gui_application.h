@@ -196,7 +196,7 @@ private:
   bool DeleteGroup(const std::string& name);
   enum class InputReset { All, KeepLocalUi, DisplaySwitch };
   void ReleasePressedInput(InputReset reset = InputReset::All);
-  void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
+  void ReleasePressedMouseButtons(bool relative = false, int only_button = 0, bool cancel_drag = false);
   void EndGameMouse(StreamView& view);
   bool FlushGameMouseMotion(StreamView& view);
   void ReleaseInput(bool preserve_local_ui = false);

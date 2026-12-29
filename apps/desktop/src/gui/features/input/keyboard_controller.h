@@ -80,6 +80,9 @@ public:
   void FlushFilePaste();
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise,
                             bool drag_endpoint);
+  // Returns true if the matching left-down was also waiting for the paste.
+  bool DiscardDeferredDrag();
+  void ReleaseKeysOnPointerLeave();
   void ForceReleasePressedKeys(bool switching_display = false);
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
   void SendHeartbeat(bool force, KeyboardLocks locks = {});
@@ -137,7 +140,8 @@ private:
     bool precise;
     bool drag_endpoint;
   };
-  using DeferredInput = std::variant<CapturedKeyboardQueue::Event, DeferredPointer>;
+  struct DeferredKeyRelease {};
+  using DeferredInput = std::variant<CapturedKeyboardQueue::Event, DeferredPointer, DeferredKeyRelease>;
   void ReplayPointer(const DeferredPointer& pointer);
   void QueueAfterPaste(DeferredInput event);
   std::deque<DeferredInput> paste_queue_;

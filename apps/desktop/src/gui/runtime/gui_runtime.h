@@ -368,7 +368,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void SendRemoteInput(RemoteAction action, float wheel_delta = 0,
                        bool precise_scroll = false, const std::string& relay_target = {},
                        InputSource input_source = InputSource::Physical);
-  InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteAction& action);
+  InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteInputDispatcher::Input& action);
   void HandleAutomation(const std::string& remote_id, const nlohmann::json& request);
   DesktopAutomation desktop_automation_;
   std::mutex automation_mutex_;

@@ -49,8 +49,8 @@ bool CheckRouting() {
                  "an invalid drop must not move files into the last folder or start a download");
   }
   ok &= Expect(DisplayDrag{0, 5}.Resolve({}, true, true) == Route::LocalDrop &&
-               DisplayDrag{0, 5}.Resolve(bar, true, false) == Route::LastPoint,
-               "only an explicit external release may enter the local drop handler");
+               DisplayDrag{0, 5}.Resolve(bar, true, false) == Route::Cancel,
+               "a quick release on another display's black bar must cancel the drag");
   return ok;
 }
 

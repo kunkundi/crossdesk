@@ -936,7 +936,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
 }
 
 InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
-                                  const RemoteAction& remote_action) {
+                                          const RemoteInputDispatcher::Input& remote_action) {
 #if defined(__linux__) && !defined(__OHOS__)
   if (greeter_ && !greeter_->Active()) return InputOutcome::ignored;
 #endif
@@ -1013,6 +1013,15 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   if (remote_action.type == ControlType::mouse) {
     return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
         [this, &remote_id, &remote_action, display] {
+          // Restore the endpoint only after checking button ownership. Keep
+          // it and the release together, even if motion injection fails.
+          if (remote_action.restore_position) {
+            RemoteAction endpoint = remote_action;
+            endpoint.m.flag = MouseFlag::move;
+            endpoint.mouse_click_compatibility = false;
+            endpoint.focus_request = 0;
+            InjectRemoteMouse(remote_id, std::move(endpoint), display);
+          }
           return InjectRemoteMouse(remote_id, remote_action, display);
         });
   } else if (remote_action.type == ControlType::keyboard) {

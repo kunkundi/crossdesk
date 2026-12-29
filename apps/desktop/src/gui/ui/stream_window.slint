@@ -1105,8 +1105,9 @@ export component DisplayWindow inherits Window {
             && pointer-x >= fullscreen-exit.x && pointer-x < fullscreen-exit.x + fullscreen-exit.width
             && pointer-y >= fullscreen-exit.y && pointer-y < fullscreen-exit.y + fullscreen-exit.height;
     }
+    out property <bool> pointer-in-window: pointer.has-hover;
     callback keyboard-pointer-inside() -> bool;
-    keyboard-pointer-inside => { return pointer.has-hover; }
+    keyboard-pointer-inside => { return root.pointer-in-window; }
     callback keyboard-focus-changed(bool);
     callback pointer-input(PointerEventButton, PointerEventKind, length, length, bool);
     callback scroll-input(length, length, length, length, bool);
@@ -1260,7 +1261,7 @@ export component StreamWindow inherits Window {
     in property <bool> window-active: true;
     in property <bool> window-maximized: false;
     out property <bool> video-input-focused: input-focus.has-focus;
-    private property <bool> pointer-in-window: window-pointer.has-hover
+    out property <bool> pointer-in-window: window-pointer.has-hover
         && window-pointer.mouse-x >= 0px && window-pointer.mouse-x < window-pointer.width
         && window-pointer.mouse-y >= 0px && window-pointer.mouse-y < window-pointer.height;
     callback keyboard-pointer-inside() -> bool;
@@ -1414,6 +1415,7 @@ export component StreamWindow inherits Window {
     in property <bool> native-cursor-transparent: false;
     in property <bool> sensitivity-capture-enabled: false;
     in property <bool> sensitivity-capture-active: false;
+    private property <bool> sensitivity-drag-handoff;
     callback pointer-left-video;
     out property <bool> remote-cursor-over-frame: cursor-bitmap.over-frame;
     in property <float> remote-cursor-bitmap-scale: 1;
@@ -1913,6 +1915,7 @@ export component StreamWindow inherits Window {
 
     // Clear UI input ownership when C++ releases the remote input.
     public function reset-pressed-input() {
+        root.sensitivity-drag-handoff = false;
         root.remote-left-down = false;
         root.remote-right-down = false;
         root.remote-middle-down = false;
@@ -1944,12 +1947,19 @@ export component StreamWindow inherits Window {
             : button == PointerEventButton.forward ? root.remote-forward-down : false;
     }
 
+    public function hand-off-sensitivity-drag(button: PointerEventButton) {
+        // Keep the original TouchArea and its grab until the last button is up.
+        root.sensitivity-drag-handoff = true;
+        root.set-remote-button(button, true);
+    }
+
     public function set-remote-button(button: PointerEventButton, down: bool) {
         if button == PointerEventButton.left { root.remote-left-down = down; }
         if button == PointerEventButton.right { root.remote-right-down = down; }
         if button == PointerEventButton.middle { root.remote-middle-down = down; }
         if button == PointerEventButton.back { root.remote-back-down = down; }
         if button == PointerEventButton.forward { root.remote-forward-down = down; }
+        if !root.remote-pointer-active { root.sensitivity-drag-handoff = false; }
     }
 
     function clear-control-handoff() {
@@ -3594,22 +3604,28 @@ export component StreamWindow inherits Window {
         }
         }
 
-        if (root.game-mouse-active || root.sensitivity-capture-active) && !root.modal-visible: TouchArea {
+        if (root.game-mouse-active || root.sensitivity-capture-active || root.sensitivity-drag-handoff)
+            && !root.modal-visible: TouchArea {
             width: parent.width;
             height: parent.height;
             z: 201;
-            mouse-cursor: none;
-            // Motion comes from the native device. Only edges and wheel use
-            // this surface, including when the confined pointer crosses the toolbar.
+            mouse-cursor: root.sensitivity-drag-handoff ? root.video-mouse-cursor : MouseCursor.none;
+            // Native motion stops at the edge. Continue forwarding absolute
+            // positions from the same grab, relative to the video surface.
             pointer-event(event) => {
-                if event.kind != PointerEventKind.move {
+                if root.sensitivity-drag-handoff {
+                    root.route-remote-pointer(event.button, event.kind, self.mouse-x,
+                        self.mouse-y - content-layer.y - video.y, event.modifiers.shift);
+                } else if event.kind != PointerEventKind.move {
                     root.pointer-shift = event.modifiers.shift;
                     root.pointer-input(event.button, event.kind, 0px, 0px);
                 }
             }
             scroll-event(event) => {
-                root.pointer-shift = event.modifiers.shift;
-                root.scroll-input(event.delta-x, event.delta-y, 0px, 0px);
+                if !root.sensitivity-drag-handoff {
+                    root.pointer-shift = event.modifiers.shift;
+                    root.scroll-input(event.delta-x, event.delta-y, 0px, 0px);
+                }
                 accept
             }
         }
