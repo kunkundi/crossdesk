@@ -77,10 +77,10 @@ class ScrollAccumulator {
     const bool whole_notch = true;
     delta = std::copysign(kPixelsPerNotch, delta);
 #endif
-    // Retain fractional output between isolated physical clicks at low gain.
-    // Pixel gestures still start fresh after a pause.
-    const bool carry_notches = percent != 100 && whole_notch && axis.last_whole_notch;
-    if (axis.remainder * delta < 0 || (new_gesture && !carry_notches))
+    // Native line events can leave a fractional step even at 100% sensitivity.
+    const bool carry_across_pause = mode == Mode::MacLines ||
+        (percent != 100 && whole_notch && axis.last_whole_notch);
+    if (axis.remainder * delta < 0 || (new_gesture && !carry_across_pause))
       axis.remainder = 0;
     axis.last_whole_notch = whole_notch;
     constexpr double units_per_notch = kPixelsPerNotch * 100;
