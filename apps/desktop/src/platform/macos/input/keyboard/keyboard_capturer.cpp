@@ -220,22 +220,75 @@ bool PlatformKeyboardCapturer::CaptureSystemKey(CGKeyCode key, MacSystemKey acti
   return true;
 }
 
+static int64_t KeyZeroSource(CGKeyCode key, CGEventRef event) {
+  if (key != kVK_ANSI_A || !event) return 0;
+  return CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID);
+}
+
+std::optional<CGEventTimestamp> PlatformKeyboardCapturer::CapturedKeyTime(
+    CGKeyCode key, CGEventRef event) const {
+  if (key == kVK_ANSI_A && event) {
+    const auto pid = KeyZeroSource(key, event);
+    if (pid && pid == posted_text_.source) return posted_text_.last_down;
+    if (pid != key_zero_source_ && layout_mode_.load() == KeyboardLayoutMode::PhysicalWithText)
+      return std::nullopt;
+  }
+  const auto held = presses_.find(key);
+  if (held == presses_.end()) return std::nullopt;
+  return held->second.last_down;
+}
+
 bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down) {
-  auto held = presses_.find(key);
-  const bool owns_text = held != presses_.end() && !held->second.key.key_code;
+  const auto held = presses_.find(key);
+  bool owns_text = held != presses_.end() && !held->second.key.key_code;
+  const auto pid = KeyZeroSource(key, event);
+  const bool owns_posted = pid && pid == posted_text_.source;
   if (!down) {
+    if (owns_posted) {
+      posted_text_ = {};
+      return true;
+    }
     if (owns_text) presses_.erase(held);
     return owns_text;
   }
-  if (held != presses_.end() && !owns_text) return false;
   const auto flags = CGEventGetFlags(event);
   const auto mode = layout_mode_.load();
+  const bool held_key = held != presses_.end() && !owns_text;
+  const bool mixed = key == kVK_ANSI_A && mode == KeyboardLayoutMode::PhysicalWithText && on_text_;
+  const bool typing_tool = mixed && pid;
+  const bool shortcut = flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                                 kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad);
+  bool continuing_text = false;
+  if (key == kVK_ANSI_A && !held_key) key_zero_source_ = pid;
+  if (mixed) {
+    const bool repeat = CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat);
+    if (held_key && repeat && !owns_posted) return false;
+    if (owns_text && !repeat) {
+      // A layout-translated press can outlive a change of input mode.
+      presses_.erase(held);
+      owns_text = false;
+    }
+    // The first character or a shortcut may have used the physical key
+    // path. Finish it on the next fresh down from that tool or the keyboard.
+    const bool replaces_key = held_key && !repeat && key_zero_source_ &&
+                              (!pid || pid == key_zero_source_);
+    if (replaces_key) {
+      ForwardKey(key, {}, false, CGEventGetTimestamp(event), 0);
+      key_zero_source_ = pid;
+    } else if (held_key && !pid) {
+      return false;
+    }
+    const bool plain = !shortcut && !(flags & (kCGEventFlagMaskAlternate | kCGEventFlagMaskShift));
+    continuing_text = repeat ? owns_posted : pid && plain && (owns_posted || replaces_key);
+  } else if (held_key) {
+    return false;
+  }
+  if (owns_posted && !continuing_text) posted_text_ = {};
+  if (continuing_text) owns_text = true;
   const bool translate = TranslatesLayoutKeys(mode);
   const bool check_commit = key == kVK_ANSI_A && mode != KeyboardLayoutMode::Physical;
   if (!translate) dead_key_state_ = 0;
-  if ((!translate && !check_commit) || !on_text_ ||
-      (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
-                kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
+  if ((!translate && !check_commit) || !on_text_ || shortcut) {
     dead_key_state_ = 0;
     return owns_text;
   }
@@ -271,11 +324,12 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   if (check_commit && !dead_key_state_) {
     UniCharCount length = 0;
     CGEventKeyboardGetUnicodeString(event, 0, &length, nullptr);
+    if (typing_tool && length > kMaxTextInputBytes) return true;
     if (length && length <= kMaxTextInputBytes) {
       posted.resize(length);
       CGEventKeyboardGetUnicodeString(event, length, &length, posted.data());
       posted.resize(length);
-      if (status == noErr && length == count &&
+      if (!continuing_text && status == noErr && length == count &&
           std::equal(posted.begin(), posted.end(), layout_chars))
         posted.clear();
     }
@@ -297,6 +351,12 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   } else {
     dead_key_state_ = 0;
     count = posted.size();
+    // Rejected Unicode still belongs to the typing tool. Never reinterpret
+    // its placeholder key code as a physical A, or overwrite a held A.
+    if (typing_tool) {
+      posted_text_ = {pid, CGEventGetTimestamp(event)};
+      owns_text = true;
+    }
   }
   if (count) {
     const auto* chars = posted.empty() ? layout_chars : posted.data();
@@ -317,17 +377,16 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
     if (forwarded_modifier_sides_) SyncModifiers(ModifierSides(flags));
     on_text_(std::move(utf8));
   }
-  presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
+  if (!typing_tool) presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
   return true;
 }
 
-void PlatformKeyboardCapturer::ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time) {
-  const auto it = presses_.find(native);
-  if (it == presses_.end()) return;
-  if (!CapturedKeyPress<CGEventTimestamp>::IsLater(time, it->second.last_down)) return;
-  const auto key = it->second.key;
-  if (key.key_code) ForwardKey(native, key, false, time, 0);
-  else presses_.erase(it);
+void PlatformKeyboardCapturer::ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time,
+                                                 CGEventRef event) {
+  const auto last = CapturedKeyTime(native, event);
+  if (!last || !CapturedKeyPress<CGEventTimestamp>::IsLater(time, *last)) return;
+  if (CaptureLayoutText(native, event, false)) return;
+  ForwardKey(native, {}, false, time, 0);
 }
 
 void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
@@ -469,7 +528,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   const auto key_code = static_cast<CGKeyCode>(
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
   // A press delivered locally before pointer entry still needs its local up.
-  const bool was_captured = keyboard_capturer->HasCapturedKey(key_code);
+  const bool was_captured = keyboard_capturer->CapturedKeyTime(key_code, event).has_value();
   keyboard_capturer->ObserveModifierFlags(flags, time, type,
       type == kCGEventFlagsChanged ? static_cast<int>(key_code) : -1);
   keyboard_capturer->ObserveCapsLock(key_code, type, event, flags);
@@ -490,7 +549,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (!was_captured && (!is_key_down ||
         CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))) return event;
     if (keyboard_capturer->CaptureLayoutText(key_code, event, is_key_down)) return nullptr;
-    if (was_captured) {
+    if (keyboard_capturer->HasCapturedKey(key_code)) {
       // ForwardKey reuses the first down's VK and scan even across a
       // layout change or a release with no Unicode string.
       keyboard_capturer->ForwardKey(key_code, {}, is_key_down, time, flags);
@@ -523,6 +582,8 @@ void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags, CGEventTi
       g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
   }
   presses_.clear();
+  key_zero_source_ = 0;
+  posted_text_ = {};
   if (forwarded_modifier_sides_) SyncModifiers(0);
   dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
@@ -544,7 +605,7 @@ static CGEventRef ProcessReleaseCallback(CGEventTapProxy, CGEventType type,
     capture->ObserveModifierFlags(CGEventGetFlags(event), time, type);
   else
     capture->ObserveKeyRelease(static_cast<CGKeyCode>(
-        CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode)), time);
+        CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode)), time, event);
   return event;
 }
 
@@ -562,9 +623,8 @@ bool PlatformKeyboardCapturer::HandleWindowKey(CGEventRef event) {
   if (last_local_event_ && time <= last_local_event_) return false;
   const auto key = static_cast<CGKeyCode>(
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
-  const auto it = presses_.find(key);
-  if (it != presses_.end() &&
-      !CapturedKeyPress<CGEventTimestamp>::IsLater(time, it->second.last_down))
+  const auto last = CapturedKeyTime(key, event);
+  if (last && !CapturedKeyPress<CGEventTimestamp>::IsLater(time, *last))
     return false;
   return eventCallback(nullptr, type, event, this) == nullptr;
 }
@@ -651,6 +711,8 @@ int PlatformKeyboardCapturer::Unhook() {
   caps_lock_deadline_.reset();
   last_local_event_ = 0;
   presses_.clear();
+  key_zero_source_ = 0;
+  posted_text_ = {};
   forwarded_modifier_sides_ = 0;
   if (text_layout_) CFRelease(text_layout_);
   text_layout_ = nullptr;
