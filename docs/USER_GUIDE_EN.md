@@ -220,9 +220,13 @@ On Linux, the main and remote control windows use different application grouping
 
 On macOS, CrossDesk keeps one application icon in the Dock. The main and remote control windows can be switched and minimized independently and do not automatically merge into native window tabs. Closing the main window keeps the Dock icon while another window is visible or minimized, and remote connections continue running. Once all windows are closed, the application remains in the menu bar, where you can reopen the main window.
 
-For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-64 builds can use NVIDIA codecs. Macs use VideoToolbox. Linux arm64 builds use software H.264 and AV1 codecs.
+For H.265, Windows can use Media Foundation or NVIDIA codecs in CUDA-enabled builds. Macs use VideoToolbox.
 
-Network statistics show the platform and CrossDesk version for both the controller and the host. Capture Method shows how the host captures its screen, such as DXGI or ScreenCaptureKit. The host encoder and controller decoder show the codecs actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
+Linux builds try VA-API first for H.264 and H.265 by default. Encoding and decoding are checked independently, and neither requires CUDA. If VA-API is unavailable, CUDA-enabled Linux x86-64 builds try NVIDIA codecs. H.264 can also fall back to OpenH264. Linux arm64 supports software AV1 encoding and decoding.
+
+**How can I check hardware decoding on a Linux controller?** Choose **Show network status** on the session toolbar and check **Local decoder**. `VA-API (H.264)` and `VA-API (H.265)` indicate hardware decoding through VA-API. `OpenH264 (H.264)` indicates software decoding. If you expected VA-API, check the system VA driver and whether the CrossDesk process has read and write access to the appropriate `/dev/dri/renderD*` node. For GPU selection, see the [Linux build guide](BUILD_EN.md#linux).
+
+Network statistics show the platform and CrossDesk version for both the controller and the host. Capture Method shows how the host captures its screen, such as DXGI or ScreenCaptureKit. **Remote encoder** and **Local decoder** show the codecs actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
 Turn on the speaker in the controller’s session toolbar to hear the Windows host’s default playback device. To hear apps routed separately to headphones, VB-CABLE, or other devices, enable **Settings → General → Privacy → Capture all audio outputs** on the host and save. This option appears on Windows systems that support capture across devices. Saving also updates active sessions. If capture across devices fails to start, CrossDesk falls back to the default output.
 
