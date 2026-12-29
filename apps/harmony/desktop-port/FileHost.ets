@@ -23,12 +23,16 @@ export class FileHost {
   private static policy(uri: string): fileShare.PolicyInfo {
     return { uri, operationMode: fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE };
   }
-  static async select(context: common.UIAbilityContext, folder: boolean, owner: window.Window): Promise<string> {
+  static async select(context: common.UIAbilityContext, folder: boolean, owner: window.Window,
+    persistFolder: boolean = true): Promise<string> {
     const selected = await new picker.DocumentViewPicker(context, owner).select({ maxSelectNumber: 1,
       selectMode: folder ? picker.DocumentSelectMode.FOLDER : picker.DocumentSelectMode.FILE });
     if (selected.length === 0) return '';
     const uri = new fileUri.FileUri(selected[0]);
     if (folder) {
+      // The browser uses the temporary picker grant. Only saved locations
+      // need to be reactivated the next time CrossDesk starts.
+      if (!persistFolder) return uri.path;
       const policy = FileHost.policy(selected[0]);
       await fileShare.persistPermission([policy]);
       await fileShare.activatePermission([policy]);

@@ -13,6 +13,8 @@ extern unsigned int fa_solid_900_ttf_len;
 #if defined(__APPLE__)
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/window_drag.h"
+#elif defined(__OHOS__)
+#include "platform/harmony/gui/window_state.h"
 #elif defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -63,7 +65,30 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   window_->set_local_entries(panes_[0].rows); window_->set_local_tree(panes_[0].tree);
   window_->set_remote_entries(panes_[1].rows); window_->set_remote_tree(panes_[1].tree);
   window_->set_tasks(tasks_);
-  window_->on_navigate([this](bool remote, slint::SharedString path) { Navigate(remote, std::string(path)); });
+#ifdef __OHOS__
+  window_->set_local_folder_picker(true);
+#endif
+  window_->on_navigate([this](bool remote, slint::SharedString path) {
+#ifdef __OHOS__
+    // Only a local user action may launch the system picker. A peer listing
+    // and a tree expansion must never request access on the user's behalf.
+    if (!remote && (path == "@roots" || path == "/")) {
+      window_->set_local_path(S(panes_[0].path));
+      if (!SessionConnected() || window_->get_drag_active()) return;
+      PickHarmonyFolder(window_->window(), [this, owner = std::weak_ptr(window_owner_)](
+          std::optional<std::string> folder) {
+        if (owner.expired() || !Visible() || !SessionConnected()) return;
+        if (!folder) {
+          Notice(Tr("无法打开文件夹选择器，请重试。", "Cannot open the folder picker. Try again."), true);
+        } else if (!folder->empty()) {
+          Navigate(false, *folder, Navigation::PickedFolder);
+        }
+      });
+      return;
+    }
+#endif
+    Navigate(remote, std::string(path));
+  });
   window_->on_refresh([this](bool remote) { Navigate(remote, panes_[remote].path); });
   window_->on_up([this](bool remote) { Navigate(remote, panes_[remote].parent); });
   window_->on_filter([this](bool remote, slint::SharedString filter) {
@@ -136,7 +161,7 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     const std::string path(pane.tree->row_data(index)->path);
     if (!pane.expanded.erase(path)) {
       pane.expanded.insert(path);
-      if (!pane.directories.count(path)) Navigate(remote, path, true);
+      if (!pane.directories.count(path)) Navigate(remote, path, Navigation::ExpandTree);
     }
     UpdateTree(remote);
   });
@@ -303,7 +328,8 @@ void FileBrowserWindow::OpenDirectory(bool remote, const std::string& path) {
   });
   if (entry != pane.entries.end()) Navigate(remote, path);
 }
-void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree) {
+void FileBrowserWindow::Navigate(bool remote, const std::string& path, Navigation action) {
+  const bool tree = action == Navigation::ExpandTree;
   if (window_->get_drag_active()) CancelDrag();
   if (remote && !transfers_.BrowserConnected(remote_)) { Notice(Error("disconnected"), true); return; }
   auto& pane = panes_[remote];
@@ -315,7 +341,7 @@ void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree
     } else ++it;
   }
   const auto id = transfers_.ListBrowserDirectory(remote_, path, !remote);
-  requests_[id] = {remote, tree, path};
+  requests_[id] = {remote, tree, path, action == Navigation::PickedFolder};
   if (!tree) {
     pane.request = id; pane.busy = true; pane.error.clear(); pane.loading.clear();
     pane.selected.clear(); UpdatePane(remote);
@@ -399,10 +425,19 @@ void FileBrowserWindow::UpdateTree(bool remote) {
     }
   };
   if (!pane.home.empty()) append(append, pane.home, Tr("主目录", "Home"), 0);
-  append(append, "@roots", Tr("磁盘", "Drives"), 0);
-  if (pane.loaded && pane.path != "@roots" && pane.path != pane.home &&
-      std::none_of(rows.begin(), rows.end(), [&](const auto& row) { return std::string(row.path) == pane.path; }))
-    append(append, pane.path, Name(pane.path), 0);
+  const auto append_folder = [&](const std::string& path) {
+    if (std::none_of(rows.begin(), rows.end(), [&](const auto& row) { return std::string_view(row.path) == path; }))
+      append(append, path, Name(path), 0);
+  };
+#ifdef __OHOS__
+  if (!remote) {
+    for (const auto& folder : picked_folders_) append_folder(folder);
+  } else
+#endif
+  {
+    append(append, "@roots", Tr("磁盘", "Drives"), 0);
+  }
+  if (pane.loaded && pane.path != "@roots" && pane.path != pane.home) append_folder(pane.path);
   ui::UpdateModelRows(*pane.tree, std::move(rows));
 }
 bool FileBrowserWindow::TransferReady() const {
@@ -448,7 +483,7 @@ slint::DataTransfer FileBrowserWindow::MakeDragData(bool remote, const std::stri
       [&](const auto& entry) { return !entry.row.link && std::string(entry.row.path) == path; });
   if (found == source.entries.end()) return result;
   auto payload = std::make_shared<DragPayload>();
-  payload->owner = drag_owner_; payload->epoch = drag_epoch_; payload->remote = remote;
+  payload->owner = window_owner_; payload->epoch = drag_epoch_; payload->remote = remote;
   payload->source_request = source.request; payload->target_request = target.request;
   payload->source_directory = source.path; payload->target_directory = target.path;
   if (source.selected.count(path)) payload->paths = drag_selection_[remote];
@@ -464,7 +499,7 @@ std::shared_ptr<FileBrowserWindow::DragPayload> FileBrowserWindow::DropPayload(
   const auto stored = std::any_cast<std::shared_ptr<DragPayload>>(&value);
   if (!stored || !*stored) return {};
   const auto& payload = *stored;
-  if (payload->owner.lock() != drag_owner_ || payload->epoch != drag_epoch_ ||
+  if (payload->owner.lock() != window_owner_ || payload->epoch != drag_epoch_ ||
       payload->consumed || payload->remote == remote || !payload->paths || payload->paths->empty() ||
       !TransferReady() || !SessionConnected()) return {};
   const auto& source = panes_[payload->remote]; const auto& target = panes_[remote];
@@ -715,8 +750,11 @@ bool FileBrowserWindow::Tick() {
           pane.path = path; pane.parent = event.result.at("parent").get<std::string>();
           if (request.path.empty()) pane.home = path;
 #ifdef __OHOS__
-          // The parent of the default inbox contains private app data.
-          if (!request.remote && path == pane.home) pane.parent.clear();
+          if (!request.remote) {
+            // Keep the canonical path only after the selected folder was readable.
+            if (request.picked_folder) picked_folders_.insert(path);
+            if (path == pane.home || picked_folders_.count(path)) pane.parent.clear();
+          }
 #endif
           pane.entries = std::move(sortable); pane.error.clear(); pane.loaded = true;
           SortEntries(pane);

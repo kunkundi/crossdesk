@@ -260,7 +260,7 @@ xmake run slint_popup_render_test
 - `../native/capture.cpp`：原生采集生命周期、异步授权状态、音视频缓冲处理。
 - `../native/capture_surface.cpp`：系统录屏 Surface 的 NativeImage/GLES 读取、方向变换及线程资源管理。
 - `../native/input.cpp` / `key_mapping.h`：被控键鼠注入、扩展扫描码映射、按键快照对账及授权/断开后的释放。
-- `FileHost.ets`：系统文件选择器、URI 读取快照、目录持久授权及进程启动时激活。未选公共目录时接收文件保存在应用 `files/desktop/Received Files`；可在共享设置中选择公开目录。
+- `FileHost.ets` 负责系统文件选择器、URI 读取快照和目录授权。未设置接收目录时，文件保存在应用的 `files/desktop/Received Files`。文件传输窗口的本机栏通过「选择文件夹」临时访问公共目录，已选目录会列在当前窗口的目录树中。要更改默认接收目录，请在共享设置中选择并保存，应用下次启动时会重新激活该目录的授权。
 - `TrayHost.ets` / `tray.cpp`：PC 系统托盘事件接回公共桌面的显示、设置和退出回调。
 - `AutostartHost.ets` / `platform/harmony/harmony_autostart.h`（桌面源码目录）：异步查询系统自启动状态，提供共享设置页的只读状态及刷新桥接。
 - `platform/harmony/gui/window_state.h`（桌面源码目录）：原生窗口激活状态用于公共音频、剪贴板和输入释放逻辑。

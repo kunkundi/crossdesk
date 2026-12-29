@@ -26,6 +26,7 @@ export interface DesktopEvent {
   commit?: boolean;
   id?: number;
   request?: number;
+  folderRequest?: number;
   ok?: boolean;
   permissionDenied?: boolean;
   controlDevice?: boolean;
@@ -311,6 +312,11 @@ export class DesktopHost {
       }
     }
     if (target === undefined) return;
+    if (event.op === 'pickFolder') {
+      // Keep resize, hide and destroy commands flowing while the picker is open.
+      DesktopHost.pickFolder(id, target, event.folderRequest ?? 0);
+      return;
+    }
     if (event.op === 'ime') { TextInputHost.request(event, target, (reply: DesktopEvent) => DesktopHost.send(reply)); return; }
     if (event.op === 'cursor') {
       if (!DesktopHost.cursorSupported) return;
@@ -429,6 +435,15 @@ export class DesktopHost {
           'This build cannot send copied text automatically. Try Ctrl+V in the remote window.');
       target.getUIContext().getPromptAction().showToast({ message, duration: 4000 });
     } catch (error) { console.warn(`Slint clipboard notice: ${error.message}`); }
+  }
+
+  private static async pickFolder(id: number, owner: window.Window, folderRequest: number): Promise<void> {
+    const reply: DesktopEvent = { op: 'folderPicked', id, folderRequest, ok: false };
+    try {
+      reply.path = await FileHost.select(DesktopHost.context, true, owner, false);
+      reply.ok = true;
+    } catch (error) { console.warn(`Slint folder picker failed: ${error.code}`); }
+    if (!DesktopHost.terminating && DesktopHost.windows.get(id) === owner) DesktopHost.send(reply);
   }
 
   private static async service(event: DesktopEvent): Promise<void> {
