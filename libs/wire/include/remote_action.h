@@ -269,6 +269,8 @@ struct HostInfo {
   bool supports_deskhub_bandwidth;
   // Optional; legacy peers keep the original single-file transfer UI.
   bool supports_file_browser;
+  // Random for one desktop run. Empty when the peer lacks verified transfers.
+  char file_resume_id[33];
   bool supports_file_drag_out;
   bool supports_chunked_clipboard_text;
   bool supports_clipboard_write_ack;

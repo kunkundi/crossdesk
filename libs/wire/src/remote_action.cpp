@@ -216,6 +216,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_deskhub_fps15 = false;
   info.supports_deskhub_bandwidth = false;
   info.supports_file_browser = false;
+  info.file_resume_id[0] = '\0';
   info.supports_file_drag_out = false;
   info.supports_chunked_clipboard_text = false;
   info.supports_clipboard_write_ack = false;
@@ -656,6 +657,7 @@ json wire::ActionJson(const RemoteAction& action) {
           {"supports_deskhub_fps15", action.i.supports_deskhub_fps15},
           {"supports_deskhub_bandwidth", action.i.supports_deskhub_bandwidth},
           {"supports_file_browser", action.i.supports_file_browser},
+          {"file_resume_id", action.i.file_resume_id},
           {"supports_file_drag_out", action.i.supports_file_drag_out},
           {"supports_clipboard_write_ack", action.i.supports_clipboard_write_ack},
           {"supports_chunked_clipboard_text", action.i.supports_chunked_clipboard_text},
@@ -1185,6 +1187,12 @@ bool RemoteAction::FromJson(const std::string& json_string,
             host_info_object.value("supports_deskhub_bandwidth", false);
         output.i.supports_file_browser =
             host_info_object.value("supports_file_browser", false);
+        if (const auto run = host_info_object.find("file_resume_id");
+            run != host_info_object.end() && run->is_string()) {
+          const auto& id = run->get_ref<const std::string&>();
+          if (id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos)
+            std::copy_n(id.c_str(), 33, output.i.file_resume_id);
+        }
         output.i.supports_file_drag_out = host_info_object.value("supports_file_drag_out", false);
         output.i.supports_clipboard_write_ack = host_info_object.value("supports_clipboard_write_ack", false);
         output.i.supports_chunked_clipboard_text =

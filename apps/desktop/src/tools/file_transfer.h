@@ -24,6 +24,8 @@ class FileReceiver {
   bool OnData(const char* data, size_t size) { return session_.Receive(data, size); }
   void Poll() { session_.Pump(); }
   void Cancel() { session_.Cancel(); }
+  void Interrupt() { session_.Interrupt(); }
+  file_transfer::Session& Engine() { return session_; }
   void CancelReceive(uint32_t id) { session_.CancelReceive(id); }
   bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
     return session_.ReserveDirectory(id, directory, name);

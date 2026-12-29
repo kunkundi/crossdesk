@@ -18,6 +18,7 @@ export struct BrowserTask {
     speed: string, remaining-time: string, waiting: string,
     progress: float, active: bool, failed: bool, can-cancel: bool, receiving: bool,
     group: bool, expanded: bool, child: bool, queued: bool,
+    can-resume: bool, can-restart: bool,
 }
 
 component BrowserButton inherits WorkbenchButton {
@@ -608,6 +609,8 @@ export component FileBrowserWindow inherits Window {
     callback sort(bool, int);
     callback transfer(bool);
     callback cancel-task(int);
+    callback resume-task(int, bool);
+    callback discard-task(int);
     callback toggle-task(int);
     callback clear-finished;
     pure callback drag-data(bool, string, int) -> data-transfer;
@@ -920,7 +923,8 @@ export component FileBrowserWindow inherits Window {
                                             }
                                         }
                                         Rectangle {
-                                            width: root.chinese ? 64px : 80px;
+                                            private property <bool> interrupted: !task.group && (task.can-resume || task.can-restart);
+                                            width: self.interrupted ? (root.chinese ? 136px : 152px) : (root.chinese ? 64px : 80px);
                                             if task.group: BrowserButton {
                                                 y: (parent.height - self.height) / 2; width: parent.width; height: 26px;
                                                 icon: task.expanded ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down;
@@ -928,6 +932,22 @@ export component FileBrowserWindow inherits Window {
                                                 text: task.expanded ? (root.chinese ? "收起" : "Collapse") : (root.chinese ? "展开" : "Expand");
                                                 text-size: ImGuiFontStyle.body; accessible-label: self.text + " " + task.name;
                                                 clicked => { root.toggle-task(task.id); }
+                                            }
+                                            if self.interrupted: BrowserButton {
+                                                x: 0px; y: (parent.height - self.height) / 2; width: 80px; height: 28px;
+                                                enabled: root.connected && !root.waiting-for-controller && !root.drag-active && !root.close-prompt-open;
+                                                text: task.can-restart ? (root.chinese ? "从头重传" : "Start over") : (root.chinese ? "续传" : "Resume");
+                                                text-size: ImGuiFontStyle.body; label-padding: 4px; primary: true;
+                                                accessible-label: self.text + " " + task.name;
+                                                clicked => { root.resume-task(task.id, task.can-restart); }
+                                            }
+                                            if self.interrupted: BrowserButton {
+                                                x: 84px; y: (parent.height - self.height) / 2; width: parent.width - self.x; height: 28px;
+                                                enabled: !root.drag-active && !root.close-prompt-open;
+                                                text: root.chinese ? "丢弃" : "Discard";
+                                                text-size: ImGuiFontStyle.body; label-padding: 4px; quiet: true;
+                                                accessible-label: self.text + " " + task.name;
+                                                clicked => { root.discard-task(task.id); }
                                             }
                                             if task.can-cancel: BrowserButton {
                                                 y: (parent.height - self.height) / 2; width: parent.width; height: 26px;

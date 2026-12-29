@@ -799,6 +799,8 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
   if (!props) return;
   if (microphone_target_ == props) StopMicrophone();
+  if (props->peer_events_ && props->connection_established_)
+    transfers_.Cancel(props->peer_events_.get(), props->remote_id_);
   if (props->lan_session_ && !props->lan_session_->closing) {
     if (lan_) lan_->Close(props->lan_session_);
     return;
@@ -899,6 +901,7 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
 }
 
 void GuiRuntime::CloseServerController(const std::string& remote_id) {
+  if (auto events = ControllerEvents(remote_id)) transfers_.Cancel(events.get(), remote_id);
   if (remote_id.rfind("lan/", 0) == 0) {
     std::shared_ptr<lan::Session> session;
     {

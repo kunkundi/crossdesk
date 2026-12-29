@@ -212,6 +212,33 @@ int main() {
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 
+  const char resume_id[] = "0123456789abcdef0123456789abcdef";
+  advertised = crossdesk::MakeHostInformation("Desktop", {}, false);
+  advertised.i.supports_file_browser = true;
+  std::strcpy(advertised.i.file_resume_id, resume_id);
+  ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
+                   parsed_host.i.supports_file_browser &&
+                   std::string(parsed_host.i.file_resume_id) == resume_id,
+               "desktop resume identity must survive a JSON round trip");
+  crossdesk::FreeRemoteAction(parsed_host);
+  crossdesk::FreeRemoteAction(advertised);
+
+  // A bad optional run ID must not disable ordinary transfers.
+  for (const auto& field : std::vector<std::string>{
+           "", ",\"file_resume_id\":null", ",\"file_resume_id\":42",
+           ",\"file_resume_id\":\"" + std::string(31, 'a') + "\"",
+           ",\"file_resume_id\":\"" + std::string(33, 'a') + "\"",
+           ",\"file_resume_id\":\"" + std::string(32, 'z') + "\"",
+           ",\"file_resume_id\":\"" + std::string(31, 'a') + "\\u0000\""}) {
+    const auto message =
+        "{\"type\":3,\"host_info\":{\"host_name\":\"Legacy\",\"display_num\":0,"
+        "\"displays\":[],\"supports_file_browser\":true" + field + "}}";
+    ok &= Expect(parsed_host.from_json(message) && parsed_host.i.supports_file_browser &&
+                     parsed_host.i.file_resume_id[0] == '\0',
+                 "legacy or invalid resume identity must fall back to a fresh copy");
+    crossdesk::FreeRemoteAction(parsed_host);
+  }
+
   // The platform is optional metadata, not a requirement for connecting.
   for (const auto& platform : std::vector<std::string>{
            "windows", "linux", "macos", "ios", "android", "harmonyos", "unknown"}) {

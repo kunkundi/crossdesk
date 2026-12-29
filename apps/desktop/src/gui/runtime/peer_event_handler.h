@@ -42,6 +42,7 @@ public:
   std::string ConnectionKey(const char* id, size_t size) const;
   std::string WireId(const std::string& key) const;
   std::string UnlockChannelBinding() const;
+  std::string FileTransferDevice(const std::string& remote) const;
   bool DataAllowed() const;
   ClipboardTextChannels& ClipboardText() { return clipboard_text_; }
   DeviceLogin& Login() { return device_login_; }

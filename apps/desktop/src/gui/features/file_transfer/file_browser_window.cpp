@@ -43,6 +43,9 @@ bool Matches(const std::string& text, const std::string& filter) {
   return std::search(text.begin(), text.end(), filter.begin(), filter.end(),
       [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) != text.end();
 }
+bool HasResumeState(const FileTransferManager::FileTransferState::FileTransferInfo& task) {
+  return task.resumable || task.can_restart || task.verifying;
+}
 }
 std::string FileBrowserWindow::Tr(const char* chinese, const char* english) const {
   return language_ == 0 || language_ == 3 ? chinese : english;
@@ -175,10 +178,24 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     next_sync_ = {};
   });
   window_->on_cancel_task([this](int id) { transfers_.CancelBrowserTransfer(remote_, static_cast<uint32_t>(id)); });
+  window_->on_resume_task([this](int id, bool restart) {
+    if (!SessionConnected()) { Notice(Error("disconnected"), true); return; }
+    if (window_->get_waiting_for_controller()) { Notice(Error("browser_not_open"), true); return; }
+    if (!transfers_.ResumeTransfer(remote_, static_cast<uint32_t>(id), restart))
+      Notice(Tr("暂时无法传输，请查看任务状态后重试。", "Check the transfer status and try again."), true);
+    else
+      Notice(restart ? Tr("已请求从头重传", "Restart requested") : Tr("已请求续传", "Resume requested"), false);
+    next_sync_ = {};
+  });
+  window_->on_discard_task([this](int id) {
+    transfers_.DiscardTransfer(remote_, static_cast<uint32_t>(id));
+    next_sync_ = {};
+  });
   window_->on_clear_finished([this] {
     using Status = FileTransferManager::FileTransferState::FileTransferStatus;
     for (const auto& [id, task] : history_)
-      if (!task.parent_id && (task.status == Status::Completed || task.status == Status::Failed || task.status == Status::Cancelled))
+      if (!task.parent_id && !HasResumeState(task) &&
+          (task.status == Status::Completed || task.status == Status::Failed || task.status == Status::Cancelled))
         dismissed_.insert(id);
     next_sync_ = {};
   });
@@ -514,7 +531,7 @@ std::string FileBrowserWindow::Error(const std::string& code) const {
   if (code == "already_finished") return Tr("任务已结束，无需取消。", "This transfer has already finished.");
   return Tr("操作失败，请检查所选路径与文件权限后重试。", "Operation failed. Check the paths and file permissions, then retry.");
 }
-ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
+ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task, size_t interrupted) const {
   using Status = FileTransferManager::FileTransferState::FileTransferStatus;
   ui::BrowserTask row{};
   row.id = static_cast<int>(task.file_id); row.name = S(task.file_name); row.receiving = task.receiving;
@@ -526,17 +543,41 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
   if (row.active && !row.queued && !task.batch)
     row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
-  if (task.Transferring()) {
+  if (task.Transferring() && !task.verifying) {
     row.speed = S(FormatTransferRate(task.rates.current_bps));
     row.remaining_time = S(FormatTransferRemaining(task.rates.RemainingSeconds(task.RemainingBytes()), language_));
   }
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("待传", "Queued")); break;
-    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
-    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
+    case Status::Sending:
+    case Status::Receiving:
+      row.status = S(task.verifying ? Tr("校验中", "Verifying")
+          : (task.status == Status::Sending ? Tr("发送中 ", "Sending ") : Tr("接收中 ", "Receiving ")) +
+              std::to_string(int(row.progress * 100)) + "%");
+      break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
     case Status::Failed:
-      row.status = S(task.receiver_at_limit ? localization::failed[language_] : Tr("失败 · 请重试", "Failed · Retry"));
+      if (task.batch && interrupted) {
+        row.failed = false;
+        row.status = S(Tr("已中断", "Interrupted"));
+      } else if (task.verifying) {
+        row.failed = false;
+        row.status = S(Tr("校验中", "Verifying"));
+      } else if (!task.batch && task.can_restart) {
+        row.can_restart = true;
+        row.status = S(Tr("需重传", "Interrupted"));
+        row.detail = S(Tr("无法从断点继续", "Cannot resume from saved data"));
+      } else if (!task.batch && task.resumable) {
+        row.failed = false;
+        row.can_resume = true;
+        row.status = S(Tr("可续传", "Interrupted"));
+        row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
+                       Tr(" · 最多保留 1 小时", " · Saved up to 1 h"));
+      } else {
+        row.status = S(task.receiver_at_limit ? localization::failed[language_] : Tr("失败 · 请重试", "Failed · Retry"));
+      }
+      if (!task.batch && task.resume_limit)
+        row.detail = S(Tr("续传缓存已达 10 GiB 上限", "Resume cache limit (10 GiB)"));
       break;
     case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;
     case Status::Cancelled: row.status = S(Tr("已取消", "Cancelled")); break;
@@ -551,13 +592,16 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
     if (batch.files) {
       detail = Tr("已完成 ", "Completed ") + std::to_string(batch.completed) + " / " +
           std::to_string(batch.files) + Tr(" 个文件", batch.files == 1 ? " file" : " files");
-      if (batch.failed) detail += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
+      if (interrupted) detail += " · " + std::to_string(interrupted) + Tr(" 个已中断", " interrupted");
+      if (batch.failed > interrupted)
+        detail += " · " + std::to_string(batch.failed - interrupted) + Tr(" 个失败", " failed");
       if (batch.cancelled) detail += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
       detail += " · " + Size(task.sent_bytes) + " / " + Size(task.file_size);
     } else {
       row.size = "";
     }
-    if (!batch.error.empty()) detail += (detail.empty() ? "" : " · ") + Error(batch.error);
+    if (!batch.error.empty() && !(interrupted && batch.error == "disconnected"))
+      detail += (detail.empty() ? "" : " · ") + Error(batch.error);
     row.detail = S(detail);
   }
   if (task.receiver_at_limit) {
@@ -570,18 +614,33 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
 
 void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
   using Status = FileTransferManager::FileTransferState::FileTransferStatus;
-  std::set<uint32_t> groups;
+  std::set<uint32_t> live;
   for (auto& task : transfers_.TransferTasks(remote_)) {
-    if (task.batch) groups.insert(task.file_id);
+    if (task.batch || HasResumeState(task)) live.insert(task.file_id);
+    if (HasResumeState(task)) dismissed_.erase(task.parent_id ? task.parent_id : task.file_id);
     if (!task.parent_id && !history_.count(task.file_id)) window_->set_tasks_expanded(true);
     if (task.status == Status::Completed && completed_.insert(task.file_id).second)
       refresh_at_ = now + std::chrono::milliseconds(500);
     history_[task.file_id] = std::move(task);
   }
-  std::erase_if(history_, [&](const auto& item) { return item.second.batch && !groups.count(item.first); });
+  // Keep past results, but expired or discarded checkpoints must not leave live buttons.
+  std::erase_if(history_, [&](const auto& item) {
+    return (item.second.batch || HasResumeState(item.second)) && !live.count(item.first);
+  });
   std::map<uint32_t, std::vector<const FileInfo*>> children;
-  for (const auto& [_, task] : history_)
+  std::map<uint32_t, size_t> interrupted;
+  size_t resumable = 0, verifying = 0, restart = 0, active_verifying = 0;
+  // The manager reports interrupted files as failed. Count each file once,
+  // including files hidden under a collapsed batch.
+  for (const auto& [_, task] : history_) {
     if (task.parent_id) children[task.parent_id].push_back(&task);
+    if (!task.batch && task.Transferring() && task.verifying) ++active_verifying;
+    if (task.batch || task.status != Status::Failed || !HasResumeState(task)) continue;
+    if (task.parent_id) ++interrupted[task.parent_id];
+    if (task.verifying) ++verifying;
+    else if (task.can_restart) ++restart;
+    else ++resumable;
+  }
 
   FileTransferManager::FileTransferState::FileCounts totals;
   bool preparing = false;
@@ -589,7 +648,7 @@ void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
   for (auto it = history_.rbegin(); it != history_.rend(); ++it) {
     const auto& [id, task] = *it;
     if (task.parent_id || dismissed_.count(id)) continue;
-    auto row = TaskRow(task);
+    auto row = TaskRow(task, task.batch ? interrupted[id] : 0);
     row.group = children.contains(id);
     task.CountFiles(totals);
     preparing |= task.batch && !task.batch->queued;
@@ -598,6 +657,9 @@ void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
       for (const auto* child : children[id]) rows.push_back(TaskRow(*child));
     }
   }
+  totals.failed -= std::min(totals.failed, resumable + verifying + restart);
+  totals.transferring -= std::min(totals.transferring, active_verifying);
+  verifying += active_verifying;
   std::string summary;
   const auto append = [&](const std::string& text) {
     if (!summary.empty()) summary += " · ";
@@ -606,6 +668,9 @@ void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
   if (totals.files) append(std::to_string(totals.files) + Tr(" 个文件", totals.files == 1 ? " file" : " files"));
   if (totals.transferring) append(std::to_string(totals.transferring) + Tr(" 个传输中", " active"));
   if (totals.waiting) append(FormatQueuedFiles(totals.waiting, language_));
+  if (resumable) append(std::to_string(resumable) + Tr(" 个可续传", " resumable"));
+  if (restart) append(std::to_string(restart) + Tr(" 个需重传", restart == 1 ? " needs restart" : " need restart"));
+  if (verifying) append(std::to_string(verifying) + Tr(" 个校验中", " verifying"));
   if (preparing) append(localization::Literal("正在准备", language_));
   if (totals.cancelling) append(std::to_string(totals.cancelling) + Tr(" 个正在取消", " cancelling"));
   if (totals.completed) append(std::to_string(totals.completed) + Tr(" 个已完成", " completed"));
