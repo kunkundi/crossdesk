@@ -55,8 +55,9 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void ForwardKey(CGKeyCode native, KeyboardKey key, bool down, CGEventTimestamp time,
                   CGEventFlags flags);
   bool HasCapturedKey(CGKeyCode key) const { return presses_.count(key) != 0; }
+  std::optional<CGEventTimestamp> CapturedKeyTime(CGKeyCode key, CGEventRef event) const;
   bool CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down);
-  void ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time);
+  void ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time, CGEventRef event = nullptr);
   void ReleaseCapturedKeys(CGEventFlags flags, CGEventTimestamp time);
   void ObserveModifierFlags(CGEventFlags flags, CGEventTimestamp time,
                             CGEventType type, int changing_key = -1);
@@ -87,6 +88,11 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::function<bool(MacSystemKey)> on_system_key_;
   MacFullscreenShortcut fullscreen_shortcut_;
   int64_t key_zero_source_ = 0;
+  // A typing tool can keep posting text while the physical A is held.
+  struct {
+    int64_t source = 0;
+    CGEventTimestamp last_down = 0;
+  } posted_text_;
   CFDataRef text_layout_ = nullptr;
   UInt32 dead_key_state_ = 0;
   CGEventFlags captured_modifier_sides_ = 0;
