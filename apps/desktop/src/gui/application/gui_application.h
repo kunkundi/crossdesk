@@ -207,7 +207,7 @@ private:
   void SyncStreamWindows();
   void ResetRemoteCapture(RemoteSession& session);
   void BindStreamSession(StreamView& view);
-  void BeginStreamRecovery(StreamView& view, bool timed_out);
+  void BeginStreamRecovery(StreamView& view, const char* timeout_error);
   void SyncStreamRecovery(StreamView& view);
   void InitializeStreamWindow(StreamView& view);
   void SetStreamFullscreen(StreamView& view, bool fullscreen);

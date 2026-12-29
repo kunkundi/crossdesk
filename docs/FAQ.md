@@ -16,6 +16,12 @@
 
 公共服务的兼容性变更也会影响旧客户端；请核对 [Release 说明](https://github.com/kunkundi/crossdesk/releases)，尽量让两端使用兼容的近期版本。
 
+## 已连接，一直显示“画面接收中”
+
+桌面端通过 ID 连接时，如果远端仍有响应，但前台窗口连续 15 秒没有显示首帧，可以点 **重新连接**。也可以继续等待，首帧到达后提示会自动消失。
+
+如果反复出现，记下时间，导出两端的诊断日志。主控端 `crossdesk.log` 中的 `Remote stream waiting for first frame` 会记录当前路径和收包情况。当 `recent_report=true` 时，`video_rtp=0` 表示最近一次统计尚未记录视频包，可对照被控端的采集和编码日志。若 `video_rtp` 大于零而 `decoded=0x0`，还需检查关键帧是否完整、解码是否成功。分享日志前请遮盖设备 ID 和网络地址。
+
 ## Mac mini 没有接显示器，如何远程连接？
 
 在已登录的 Mac 上为 CrossDesk 授予录屏权限。「设置」中的「未连接显示器时自动创建虚拟屏」默认开启。只剩 macOS 占位屏或没有显示器时，CrossDesk 会创建 **CrossDesk Virtual Display**，默认分辨率为 1920×1080。连接后，可在控制栏的「设置 → 分辨率」中切换到 2560×1440 或 3840×2160（4K）。已有实体显示器或 Snug 虚拟屏时，CrossDesk 使用现有屏幕。无屏时断开连接会保留虚拟屏供下次连接。接回显示器或关闭该设置后，CrossDesk 会在空闲时撤掉自己创建的屏幕。
@@ -157,6 +163,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Server disconnected / TLS error | Network access, signaling endpoint, certificate dates, hostname, and system trust. See [self-hosting](SELF_HOSTING_EN.md). |
 | Remote device offline | Keep the host running, connect both sides to the same signaling server, and copy its current ID again. |
 | P2P connection failed | The default connection policy already allows TURN relay fallback. Enable Force Relay in Settings, save, and reconnect to troubleshoot direct connections. For self-hosting, check Coturn and relay/media firewall ports. Review [release compatibility notes](https://github.com/kunkundi/crossdesk/releases). |
+| Connected but still waiting for the remote screen | In a foreground desktop ID session, you can reconnect after 15 seconds without a first frame or keep waiting while the host responds. If this recurs, compare both devices’ logs for the same time. Look for `Remote stream waiting for first frame` in the controller’s `crossdesk.log`. With `recent_report=true`, `video_rtp=0` means no video packets were counted as of the latest report. If packets arrived but `decoded=0x0`, check keyframe delivery and decoding. Redact device IDs and network addresses before sharing logs. |
 | Mac client shows the toolbar but the remote video is black | [Try software video rendering](#mac-client-video-rendering). |
 | Black screen / no input on a Mac host | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
 | Microphone icon missing | Open the session toolbar or the mobile floating menu and turn off view-only mode. Both the controller and the desktop host need a version that supports microphone forwarding. |
