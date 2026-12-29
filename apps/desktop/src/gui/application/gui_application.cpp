@@ -1379,7 +1379,24 @@ struct StreamResizeNotice {
   }
 };
 
-constexpr int kStreamTitlebarLogicalHeight = 32;
+#if defined(__OHOS__)
+void ConfigureHarmonyStreamTitlebar(const auto& component) {
+  const auto weak = slint::ComponentWeakHandle(component);
+  SetHarmonyTitlebarOverlay(component->window(), {
+      .layout = [weak]() -> HarmonyTitlebarOverlay::Layout {
+        auto window = weak.lock();
+        if (!window) return {};
+        return {(*window)->get_windows_tabs_width(), (*window)->get_video_area_top(),
+                (*window)->template global<ui::UiTheme>().get_dark()};
+      },
+      .resize = [weak](float height, float buttons_width) {
+        if (auto window = weak.lock()) {
+          (*window)->set_client_titlebar_height(height);
+          (*window)->set_native_buttons_width(buttons_width);
+        }
+      }});
+}
+#endif
 
 template <typename Component>
 bool PositionWindowAtCenter(const Component& component, const slint::Window& anchor,
@@ -7539,7 +7556,9 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   } else {
     view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
   }
-#if defined(__linux__) && !defined(__OHOS__)
+#if defined(__OHOS__)
+  ConfigureHarmonyStreamTitlebar(stream);
+#elif defined(__linux__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
   ui_->ConfigureLinuxTitlebar(stream, use_x11_custom_titlebar_);
 #endif
@@ -7561,7 +7580,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   view.presenter.PrepareWindow(stream, [this, &view] {
     NotifyVideoFrameReady(*view.session);
   });
-  if (stream->get_custom_titlebar()) view.normal_size.height += kStreamTitlebarLogicalHeight;
+  view.normal_size.height += static_cast<int>(stream->get_client_titlebar_height());
   if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
     view.normal_size = *saved;
   // Windows waits for the native frame to fit the saved size to the monitor's work area.
@@ -7688,14 +7707,16 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   });
 #if defined(_WIN32)
   InitializeWindowsStreamTitlebar(window);
-#elif defined(__linux__) && !defined(__OHOS__)
+#elif defined(__OHOS__)
+  ConfigureHarmonyStreamTitlebar(window);
+#elif defined(__linux__)
   window->window().set_xdg_app_id("crossdesk-remote-control");
   ui_->ConfigureLinuxTitlebar(window, use_x11_custom_titlebar_);
   window->on_stream_title_drag([&display](int phase, float x, float y) {
     DragWindow(display.window, phase, x, y, display.drag);
   });
 #endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || defined(__linux__) || defined(__OHOS__)
   window->on_minimize_stream_window([&display] { display.window->window().set_minimized(true); });
   window->on_toggle_maximize_stream_window([&display] {
     auto& native = display.window->window();
@@ -7786,7 +7807,7 @@ void GuiApplication::OpenDisplayWindowForTab(
   auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
   BindDisplayWindowInput(view, slot);
   SyncStreamDisplayTabs(view, true);
-  const float height = 540.f + (display.window->get_custom_titlebar() ? kStreamTitlebarLogicalHeight : 0);
+  const float height = 540.f + display.window->get_client_titlebar_height();
   display.PlaceOnDisplay(target_display, {960, height}, view.window->window());
   display.window->window().set_minimized(false);
   display.window->show();

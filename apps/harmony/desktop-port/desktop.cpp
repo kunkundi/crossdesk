@@ -71,6 +71,7 @@ class DesktopWindow final : public slint::platform::WindowAdapter {
   float density = 1;
   int decor = 0;
   bool no_frame = false, topmost = false;
+  std::optional<HarmonyTitlebarOverlay> titlebar_overlay;
   KeyboardState keyboard;
   PointerState pointer;
   const void* ime_adapter = nullptr;
@@ -116,6 +117,12 @@ class DesktopWindow final : public slint::platform::WindowAdapter {
                                   uint32_t(std::max(1.f, constraints.preferred.height * density))});
     Json command{{"op", "properties"}, {"id", id}, {"title", std::string(properties.title())},
         {"stateRevision", state_revision}, {"noFrame", no_frame}, {"topmost", topmost}};
+    if (titlebar_overlay) {
+      // Read through Slint's property tracker so a tab or theme change also
+      // refreshes the native hit area without polling the GUI thread.
+      const auto layout = titlebar_overlay->layout();
+      command["titlebarOverlay"] = {{"tabsWidth", layout.tabs_width}, {"height", layout.height}, {"dark", layout.dark}};
+    }
     const Json requested{{"fullscreen", properties.is_fullscreen()}, {"maximized", properties.is_maximized()},
                          {"minimized", properties.is_minimized()}};
     // Layout/title updates must not reapply an old window mode while the OS
@@ -197,6 +204,10 @@ void Dispatch(const Json& command) {
   const auto found = windows.find(command.value("id", 0));
   if (found == windows.end()) return;
   auto& adapter = *found->second;
+  if (op == "titlebar") {
+    if (adapter.titlebar_overlay) adapter.titlebar_overlay->resize(command.at("height"), command.at("width"));
+    return;
+  }
   if (op == "folderPicked") {
     if (!adapter.folder_callback || command.value("folderRequest", 0u) != adapter.folder_request) return;
     auto done = std::exchange(adapter.folder_callback, {});
@@ -426,6 +437,14 @@ namespace crossdesk {
 bool IsHarmonyWindowActive(const slint::Window& window) {
   const auto* adapter = harmony::desktop::FindWindow(window);
   return adapter && adapter->active && adapter->visible && !window.is_minimized();
+}
+void SetHarmonyTitlebarOverlay(const slint::Window& window, HarmonyTitlebarOverlay overlay) {
+  if (auto* adapter = harmony::desktop::FindWindow(window)) {
+    adapter->titlebar_overlay = std::move(overlay);
+    // The native button rect is empty until showWindow(). Reserve the default
+    // PC caption for the first layout and update it when ArkUI reports the rect.
+    adapter->titlebar_overlay->resize(37, 140);
+  }
 }
 void PickHarmonyFolder(const slint::Window& window, HarmonyFolderCallback done) {
   auto* adapter = harmony::desktop::FindWindow(window);

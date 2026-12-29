@@ -591,7 +591,8 @@ component DisplayTabs inherits Rectangle {
         changed viewport-x => { root.hovered-open = -1; root.hovered-label = -1; }
         strip := HorizontalLayout {
             y: root.multiple ? (root.height - self.height) / 2 : 3px;
-            height: clamp(root.height - (root.multiple ? 6px : 3px), 0px, 29px);
+            height: clamp(root.height - (root.multiple ? 6px : 3px), 0px,
+                root.multiple || root.windows-titlebar ? 29px : root.height);
             spacing: 4px;
             width: self.preferred-width;
             for short-label[index] in root.labels: Rectangle {
@@ -791,6 +792,7 @@ component StreamTitlebar inherits Rectangle {
     in property <bool> custom-titlebar;
     in property <bool> windows-titlebar;
     in property <length> windows-buttons-width;
+    in property <length> native-buttons-width;
     in property <bool> window-active;
     in property <bool> window-maximized;
     in property <[string]> displays;
@@ -804,9 +806,10 @@ component StreamTitlebar inherits Rectangle {
     in property <bool> tab-detach-preview;
     in property <bool> show-fullscreen-button;
     in property <string> display-window-tooltip;
-    private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar;
+    private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar || root.native-buttons-width > 0px;
     private property <length> caption-controls-width: root.windows-titlebar
-        ? root.windows-buttons-width : LinuxTitlebarStyle.controls-width(true);
+        ? root.windows-buttons-width : root.native-buttons-width > 0px
+        ? root.native-buttons-width : LinuxTitlebarStyle.controls-width(true);
     out property <length> tabs-width: title-tabs.visible ? title-tabs.width : 0px;
     out property <bool> tab-dragging: title-tabs.drag-active;
     callback stream-title-drag(int, length, length);
@@ -822,11 +825,17 @@ component StreamTitlebar inherits Rectangle {
     }
 
     // Paint the full caption over the video surface, including the button area.
-    if root.windows-titlebar: Rectangle {
+    if root.windows-titlebar || root.native-buttons-width > 0px: Rectangle {
         x: 0px;
         width: parent.width;
         height: parent.height;
         background: title-tabs.background;
+    }
+    // ArkUI handles native drags. Only the blank caption accepts a double-click.
+    if root.native-buttons-width > 0px: TouchArea {
+        x: root.tabs-width;
+        width: max(0px, parent.width - self.x - root.native-buttons-width);
+        double-clicked => { root.toggle-maximize-stream-window(); }
     }
     if root.windows-titlebar: HorizontalLayout {
         x: parent.width - self.width;
@@ -1040,6 +1049,8 @@ export component DisplayWindow inherits Window {
     in property <string> display-full-name;
     in property <bool> show-display-tab;
     in property <bool> custom-titlebar;
+    in property <length> client-titlebar-height: root.custom-titlebar ? LinuxTitlebarStyle.height : 0px;
+    in property <length> native-buttons-width;
     in property <bool> windows-titlebar;
     in property <bool> window-maximized;
     in property <bool> fullscreen-enabled;
@@ -1047,7 +1058,7 @@ export component DisplayWindow inherits Window {
     in property <length> windows-buttons-width: 138px;
     out property <length> windows-tabs-width: titlebar.visible ? titlebar.tabs-width : 0px;
     private property <length> titlebar-height: !root.show-display-tab || root.fullscreen-enabled ? 0px
-        : root.windows-titlebar ? root.windows-caption-height : LinuxTitlebarStyle.height;
+        : root.windows-titlebar ? root.windows-caption-height : max(root.client-titlebar-height, LinuxTitlebarStyle.height);
     callback stream-title-drag(int, length, length);
     callback minimize-stream-window();
     callback toggle-maximize-stream-window();
@@ -1136,6 +1147,7 @@ export component DisplayWindow inherits Window {
             custom-titlebar: root.custom-titlebar;
             windows-titlebar: root.windows-titlebar;
             windows-buttons-width: root.windows-buttons-width;
+            native-buttons-width: root.native-buttons-width;
             window-active: root.window-active;
             window-maximized: root.window-maximized;
             displays: [root.display-label];
@@ -1236,6 +1248,8 @@ export component StreamWindow inherits Window {
     default-font-size: ImGuiFontStyle.base;
 
     in property <bool> custom-titlebar: false;
+    in property <length> client-titlebar-height: root.custom-titlebar ? LinuxTitlebarStyle.height : 0px;
+    in property <length> native-buttons-width;
     in property <bool> windows-titlebar;
     private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar;
     in property <length> windows-caption-height: 30px;
@@ -1888,7 +1902,8 @@ export component StreamWindow inherits Window {
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     out property <length> windowed-titlebar-height:
-        root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : LinuxTitlebarStyle.height;
+        root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height
+        : max(root.client-titlebar-height, LinuxTitlebarStyle.height);
     private property <length> titlebar-height: root.fullscreen-enabled ? 0px : root.windowed-titlebar-height;
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
@@ -2189,6 +2204,7 @@ export component StreamWindow inherits Window {
             custom-titlebar: root.custom-titlebar;
             windows-titlebar: root.windows-titlebar;
             windows-buttons-width: root.windows-buttons-width;
+            native-buttons-width: root.native-buttons-width;
             window-active: root.window-active;
             window-maximized: root.window-maximized;
             displays: root.displays;
