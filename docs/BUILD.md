@@ -13,6 +13,8 @@
 - Git、[Xmake](https://xmake.io/guide/quick-start.html)（桌面端和移动端均要求 3.1.1 或更新版本）及下文对应平台的编译工具链。
 - 构建脚本通过 Xmake 管理 **CMake 3.x（≥ 3.21、< 4.0）**、**Rust 1.95.0** 等依赖；首次构建需要下载工具与源码。具体约束见 [Slint 包配置](../deps/thirdparty/slint/xmake.lua)。
 
+Windows、macOS 和 Linux 构建均静态链接 Kvazaar 2.3.2。已协商 H.265 的会话在硬编无法启动或运行中出错时，可用它继续编码。关闭 `USE_CUDA` 或 `USE_VAAPI` 仍会保留 Kvazaar。
+
 鸿蒙 PC 的 Slint 移植直接编译桌面公共界面和业务代码，见 [鸿蒙 PC 安装与权限](../apps/harmony/desktop-port/README.md)（API 26）。独立 ArkUI 手机 / 平板工程见 [HarmonyOS 构建与安装](../apps/harmony/README.md)。请使用各自说明中的脚本，不要通过桌面根工程切换鸿蒙配置。
 
 ## Windows
@@ -186,7 +188,7 @@ libyuv 等第三方包都使用 GCC 10。只指定 `--cc`/`--cxx` 时，依赖�
 
 amd64 构建结果位于 `build/linux/x86_64/release/crossdesk`，arm64 构建结果位于 `build/linux/arm64/release/crossdesk`。
 
-Linux 默认优先使用 VA-API 编解码 H.264 和 H.265，设置 `--USE_CUDA=false` 时也可使用。Xmake 会自动下载 libva 头文件，并静态链接 Kvazaar 2.3.2，供已协商 H.265 的连接在硬编失败时使用。运行时，CrossDesk 动态加载 `libva-drm.so.2` 和系统 VA 驱动，进程需要有相应 `/dev/dri/renderD*` 节点的读写权限。编码和解码分别探测可用设备。多显卡机器可通过环境变量指定设备，例如 `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129`，请按实际路径调整。VA-API 与 DRM 屏幕采集开关相互独立。
+Linux 默认优先使用 VA-API 编解码 H.264 和 H.265，设置 `--USE_CUDA=false` 时也可使用。Xmake 会自动下载 libva 头文件。运行时，CrossDesk 动态加载 `libva-drm.so.2` 和系统 VA 驱动，进程需要有相应 `/dev/dri/renderD*` 节点的读写权限。编码和解码分别探测可用设备。多显卡机器可通过环境变量指定设备，例如 `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129`，请按实际路径调整。VA-API 与 DRM 屏幕采集开关相互独立。
 
 基础的 X11 构建也使用 D-Bus 管理屏幕共享期间的电源状态。启用 DRM 采集还需要 `libdrm-dev`，启用 Wayland 采集需要 PipeWire 开发头文件。Ubuntu 20.04 使用仓库提供的 PipeWire 头文件 SDK，Ubuntu 22.04 及以上可改用系统的 `libpipewire-0.3-dev` 和 `libspa-0.2-dev` 包。
 
@@ -219,7 +221,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 ## 通用编译选项
 
 ```text
---USE_VAAPI=true/false  Linux 下启用 VA-API 编解码及 Kvazaar H.265 软编回退，默认启用。
+--USE_VAAPI=true/false  Linux 下启用 VA-API 编解码，默认启用。
 --USE_CUDA=true/false: 启用 CUDA 硬件编解码，默认不启用。NVENC 编码需要支持 Video Codec SDK 12.0 接口的 NVIDIA 驱动。
 --USE_WAYLAND=true/false: 在 Linux 上启用 Wayland/PipeWire 捕获，默认不启用
 --USE_DRM=true/false: 在 Linux 上启用 DRM 捕获，默认不启用

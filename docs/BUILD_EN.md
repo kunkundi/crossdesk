@@ -13,6 +13,8 @@ The default configuration builds the desktop client. Use `--CROSSDESK_BUILD_DESK
 - Git, [Xmake](https://xmake.io/guide/quick-start.html) (3.1.1 or newer for both desktop and mobile), and the platform toolchain listed below.
 - The build scripts use Xmake to manage **CMake 3.x (≥ 3.21, < 4.0)**, **Rust 1.95.0**, and other dependencies. The first build downloads tools and source archives. See the [Slint package configuration](../deps/thirdparty/slint/xmake.lua) for the constraints.
 
+Windows, macOS and Linux builds statically link Kvazaar 2.3.2. It can take over an established H.265 stream if hardware encoding fails to start or stops working. Disabling `USE_CUDA` or `USE_VAAPI` leaves Kvazaar available.
+
 The HarmonyOS Slint desktop port compiles the shared desktop UI and application logic; see its [PC installation and permission guide (Chinese)](../apps/harmony/desktop-port/README.md) (API 26). The separate ArkUI phone / tablet project is documented in the [HarmonyOS guide (Chinese)](../apps/harmony/README.md). Use the respective scripts instead of reconfiguring the desktop root project.
 
 ## Windows
@@ -192,7 +194,7 @@ configuration.
 
 The amd64 binary is written to `build/linux/x86_64/release/crossdesk`; the arm64 binary is written to `build/linux/arm64/release/crossdesk`.
 
-Linux builds prefer VA-API for H.264 and H.265, even with `--USE_CUDA=false`. Xmake downloads the libva headers and statically links Kvazaar 2.3.2 for software encoding if hardware encoding fails after H.265 negotiation. At runtime, CrossDesk loads `libva-drm.so.2` and the system's VA driver. The process needs read and write access to a compatible `/dev/dri/renderD*` node. Encoding and decoding probe the nodes independently. To select a particular GPU, set `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129` with the appropriate path. VA-API works independently of DRM screen capture.
+Linux builds prefer VA-API for H.264 and H.265, even with `--USE_CUDA=false`. Xmake downloads the libva headers. At runtime, CrossDesk loads `libva-drm.so.2` and the system's VA driver. The process needs read and write access to a compatible `/dev/dri/renderD*` node. Encoding and decoding probe the nodes independently. To select a particular GPU, set `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129` with the appropriate path. VA-API works independently of DRM screen capture.
 
 The base X11 build uses D-Bus for power management during screen sharing. DRM capture also needs `libdrm-dev`, and Wayland capture needs the PipeWire development headers.
 Ubuntu 20.04 uses the repository's PipeWire header SDK; Ubuntu 22.04 and later
@@ -228,7 +230,7 @@ enabled at build time) when it is unavailable.
 ## Common build options
 
 ```text
---USE_VAAPI=true/false  Enable VA-API and Kvazaar HEVC encoder fallback on Linux (default on).
+--USE_VAAPI=true/false  Enable VA-API encoding and decoding on Linux (default on).
 --USE_CUDA=true/false: Enable CUDA hardware codec acceleration, disabled by default. NVENC encoding requires an NVIDIA driver that supports the Video Codec SDK 12.0 API.
 --USE_WAYLAND=true/false: Enable Wayland/PipeWire capture on Linux, disabled by default
 --USE_DRM=true/false: Enable DRM capture on Linux, disabled by default

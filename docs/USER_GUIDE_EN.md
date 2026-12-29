@@ -220,11 +220,13 @@ On Linux, the main and remote control windows use different application grouping
 
 On macOS, CrossDesk keeps one application icon in the Dock. The main and remote control windows can be switched and minimized independently and do not automatically merge into native window tabs. Closing the main window keeps the Dock icon while another window is visible or minimized, and remote connections continue running. Once all windows are closed, the application remains in the menu bar, where you can reopen the main window.
 
-For H.265, Windows can use Media Foundation or NVIDIA codecs in CUDA-enabled builds. Macs use VideoToolbox.
+Windows can encode H.265 in hardware using Media Foundation, AMD AMF or NVIDIA NVENC in CUDA-enabled builds. Macs use VideoToolbox.
 
 Linux builds try VA-API first for H.264 and H.265 by default. Encoding and decoding are checked independently, and neither requires CUDA. If VA-API is unavailable, CUDA-enabled Linux x86-64 builds try NVIDIA codecs. H.264 can also fall back to OpenH264. Linux arm64 supports software AV1 encoding and decoding.
 
-After H.265 negotiation, default Linux builds can switch to Kvazaar if hardware encoding fails to start or VA-API fails to encode a frame within one second. The controller continues to receive H.265. Choose **Show network status** on the session toolbar. If **Remote encoder** shows `Kvazaar (H.265)`, the host is using software encoding. This can increase CPU usage and reduce frame rate. CrossDesk checks hardware support again when you reconnect.
+After the peers negotiate H.265, Windows, macOS and Linux hosts can switch to Kvazaar if hardware encoding fails to start or stops working. The controller receives a new H.265 keyframe without reconnecting. On Linux, a one-second VA-API frame timeout also triggers fallback.
+
+Choose **Show network status** on the session toolbar. If **Remote encoder** shows `Kvazaar (H.265)`, the host is using software encoding. This can increase CPU usage and reduce frame rate. CrossDesk checks hardware support again when you reconnect.
 
 **How can I check hardware decoding on a Linux controller?** Choose **Show network status** on the session toolbar and check **Local decoder**. `VA-API (H.264)` and `VA-API (H.265)` indicate hardware decoding through VA-API. `OpenH264 (H.264)` indicates software decoding. If you expected VA-API, check the system VA driver and whether the CrossDesk process has read and write access to the appropriate `/dev/dri/renderD*` node. For GPU selection, see the [Linux build guide](BUILD_EN.md#linux).
 

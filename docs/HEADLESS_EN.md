@@ -67,7 +67,9 @@ The menu shares the GUI's `config.ini`. Each valid change is saved immediately. 
 
 Choose `h264`, `h265`, or `av1`. The default, `h265`, prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. Select `h264` to use H.264 exclusively. Upgrading maps the combined H.264/H.265 setting to `h265` and preserves AV1. Existing commands using `h264/h265` still select `h265`.
 
-Linux checks VA-API first for H.264 and H.265 encoding and decoding. CUDA builds then try NVENC or NVDEC. H.264 can fall back to OpenH264. After H.265 negotiation, default builds can use Kvazaar if hardware encoding is unavailable. An encoding error or a one-second frame timeout disables VA-API encoding until you reconnect.
+After H.265 negotiation, Windows, macOS and Linux hosts can switch to Kvazaar if hardware encoding fails to start or stops working. The stream continues with an H.265 keyframe.
+
+Linux checks VA-API first for H.264 and H.265 encoding and decoding. CUDA builds then try NVENC or NVDEC. H.264 can fall back to OpenH264. An encoding error or a one-second frame timeout disables VA-API encoding until you reconnect.
 
 CUDA-enabled Linux x86-64 builds probe NVENC and NVDEC independently for AV1. SVT-AV1 handles encoding and dav1d handles decoding when the corresponding hardware is unavailable. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
 
