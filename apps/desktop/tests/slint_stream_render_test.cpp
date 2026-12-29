@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -91,6 +92,27 @@ bool VerifyWindowsCaption(TestPlatform& backend) {
   if (!hidden) std::cerr << "Fullscreen caption must not occupy space\n";
   stream->hide();
   return hidden;
+}
+
+// The source keeps the grab while the application routes the drag to another display.
+bool VerifyOutsideDrag(const auto& source, float outside_x) {
+  using Button = slint::PointerEventButton;
+  using Kind = slint::PointerEventKind;
+  using Event = std::tuple<Button, Kind, float>;
+  std::vector<Event> events;
+  auto& window = source->window();
+  const slint::LogicalPosition start({640, 360}), outside({outside_x, 360});
+  window.dispatch_pointer_move_event(start);
+  source->on_pointer_input([&](Button button, Kind kind, float x, float, auto...) {
+    events.emplace_back(button, kind, x);
+  });
+  window.dispatch_pointer_press_event(start, Button::Left);
+  window.dispatch_pointer_move_event(outside);
+  window.dispatch_pointer_release_event(outside, Button::Left);
+  source->on_pointer_input([](auto...) {});
+  return events == std::vector<Event>{{Button::Left, Kind::Down, 640},
+                                      {Button::Other, Kind::Move, outside_x},
+                                      {Button::Left, Kind::Up, outside_x}};
 }
 }  // namespace
 
@@ -378,6 +400,22 @@ int main() {
   detached->set_owns_pointer(true);
   detached->set_suppress_local_cursor(true);
   detached->show();
+  detached->set_fullscreen_enabled(true);
+  if (!detached->invoke_is_local_control_area(640, 16) ||
+      detached->invoke_is_local_control_area(64, 16) ||
+      detached->invoke_is_local_control_area(640, 32)) {
+    std::cerr << "Only the fullscreen exit panel should block a drag over the detached video\n";
+    return 1;
+  }
+  detached->set_fullscreen_enabled(false);
+  if (detached->invoke_is_local_control_area(640, 16)) {
+    std::cerr << "The hidden exit panel must not block a windowed display\n";
+    return 1;
+  }
+  if (!VerifyOutsideDrag(stream, 1400) || !VerifyOutsideDrag(detached, -120)) {
+    std::cerr << "Both display windows must forward the captured move and one release outside their bounds\n";
+    return 1;
+  }
   const auto move = [&](float x, float y) {
     detached->window().dispatch_pointer_move_event(slint::LogicalPosition({x, y}));
     return detached->get_local_cursor_hidden();
