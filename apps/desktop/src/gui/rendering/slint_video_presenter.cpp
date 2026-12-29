@@ -7,12 +7,14 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
 #include "nv12_scaler.h"
 #include "platform/video_renderer.h"
 #include "rd_log.h"
+#include "rendering/video_geometry.h"
 
 #if defined(__APPLE__)
 #include "platform/macos/gui/fullscreen_video_layout.h"
@@ -77,13 +79,6 @@ slint::Image FullscreenBackdrop(const slint::Image& frame, float width, float he
 }
 #endif
 
-struct VideoRenderSize {
-  int width = 0;
-  int height = 0;
-
-  bool operator==(const VideoRenderSize&) const = default;
-};
-
 VideoRenderSize FitVideoToRenderArea(int source_width, int source_height,
                                      int area_width, int area_height) {
   if (source_width <= 0 || source_height <= 0 || area_width <= 0 ||
@@ -121,6 +116,72 @@ struct SlintVideoPresenter<Window>::Impl : std::enable_shared_from_this<Impl> {
   uint64_t seeded_frame_sequence = 0;
   std::vector<uint8_t> scaled_video_frame;
   std::vector<uint8_t> scaled_video_frame_scratch;
+
+  void PresentPixels(const Frame& frame, slint::Image image, PresentResult& result) {
+    (*stream)->set_frame(std::move(image));
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+    (*stream)->window().request_redraw_now();
+#endif
+    // A resize reuses the last decoded frame. Do not report it again.
+    if (!MarkPresented(frame.sequence)) return;
+    frame.timing.MarkSubmitted();
+    (*stream)->set_has_frame(true);
+    ClearReceiving(**stream);
+    result.width = frame.width;
+    result.height = frame.height;
+    ++result.new_frames;
+  }
+
+#if defined(_WIN32)
+  std::optional<VideoRenderSize> software_area;
+
+  VideoRenderSize SoftwareArea() const {
+    const auto& window = (*stream)->window();
+    // Slint already reports the client size in physical pixels.
+    const auto size = window.size();
+    const int top = static_cast<int>(std::lround(
+        (*stream)->get_video_area_top() * window.scale_factor()));
+    const int height = static_cast<int>(size.height);
+    return {static_cast<int>(size.width), height - std::clamp(top, 0, height)};
+  }
+
+  bool SoftwareAreaChanged() const {
+    return stream && software_area && (*stream)->get_has_frame() &&
+           *software_area != SoftwareArea();
+  }
+
+  // Slint's software image scaling uses nearest-neighbour sampling. Filter
+  // the original frame once at the final size, including odd pixel extents.
+  std::optional<slint::Image> ScaleSoftwareFrame(const Frame& frame, VideoRenderSize area) {
+    const auto size = FitVideoPixels(frame.width, frame.height, area.width, area.height);
+    // Leave 1:1 conversion on the direct NV12 path. Bound additional buffers
+    // for unusually large virtual desktops and fall back to Slint's fit.
+    constexpr int kMaxPixels = 7680 * 4320;
+    if (size == VideoRenderSize{frame.width, frame.height} ||
+        size.width <= 0 || size.height <= 0 || size.width > 16384 ||
+        size.height > 16384 || size.width * size.height > kMaxPixels) {
+      return std::nullopt;
+    }
+    const auto* y = frame.nv12->data();
+    const auto* uv = y + static_cast<size_t>(frame.width) * frame.height;
+    const bool shrinking = size.width < frame.width || size.height < frame.height;
+    const auto filter = shrinking ? libyuv::kFilterBox : libyuv::kFilterBilinear;
+    scaled_video_frame.resize(static_cast<size_t>(size.width) * size.height);
+    I420Chroma chroma;
+    if (ScaleNv12ToI420(y, frame.width, uv, frame.width, frame.width, frame.height,
+                        scaled_video_frame.data(), size.width, chroma, size.width,
+                        size.height, filter, &scaled_video_frame_scratch) != 0) {
+      return std::nullopt;
+    }
+    slint::SharedPixelBuffer<slint::Rgb8Pixel> pixels(size.width, size.height);
+    if (libyuv::I420ToRAW(scaled_video_frame.data(), size.width, chroma.u, chroma.stride,
+                          chroma.v, chroma.stride, reinterpret_cast<uint8_t*>(pixels.begin()),
+                          size.width * 3, size.width, size.height) != 0) {
+      return std::nullopt;
+    }
+    return slint::Image(std::move(pixels));
+  }
+#endif
 
 #if defined(__APPLE__)
   int attachment_attempts = 0;
@@ -420,6 +481,9 @@ bool SlintVideoPresenter<Window>::NeedsRedraw() const {
   if (native_gl_ready && opengl_renderer->HasPendingFrame(impl_->remote_id)) {
     return true;
   }
+#if defined(_WIN32)
+  if (!native_gl_ready && impl_->SoftwareAreaChanged()) return true;
+#endif
   std::lock_guard lock(impl_->gl_mutex);
   return (native_gl_ready && impl_->gl_redraw_pending) ||
          impl_->gl_pending_sequence != 0;
@@ -444,6 +508,9 @@ void SlintVideoPresenter<Window>::ClearFrame() {
   impl_->renderer->DiscardStream(impl_->remote_id);
   impl_->renderer->SetSelectedStream(impl_->remote_id);
   impl_->seeded_frame_sequence = 0;
+#if defined(_WIN32)
+  impl_->software_area.reset();
+#endif
 #if !defined(__APPLE__) && !defined(__OHOS__)
   {
     std::lock_guard lock(impl_->gl_mutex);
@@ -509,8 +576,10 @@ typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>:
       dynamic_cast<OpenGlVideoRenderer*>(impl_->renderer.get());
   VideoRenderer::RenderOutcome outcome;
   bool pending_gl_upload = false;
+  uint32_t texture_id = 0;
   {
     std::lock_guard lock(impl_->gl_mutex);
+    texture_id = impl_->gl_use_pixel_buffers ? 0 : impl_->gl_texture;
     outcome = impl_->gl_last_outcome;
     result.new_frames = std::exchange(impl_->gl_presented_since_sync, 0);
     pending_gl_upload = impl_->gl_pending_sequence &&
@@ -578,12 +647,31 @@ typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>:
       static_cast<size_t>(frame.width) * frame.height * 3 / 2;
   if (!frame.nv12 || frame.width <= 0 || frame.height <= 0 ||
       frame.nv12->size() < nv12_size) {
+#if defined(_WIN32)
+    impl_->software_area.reset();
+#endif
     (*impl_->stream)->set_has_frame(false);
     return result;
   }
   if (impl_->displayed_frame_sequence == frame.sequence) {
+#if defined(_WIN32)
+    if (texture_id || !impl_->SoftwareAreaChanged()) return result;
+#else
     return result;
+#endif
   }
+
+#if defined(_WIN32)
+  if (texture_id == 0) {
+    impl_->software_area = impl_->SoftwareArea();
+    if (auto image = impl_->ScaleSoftwareFrame(frame, *impl_->software_area)) {
+      impl_->PresentPixels(frame, std::move(*image), result);
+      return result;
+    }
+  } else {
+    impl_->software_area.reset();
+  }
+#endif
 
   const auto window_size = (*impl_->stream)->window().size();
   const VideoRenderSize render_size = FitVideoToRenderArea(
@@ -617,11 +705,6 @@ typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>:
   }
 
 #if !defined(__APPLE__) && !defined(__OHOS__)
-  uint32_t texture_id = 0;
-  {
-    std::lock_guard lock(impl_->gl_mutex);
-    texture_id = impl_->gl_use_pixel_buffers ? 0 : impl_->gl_texture;
-  }
   if (texture_id != 0) {
     impl_->gl_conversion_frame.resize(static_cast<size_t>(output_width) *
                                       output_height * 4);
@@ -668,22 +751,16 @@ typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>:
     return result;
   }
 
-  (*impl_->stream)->set_frame(slint::Image(std::move(pixels)));
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-  (*impl_->stream)->window().request_redraw_now();
-#endif
-  frame.timing.MarkSubmitted();
-  (*impl_->stream)->set_has_frame(true);
-  ClearReceiving(**impl_->stream);
-  result.width = frame.width;
-  result.height = frame.height;
-  result.new_frames += impl_->MarkPresented(frame.sequence);
+  impl_->PresentPixels(frame, slint::Image(std::move(pixels)), result);
   return result;
 }
 
 template <typename Window>
 void SlintVideoPresenter<Window>::Detach() {
   impl_->renderer->SetSelectedStream({});
+#if defined(_WIN32)
+  impl_->software_area.reset();
+#endif
 #if defined(__APPLE__)
   if (auto* metal_renderer =
           dynamic_cast<MacMetalVideoRenderer*>(impl_->renderer.get())) {

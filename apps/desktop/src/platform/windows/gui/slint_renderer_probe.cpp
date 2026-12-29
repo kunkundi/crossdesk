@@ -4,7 +4,6 @@
 #include <winternl.h>
 
 #include <chrono>
-#include <iostream>
 #include <string_view>
 
 #include "crossdesk_ui.h"
@@ -52,7 +51,7 @@ int RunSlintRendererProbe() {
     return 1;
   }
 
-  int result = kSlintProbeNoFrame;
+  int result = 1;
   {
     // Reuse the application's single AOT entry point. Independently generated
     // headers can contain colliding internal component names across TUs.
@@ -79,25 +78,31 @@ int RunSlintRendererProbe() {
     probe->window().set_position(
         slint::PhysicalPosition(slint::Point<int32_t>{-32000, -32000}));
     probe->show();
-    slint::Timer timer;
-    // Allow slow drivers time to deliver WM_PAINT. A successful GL draw
-    // exits immediately; the parent also bounds a hung driver call.
-    timer.start(slint::TimerMode::SingleShot,
-                notifier_error ? std::chrono::milliseconds(100) : std::chrono::seconds(2),
-                [&] {
-                  // Renderers without a rendering notifier (software) support
-                  // snapshots.
-                  if (notifier_error) {
-                    const auto pixels = probe->window().take_snapshot();
-                    if (pixels && pixels->width() > 0 && pixels->height() > 0) {
-                      result = 0;
-                    } else {
-                      std::cerr << "Slint probe could not read rendered pixels"
-                                << std::endl;
-                    }
-                  }
-                  slint::quit_event_loop();
-                });
+    // show() can return before Winit creates the HWND. Do not charge window
+    // creation or the hidden pre-render against the first visible WM_PAINT.
+    // The parent still bounds the entire process, including a stuck driver.
+    slint::Timer visibility_timer;
+    slint::Timer frame_timer;
+    visibility_timer.start(slint::TimerMode::Repeated, std::chrono::milliseconds(20), [&] {
+      const HWND hwnd = probe->window().win32_hwnd();
+      if (finishing || !hwnd || !IsWindowVisible(hwnd)) return;
+      visibility_timer.stop();
+      const auto delay = std::chrono::milliseconds(
+          notifier_error ? 100 : kSlintProbeFrameTimeoutMs);
+      frame_timer.start(slint::TimerMode::SingleShot, delay, [&] {
+        if (finishing) return;
+        finishing = true;
+        if (notifier_error) {
+          // Software renderers may only support snapshots.
+          const auto pixels = probe->window().take_snapshot();
+          result = pixels && pixels->width() && pixels->height()
+                       ? 0 : kSlintProbeSnapshotFailed;
+        } else {
+          result = kSlintProbeNoFrame;
+        }
+        slint::quit_event_loop();
+      });
+    });
     slint::run_event_loop();
     probe->hide();
   }

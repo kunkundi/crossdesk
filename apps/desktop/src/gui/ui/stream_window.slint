@@ -1003,6 +1003,25 @@ component DisplayFullscreenExit inherits Rectangle {
     }
 }
 
+// An already fitted frame can leave an odd number of pixels in the bars.
+// Match the GL viewport by putting the spare pixel on the right or bottom.
+component VideoFrameImage inherits Rectangle {
+    in property <image> source;
+    private property <length> pixel: 1phx;
+    private property <int> spare-x: round(self.width / pixel) - source.width;
+    private property <int> spare-y: round(self.height / pixel) - source.height;
+    private property <bool> fitted: (spare-x == 0 && spare-y >= 0) || (spare-y == 0 && spare-x >= 0);
+
+    Image {
+        source: root.source;
+        x: root.fitted ? floor(root.spare-x / 2) * root.pixel : 0px;
+        y: root.fitted ? floor(root.spare-y / 2) * root.pixel : 0px;
+        width: root.fitted ? root.source.width * root.pixel : parent.width;
+        height: root.fitted ? root.source.height * root.pixel : parent.height;
+        image-fit: root.fitted ? fill : contain;
+    }
+}
+
 export component DisplayWindow inherits Window {
     in property <image> frame;
     pure callback fullscreen-backdrop(image, length, length) -> image;
@@ -1135,9 +1154,9 @@ export component DisplayWindow inherits Window {
                 source: root.fullscreen-backdrop(root.frame, self.width, self.height);
                 image-fit: fill;
             }
-            if root.display-status == "" && !root.native-video-enabled: Image {
+            if root.display-status == "" && !root.native-video-enabled: VideoFrameImage {
                 width: parent.width; height: parent.height;
-                source: root.frame; image-fit: contain;
+                source: root.frame;
             }
             if root.display-status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
                 || (!root.control-enabled && root.host-cursor.valid)): StreamCursorSprite {
@@ -2205,12 +2224,11 @@ export component StreamWindow inherits Window {
                 source: root.fullscreen-backdrop(root.frame, self.width, self.height);
                 image-fit: fill;
             }
-            frame-image := Image {
+            frame-image := VideoFrameImage {
                 y: root.fullscreen-transitioning ? root.fullscreen-video-inset(root.width, root.height) : 0px;
                 width: parent.width;
                 height: parent.height - self.y;
                 source: root.frame;
-                image-fit: contain;
                 visible: root.show-frame && !root.native-video-enabled;
             }
 

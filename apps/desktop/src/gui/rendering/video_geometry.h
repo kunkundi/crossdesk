@@ -13,6 +13,30 @@
 
 namespace crossdesk {
 
+struct VideoRenderSize {
+  int width = 0;
+  int height = 0;
+
+  bool operator==(const VideoRenderSize& other) const {
+    return width == other.width && height == other.height;
+  }
+  bool operator!=(const VideoRenderSize& other) const { return !(*this == other); }
+};
+
+// Fit the source into the physical video area, rounding only the constrained
+// dimension. Both the GL viewport and software image use this pixel grid.
+inline VideoRenderSize FitVideoPixels(int source_width, int source_height,
+                                      int area_width, int area_height) {
+  if (source_width <= 0 || source_height <= 0 || area_width <= 0 || area_height <= 0) {
+    return {};
+  }
+  const double aspect = static_cast<double>(source_width) / source_height;
+  if (aspect > static_cast<double>(area_width) / area_height) {
+    return {area_width, std::max(1, static_cast<int>(area_width / aspect + 0.5))};
+  }
+  return {std::max(1, static_cast<int>(area_height * aspect + 0.5)), area_height};
+}
+
 struct VideoPoint {
   float x;
   float y;
