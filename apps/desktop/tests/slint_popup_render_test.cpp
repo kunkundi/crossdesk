@@ -577,9 +577,9 @@ int main() {
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
+  if (!VerifyGalleryCardActions(*backend)) return 9;
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
-  if (!VerifyGalleryCardActions(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
