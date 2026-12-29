@@ -190,6 +190,15 @@ void SessionDeviceManager::UpdateLiveDisplays(const std::vector<std::string>& co
     return;
   next_live_update_ = DisplayClock::time_point::max();
   const auto slots = display_info_list();
+  // SCK suspends input while switching outputs. Don't revoke the controller's
+  // subscription during that gap: PollMacFollow needs it to confirm the frame.
+  // A retired output has no binding and still follows normal removal handling.
+  const size_t primary = owner_.selected_display_.load();
+  if (owner_.ViewportPending() && primary < slots.size() &&
+      !slots[primary].handle && slots[primary].stream.binding) {
+    owner_.live_displays_dirty_ = true;
+    return;
+  }
   VideoStreams desired;
   for (const auto& slot : slots)
     if (!slot.stream.stream_id.empty()) desired.insert(slot.stream.stream_id);

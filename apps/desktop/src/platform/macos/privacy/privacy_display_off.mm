@@ -490,6 +490,11 @@ bool MacPrivacyDisplayOff::Healthy() const {
   return running() && GuardConnected(socket_, resizing_) && Isolated(target_, resizing_);
 }
 
+bool MacPrivacyDisplayOff::HasOriginalDisplay(CGDirectDisplayID id) const {
+  return std::any_of(previous_displays_.begin(), previous_displays_.end(),
+                     [id](const auto& display) { return display.id == id; });
+}
+
 void MacPrivacyDisplayOff::Stop(bool wait) {
   if (socket_ >= 0) {
     shutdown(socket_, SHUT_RDWR);
@@ -611,5 +616,13 @@ bool MacDisplayLease::PrivacyActive() {
   auto& shared = Shared();
   std::lock_guard lock(shared.mutex);
   return shared.privacy;
+}
+
+bool MacDisplayLease::PreservesDisplay(CGDirectDisplayID id) {
+  auto& shared = Shared();
+  // A removal can arrive while Start is registering the original outputs
+  // or Stop is waiting for the guard. Let the next topology probe recheck.
+  std::unique_lock lock(shared.mutex, std::try_to_lock);
+  return !lock || shared.guard.HasOriginalDisplay(id);
 }
 }  // namespace crossdesk
