@@ -954,8 +954,11 @@ component DisplayFullscreenExit inherits Rectangle {
     accessible-label: StreamStrings.exit-fullscreen;
     accessible-action-default => { root.exit-fullscreen(); }
 
+    changed visible => {
+        if !root.visible { root.introductory = true; root.revealed = false; }
+    }
     Timer {
-        interval: 3s; running: root.introductory;
+        interval: 3s; running: root.visible && root.introductory;
         triggered => { root.introductory = false; }
     }
     Timer {
@@ -1096,6 +1099,12 @@ export component DisplayWindow inherits Window {
     out property <length> video-area-width: video.width;
     out property <length> video-area-height: video.height;
     out property <length> video-area-top: video.y;
+    pure callback is-local-control-area(length, length) -> bool;
+    is-local-control-area(pointer-x, pointer-y) => {
+        return fullscreen-exit.visible
+            && pointer-x >= fullscreen-exit.x && pointer-x < fullscreen-exit.x + fullscreen-exit.width
+            && pointer-y >= fullscreen-exit.y && pointer-y < fullscreen-exit.y + fullscreen-exit.height;
+    }
     callback keyboard-pointer-inside() -> bool;
     keyboard-pointer-inside => { return pointer.has-hover; }
     callback keyboard-focus-changed(bool);
@@ -1140,7 +1149,8 @@ export component DisplayWindow inherits Window {
             toggle-maximize-stream-window => { root.toggle-maximize-stream-window(); }
             close-stream-window => { root.close-stream-window(); }
         }
-        if root.fullscreen-enabled: DisplayFullscreenExit {
+        fullscreen-exit := DisplayFullscreenExit {
+            visible: root.fullscreen-enabled;
             width: min(parent.width, self.preferred-width);
             x: (parent.width - self.width) / 2; y: 0px; z: 102;
             exit-fullscreen => { root.toggle-fullscreen(); }

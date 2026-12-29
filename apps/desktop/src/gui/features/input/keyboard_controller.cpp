@@ -561,7 +561,7 @@ void KeyboardController::FlushFilePaste() {
     RemoteAction action{};
     action.type = ControlType::keyboard;
     action.k = {key, scan, false, down ? KeyFlag::key_down : KeyFlag::key_up};
-    owner_.SendRemoteInput(action, 0, false, {}, GuiRuntime::KeyboardSource::RemoteCommand);
+    owner_.SendRemoteInput(action, 0, false, {}, GuiRuntime::InputSource::RemoteCommand);
   };
   if (!held) send(mac ? 0x5B : 0xA2, mac ? 0 : 0x1D, true);
   send('V', 0x2F, true);
@@ -569,12 +569,14 @@ void KeyboardController::FlushFilePaste() {
   if (!held) send(mac ? 0x5B : 0xA2, mac ? 0 : 0x1D, false);
 }
 
-bool KeyboardController::DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise) {
+bool KeyboardController::DeferPointerForPaste(const RemoteAction& action, float wheel_delta,
+                                              bool precise, bool drag_endpoint) {
   if (action.m.flag != MouseFlag::move) file_paste_.reset();
   if (paste_queue_.empty()) return false;
-  DeferredPointer pointer{action.m, action.mouse_display, wheel_delta, precise};
+  DeferredPointer pointer{action.m, action.mouse_display, wheel_delta, precise, drag_endpoint};
   auto* last = std::get_if<DeferredPointer>(&paste_queue_.back());
-  if (last && last->display == pointer.display && !last->mouse.relative && !pointer.mouse.relative &&
+  if (last && !last->drag_endpoint && last->display == pointer.display &&
+      !last->mouse.relative && !pointer.mouse.relative &&
       last->mouse.flag == MouseFlag::move && pointer.mouse.flag == MouseFlag::move) {
     *last = pointer;
   } else {
@@ -588,7 +590,9 @@ void KeyboardController::ReplayPointer(const DeferredPointer& pointer) {
   action.type = ControlType::mouse;
   action.m = pointer.mouse;
   action.mouse_display = pointer.display;
-  owner_.SendRemoteInput(action, pointer.wheel_delta, pointer.precise);
+  owner_.SendRemoteInput(action, pointer.wheel_delta, pointer.precise, {},
+                         pointer.drag_endpoint ? GuiRuntime::InputSource::DragEndpoint
+                                               : GuiRuntime::InputSource::Physical);
 }
 
 void KeyboardController::QueueAfterPaste(DeferredInput event) {

@@ -78,7 +78,8 @@ public:
   void SendText(const std::string& text, const std::string& relay_target = {});
   void FlushPendingPaste();
   void FlushFilePaste();
-  bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
+  bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise,
+                            bool drag_endpoint);
   void ForceReleasePressedKeys(bool switching_display = false);
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
   void SendHeartbeat(bool force, KeyboardLocks locks = {});
@@ -134,6 +135,7 @@ private:
     int display;
     float wheel_delta;
     bool precise;
+    bool drag_endpoint;
   };
   using DeferredInput = std::variant<CapturedKeyboardQueue::Event, DeferredPointer>;
   void ReplayPointer(const DeferredPointer& pointer);

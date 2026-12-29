@@ -106,13 +106,14 @@ GuiRuntime::~GuiRuntime() {
 }
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll,
-                                 const std::string& relay_target, KeyboardSource keyboard_source) {
+                                 const std::string& relay_target, InputSource input_source) {
   const bool mouse = action.type == ControlType::mouse;
-  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
+  const bool absolute_move = mouse && action.m.flag == MouseFlag::move && !action.m.relative;
+  const bool drag_endpoint = absolute_move && input_source == InputSource::DragEndpoint;
+  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll, drag_endpoint)) return;
   const bool text = action.type == ControlType::text_input;
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;
-  const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
   if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
@@ -138,7 +139,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool wheel = mouse && (action.m.flag == MouseFlag::wheel_vertical ||
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
-  const bool map_keys = keyboard && keyboard_source == KeyboardSource::Physical;
+  const bool map_keys = keyboard && input_source != InputSource::RemoteCommand;
   auto message = (mouse || map_keys) ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
       MacosModifierSwap::kSupported && map_keys && config_center_ &&
@@ -260,9 +261,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
     }
-    // Keep Shift transitions, clicks and wheel gestures in the same reliable
-    // order. Relative deltas are additive, so keep them ordered with button
-    // edges as well. Only absolute hover can be superseded by a later move.
+    // A drag endpoint must precede its button-up even when the last native
+    // move was coalesced. Keep both on the same reliable channel.
+    const bool replaceable_move = absolute_move && !drag_endpoint;
     auto& legacy = props->legacy_display_input_;
     if (legacy.Target() >= 0 && !props->display_input_supported_) {
       // DeskHub shows the main stream, including when a group follower
@@ -278,10 +279,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
         position.pointer_sequence = ++pointer_sequence_;
         if (legacy.Send(props->peer_, position.to_json(), false, true) != 0) continue;
       }
-      legacy.Send(props->peer_, payload, text, mouse_move && !action.m.relative);
+      legacy.Send(props->peer_, payload, text, replaceable_move);
       continue;
     }
-    const int result = mouse_move && !action.m.relative
+    const int result = replaceable_move
         ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(

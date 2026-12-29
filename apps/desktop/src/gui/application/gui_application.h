@@ -85,10 +85,12 @@ private:
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
   void FinishTrustUpdate(bool gallery, bool importing, TrustUpdateResult result);
 #ifndef __OHOS__
+  bool HandleDisplayDrag(StreamView& view, int button, int kind, VideoPoint position);
   bool HandleFileDrag(StreamView& view, int button, int kind, VideoPoint position);
   void FinishFileDrag(StreamView& view);
   void CancelFileDrag(StreamView& view, bool escape_pressed = false);
   void CancelRemoteDrag();
+  void SendDragEscape();
 #endif
   void BindKeyboardMapping(StreamView& view);
   void BindStreamCallbacks(StreamView& view);
@@ -331,6 +333,8 @@ private:
   void FlushPointerMove();
   void SendPointerInput(int button, int kind, float x, float y, bool shift,
                         bool relative = false);
+  void SendMappedPointer(const std::shared_ptr<RemoteSession>& session, int button, int kind,
+                         VideoPoint point, int display, bool shift, bool relative = false);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
