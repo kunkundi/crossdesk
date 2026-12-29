@@ -137,36 +137,72 @@ double RelativeLuminance(slint::Rgb8Pixel pixel) {
 bool VerifyFeedbackContrast(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
-  main->window().set_size(slint::LogicalSize({800, 700}));
+  auto& window = main->window();
+  window.set_size(slint::LogicalSize({800, 700}));
   main->set_feedback_open(true);
   main->set_feedback_succeeded(true);
   main->set_feedback_status("Saved");
   main->set_feedback_saved_path("logs.zip");
   main->show();
   const auto& strings = main->global<crossdesk::ui::FeedbackStrings>();
+  const auto ratio = [](slint::Rgb8Pixel a, slint::Rgb8Pixel b) {
+    const double x = RelativeLuminance(a), y = RelativeLuminance(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+  };
   // Keep a single line in both renders. The solid block supplies fully
   // covered pixels without depending on glyph edges or dialog coordinates.
-  const auto readable = [&](auto set_label, const char* label) {
-    set_label("\u00a0");
-    screen.Settle(3);
+  const auto readable = [&](auto set_label, const char* label, bool interactive = false) {
+    const auto render = [&](bool solid) {
+      set_label(solid ? "\u2588\u2588" : "\u00a0");
+      screen.Settle(3);
+    };
+    render(false);
     const auto background = screen.pixels;
-    set_label("\u2588\u2588");
-    screen.Settle(3);
+    render(true);
+    size_t sample = 0;
     double contrast = 1.0;
+    const char* state = "default";
     for (size_t i = 0; i < background.size(); ++i) {
       const auto a = background[i], b = screen.pixels[i];
       if (a.r == b.r && a.g == b.g && a.b == b.b) continue;
-      const double x = RelativeLuminance(a), y = RelativeLuminance(b);
-      contrast = std::max(contrast, (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05));
+      if (const double value = ratio(a, b); value > contrast) {
+        sample = i;
+        contrast = value;
+      }
     }
-    if (contrast < 4.5) std::cerr << label << " contrast " << contrast << " below 4.5:1\n";
+    if (interactive && contrast >= 4.5) {
+      // Follow the same glyph pixel through the gesture. Repaint its background
+      // in each state so the row highlight cannot mask low text contrast.
+      const float scale = window.scale_factor();
+      const slint::LogicalPosition point({
+          (float(sample % screen.extent.width) + 0.5f) / scale,
+          (float(sample / screen.extent.width) + 0.5f) / scale});
+      const auto measure = [&](const char* phase) {
+        render(false);
+        const auto fill = screen.pixels[sample];
+        render(true);
+        if (const double value = ratio(fill, screen.pixels[sample]); value < contrast) {
+          contrast = value;
+          state = phase;
+        }
+      };
+      window.dispatch_pointer_move_event(point);
+      measure("hover");
+      window.dispatch_pointer_press_event(point, slint::PointerEventButton::Left);
+      measure("pressed");
+      const slint::LogicalPosition outside({0, 0});
+      window.dispatch_pointer_move_event(outside);
+      window.dispatch_pointer_release_event(outside, slint::PointerEventButton::Left);
+    }
+    if (contrast < 4.5)
+      std::cerr << label << " (" << state << ") contrast " << contrast << " below 4.5:1\n";
     return contrast >= 4.5;
   };
   using Scheme = slint::language::ColorScheme;
   for (auto scheme : {Scheme::Light, Scheme::Dark}) {
     main->global<crossdesk::ui::UiTheme>().set_color_scheme(scheme);
     screen.Settle();
-    if (!readable([&](auto text) { strings.set_github_hint(text); }, "Feedback subtitle") ||
+    if (!readable([&](auto text) { strings.set_github_hint(text); }, "Feedback subtitle", true) ||
         !readable([&](auto text) { strings.set_attachment_hint(text); }, "Attachment hint") ||
         !readable([&](auto text) { main->set_feedback_status(text); }, "Export status") ||
         !readable([&](auto text) { main->set_feedback_saved_path(text); }, "Export path")) return false;
