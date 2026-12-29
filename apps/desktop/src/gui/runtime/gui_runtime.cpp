@@ -158,20 +158,29 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (mouse && IsSideButton(action.m.flag) && !props->side_buttons_supported_) continue;
     if (wheel) {
-      const bool precise = precise_scroll && props->precise_wheel_supported_;
       const bool vertical = action.m.flag == MouseFlag::wheel_vertical;
       const auto& device = props->device_preference_key_;
       bool invert = vertical && config_center_->IsWheelInverted(device);
-#if defined(_WIN32) || defined(__APPLE__)
-      if (!vertical) {
-        // Positive X moves content right in winit, but scrolls the viewport right on Windows.
-        std::lock_guard version_lock(props->remote_version_mutex_);
-        invert = props->remote_platform_ == HostPlatform::Windows;
-      }
+      HostPlatform platform = HostPlatform::Unknown;
+#if defined(__APPLE__) || defined(_WIN32)
+      bool need_platform = !vertical;
+#ifdef __APPLE__
+      // Mac-to-Mac line events preserve the native magnitude on either axis.
+      need_platform = need_platform || !precise_scroll;
 #endif
+      if (need_platform) {
+        std::lock_guard version_lock(props->remote_version_mutex_);
+        platform = props->remote_platform_;
+      }
+      // Positive X moves content right in winit, but scrolls the viewport right on Windows.
+      if (!vertical) invert = platform == HostPlatform::Windows;
+#endif
+      const auto mode = ScrollAccumulator::SelectMode(
+          precise_scroll, props->precise_wheel_supported_, platform);
+      const bool precise = mode == ScrollAccumulator::Mode::Precise;
       const int amount = props->scroll_.Consume(vertical, invert ? -wheel_delta : wheel_delta,
           config_center_->GetWheelSensitivityPercent(device),
-          ScrollAccumulator::Clock::now(), precise);
+          ScrollAccumulator::Clock::now(), mode);
       if (amount == 0) continue;
       RemoteAction scaled{};
       scaled.type = ControlType::mouse;
