@@ -70,6 +70,12 @@ Wayland 画面捕获依赖启用了 Wayland 支持的构建、宿主系统 PipeW
 
 正常启动 CrossDesk 即可自动发现并选择当前用户的已有 X11 桌面，保留原来的 Dock 和应用，无需知道显示编号；多个会话会根据登录状态和活动状态自动选择。只看到 CrossDesk、背景一片黑，通常是创建了未运行桌面环境的裸 Xvfb；请改为复用原桌面。需要独立虚拟桌面时安装 `xvfb xfce4 dbus`，使用 `--headless-size 1920x1080 --headless-session startxfce4`。部署与限制见 [Linux 无头运行](HEADLESS.md)。
 
+## Windows 启动后主窗口只有标题栏，内容区一片白
+
+从系统托盘退出 CrossDesk，用记事本打开安装版的 `%LOCALAPPDATA%\CrossDesk\cache\config.ini`。便携版请打开 `CrossDesk.exe` 旁的 `data\config.ini`。
+
+在 `[Settings]` 下修改或添加 `slint_backend = winit-software`，保存并重启客户端。环境变量 `SLINT_BACKEND` 优先于配置文件，若已设置，请先取消该覆盖。要恢复自动选择，将配置值改回 `auto` 并重启客户端。
+
 ## Windows 锁屏后无法操作
 
 在被控电脑检查 CrossDesk Service 是否安装、是否运行，并保持 CrossDesk 客户端运行。便携版可在“设置 → 锁屏控制服务”安装。服务状态检查命令见 [Windows 服务说明](README_ZH.md#windows-service)。
@@ -159,6 +165,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Virtual microphone unavailable on a Mac host | Look for `CrossDesk Microphone` in **System Settings → Sound → Input** on that Mac. [Check the Mac host’s virtual microphone](USER_GUIDE_EN.md#macos-virtual-microphone) |
 | No capture on Linux Wayland | Check the Wayland build option, host PipeWire 0.3, and desktop portal permission. Compare with an X11 session. See [Linux build instructions](BUILD_EN.md#linux). |
 | Linux host has no monitor or graphical session | Start CrossDesk normally to automatically discover and select your existing desktop, preserving its Dock and apps; no display number is needed. A bare Xvfb shows only CrossDesk on a black background; use an existing session or install Xfce and specify `--headless-session startxfce4`. See [Linux headless operation](HEADLESS_EN.md). |
+| Windows shows a title bar above a blank white main window | Quit CrossDesk from the system tray. Open `%LOCALAPPDATA%\CrossDesk\cache\config.ini` (portable builds use `data\config.ini` next to `CrossDesk.exe`). Under `[Settings]`, set `slint_backend = winit-software`, save and restart. The `SLINT_BACKEND` environment variable takes priority. To restore automatic selection, unset it, change the setting back to `auto` and restart. |
 | Cannot control a Windows lock screen | Install/start CrossDesk Service and keep the host client running. See [service commands](../README.md#windows-service). |
 | Android can connect but cannot type a Windows login password | Locking on disconnect does not verify service availability. Check CrossDesk Service, then compare the phone IME with **Computer keyboard** in the remote keyboard panel. Include both client versions, installer/portable edition, and both keyboard results in the report. |
 | Windows touch keyboard opens but cannot type in privacy mode | Update CrossDesk on the Windows host. Older versions may block simulated keystrokes from the touch keyboard. Select the remote text field, then open the touch keyboard from the Windows taskbar. |

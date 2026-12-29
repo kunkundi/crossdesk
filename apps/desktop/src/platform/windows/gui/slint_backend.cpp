@@ -81,8 +81,14 @@ std::string ProbeSlintRenderer(DWORD timeout_ms, SlintBackendPreference preferen
   if (exit_code == kSlintProbeNoFrame) {
     return "Slint renderer probe did not complete a frame after showing the window";
   }
-  if (exit_code == kSlintProbeWindows10Radeon) {
+  if (exit_code == kSlintProbeWindows10Radeon ||
+      exit_code == kSlintProbeWindows11Radeon780M) {
+    // The probe completed a frame. Apply compatibility workarounds only in auto mode.
     if (preference == SlintBackendPreference::gpu) return {};
+    if (exit_code == kSlintProbeWindows11Radeon780M) {
+      return "Selected software rendering to avoid a blank main window on "
+             "Windows 11 with Radeon 780M";
+    }
     return "Selected software rendering to avoid toolbar flicker on Windows 10 Radeon graphics";
   }
   return exit_code == 0
