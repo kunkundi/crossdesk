@@ -46,6 +46,7 @@ class FileTransferManager {
   void Poll();
   void Shutdown();
   FileBrowser& browser() { return browser_; }
+  uint32_t ListBrowserDirectory(const std::string& remote, const std::string& path, bool local);
   bool OpenBrowser(const std::string& remote);
   void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported,
                          HostPlatform platform, bool drag_sources);

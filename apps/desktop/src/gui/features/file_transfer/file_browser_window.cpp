@@ -314,7 +314,7 @@ void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree
       it = requests_.erase(it);
     } else ++it;
   }
-  const auto id = transfers_.browser().List(remote_, path, !remote);
+  const auto id = transfers_.ListBrowserDirectory(remote_, path, !remote);
   requests_[id] = {remote, tree, path};
   if (!tree) {
     pane.request = id; pane.busy = true; pane.error.clear(); pane.loading.clear();
@@ -714,6 +714,10 @@ bool FileBrowserWindow::Tick() {
           if (pane.path != path) pane.filter.clear();
           pane.path = path; pane.parent = event.result.at("parent").get<std::string>();
           if (request.path.empty()) pane.home = path;
+#ifdef __OHOS__
+          // The parent of the default inbox contains private app data.
+          if (!request.remote && path == pane.home) pane.parent.clear();
+#endif
           pane.entries = std::move(sortable); pane.error.clear(); pane.loaded = true;
           SortEntries(pane);
           pane.expanded.insert(path);
