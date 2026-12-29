@@ -21,6 +21,7 @@ class FileReceiver {
   using OnReceiveProgress = file_transfer::Session::ReceiveProgress;
   FileReceiver();
   explicit FileReceiver(const std::filesystem::path& output_dir);
+  static std::filesystem::path GetDefaultDesktopPath();
   bool OnData(const char* data, size_t size) { return session_.Receive(data, size); }
   void Poll() { session_.Pump(); }
   void Cancel() { session_.Cancel(); }
@@ -43,7 +44,6 @@ class FileReceiver {
   }
 
  private:
-  static std::filesystem::path GetDefaultDesktopPath();
   mutable std::mutex directory_mutex_;
   std::filesystem::path output_dir_;
   OnSendAck on_send_ack_;

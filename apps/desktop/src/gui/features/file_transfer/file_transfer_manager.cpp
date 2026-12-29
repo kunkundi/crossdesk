@@ -52,6 +52,20 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
       writer_([this] { WriteIncoming(); }) {}
 FileTransferManager::~FileTransferManager() { Shutdown(); }
 
+uint32_t FileTransferManager::ListBrowserDirectory(const std::string& remote,
+                                                 const std::string& path, bool local) {
+#ifdef __OHOS__
+  // Harmony has no browsable process home. Use the same granted folder or
+  // sandbox inbox as incoming files, never as a directory requested from a peer.
+  if (local && path.empty()) {
+    auto folder = owner_.config_center_->GetFileTransferSavePath();
+    if (folder.empty()) folder = PathToUtf8(FileReceiver::GetDefaultDesktopPath());
+    return browser_.List(remote, folder, true);
+  }
+#endif
+  return browser_.List(remote, path, local);
+}
+
 bool FileTransferManager::ReserveFile(const std::string& remote, uint32_t id,
                                       const std::filesystem::path& directory, const std::string& name) {
   if (!BrowserConnected(remote)) return false;
