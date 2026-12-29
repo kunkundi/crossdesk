@@ -98,7 +98,7 @@ export component SettingsDialog inherits DialogSurface {
         }
         Rectangle { horizontal-stretch: 1; }
         if root.header-status != "": Text {
-            text: root.header-status; color: WorkbenchStyle.muted;
+            text: root.header-status; color: WorkbenchStyle.muted-text;
             font-size: 11px; vertical-alignment: center;
         }
         if root.header-badge != "": Rectangle {
@@ -148,7 +148,7 @@ export component SettingsGroup inherits Rectangle {
     height: 24px + root.rows * 36px;
     Text {
         x: 2px; y: 0px; width: parent.width - 4px; height: 18px; text: root.title;
-        font-size: 11px; font-weight: 600; color: UiTheme.secondary-text(#718096); vertical-alignment: center;
+        font-size: 11px; font-weight: 600; color: WorkbenchStyle.muted-text; vertical-alignment: center;
     }
     FlatSurface {
         y: 24px; width: parent.width; height: parent.height - self.y;

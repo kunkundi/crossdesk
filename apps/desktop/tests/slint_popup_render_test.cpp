@@ -4,6 +4,7 @@
 #include "ui/ui_localization.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <fstream>
 #include <cstdlib>
@@ -123,6 +124,54 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   screen.Click(900, top + 300);
   return Check(remote_presses == 1 && remote_releases == 1,
                "Closing local menus must restore remote input");
+}
+
+double RelativeLuminance(slint::Rgb8Pixel pixel) {
+  const auto linear = [](double channel) {
+    channel /= 255.0;
+    return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linear(pixel.r) + 0.7152 * linear(pixel.g) + 0.0722 * linear(pixel.b);
+}
+
+bool VerifyFeedbackContrast(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->window().set_size(slint::LogicalSize({800, 700}));
+  main->set_feedback_open(true);
+  main->set_feedback_succeeded(true);
+  main->set_feedback_status("Saved");
+  main->set_feedback_saved_path("logs.zip");
+  main->show();
+  const auto& strings = main->global<crossdesk::ui::FeedbackStrings>();
+  // Keep a single line in both renders. The solid block supplies fully
+  // covered pixels without depending on glyph edges or dialog coordinates.
+  const auto readable = [&](auto set_label, const char* label) {
+    set_label("\u00a0");
+    screen.Settle(3);
+    const auto background = screen.pixels;
+    set_label("\u2588\u2588");
+    screen.Settle(3);
+    double contrast = 1.0;
+    for (size_t i = 0; i < background.size(); ++i) {
+      const auto a = background[i], b = screen.pixels[i];
+      if (a.r == b.r && a.g == b.g && a.b == b.b) continue;
+      const double x = RelativeLuminance(a), y = RelativeLuminance(b);
+      contrast = std::max(contrast, (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05));
+    }
+    if (contrast < 4.5) std::cerr << label << " contrast " << contrast << " below 4.5:1\n";
+    return contrast >= 4.5;
+  };
+  using Scheme = slint::language::ColorScheme;
+  for (auto scheme : {Scheme::Light, Scheme::Dark}) {
+    main->global<crossdesk::ui::UiTheme>().set_color_scheme(scheme);
+    screen.Settle();
+    if (!readable([&](auto text) { strings.set_github_hint(text); }, "Feedback subtitle") ||
+        !readable([&](auto text) { strings.set_attachment_hint(text); }, "Attachment hint") ||
+        !readable([&](auto text) { main->set_feedback_status(text); }, "Export status") ||
+        !readable([&](auto text) { main->set_feedback_saved_path(text); }, "Export path")) return false;
+  }
+  return true;
 }
 
 bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
@@ -427,5 +476,6 @@ int main() {
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
+  if (!VerifyFeedbackContrast(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
