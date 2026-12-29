@@ -105,13 +105,35 @@ GuiRuntime::~GuiRuntime() {
   RestoreHostDisplayResolutions(true);
 }
 
+void GuiRuntime::SendDragEscape(uint64_t revision) {
+  RemoteAction escape{};
+  escape.type = ControlType::keyboard;
+  escape.k = {0x1b, 0x01, false, KeyFlag::key_down};
+  escape.drag_escape = true;
+  // A live display host can deduplicate this pair against hotplug cleanup.
+  // Older hosts receive ordinary Escape edges, bypassing local key mappings.
+  escape.display_revision = revision;
+  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
+  escape.k.flag = KeyFlag::key_up;
+  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
+}
+
+void GuiRuntime::SendDisplayDrop(const RemoteAction& up) {
+  // The last native move may have been coalesced with the release. Split
+  // the pair only after the paste queue has accepted the whole gesture.
+  auto endpoint = up;
+  endpoint.m.flag = MouseFlag::move;
+  SendRemoteInput(endpoint, 0, false, {}, InputSource::DragEndpoint);
+  SendRemoteInput(up);
+}
+
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll,
                                  const std::string& relay_target, InputSource input_source) {
   const bool mouse = action.type == ControlType::mouse;
   const bool absolute_move = mouse && action.m.flag == MouseFlag::move && !action.m.relative;
   const bool drag_endpoint = absolute_move && input_source == InputSource::DragEndpoint;
-  if (mouse && input_source != InputSource::RemoteCommand &&
-      keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll, drag_endpoint)) return;
+  if (mouse && input_source == InputSource::Physical &&
+      keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
   const bool text = action.type == ControlType::text_input;
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;
@@ -194,7 +216,13 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       message = scaled.to_json();
     } else if (mouse) {
       auto input = action;
-      if (!props->displays_.Stamp(input)) continue;
+      if (!props->displays_.Stamp(input) ||
+          (action.display_revision && action.display_revision != input.display_revision)) {
+        // The last move may never have reached a now-retired display. Keep
+        // the ordered up, without authorizing coordinates on its replacement.
+        if (!releasing || input.mouse_display < 0) continue;
+        input.binding = 0;
+      }
       message = input.to_json();
     }
     if (map_keys) {

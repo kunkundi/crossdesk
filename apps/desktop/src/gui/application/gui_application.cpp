@@ -2166,6 +2166,11 @@ struct GuiApplication::SlintUi {
     const int selected = session.selected_display_.load();
     return selected < kMaxResolutionDisplays ? selected : -1;
   }
+  bool DisplayDragCurrent(const RemoteSession& session, int target) const {
+    return display_drag && display_drag->Current(PointerDisplay(session), session.displays_.Revision()) &&
+        session.display_windows_.Unchanged(display_drag->source, display_drag->layout_generation) &&
+        session.display_windows_.Unchanged(target, display_drag->layout_generation);
+  }
   float pointer_x = 0, pointer_y = 0;
   std::set<int> pressed_mouse_buttons;
   PointerMotion pointer_motion;
@@ -8017,7 +8022,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   if (ui_->display_drag && controlled_remote_id_ == session.remote_id_ &&
       (reset || !available || !session.display_input_supported_ || view.display_windows.empty() ||
        !session.control_mouse_ || session.view_only_ || !view.DisplayDragReady(ui_->pointer_display) ||
-       !ui_->display_drag->Current(ui_->PointerDisplay(session), session.displays_.Revision())))
+       !ui_->DisplayDragCurrent(session, ui_->pointer_display)))
     ReleasePressedInput();
   if (legacy_input.Target() >= 0 && session.peer_) {
     const bool owns_input = controlled_remote_id_ == session.remote_id_ && ui_->gallery_control_id.empty();
@@ -11542,7 +11547,7 @@ bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, V
   }
   if (view.sensitivity_capture == StreamView::SensitivityCapture::Active) return false;
   const auto& session = view.session;
-  if (!drag->Current(ui_->PointerDisplay(*session), session->displays_.Revision()) ||
+  if (!ui_->DisplayDragCurrent(*session, ui_->pointer_display) ||
       !session->display_windows_.RoutesByDisplay() || session->display_subscription_reset_ ||
       view.display_windows.empty() || !view.DisplayDragReady(ui_->pointer_display) ||
       session != FindRemoteSession(controlled_remote_id_)) {
@@ -11623,19 +11628,55 @@ bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, V
   return true;
 }
 
-void GuiApplication::CancelRemoteDrag() {
-  ReleasePressedMouseButtons(false, 0, /*cancel_drag=*/true);
+bool GuiApplication::DeferDisplayDrop(const std::shared_ptr<RemoteSession>& session, int source,
+                                      uint64_t layout_generation, const RemoteAction& up) {
+  if (!keyboard_.PastePending()) return false;
+  // A slot can be closed and reopened with the same remote binding while
+  // waiting for the clipboard. Keep neither the session nor its windows alive.
+  const auto frame = [view = FindStreamView(session->remote_id_)](int slot)
+      -> std::weak_ptr<gui_detail::DisplayWindowFrame> {
+    if (view) {
+      auto it = view->display_windows.find(slot);
+      if (it != view->display_windows.end()) return it->second.frame;
+    }
+    return {};
+  };
+  const int target = up.mouse_display;
+  return keyboard_.DeferPointerForPaste(up, 0, false,
+      [this, weak = std::weak_ptr(session), generation = session->input_generation_.load(),
+       selected = session->selected_display_.load(), revision = up.display_revision,
+       source, target, layout_generation, from = frame(source), to = frame(target)] {
+        const auto session = weak.lock();
+        const auto* view = FindStreamView(controlled_remote_id_);
+        if (!session || !view || view->session != session || !focus_on_stream_window_ ||
+            session != FindRemoteSession(controlled_remote_id_) || session->closing_ ||
+            session->input_generation_ != generation || !session->control_mouse_ || session->view_only_ ||
+            session->display_subscription_reset_ || !session->display_input_supported_ ||
+            !session->display_windows_.RoutesByDisplay() || ui_->PointerDisplay(*session) != source ||
+            session->selected_display_ != selected || session->displays_.Revision() != revision)
+          return false;
+        const auto selection = session->displays_.SelectionOr({selected});
+        if (selection.current != selected || selection.pending >= 0) return false;
+        const auto ready = [&](int slot, const auto& original) {
+          if (!session->display_windows_.Unchanged(slot, layout_generation) ||
+              !view->DisplayDragReady(slot)) return false;
+          if (slot != selected) {
+            const auto& subscribed = view->subscribed_displays;
+            const auto it = view->display_windows.find(slot);
+            if (it == view->display_windows.end() || it->second.frame != original.lock() ||
+                !std::binary_search(subscribed.begin(), subscribed.end(), slot)) return false;
+          }
+          RemoteAction probe{};
+          probe.type = ControlType::mouse;
+          probe.mouse_display = slot;
+          return session->displays_.Stamp(probe) && probe.display_revision == revision;
+        };
+        return ready(source, from) && ready(target, to);
+      });
 }
 
-void GuiApplication::SendDragEscape() {
-  RemoteAction escape{};
-  escape.type = ControlType::keyboard;
-  escape.k = {0x1b, 0x01, false, KeyFlag::key_down};
-  // Always cancel the remote drag before releasing the mouse, even when
-  // the physical Escape key has been remapped or disabled.
-  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
-  escape.k.flag = KeyFlag::key_up;
-  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
+void GuiApplication::CancelRemoteDrag() {
+  ReleasePressedMouseButtons(false, 0, /*cancel_drag=*/true);
 }
 
 void GuiApplication::CancelFileDrag(StreamView& view, bool escape_pressed) {
@@ -12002,7 +12043,7 @@ void GuiApplication::FlushPointerMove() {
   const auto session = ui_->move_session.lock();
   if (session && session == FindRemoteSession(controlled_remote_id_) && session->control_mouse_ &&
       move->mouse_display == ui_->pointer_display &&
-      (ui_->display_drag ? ui_->display_drag->Current(ui_->PointerDisplay(*session), session->displays_.Revision())
+      (ui_->display_drag ? ui_->DisplayDragCurrent(*session, move->mouse_display)
                          : move->mouse_display == ui_->PointerDisplay(*session))) {
     SendRemoteInput(*move);
     ui_->next_pointer_send = std::chrono::steady_clock::now() + 4ms;
@@ -12054,6 +12095,26 @@ void GuiApplication::SendMappedPointer(const std::shared_ptr<RemoteSession>& pro
     return;
   }
 
+#ifndef __OHOS__
+  std::optional<DisplayDrag> drop;
+  if (ui_->display_drag && ui_->display_drag->crossed) {
+    // The hit window can outlive the advertised output. Check the new target
+    // before sending any motion or draining the previous pending position.
+    const bool release = action.m.flag == MouseFlag::left_up;
+    if ((release || display != ui_->pointer_display) && !ui_->DisplayDragCurrent(*props, display)) {
+      CancelRemoteDrag();
+      return;
+    }
+    if (release) drop = ui_->display_drag;
+  }
+  // A reliable endpoint supersedes only an identical, still-unsent move.
+  const auto& pending = ui_->pending_move;
+  if (drop && pending && pending->mouse_display == display && pending->m.x == point.x &&
+      pending->m.y == point.y && pending->display_revision == drop->revision &&
+      ui_->move_session.lock() == props) {
+    ui_->pending_move.reset();
+  }
+#endif
   if (kind != 3 || display != ui_->pointer_display) FlushPointerMove();
   if (kind == 1) {
     SyncPointerShift(shift);
@@ -12066,27 +12127,30 @@ void GuiApplication::SendMappedPointer(const std::shared_ptr<RemoteSession>& pro
         view->DisplayDragReady(display) && !view->window->get_game_mode_enabled() &&
         props->display_windows_.RoutesByDisplay() && CanUseGlobalPointerPosition() &&
         window_work_area::CanPosition(view->window->window())) {
-      ui_->display_drag = DisplayDrag{display, props->displays_.Revision()};
+      const auto layout = props->display_windows_.LayoutGeneration();
+      if (!props->display_windows_.Unchanged(display, layout)) {
+        ui_->pressed_mouse_buttons.erase(button);
+        return;
+      }
+      ui_->display_drag = DisplayDrag{display, props->displays_.Revision(), layout};
       if (ui_->drag_capture) *ui_->drag_capture = true;
     }
 #endif
   }
+  if (ui_->display_drag) action.display_revision = ui_->display_drag->revision;
   if (kind == 2) {
     ui_->pressed_mouse_buttons.erase(button);
-    if (button == static_cast<int>(slint::PointerEventButton::Left)) {
-      const bool crossed = ui_->display_drag && ui_->display_drag->crossed;
-      ui_->EndDisplayDrag();
-      if (crossed) {
-        // The last native move may have been coalesced with the release.
-        auto endpoint = action;
-        endpoint.m.flag = MouseFlag::move;
-        SendRemoteInput(endpoint, 0, false, {}, InputSource::DragEndpoint);
-      }
-    }
+    if (button == static_cast<int>(slint::PointerEventButton::Left)) ui_->EndDisplayDrag();
   }
   ui_->pointer_display = action.mouse_display;
   ui_->pointer_x = point.x;
   ui_->pointer_y = point.y;
+#ifndef __OHOS__
+  if (drop) {
+    if (!DeferDisplayDrop(props, drop->source, drop->layout_generation, action)) SendDisplayDrop(action);
+    return;
+  }
+#endif
   if (kind == 3 && !relative) {
     // Send the first move immediately. Keep the latest absolute endpoint of a
     // burst and flush it before a click or scroll. Relative deltas are additive.
@@ -12493,9 +12557,13 @@ void GuiApplication::ReleasePressedInput(InputReset reset) {
 
 void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button, bool cancel_drag) {
   const auto left = static_cast<int>(slint::PointerEventButton::Left);
+  uint64_t drag_revision = 0;
 #ifndef __OHOS__
   if ((cancel_drag || ui_->display_drag) && (!only_button || only_button == left)) {
-    if (ui_->display_drag && ui_->display_drag->crossed) cancel_drag = true;
+    if (ui_->display_drag && ui_->display_drag->crossed) {
+      cancel_drag = true;
+      drag_revision = ui_->display_drag->revision;
+    }
     ui_->EndDisplayDrag();
     ui_->pending_move.reset();
     ui_->pointer_timer.stop();
@@ -12503,7 +12571,7 @@ void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button, 
       // A deferred press never reached the host. Otherwise cancel and
       // release together, without replaying any queued drag motion later.
       if (keyboard_.DiscardDeferredDrag()) ui_->pressed_mouse_buttons.erase(left);
-      else SendDragEscape();
+      else SendDragEscape(drag_revision);
     }
   }
 #endif
@@ -12519,6 +12587,7 @@ void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button, 
     const auto flag = PointerButtonFlag(button, false);
     if (!flag) continue;
     action.m.flag = *flag;
+    if (button == left) action.display_revision = drag_revision;
     const auto source = cancel_drag && button == left
         ? InputSource::RemoteCommand : InputSource::Physical;
     SendRemoteInput(action, 0, false, {}, source);

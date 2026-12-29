@@ -124,7 +124,11 @@ SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
                                                 owner_.audio_label_.c_str(),
                                                 wire.data(), wire.size());
                   });
-          }) {}
+          })
+#if defined(__APPLE__) || defined(_WIN32)
+      , remote_mouse_buttons_([this](const std::string& id) { return owner_.keyboard_.CancelLocalDrag(id); })
+#endif
+{}
 
 SessionDeviceManager::~SessionDeviceManager() { speaker_capture_.Shutdown(); }
 
@@ -558,9 +562,10 @@ bool SessionDeviceManager::ReleaseRemoteMouseButtons() {
 }
 
 bool SessionDeviceManager::ReleaseRemoteMouseButtons(const std::string& remote_id,
-                                                     unsigned mask) {
+                                                     unsigned mask, int stale_target) {
   return remote_mouse_buttons_.ReleaseController(
-      remote_id, [this](unsigned buttons) { return ReleaseMouseButtonMask(buttons); }, mask);
+      remote_id, [this](unsigned buttons) { return ReleaseMouseButtonMask(buttons); },
+      mask, {}, stale_target);
 }
 
 unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
@@ -627,7 +632,7 @@ bool SessionDeviceManager::ReconcileWindowsButton(unsigned index) {
 }
 
 InputOutcome SessionDeviceManager::ApplyWindowsButton(
-    const std::string& id, MouseFlag flag, const std::function<InputOutcome()>& send) {
+    const std::string& id, MouseFlag flag, int display, const std::function<InputOutcome()>& send) {
   const unsigned index = MouseButtonIndex(flag);
   const unsigned bit = 1u << index;
   return remote_mouse_buttons_.Apply(id, flag, [&] {
@@ -643,7 +648,7 @@ InputOutcome SessionDeviceManager::ApplyWindowsButton(
     // desktop. Keep the owner's explicit RIGHTUP for WM_CONTEXTMENU and
     // reconcile stale presses on the next down or disconnect instead.
     return flag != MouseFlag::right_up && ReconcileWindowsButton(index);
-  });
+  }, display, [this](unsigned mask) { return ReleaseMouseButtonMask(mask); });
 }
 
 std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y, const Mouse& mouse) {
@@ -1363,7 +1368,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 #ifdef __APPLE__
   if (!stream_keyboard_active) DrainCapturedKeyboardInput();
 #endif
-  if (gallery_keyboard_active && !input_blocked) owner_.keyboard_.SendHeartbeat(false);
+  // A queued drop can outlive pointer capture and the host's key timeout.
+  // Keep only already-forwarded keys alive until the queued release runs.
+  const bool waiting_for_paste = !stream_keyboard_active && owner_.focus_on_stream_window_ &&
+      owner_.keyboard_.PastePending() && owner_.keyboard_.HasPressedKeys();
+  if (!input_blocked && (gallery_keyboard_active || waiting_for_paste))
+    owner_.keyboard_.SendHeartbeat(false);
   owner_.keyboard_.CheckRemoteTimeouts();
 }
 

@@ -67,8 +67,20 @@ void DisplayWindowFrame::Update(const MiniRtcVideoFrame& frame) {
   MarkDirty();
 }
 
-void DisplayWindowFrames::SetDisplayCount(size_t count) {
+void DisplayWindowFrames::SetDisplays(std::span<const DisplayInfo> previous,
+                                      std::span<const DisplayInfo> current) {
   std::lock_guard lock(mutex_);
+  // Windows can reuse a slot without changing the stream or wire revision.
+  // Remember even a change that was undone before a queued drop is replayed.
+  const auto next = layout_generation_.load() + 1;
+  const size_t count = current.size();
+  for (size_t i = 0; i < std::min(changed_.size(), std::max(previous.size(), count)); ++i) {
+    if (i >= count || current[i].width <= 0 || current[i].height <= 0)
+      changed_[i] = 0;
+    else if (i >= previous.size() || current[i] != previous[i])
+      changed_[i] = next;
+  }
+  layout_generation_ = next;
   count_ = count;
   if (displays_.Live()) {
     std::erase_if(windows_, [&](const auto& entry) { return displays_.Slot(entry.first) < 0; });

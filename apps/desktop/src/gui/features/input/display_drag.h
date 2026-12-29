@@ -31,6 +31,7 @@ struct DisplayDrag {
 
   int source;
   uint64_t revision;
+  uint64_t layout_generation;
   bool crossed = false;
 
   bool Current(int owner, uint64_t current_revision) const {

@@ -126,17 +126,22 @@ RemoteDisplayBinding SessionDeviceManager::CaptureBinding(int slot) const {
   return display_info_list_[slot].stream;
 }
 
-// Returns true when a removed target may have held input. Release it after
-// dropping the connection lock, before publishing the new view.
+// Returns true when the main input target was removed. A retired detached
+// window can also own a mouse gesture, but must not reset keyboard focus.
 bool ConnectionState::ControllerDisplays::RefreshView(std::vector<DisplayInfo> outputs,
-                                                      int extension, bool live) {
+                                                      int extension, bool live,
+                                                      std::vector<int>& retired) {
   const auto valid = [&](int slot) {
     return slot >= 0 && size_t(slot) < outputs.size() && outputs[slot].stream.binding;
   };
   const auto retained = [&](int slot) {
     return valid(slot) && (!view.revision || view.Matches(slot, outputs[slot].stream));
   };
-  std::erase_if(windows, [&](int slot) { return !retained(slot); });
+  std::erase_if(windows, [&](int slot) {
+    if (retained(slot)) return false;
+    retired.push_back(slot);
+    return true;
+  });
   const bool removed = !retained(main_slot);
   const bool release = removed && main_slot >= 0;
   if (removed) {
@@ -197,6 +202,7 @@ void SessionDeviceManager::UpdateLiveDisplays(const std::vector<std::string>& co
   if (baseline && baseline < kMaxResolutionDisplays) desired.insert(MakeDisplayStreamId(baseline));
 
   std::vector<std::string> revoked;
+  std::vector<std::pair<std::string, std::vector<int>>> retired_windows;
   std::vector<std::pair<std::string, uint64_t>> changes;
   {
     std::unique_lock lock(owner_.connection_status_mutex_);
@@ -211,9 +217,12 @@ void SessionDeviceManager::UpdateLiveDisplays(const std::vector<std::string>& co
           host->second.video.supported && epoch != owner_.controller_connection_epochs_.end())
         video = &host->second.video;
       if (!video && displays.view.revision) continue;
+      std::vector<int> retired;
       if (displays.RefreshView(VisibleOutputs(slots, baseline, video), int(baseline),
-                               video != nullptr))
+                               video != nullptr, retired))
         revoked.push_back(id);
+      else if (!retired.empty())
+        retired_windows.emplace_back(id, std::move(retired));
       // Keep the visible view current, but wait for login before submitting
       // the latest topology. Authenticated LAN sessions have their own socket.
       if (!video || (!owner_.signal_connected_ && !id.starts_with("lan/"))) continue;
@@ -223,6 +232,12 @@ void SessionDeviceManager::UpdateLiveDisplays(const std::vector<std::string>& co
       else
         next_live_update_ = std::min(next_live_update_, due);
     }
+  }
+  // Clear buttons held on removed or rebound slots before publishing the
+  // replacement bindings. Preserve other presses on the same connection.
+  for (const auto& [id, retired] : retired_windows) {
+    remote_mouse_buttons_.ReleaseController(id,
+        [this](unsigned mask) { return ReleaseMouseButtonMask(mask); }, kAllMouseButtons, retired);
   }
   for (const auto& id : revoked) {
     owner_.keyboard_.ReleaseRemotePressedKeys(id, "display_removed");

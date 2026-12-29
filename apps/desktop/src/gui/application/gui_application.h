@@ -86,11 +86,12 @@ private:
   void FinishTrustUpdate(bool gallery, bool importing, TrustUpdateResult result);
 #ifndef __OHOS__
   bool HandleDisplayDrag(StreamView& view, int button, int kind, VideoPoint position);
+  bool DeferDisplayDrop(const std::shared_ptr<RemoteSession>& session, int source,
+                        uint64_t layout_generation, const RemoteAction& up);
   bool HandleFileDrag(StreamView& view, int button, int kind, VideoPoint position);
   void FinishFileDrag(StreamView& view);
   void CancelFileDrag(StreamView& view, bool escape_pressed = false);
   void CancelRemoteDrag();
-  void SendDragEscape();
 #endif
   void BindKeyboardMapping(StreamView& view);
   void BindStreamCallbacks(StreamView& view);
