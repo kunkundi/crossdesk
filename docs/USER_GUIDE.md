@@ -228,7 +228,9 @@ macOS 保留一个 CrossDesk Dock 应用图标，主窗口与远程控制窗口�
 
 H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解码器，在 macOS 上使用 VideoToolbox。
 
-Linux 默认优先使用 VA-API 编解码 H.264 和 H.265，编码和解码分别检测，无需 CUDA。若 VA-API 不可用，启用 CUDA 的 Linux x86-64 版本会尝试 NVIDIA 编解码器。H.264 还可回退到 OpenH264。Linux arm64 也支持 AV1 软件编解码。
+Linux 默认优先使用 VA-API 编解码 H.264 和 H.265，编码和解码分别检测，无需 CUDA。若 VA-API 不可用，启用 CUDA 的 Linux x86-64 版本会尝试 NVIDIA 编解码器。H.264 可回退到 OpenH264。Linux arm64 也支持 AV1 软件编解码。
+
+若已协商 H.265，但被控端的硬件编码器无法启动或 VA-API 编码失败，默认 Linux 版本可改用 Kvazaar 软编，控制端仍接收 H.265。VA-API 单帧编码耗时达到 1 秒也会触发回退。在会话工具栏点 **显示网络状态**，若 **被控端编码器** 显示 `Kvazaar (H.265)`，表示正在使用软编。软编可能增加 CPU 占用并降低帧率。重连后会重新检测硬件。
 
 **如何确认 Linux 控制端正在使用硬件解码？** 在会话工具栏点 **显示网络状态**，查看 **控制端解码器**。`VA-API (H.264)` 或 `VA-API (H.265)` 表示正在使用 VA-API，`OpenH264 (H.264)` 表示使用软件解码。如果预期使用 VA-API，请检查系统 VA 驱动和 CrossDesk 进程对相应 `/dev/dri/renderD*` 节点的读写权限。多显卡设备的选择方法见 [Linux 构建说明](BUILD.md#linux)。
 

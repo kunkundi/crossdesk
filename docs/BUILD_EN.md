@@ -192,7 +192,7 @@ configuration.
 
 The amd64 binary is written to `build/linux/x86_64/release/crossdesk`; the arm64 binary is written to `build/linux/arm64/release/crossdesk`.
 
-Linux builds prefer VA-API for H.264 and H.265, even with `--USE_CUDA=false`. Xmake downloads the libva headers. At runtime, CrossDesk loads `libva-drm.so.2` and the system's VA driver. The process needs read and write access to a compatible `/dev/dri/renderD*` node. Encoding and decoding probe the nodes independently. To select a particular GPU, set `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129` with the appropriate path. VA-API works independently of DRM screen capture.
+Linux builds prefer VA-API for H.264 and H.265, even with `--USE_CUDA=false`. Xmake downloads the libva headers and statically links Kvazaar 2.3.2 for software encoding if hardware encoding fails after H.265 negotiation. At runtime, CrossDesk loads `libva-drm.so.2` and the system's VA driver. The process needs read and write access to a compatible `/dev/dri/renderD*` node. Encoding and decoding probe the nodes independently. To select a particular GPU, set `MINIRTC_VAAPI_DEVICE=/dev/dri/renderD129` with the appropriate path. VA-API works independently of DRM screen capture.
 
 The base X11 build uses D-Bus for power management during screen sharing. DRM capture also needs `libdrm-dev`, and Wayland capture needs the PipeWire development headers.
 Ubuntu 20.04 uses the repository's PipeWire header SDK; Ubuntu 22.04 and later
@@ -228,7 +228,7 @@ enabled at build time) when it is unavailable.
 ## Common build options
 
 ```text
---USE_VAAPI=true/false  Prefer VA-API for H.264 and H.265 on Linux. Enabled by default.
+--USE_VAAPI=true/false  Enable VA-API and Kvazaar HEVC encoder fallback on Linux (default on).
 --USE_CUDA=true/false: Enable CUDA hardware codec acceleration, disabled by default. NVENC encoding requires an NVIDIA driver that supports the Video Codec SDK 12.0 API.
 --USE_WAYLAND=true/false: Enable Wayland/PipeWire capture on Linux, disabled by default
 --USE_DRM=true/false: Enable DRM capture on Linux, disabled by default
