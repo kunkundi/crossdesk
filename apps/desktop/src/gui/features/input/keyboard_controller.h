@@ -22,6 +22,9 @@
 #include "input_outcome.h"
 #include "local_shortcuts.h"
 #include "pending_key_releases.h"
+#ifdef _WIN32
+#include "shortcut_relay.h"
+#endif
 #include "unicode_key_packet.h"
 #include "window_shift_state.h"
 #if defined(__linux__) && !defined(__OHOS__)
@@ -50,6 +53,10 @@ public:
   void SetMacRelayTarget(const std::string& target_id);
   bool MacRelayActive() const { return mac_relay_active_; }
   void MonitorMacDeadKeys(std::function<bool(bool held)> can_forward);
+#endif
+#ifdef _WIN32
+  bool UpdateShortcutRelay(const std::optional<ShortcutRelay::Session>& session,
+                           bool toggle, const std::function<bool()>& still_current);
 #endif
   // Native capture and window key events are drained on the UI thread.
   void SendCapturedEvent(const CapturedKeyboardQueue::Event& event);
@@ -112,6 +119,9 @@ private:
     uint32_t last_seq = 0;
     uint32_t last_seen_tick = 0;
     bool keyboard_state_seen = false;
+#ifdef _WIN32
+    ShortcutRelay::Holds routed;
+#endif
 #ifdef __APPLE__
     PressedKeys local_keys;
     PressedKeys relayed_keys;
@@ -167,16 +177,26 @@ private:
                        bool extended, bool preserve_metadata);
   InputOutcome InjectRemoteText(const std::string& text);
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-  bool WithModifiersReleased(PressedKeys& held, bool keep_shift, const std::function<void()>& send);
+  bool WithModifiersReleased(RemoteState& state, bool keep_shift, const std::function<void()>& send);
 #endif
   InputOutcome ApplyRemoteTextLocked(const std::string& remote_id, const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended, const RemoteState* sender = nullptr);
+  bool UpdateRemoteKey(const std::string& remote_id, RemoteState& state,
+                       const KeyboardInput& input, bool terminal);
   bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
                       const KeyboardInput& input);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.
   bool ReleaseRemotePressedKeysLocked(std::string remote_id, const char* reason);
 
+#ifdef _WIN32
+  void StopShortcutRelay();
+  ShortcutRelay shortcut_relay_;
+  // UI thread only. Keep physical holds independent from incoming shortcuts.
+  std::weak_ptr<gui_detail::RemoteSession> relay_target_;
+  uint64_t relay_generation_ = 0;
+  PressedKeys relay_pressed_;
+#endif
   GuiRuntime &owner_;
   PressedKeys pressed_keys_;
   WindowShiftState window_shift_;

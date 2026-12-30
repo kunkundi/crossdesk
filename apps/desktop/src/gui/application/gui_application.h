@@ -249,6 +249,9 @@ private:
                         RemoteSession::ClipboardTarget target);
   void RestoreClipboardFocus(RemoteSession& session);
   bool UpdateStreamKeyboardCapture(StreamView& view);
+#ifdef _WIN32
+  void SyncShortcutRelay(StreamView& view, bool toggle = false);
+#endif
   void SyncKeyboardLocks();
   bool AcceptStreamInput(StreamView& view, int slot = -1);
   void SyncIncomingControllers();

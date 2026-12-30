@@ -386,6 +386,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_view_only_notice(Text(localization::Literal("当前处于仅观看模式", language)));
   strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
+  strings.set_relay_shortcuts(Text(localization::Literal("将收到的快捷键转发到本会话", language)));
+  strings.set_stop_relay(Text(localization::Literal("停止转发收到的快捷键", language)));
+  strings.set_relay_hint(Text(localization::Literal("窗口失焦或连接断开后自动关闭。", language)));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
   const auto cursor_shortcut = shortcuts::Label(bindings[shortcuts::CycleCursor]);

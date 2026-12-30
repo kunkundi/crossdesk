@@ -362,6 +362,9 @@ struct RemoteAction {
   // Only an initial keyboard_state snapshot requests a lock state change.
   // Absent on ordinary heartbeats, releases and legacy peers.
   KeyboardLocks keyboard_locks;
+  // A forwarded keyboard edge or snapshot must terminate at this host.
+  // Optional for compatibility with peers that only inject locally.
+  bool keyboard_relayed = false;
 
   // Only hosts supporting a one-time lock advertise their disconnect policy.
   std::optional<bool> lock_on_disconnect;

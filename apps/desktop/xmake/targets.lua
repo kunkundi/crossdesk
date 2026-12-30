@@ -175,6 +175,13 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/path_backend.cpp")
         end
 
+    target("shortcut_relay_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_includedirs("apps/desktop/src/gui/features/input", "apps/desktop/src/platform/common/input")
+        add_files("apps/desktop/tests/shortcut_relay_test.cpp")
+
     target("macos_keyboard_modifier_state_test")
         set_kind("binary")
         set_default(false)

@@ -141,6 +141,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
   const bool group = gallery_group_control_id_ == target_id;
+  if (keyboard && action.keyboard_relayed && group) return;
   if (!relay_target.empty() && (!text || group || relay_target != target_id)) return;
   const bool releasing =
       (mouse && IsMouseButtonUp(action.m.flag)) ||
@@ -231,6 +232,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       std::vector<KeyboardMapper::Edge> edges;
       RemoteAction mapped{};
       mapped.type = action.type;
+      mapped.keyboard_relayed = action.keyboard_relayed;
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
         const bool swap = swap_macos_ctrl_cmd && MacosModifierSwap::AppliesTo(props->remote_platform_);

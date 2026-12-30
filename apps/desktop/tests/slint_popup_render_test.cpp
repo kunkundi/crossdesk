@@ -27,6 +27,58 @@ auto CreateMainWindow() {
   return main;
 }
 
+bool VerifyShortcutRelay(RenderTestPlatform& platform) {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  auto& screen = *platform.adapter;
+  if (!Check(!stream->get_shortcut_relay_available() && !stream->get_shortcut_relay_active(),
+             "New streams must start without shortcut forwarding")) return false;
+  stream->set_session_title("Target C");
+  stream->set_session_connected(true);
+  stream->set_shortcuts_visible(true);
+  stream->set_shortcut_relay_available(true);
+  int toggles = 0, remote_edges = 0;
+  stream->on_toggle_shortcut_relay([&] {
+    ++toggles;
+    stream->set_shortcut_relay_active(!stream->get_shortcut_relay_active());
+  });
+  stream->on_pointer_input([&](auto, auto kind, float, float) {
+    if (kind == slint::PointerEventKind::Down || kind == slint::PointerEventKind::Up) ++remote_edges;
+  });
+  stream->show();
+  screen.Settle();
+  const int top = int(stream->get_video_area_top());
+  screen.Click(19, top + 19);
+  screen.Click(90, top + 19);  // Immediately after Send Shortcut.
+  if (!Check(toggles == 1 && stream->get_shortcut_relay_active() && stream->get_video_input_focused(),
+             "Forwarding must be explicit and keep focus on the stream")) return false;
+  // Renaming the current peer must update the tooltip without another gesture.
+  screen.Settle(32);
+  const auto target = screen.Region(4, top + 42, 240, 80);
+  stream->set_session_title("Renamed target");
+  screen.Settle(32);
+  if (!Check(target != screen.Region(4, top + 42, 240, 80),
+             "The forwarding tooltip must identify the current target")) return false;
+  screen.Click(90, top + 19);
+  // The mapping dialog owns input even when the relay button is available.
+  stream->set_mapping_platform("Windows");
+  stream->on_mapping_command([&](slint::SharedString op, int row, int index) {
+    if (op == "open" && row == -1 && index == 0) stream->set_mapping_open(true);
+  });
+  screen.Click(313, top + 19);  // Mapping with Send Shortcut, relay and cursor visible.
+  if (!Check(stream->get_mapping_open() && stream->get_local_input_active(),
+             "Key mapping must open locally alongside the relay control")) return false;
+  screen.Click(90, top + 19);
+  if (!Check(toggles == 2 && !stream->get_shortcut_relay_active() && remote_edges == 0,
+             "The mapping dialog must block shortcut forwarding and remote clicks")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  if (!Check(!stream->get_mapping_open() && !stream->get_local_input_active(),
+             "Escape must dismiss key mapping before returning to the stream")) return false;
+  stream->set_view_only(true);
+  screen.Click(90, top + 19);
+  return Check(toggles == 2 && !stream->get_shortcut_relay_active() && remote_edges == 0,
+               "Relay clicks must stay local and view-only mode must reject forwarding");
+}
+
 bool VerifyStreamPopups(RenderTestPlatform& platform) {
   auto stream = crossdesk::ui::StreamWindow::create();
   auto& screen = *platform.adapter;
@@ -77,7 +129,7 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   // New sessions start with only the logo. Reveal the toolbar through its
   // normal gesture before testing the buttons to the right of the logo.
   screen.Click(19, top + 19);
-  constexpr int file_x = 139, video_x = 203;
+  constexpr int file_x = 139, video_x = file_x + 3 * 32;  // Clipboard and mapping precede video.
   for (int repeat = 0; repeat < 2; ++repeat) {
     screen.Click(124, top / 2, 4);
     if (!Check(selected_display == 1, "Title bar display selection must survive live refresh")) return false;
@@ -506,7 +558,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
-  if (!VerifyStreamPopups(*backend)) return 1;
+  if (!VerifyShortcutRelay(*backend) || !VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;

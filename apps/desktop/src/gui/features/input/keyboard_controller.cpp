@@ -199,6 +199,57 @@ void KeyboardController::SendText(const std::string& text, const std::string& re
   owner_.SendRemoteInput(std::move(action), 0, false, relay_target);
 }
 
+#ifdef _WIN32
+bool KeyboardController::UpdateShortcutRelay(
+    const std::optional<ShortcutRelay::Session>& session, bool toggle,
+    const std::function<bool()>& still_current) {
+  const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+  if (!session || !target || session->target != target->remote_id_ ||
+      (toggle && !relay_target_.expired()) || (!toggle && target != relay_target_.lock())) {
+    StopShortcutRelay();
+    return false;
+  }
+  if (toggle) {
+    relay_target_ = target;
+    relay_generation_ = session->input_generation;
+    shortcut_relay_.Start(*session, owner_.config_center_->LocalShortcuts());
+  }
+  const auto batch = shortcut_relay_.Drain(*session);
+  if (!batch) {
+    StopShortcutRelay();
+    return false;
+  }
+  for (auto input : *batch) {
+    // Focus, privacy and either connection can change while draining.
+    if (!still_current()) {
+      StopShortcutRelay();
+      return false;
+    }
+    // Do not treat an incoming shortcut as a local command, clipboard
+    // gesture or file paste.
+    input.preserve_metadata = true;
+    ForwardKey(input);
+  }
+  return true;
+}
+
+void KeyboardController::StopShortcutRelay() {
+  shortcut_relay_.Stop();
+  const auto target = relay_target_.lock();
+  relay_target_.reset();
+  if (!target || relay_pressed_.empty() ||
+      target->input_generation_ != relay_generation_ ||
+      owner_.controlled_remote_id_ != target->remote_id_ ||
+      owner_.FindRemoteSession(target->remote_id_) != target) {
+    relay_pressed_.clear();
+    return;
+  }
+  for (auto release : ReconcileKeyboardState(relay_pressed_, {}))
+    ForwardKey(release);
+  SendHeartbeat(true);
+}
+#endif
+
 void KeyboardController::ReleaseKeysOnPointerLeave() {
   // Finishing a cross-display drop leaves the source window without changing
   // focus. Keep its modifiers, endpoint and up in order behind the paste.
@@ -213,6 +264,9 @@ void KeyboardController::ReleaseKeysOnPointerLeave() {
 }
 
 void KeyboardController::ForceReleasePressedKeys(bool switching_display) {
+#ifdef _WIN32
+  StopShortcutRelay();
+#endif
   file_paste_.reset();
   auto cancelled = std::exchange(paste_queue_, {});
   paste_receipt_.reset();
@@ -300,18 +354,25 @@ void KeyboardController::SendHeartbeat(bool force, KeyboardLocks locks) {
   {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
     size_t index = 0;
-    for (const auto& [_, key] : pressed_keys_) {
-      if (index >= kMaxKeyboardStateKeys) {
-        LOG_WARN("Keyboard heartbeat truncated, pressed_keys={}",
-                 pressed_keys_.size());
-        break;
+    const auto append = [&](const PressedKeys& keys, bool relay) {
+      for (const auto& [id, key] : keys) {
+        if (relay && pressed_keys_.count(id)) continue;
+        action.keyboard_relayed |= key.preserve_metadata;
+        if (index >= kMaxKeyboardStateKeys) {
+          LOG_WARN("Keyboard heartbeat truncated");
+          break;
+        }
+        action.ks.pressed_keys[index].key_value =
+            static_cast<size_t>(key.key_code);
+        action.ks.pressed_keys[index].scan_code = key.scan_code;
+        action.ks.pressed_keys[index].extended = key.extended;
+        ++index;
       }
-      action.ks.pressed_keys[index].key_value =
-          static_cast<size_t>(key.key_code);
-      action.ks.pressed_keys[index].scan_code = key.scan_code;
-      action.ks.pressed_keys[index].extended = key.extended;
-      ++index;
-    }
+    };
+    append(pressed_keys_, false);
+#ifdef _WIN32
+    append(relay_pressed_, true);
+#endif
     action.ks.pressed_count = index;
   }
 
@@ -746,6 +807,14 @@ void KeyboardController::ForwardKey(const KeyboardInput& input) {
   }
 #if _WIN32
   key_code = NormalizeWindowsModifierVk(key_code, scan_code, extended);
+  const KeyboardKey key{key_code, scan_code, extended, preserve_metadata};
+  if (preserve_metadata) {
+    UpdatePressedKey(relay_pressed_, key, is_down);
+    if (pressed_keys_.count(key.Id())) return;
+  } else if (relay_pressed_.count(key.Id())) {
+    TrackPressedKey(key_code, is_down, scan_code, extended, false);
+    return;
+  }
 #endif
 
   if (is_down && IsKeyboardLock(key_code)) {
@@ -761,9 +830,14 @@ void KeyboardController::ForwardKey(const KeyboardInput& input) {
   action.k.key_value = key_code;
   action.k.scan_code = scan_code;
   action.k.extended = extended;
-
+  action.keyboard_relayed = preserve_metadata;
+#ifdef _WIN32
+  action.keyboard_relayed |= !relay_pressed_.empty();
+#endif
   owner_.SendRemoteInput(action);
-
+#ifdef _WIN32
+  if (preserve_metadata) return;
+#endif
   TrackPressedKey(key_code, is_down, scan_code, extended, preserve_metadata);
   if (key_code == 0x1B && is_down) escape_pressed_ = true;
 }
@@ -844,6 +918,22 @@ void KeyboardController::SetMacRelayTarget(const std::string& target_id) {
   mac_relay_active_ = !target_id.empty();
 }
 #endif
+
+bool KeyboardController::UpdateRemoteKey(const std::string& remote_id, RemoteState& state,
+                                         const KeyboardInput& input, [[maybe_unused]] bool terminal) {
+  const KeyboardKey key{input.key_code, input.scan_code, input.extended};
+#ifdef _WIN32
+  if (shortcut_relay_.Route(remote_id, input, state.pressed_keys, state.routed, terminal)) {
+    // No native injection took place. Do not retire a pending local key-up.
+    UpdatePressedKey(state.pressed_keys, key, input.is_down);
+    return true;
+  }
+#endif
+  if (!ApplyRemoteKey(remote_id, state, input)) return false;
+  pending_key_releases_.Supersede(key.Id());
+  UpdatePressedKey(state.pressed_keys, key, input.is_down);
+  return true;
+}
 
 bool KeyboardController::ApplyRemoteKey(const std::string& remote_id,
                                         RemoteState& state,
@@ -966,7 +1056,10 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
                         action.k.extended};
   const bool is_down = action.k.flag == KeyFlag::key_down;
   auto& state = remote_states_[remote_id];
-#ifndef _WIN32
+  bool terminal = action.keyboard_relayed;
+#ifdef _WIN32
+  terminal |= owner_.privacy_.Snapshot().input_blocked;
+#else
   // Older Windows controllers send Unicode in scan_code even to non-Windows
   // hosts. It is a commit, never a physical press or a heartbeat hold.
   if (key.key_code == kVkPacket) {
@@ -1006,15 +1099,10 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
     return InputOutcome::applied;
   }
 #endif
-  const bool injected = ApplyRemoteKey(
-      remote_id, state, {key.key_code, is_down, key.scan_code, key.extended});
-
+  const bool applied = UpdateRemoteKey(
+      remote_id, state, {key.key_code, is_down, key.scan_code, key.extended}, terminal);
   state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
-  if (injected) {
-    pending_key_releases_.Supersede(key.Id());
-    UpdatePressedKey(state.pressed_keys, key, is_down);
-  }
-  return injected ? InputOutcome::applied : InputOutcome::failed;
+  return applied ? InputOutcome::applied : InputOutcome::failed;
 }
 
 InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
@@ -1069,7 +1157,7 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
   keep_shift = !wayland && IsSingleLayoutCharacter(text);
 #endif
   auto outcome = InputOutcome::failed;
-  const bool restored = WithModifiersReleased(state.pressed_keys, keep_shift,
+  const bool restored = WithModifiersReleased(state, keep_shift,
       [&] { outcome = InjectRemoteText(text); });
   return restored ? outcome : InputOutcome::failed;
 #else
@@ -1078,13 +1166,17 @@ InputOutcome KeyboardController::ApplyRemoteTextLocked(const std::string& remote
 }
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
-bool KeyboardController::WithModifiersReleased(PressedKeys& held, bool keep_shift,
+bool KeyboardController::WithModifiersReleased(RemoteState& state, bool keep_shift,
                                                const std::function<void()>& send) {
+  auto& held = state.pressed_keys;
   std::vector<KeyboardKey> released;
   released.reserve(held.size());
   bool ready = true;
   for (const auto& [id, key] : held) {
     if (!IsKeyboardModifier(key.key_code)) continue;
+#ifdef _WIN32
+    if (!ShortcutRelay::HeldLocally(held, state.routed, id)) continue;
+#endif
     if (keep_shift && KeyChord::Family(key.key_code) == 0x10) continue;
     if (!InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) {
       ready = false;
@@ -1154,6 +1246,11 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   state.last_seq = action.ks.seq;
   state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
   state.keyboard_state_seen = true;
+  bool terminal = action.keyboard_relayed;
+#ifdef _WIN32
+  terminal |= owner_.privacy_.Snapshot().input_blocked;
+  if (terminal) shortcut_relay_.Stop(remote_id);
+#endif
 
   PressedKeys desired_keys;
   const size_t count =
@@ -1172,16 +1269,12 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   bool applied = true;
   for (const auto& key : changes) {
     if (key.is_down && !can_press) continue;
-    if (!ApplyRemoteKey(remote_id, state, key)) {
+    if (!UpdateRemoteKey(remote_id, state, key, terminal)) {
       // Do not replay a shortcut with a stale/missing modifier. The next
       // heartbeat will retry from the state that was actually injected.
       can_press = false;
       applied = false;
-      continue;
     }
-    const KeyboardKey injected{key.key_code, key.scan_code, key.extended};
-    pending_key_releases_.Supersede(injected.Id());
-    UpdatePressedKey(state.pressed_keys, injected, key.is_down);
   }
 #ifdef _WIN32
   // A takeover arrives on the ordered keyboard channel before typing. Repair
@@ -1226,7 +1319,7 @@ bool KeyboardController::CancelLocalDrag(const std::string& remote_id) {
 #ifdef __APPLE__
     if (state.local_keys.count(escape.Id())) return true;
 #else
-    if (state.pressed_keys.count(escape.Id())) return true;
+    if (ShortcutRelay::HeldLocally(state.pressed_keys, state.routed, escape.Id())) return true;
 #endif
   }
   bool cancelled = false;
@@ -1240,15 +1333,18 @@ bool KeyboardController::CancelLocalDrag(const std::string& remote_id) {
 #ifdef _WIN32
   // Ctrl+Escape opens Start and Alt+Escape switches windows. Never release a
   // local user's modifiers. Retry cleanup when their chord has ended.
-  PressedKeys empty;
+  RemoteState empty;
   const auto it = remote_states_.find(remote_id);
-  auto& held = it == remote_states_.end() ? empty : it->second.pressed_keys;
+  auto& state = it == remote_states_.end() ? empty : it->second;
   unsigned owned = 0;
-  for (const auto& [_, key] : held) owned |= KeyChord::Bit(key.key_code);
+  for (const auto& [id, key] : state.pressed_keys) {
+    if (ShortcutRelay::HeldLocally(state.pressed_keys, state.routed, id))
+      owned |= KeyChord::Bit(key.key_code);
+  }
   for (int vk : {VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN})
     if (!(owned & KeyChord::Bit(vk)) && GetAsyncKeyState(vk) < 0) return false;
   // Once Escape was posted, a failed modifier restore must not post it twice.
-  WithModifiersReleased(held, false, send);
+  WithModifiersReleased(state, false, send);
 #else
   send();
 #endif
@@ -1273,12 +1369,21 @@ bool KeyboardController::ReleaseRemotePressedKeys(const std::string& remote_id,
 
 bool KeyboardController::ReleaseRemotePressedKeysLocked(
     std::string remote_id, const char* reason) {
+#ifdef _WIN32
+  shortcut_relay_.Stop(remote_id);
+#endif
   const auto state_it = remote_states_.find(remote_id);
   if (state_it != remote_states_.end()) {
 #ifdef __APPLE__
     ReleaseRelayedKeys(state_it->second);
     const auto& keys = state_it->second.local_keys;
 #else
+#ifdef _WIN32
+    // Only release keys actually injected on this desktop. Forwarded
+    // keys are released on the old stream by its UI owner.
+    for (const auto& [id, _] : state_it->second.routed)
+      state_it->second.pressed_keys.erase(id);
+#endif
     const auto& keys = state_it->second.pressed_keys;
 #endif
     if (!keys.empty()) {
@@ -1343,7 +1448,11 @@ void KeyboardController::CheckRemoteTimeouts() {
       ++it;
       continue;
     }
-    if (state.keyboard_state_seen) {
+    bool expire = state.keyboard_state_seen;
+#ifdef _WIN32
+    expire |= !state.routed.empty();
+#endif
+    if (expire) {
       const auto expired = it++;
       ReleaseRemotePressedKeysLocked(expired->first, "keyboard_heartbeat_timeout");
       continue;

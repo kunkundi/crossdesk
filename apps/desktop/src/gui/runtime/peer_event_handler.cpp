@@ -65,7 +65,7 @@ std::string PeerEventHandler::WireId(const std::string& key) const {
   return key;
 }
 
-std::string PeerEventHandler::HistoryControllerId(const std::string& remote_id) const {
+std::string PeerEventHandler::ControllerDeviceId(const std::string& remote_id) const {
   if (IsDirect()) {
     const auto session = direct_.lock();
     if (!session || !session->channel || !lan::IsIpAddress(session->channel->remote_address)) return {};
@@ -79,7 +79,7 @@ void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, in
   auto& history = owner_.controller_history_[remote_id];
   if (history.store) return;  // Already admitted, including a resumed Windows mirror.
   auto& record = history.record;
-  record.controller_id = HistoryControllerId(remote_id);
+  record.controller_id = ControllerDeviceId(remote_id);
   record.incoming_lan = IsDirect();
   record.remote_id = Thumbnail::IncomingRecordId(record.controller_id, record.incoming_lan);
   if (record.remote_id.empty()) return;
@@ -616,6 +616,12 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       state.step = unlock::Step::idle;
     }
     const auto previous_status = props->connection_status_.exchange(status);
+#ifdef _WIN32
+    // A reconnect can finish between UI ticks. Retire the previous selection
+    // even when the same RemoteSession instance survives the transport change.
+    if (previous_status == MiniRtcConnectionConnected && status != previous_status)
+      ++props->input_generation_;
+#endif
     if (failure == MiniRtcIceFailureDataOnlyUnsupported) props->files_unsupported_ = true;
     if (status != MiniRtcConnectionConnecting && status != MiniRtcConnectionGathering)
       props->connection_auth_.Complete();

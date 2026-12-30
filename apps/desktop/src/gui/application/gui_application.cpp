@@ -87,6 +87,7 @@
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
 #include "platform/windows/gui/window_taskbar.h"
+#include "platform/windows/input/windows_input_marker.h"
 #include "platform/windows/runtime_daemon.h"
 #include "platform/windows/service/autostart_control.h"
 #include "platform/windows/service/interactive_desktop.h"
@@ -4413,6 +4414,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
   });
 #ifdef _WIN32
+  stream->on_toggle_shortcut_relay([this, &view] {
+    SetStreamKeyboardFocus(view, true);
+    SyncShortcutRelay(view, true);
+  });
   stream->set_global_keyboard_hook_visible(true);
   stream->set_global_keyboard_hook(config_center_->IsGlobalKeyboardHookEnabled());
   stream->on_save_global_keyboard_hook([this, &view](bool enabled) {
@@ -5290,6 +5295,10 @@ void GuiApplication::Tick() {
 #endif
   if (focused_stream) {
     UpdateStreamKeyboardCapture(*focused_stream);
+#ifdef _WIN32
+    // Retire an invalid route before the next keyboard heartbeat.
+    SyncShortcutRelay(*focused_stream);
+#endif
 #ifndef __OHOS__
     const auto& drag = focused_stream->file_drag;
     if (drag && ((drag->drop_target.valid() && now >= drag->release_deadline) ||
@@ -6945,6 +6954,58 @@ void GuiApplication::SyncKeyboardLocks() {
 #endif
   if (!locks.Empty()) keyboard_.SendHeartbeat(true, locks);
 }
+
+#ifdef _WIN32
+void GuiApplication::SyncShortcutRelay(StreamView& view, bool toggle) {
+  const auto& target = view.session;
+  const auto& window = view.window;
+  const bool focused = focus_on_stream_window_ && ui_->drag_capture && ui_->input_display < 0 &&
+      controlled_remote_id_ == target->remote_id_ && ui_->gallery_control_id.empty() &&
+      gallery_group_control_id_.empty();
+  const auto foreground = StreamKeyboardTarget(window->window(), ui_->drag_capture);
+  const auto current = [&]() -> std::optional<ShortcutRelay::Session> {
+    if (!focused || !start_keyboard_capturer_ || ui_->releasing_input ||
+        !target->control_mouse_ || target->view_only_ || target->FilesOnly() ||
+        target->closing_ || !target->peer_ || !target->stream_window_open_ ||
+        target->connection_status_ != MiniRtcConnectionConnected ||
+        target->capture_state_ != RemoteSession::CaptureState::Live ||
+        view.waiting_for_peer || target->recovery_from_ || window->get_local_input_active() ||
+        !foreground() || windows_consent_ui_ || privacy_.Snapshot().input_blocked)
+      return {};
+    uint64_t connection;
+    const auto controllers = ConnectedControllers(&connection);
+    if (!connection || controllers.size() != 1) return {};
+    const auto& id = controllers.front();
+    if (PrivacySessionPolicy::IsWebController(id) || UsesHostMirror(id) ||
+        !IsAuthorizedController(id) || !IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId())) ||
+        (toggle && !IsCurrentSessionUserDesktopActive())) return {};
+    const auto source = ControllerEvents(id);
+    // A cloud controller's wire id has a C- prefix. LAN ids are ephemeral,
+    // so compare endpoint addresses. Do not guess across identity schemes.
+    if (!source || source->IsDirect() != bool(target->lan_session_)) return {};
+    const auto origin = source->ControllerDeviceId(id);
+    const auto& destination = target->lan_session_ ? target->lan_session_->target.address
+                                                   : target->remote_id_;
+    if (origin.empty() || origin.starts_with("peer-") || origin == destination ||
+        id == target->remote_id_) return {};
+    {
+      std::lock_guard lock(target->remote_version_mutex_);
+      if (target->remote_platform_ != HostPlatform::Windows) return {};
+    }
+    {
+      std::lock_guard lock(target->privacy_status_mutex_);
+      if (target->privacy_status_received_ && (target->privacy_status_.input_blocked ||
+          target->privacy_status_.remote_paused)) return {};
+    }
+    return ShortcutRelay::Session{id, connection, target->remote_id_, target->input_generation_.load()};
+  };
+  const auto candidate = current();
+  window->set_shortcut_relay_available(candidate.has_value());
+  const bool active = focused && (toggle || window->get_shortcut_relay_active()) &&
+      keyboard_.UpdateShortcutRelay(candidate, toggle, [&] { return current() == candidate; });
+  window->set_shortcut_relay_active(active);
+}
+#endif
 
 bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
   if (!focus_on_stream_window_ || controlled_remote_id_ != view.session->remote_id_)
@@ -11741,11 +11802,16 @@ bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, V
   // Invalidate any pending drag-source lookup before it can cancel the host's
   // drag (Escape + button up) or enqueue a download.
   view.file_drag.reset();
-  if (release && drag->crossed && keyboard_capturer_is_started_ &&
-      !keyboard_capturer_uses_window_events_) {
+  if (release && drag->crossed) {
     // Apply any queued Ctrl/Shift change before deciding copy vs. move.
-    devices_.DrainCapturedKeyboardInput();
-    if (!drag) return true;  // A local shortcut may have ended capture.
+    if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) {
+      devices_.DrainCapturedKeyboardInput();
+      if (!drag) return true;  // A local shortcut may have ended capture.
+    }
+#ifdef _WIN32
+    // Incoming shortcuts use a separate queue even without the native hook.
+    if (main->get_shortcut_relay_active()) SyncShortcutRelay(view);
+#endif
   }
   SendMappedPointer(session, button, kind, *hit.point, hit.display, false);
   return true;
@@ -12373,6 +12439,12 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   if (IsMacCrossDeskKeyboardEvent()) return;
 #endif
   const int virtual_key = SlintKeyToWindowsVk(text);
+#ifdef _WIN32
+  // A terminal shortcut must not re-enter the stream via window fallback
+  // when the native hook is off. Leave ordinary text and other injectors alone.
+  if (static_cast<ULONG_PTR>(GetMessageExtraInfo()) == kInjectedKeyboardInputMarker &&
+      (control || alt || meta || IsKeyboardModifier(virtual_key))) return;
+#endif
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   const auto character = DecodeFirstUtf8CodePoint(text);
   MappedTypingKeys mapped_keys;
@@ -12723,6 +12795,12 @@ void GuiApplication::ReleaseInput(bool preserve_local_ui) {
   if (ui_->releasing_input) return;
   ui_->releasing_input = true;
   clipboard_.SetInputCaptured(nullptr);
+#ifdef _WIN32
+  if (auto* view = FindStreamView(controlled_remote_id_)) {
+    view->window->set_shortcut_relay_active(false);
+    view->window->set_shortcut_relay_available(false);
+  }
+#endif
   focus_on_stream_window_ = false;
   devices_.StopKeyboardCapturer();
 #if defined(__linux__) && !defined(__OHOS__)
