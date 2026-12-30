@@ -157,6 +157,7 @@ public:
   bool SupportsTextInput() const;
 #if defined(__linux__) && !defined(__OHOS__)
   bool NeedsKeyRepeatRelease() const;
+  void FinishWaylandKeyboardSession();
 #endif
 #ifdef __APPLE__
   bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
@@ -203,6 +204,9 @@ private:
 #if defined(__linux__) && !defined(__OHOS__)
   bool TryDetachEndedWaylandPointer();
   std::atomic<uint64_t> wayland_failed_epoch_{0};
+  std::atomic<bool> wayland_share_reset_{false};
+  std::atomic<bool> wayland_keyboard_reset_{false};
+  uint64_t wayland_mouse_failed_epoch_ = 0;
   unsigned long xwayland_keyboard_window_ = 0;
 #endif
   int InitializeAudioOutput();

@@ -17,6 +17,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "shared_cursor_state.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 namespace crossdesk {
@@ -184,7 +185,8 @@ void ScreenCapturerWayland::Run() {
   std::optional<WaylandPortalClosedWatch> closed;
   if (ConnectSessionBus() && CreatePortalSession()) {
     closed.emplace(dbus_connection_, session_handle_);
-    if (SelectPortalDevices() && SelectPortalSource() && StartPortalSession()) {
+    PortalConsent consent(PortalScope::Sharing);
+    if (SelectPortalDevices(consent) && SelectPortalSource() && StartPortalSession(consent)) {
       RunPipeWire(*closed);
     }
   }

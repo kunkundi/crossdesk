@@ -53,6 +53,7 @@ class WaylandPortalClosedWatch {
 #endif
 
 std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection);
+bool SupportsPortalPersistence(DBusConnection* connection);
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection);
 WaylandPortalStream SharedWaylandStream(uint32_t id);
 void UpdateSharedWaylandScale(uint32_t id, int width, int height, double scale);

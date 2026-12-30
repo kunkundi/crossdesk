@@ -32,6 +32,7 @@ namespace crossdesk {
 
 class LinuxCursorThemeMatcher;
 class WaylandPortalClosedWatch;
+class PortalConsent;
 
 class ScreenCapturerWayland : public ScreenCapturer {
  public:
@@ -62,10 +63,10 @@ class ScreenCapturerWayland : public ScreenCapturer {
   bool CheckPortalAvailability() const;
   bool ConnectSessionBus();
   bool CreatePortalSession();
-  bool SelectPortalDevices();
+  bool SelectPortalDevices(PortalConsent& consent);
   bool SelectPortalSource();
   bool GetAvailableCursorModes(uint32_t* modes) const;
-  bool StartPortalSession();
+  bool StartPortalSession(PortalConsent& consent);
   bool EnsurePipeWireRuntimeAvailable() const;
   bool OpenPipeWireRemote();
   bool SetupPipeWireStream(bool relaxed_connect, PipeWireConnectMode mode);

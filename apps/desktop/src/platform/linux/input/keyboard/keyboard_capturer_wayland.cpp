@@ -13,6 +13,7 @@
 
 #include "linux_evdev_keycode.h"
 #include "rd_log.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 namespace crossdesk {
@@ -51,8 +52,7 @@ std::string MakeToken(const char* prefix) {
 
 void LogDbusError(const char* action, DBusError* error) {
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -162,6 +162,7 @@ std::string BuildSessionHandleFromRequestPath(
 }
 
 struct PortalResponseState {
+  std::string sender;
   std::string request_path;
   bool received = false;
   DBusMessage* message = nullptr;
@@ -181,7 +182,8 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
   }
 
   const char* path = dbus_message_get_path(message);
-  if (!path || state->request_path != path) {
+  if (!path || state->request_path != path ||
+      !dbus_message_has_sender(message, state->sender.c_str())) {
     return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
   }
 
@@ -196,13 +198,16 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
 }
 
 DBusMessage* WaitForPortalResponse(DBusConnection* connection,
+                                   const std::string& sender,
                                    const std::string& request_path,
+                                   const std::atomic<bool>* reset,
                                    int timeout_ms = 120000) {
   if (!connection || request_path.empty()) {
     return nullptr;
   }
 
   PortalResponseState state;
+  state.sender = sender;
   state.request_path = request_path;
 
   DBusError error;
@@ -223,7 +228,8 @@ DBusMessage* WaitForPortalResponse(DBusConnection* connection,
 
   auto deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-  while (!state.received && std::chrono::steady_clock::now() < deadline) {
+  while (!state.received && !(reset && *reset) &&
+         std::chrono::steady_clock::now() < deadline) {
     dbus_connection_read_write(connection, 100);
     while (dbus_connection_dispatch(connection) == DBUS_DISPATCH_DATA_REMAINS) {
     }
@@ -288,6 +294,7 @@ bool SendPortalRequestAndHandleResponse(
     const char* method_name, const char* action_name,
     const std::function<bool(DBusMessage*)>& append_message_args,
     const std::function<bool(uint32_t, DBusMessageIter*)>& handle_results,
+    const std::atomic<bool>* reset,
     std::string* request_path_out = nullptr, bool* unavailable = nullptr) {
   if (!connection || !interface_name || interface_name[0] == '\0' ||
       !method_name || method_name[0] == '\0') {
@@ -325,15 +332,21 @@ bool SendPortalRequestAndHandleResponse(
 
   std::string request_path;
   const bool got_request_path = ExtractRequestPath(reply, &request_path);
+  const char* sender = dbus_message_get_sender(reply);
+  const std::string owner = sender ? sender : "";
   dbus_message_unref(reply);
-  if (!got_request_path) {
+  if (!got_request_path || owner.empty()) {
     return false;
   }
   if (request_path_out) {
     *request_path_out = request_path;
   }
 
-  DBusMessage* response = WaitForPortalResponse(connection, request_path);
+  DBusMessage* response = WaitForPortalResponse(connection, owner, request_path, reset);
+  if (reset && *reset) {
+    if (response) dbus_message_unref(response);
+    return false;
+  }
   if (!response) {
     LOG_ERROR("Timed out waiting for {} response", method_name);
     return false;
@@ -341,7 +354,8 @@ bool SendPortalRequestAndHandleResponse(
 
   uint32_t response_code = 1;
   DBusMessageIter results;
-  const bool parsed = ExtractPortalResponse(response, &response_code, &results);
+  const bool parsed = dbus_message_has_signature(response, "ua{sv}") &&
+                      ExtractPortalResponse(response, &response_code, &results);
   if (!parsed) {
     dbus_message_unref(response);
     LOG_ERROR("{} response was malformed", method_name);
@@ -440,7 +454,7 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
         }
         return true;
       },
-      &request_path, &wayland_portal_unavailable_);
+      wayland_reset_, &request_path, &wayland_portal_unavailable_);
 
   if (!create_ok) {
     CleanupWaylandPortal();
@@ -459,6 +473,7 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
   }
 
   const char* session_handle = wayland_session_handle_.c_str();
+  PortalConsent consent(PortalScope::Keyboard);
   const bool select_ok = SendPortalRequestAndHandleResponse(
       dbus_connection_, kPortalRemoteDesktopInterface, "SelectDevices",
       "SelectDevices",
@@ -471,6 +486,7 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
         dbus_message_iter_open_container(&iter, DBUS_TYPE_ARRAY, "{sv}",
                                          &options);
         AppendDictEntryUint32(&options, "types", kRemoteDesktopDeviceKeyboard);
+        consent.AppendOptions(dbus_connection_, &options, kRemoteDesktopDeviceKeyboard);
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_keyboard_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -483,7 +499,7 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
           return false;
         }
         return true;
-      });
+      }, wayland_reset_);
 
   if (!select_ok) {
     CleanupWaylandPortal();
@@ -544,10 +560,11 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
               granted_devices);
           return false;
         }
+        consent.Granted(results, granted_devices);
         return true;
-      });
+      }, wayland_reset_);
 
-  if (!start_ok) {
+  if (!start_ok || (wayland_reset_ && *wayland_reset_)) {
     CleanupWaylandPortal();
     return false;
   }
@@ -598,10 +615,7 @@ int PlatformKeyboardCapturer::SendWaylandKeyboardCommand(int key_code, bool is_d
   const auto key_it = vkCodeToX11KeySym.find(key_code);
   if (key_it == vkCodeToX11KeySym.end()) {
     if (evdev_keycode >= 0) {
-      LOG_ERROR(
-          "Failed to send Wayland keyboard keycode event, vk_code={}, "
-          "evdev_keycode={}, is_down={}",
-          key_code, evdev_keycode, is_down);
+      LOG_ERROR("Failed to send Wayland keyboard keycode event");
       return -3;
     }
     return 0;
@@ -628,8 +642,7 @@ int PlatformKeyboardCapturer::SendWaylandKeyboardCommand(int key_code, bool is_d
     return 0;
   }
 
-  LOG_ERROR("Failed to send Wayland keyboard event, vk_code={}, is_down={}",
-            key_code, is_down);
+  LOG_ERROR("Failed to send Wayland keyboard event");
   return -3;
 #else
   (void)key_code;

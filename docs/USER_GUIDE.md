@@ -39,6 +39,10 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 
 两个包包含相同的完整程序，互相替换并保留用户配置；普通版自行补齐依赖后也能创建虚拟桌面。安装虚拟桌面版不会自动启动会话或切换默认桌面，启动方法见 [Linux 无头运行](HEADLESS.md)。应用更新的下载按钮会选择已安装的包类型。已有版本升级后不会自动删除先前安装的 Xfce。
 
+**Linux Wayland 授权。** 默认每次新建远程协助会话都由桌面门户确认权限。若要减少重复确认，请先断开所有控制端，在被控电脑的 **设置 → 常规 → Wayland** 分别开启记住屏幕共享（含鼠标及系统允许的触控）和键盘输入。开关立即生效，首次使用仍须按系统提示授权。连接密码和可信设备检查保持不变。
+
+此功能需要支持[会话恢复的桌面门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html#session-persistence)和当前用户可用的系统密钥环（libsecret）。能否复用由桌面决定。系统撤销授权、屏幕不可用或升级后无法恢复时，请在本机重新确认。关闭单项或点击 **全部忘记** 可停止以后复用。要立即停止正在进行的共享，请断开连接或使用桌面的停止共享功能。
+
 **Linux NVIDIA 硬件加速：** amd64 预编译包的 NVIDIA 编解码路径需要兼容的显卡、驱动及其运行库（`libcuda.so.1`、`libnvidia-encode.so.1`、`libnvcuvid.so.1`），不需要安装完整的 `nvidia-cuda-toolkit` 开发工具链。请通过发行版或显卡厂商提供的方式安装匹配的驱动运行库；具体包名随发行版和驱动版本而异。新版安装包不再推荐安装 CUDA Toolkit，但不会自动移除此前已安装的组件。
 
 **macOS 首次运行：** 按应用提示，在“系统设置 → 隐私与安全性”中授予 CrossDesk **屏幕录制**（新系统可能显示为“屏幕与系统音频录制”）及 **辅助功能**权限，再按系统提示重新打开应用。前者用于捕获桌面，后者用于远程键鼠输入。

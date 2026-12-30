@@ -44,8 +44,7 @@ constexpr int kPortalCloseWaitMs = 100;
 
 void LogCloseDbusError(const char* action, DBusError* error) {
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -255,14 +254,14 @@ bool WaylandPortalClosedWatch::Poll(int timeout_ms) {
 }
 #endif
 
-std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
-  std::optional<uint32_t> devices;
+static std::optional<uint32_t> RemoteDesktopProperty(DBusConnection* connection,
+                                                     const char* name) {
+  std::optional<uint32_t> result;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   auto* request = dbus_message_new_method_call(kPortalBusName, "/org/freedesktop/portal/desktop",
       "org.freedesktop.DBus.Properties", "Get");
-  if (!request) return devices;
+  if (!request) return result;
   const char* interface = "org.freedesktop.portal.RemoteDesktop";
-  const char* name = "AvailableDeviceTypes";
   dbus_message_append_args(request, DBUS_TYPE_STRING, &interface, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID);
   auto* reply = dbus_connection_send_with_reply_and_block(connection, request, 1000, nullptr);
   dbus_message_unref(request);
@@ -271,15 +270,33 @@ std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) 
     if (dbus_message_iter_init(reply, &iter) && dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_VARIANT) {
       dbus_message_iter_recurse(&iter, &value);
       if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
-        uint32_t available = 0;
-        dbus_message_iter_get_basic(&value, &available);
-        devices = available;
+        uint32_t number = 0;
+        dbus_message_iter_get_basic(&value, &number);
+        result = number;
       }
     }
     dbus_message_unref(reply);
   }
 #endif
-  return devices;
+  return result;
+}
+
+std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
+  return RemoteDesktopProperty(connection, "AvailableDeviceTypes");
+}
+
+bool SupportsPortalPersistence(DBusConnection* connection) {
+  if (connection) return RemoteDesktopProperty(connection, "version").value_or(0) >= 2;
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  // Settings can inspect the interface without opening a remote desktop session.
+  auto* bus = dbus_bus_get(DBUS_BUS_SESSION, nullptr);
+  if (!bus) return false;
+  const bool supported = SupportsPortalPersistence(bus);
+  dbus_connection_unref(bus);
+  return supported;
+#else
+  return false;
+#endif
 }
 
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
@@ -413,7 +430,7 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
     }
 
     if (!closed.Poll(kPortalCloseWaitMs))
-      LOG_WARN("Timed out waiting for portal session to close: {}", session_handle);
+      LOG_WARN("Timed out waiting for portal session to close");
   }
 
   dbus_connection_close(connection);

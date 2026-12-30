@@ -2,6 +2,7 @@
 
 #include <remote_action.h>
 #include "screen_capturer_wayland_build.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
@@ -46,8 +47,7 @@ std::string MakeToken(const char* prefix) {
 
 void LogDbusError(const char* action, DBusError* error) {
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -162,6 +162,7 @@ std::string BuildSessionHandleFromRequestPath(
 }
 
 struct PortalResponseState {
+  std::string sender;
   std::string request_path;
   bool received = false;
   DBusMessage* message = nullptr;
@@ -180,7 +181,8 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
   }
 
   const char* path = dbus_message_get_path(message);
-  if (!path || state->request_path != path) {
+  if (!path || state->request_path != path ||
+      !dbus_message_has_sender(message, state->sender.c_str())) {
     return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
   }
 
@@ -195,6 +197,7 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
 }
 
 DBusMessage* WaitForPortalResponse(DBusConnection* connection,
+                                   const std::string& sender,
                                    const std::string& request_path,
                                    const std::atomic<bool>& running,
                                    int timeout_ms = 120000) {
@@ -203,6 +206,7 @@ DBusMessage* WaitForPortalResponse(DBusConnection* connection,
   }
 
   PortalResponseState state;
+  state.sender = sender;
   state.request_path = request_path;
 
   DBusError error;
@@ -322,8 +326,10 @@ bool SendPortalRequestAndHandleResponse(
 
   std::string request_path;
   const bool got_request_path = ExtractRequestPath(reply, &request_path);
+  const char* sender = dbus_message_get_sender(reply);
+  const std::string owner = sender ? sender : "";
   dbus_message_unref(reply);
-  if (!got_request_path) {
+  if (!got_request_path || owner.empty()) {
     return false;
   }
   if (request_path_out) {
@@ -331,7 +337,7 @@ bool SendPortalRequestAndHandleResponse(
   }
 
   DBusMessage* response =
-      WaitForPortalResponse(connection, request_path, running);
+      WaitForPortalResponse(connection, owner, request_path, running);
   if (!response) {
     LOG_ERROR("Timed out waiting for {} response", method_name);
     return false;
@@ -339,7 +345,8 @@ bool SendPortalRequestAndHandleResponse(
 
   uint32_t response_code = 1;
   DBusMessageIter results;
-  const bool parsed = ExtractPortalResponse(response, &response_code, &results);
+  const bool parsed = dbus_message_has_signature(response, "ua{sv}") &&
+                      ExtractPortalResponse(response, &response_code, &results);
   if (!parsed) {
     dbus_message_unref(response);
     LOG_ERROR("{} response was malformed", method_name);
@@ -463,10 +470,7 @@ bool ScreenCapturerWayland::CreatePortalSession() {
     const std::string fallback_handle =
         BuildSessionHandleFromRequestPath(request_path, session_handle_token);
     if (!fallback_handle.empty()) {
-      LOG_WARN(
-          "CreateSession response missing session_handle, using derived handle "
-          "{}",
-          fallback_handle);
+      LOG_WARN("CreateSession response missing session_handle, using derived handle");
       session_handle_ = fallback_handle;
     }
   }
@@ -607,7 +611,7 @@ bool ScreenCapturerWayland::GetAvailableCursorModes(uint32_t* modes) const {
   return parsed;
 }
 
-bool ScreenCapturerWayland::SelectPortalDevices() {
+bool ScreenCapturerWayland::SelectPortalDevices(PortalConsent& consent) {
   if (!dbus_connection_ || session_handle_.empty()) {
     return false;
   }
@@ -624,7 +628,9 @@ bool ScreenCapturerWayland::SelectPortalDevices() {
                                        &session_handle);
         dbus_message_iter_open_container(&iter, DBUS_TYPE_ARRAY, "{sv}",
                                          &options);
-        AppendDictEntryUint32(&options, "types", WaylandPointerDeviceTypes(dbus_connection_));
+        const auto devices = WaylandPointerDeviceTypes(dbus_connection_);
+        AppendDictEntryUint32(&options, "types", devices);
+        consent.AppendOptions(dbus_connection_, &options, devices);
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -641,7 +647,7 @@ bool ScreenCapturerWayland::SelectPortalDevices() {
       });
 }
 
-bool ScreenCapturerWayland::StartPortalSession() {
+bool ScreenCapturerWayland::StartPortalSession(PortalConsent& consent) {
   if (!dbus_connection_ || session_handle_.empty()) {
     return false;
   }
@@ -709,6 +715,8 @@ bool ScreenCapturerWayland::StartPortalSession() {
         }
         touch_granted_ = (granted_devices & 4u) != 0;
         pointer_granted_ = (granted_devices & kRemoteDesktopDevicePointer) != 0;
+        if (running_ && portal_stream.id && pointer_granted_)
+          consent.Granted(results, granted_devices);
         return true;
       });
   if (!ok) {

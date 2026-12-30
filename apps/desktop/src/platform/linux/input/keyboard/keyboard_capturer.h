@@ -44,6 +44,12 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   int SendTextCommand(const std::string& text) override;
   int SendTextCommand(const std::string& text, const TextInputContext& context) override;
   bool NeedsKeyRepeatRelease();
+  void SetWaylandCancellation(const std::atomic<bool>* reset) { wayland_reset_ = reset; }
+  void EndWaylandInput() {
+    CleanupWaylandPortal();
+    wayland_init_attempted_ = false;
+    wayland_portal_unavailable_ = false;
+  }
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false);
@@ -108,6 +114,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::unordered_map<unsigned int, AssignedTextSymbol> assigned_text_symbols_;
   unsigned int AssignTextKeycode(unsigned long symbol);
   bool x11_xtest_available_ = false;
+  const std::atomic<bool>* wayland_reset_ = nullptr;
   bool use_wayland_portal_ = false;
   mutable std::once_flag text_backend_probe_;
   mutable bool wayland_text_available_ = false;

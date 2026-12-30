@@ -334,6 +334,16 @@ function setup_targets()
             add_includedirs("apps/desktop/src/platform/linux/input", "libs/wire/include")
             add_files("apps/desktop/tests/linux_unicode_hex_input_test.cpp")
 
+        if is_config("USE_WAYLAND", true) then
+            target("linux_wayland_portal_consent_test")
+                set_kind("binary")
+                set_default(false)
+                add_deps("private_file")
+                add_includedirs("apps/desktop/src/platform/linux/common")
+                add_files("apps/desktop/tests/linux_wayland_portal_consent_test.cpp",
+                    "apps/desktop/src/platform/linux/common/wayland_portal_consent.cpp")
+        end
+
         target("linux_x11_capture_recovery_test")
             set_kind("binary")
             set_default(false)

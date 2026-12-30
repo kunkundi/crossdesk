@@ -286,6 +286,48 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   return Check(!main->get_about_open(), "Escape must dismiss About");
 }
 
+bool VerifyWaylandPermissions(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  using Action = crossdesk::ui::PortalAction;
+  if (!Check(!main->get_portal_supported() && !main->get_remember_sharing() &&
+             !main->get_remember_keyboard(), "Wayland permissions must be opt-in")) return false;
+
+  const float width = main->get_minimum_window_width(), height = main->get_minimum_window_height();
+  const float top = (height - 446) / 2;
+  main->window().set_size(slint::LogicalSize({width, height}));
+  main->set_portal_supported(true);
+  main->set_portal_local(true);
+  std::vector<std::pair<Action, bool>> requests;
+  main->on_portal_action([&](Action action, bool enable) { requests.emplace_back(action, enable); });
+  main->show();
+  main->set_settings_open(true);
+  screen.Settle();
+  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, top + 260}), 0, -2200);
+  screen.Settle();
+  const float x = width / 2 + 144, sharing = top + 267, keyboard = sharing + 36;
+  screen.Click(x, sharing);
+  if (!Check(!main->get_remember_sharing(), "A click is not proof the setting was saved")) return false;
+  main->set_portal_pending(true);
+  screen.Click(x, keyboard);
+  main->set_remember_sharing(true);
+  main->set_portal_pending(false);
+  main->set_portal_local(false);
+  screen.Click(x, keyboard);
+  main->set_portal_local(true);
+  screen.Click(x, keyboard);
+  main->set_remember_keyboard(true);
+  main->set_portal_supported(false);
+  screen.Click(x, sharing);
+  main->set_remember_sharing(false);
+  screen.Click(x, sharing);
+  screen.Click(x, keyboard + 36);
+  return Check(requests == std::vector<std::pair<Action, bool>>{
+                   {Action::Sharing, true}, {Action::Keyboard, true},
+                   {Action::Sharing, false}, {Action::ForgetAll, false}},
+               "Keep grants separate, block stale enables and allow forgetting after portal loss");
+}
+
 bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -513,5 +555,6 @@ int main() {
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
   if (!VerifyFeedbackContrast(*backend)) return 7;
+  if (!VerifyWaylandPermissions(*backend)) return 8;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
