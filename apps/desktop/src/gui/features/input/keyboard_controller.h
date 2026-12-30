@@ -85,7 +85,12 @@ public:
   void SendText(const std::string& text, const std::string& relay_target = {});
   void FlushPendingPaste();
   void FlushFilePaste();
-  bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);
+  bool PastePending() const { return !paste_queue_.empty(); }
+  bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise,
+                            std::function<bool()> drop_ready = {});
+  // Returns true if the matching left-down was also waiting for the paste.
+  bool DiscardDeferredDrag();
+  void ReleaseKeysOnPointerLeave();
   void ForceReleasePressedKeys(bool switching_display = false);
   void RecoverCapturedState(const CapturedKeyboardQueue::Batch& batch);
   void SendHeartbeat(bool force, KeyboardLocks locks = {});
@@ -100,6 +105,9 @@ public:
   void CheckRemoteTimeouts();
 #ifdef __APPLE__
   uint64_t RemotePointerModifierFlags(const std::string& remote_id);
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
+  bool CancelLocalDrag(const std::string& remote_id);
 #endif
 
 private:
@@ -142,11 +150,16 @@ private:
   struct DeferredPointer {
     Mouse mouse;
     int display;
+    uint64_t revision;
     float wheel_delta;
     bool precise;
+    std::function<bool()> drop_ready;
+    enum class Replay { Send, Discard, Cancel } replay = Replay::Send;
   };
-  using DeferredInput = std::variant<CapturedKeyboardQueue::Event, DeferredPointer>;
-  void ReplayPointer(const DeferredPointer& pointer);
+  struct DeferredKeyRelease {};
+  using DeferredInput = std::variant<CapturedKeyboardQueue::Event, DeferredPointer, DeferredKeyRelease>;
+  bool MarkDeferredDragDiscarded(std::deque<DeferredInput>::iterator end);
+  void ReplayPointer(const DeferredPointer& pointer, bool reset = false);
   void QueueAfterPaste(DeferredInput event);
   std::deque<DeferredInput> paste_queue_;
   std::shared_ptr<ClipboardWriteReceipt> paste_receipt_;
@@ -163,6 +176,9 @@ private:
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended, bool preserve_metadata);
   InputOutcome InjectRemoteText(const std::string& text);
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  bool WithModifiersReleased(RemoteState& state, bool keep_shift, const std::function<void()>& send);
+#endif
   InputOutcome ApplyRemoteTextLocked(const std::string& remote_id, const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended, const RemoteState* sender = nullptr);

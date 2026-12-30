@@ -13,6 +13,8 @@
 - Git、[Xmake](https://xmake.io/guide/quick-start.html)（桌面端和移动端均要求 3.1.1 或更新版本）及下文对应平台的编译工具链。
 - 构建脚本通过 Xmake 管理 **CMake 3.x（≥ 3.21、< 4.0）**、**Rust 1.95.0** 等依赖；首次构建需要下载工具与源码。具体约束见 [Slint 包配置](../deps/thirdparty/slint/xmake.lua)。
 
+Windows、macOS 和 Linux 构建均静态链接 Kvazaar 2.3.2。已协商 H.265 的会话在硬编无法启动或运行中出错时，可用它继续编码。关闭 `USE_CUDA` 或 `USE_VAAPI` 仍会保留 Kvazaar。
+
 鸿蒙 PC 的 Slint 移植直接编译桌面公共界面和业务代码，见 [鸿蒙 PC 安装与权限](../apps/harmony/desktop-port/README.md)（API 26）。独立 ArkUI 手机 / 平板工程见 [HarmonyOS 构建与安装](../apps/harmony/README.md)。请使用各自说明中的脚本，不要通过桌面根工程切换鸿蒙配置。
 
 ## Windows
@@ -219,7 +221,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 ## 通用编译选项
 
 ```text
---USE_VAAPI=true/false  Linux 下优先使用 VA-API 编解码 H.264 和 H.265，默认启用。
+--USE_VAAPI=true/false  Linux 下启用 VA-API 编解码，默认启用。
 --USE_CUDA=true/false: 启用 CUDA 硬件编解码，默认不启用。NVENC 编码需要支持 Video Codec SDK 12.0 接口的 NVIDIA 驱动。
 --USE_WAYLAND=true/false: 在 Linux 上启用 Wayland/PipeWire 捕获，默认不启用
 --USE_DRM=true/false: 在 Linux 上启用 DRM 捕获，默认不启用

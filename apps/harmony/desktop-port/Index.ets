@@ -10,6 +10,7 @@ struct Index {
   private surface: XComponentController = new XComponentController();
   private keyboard: KeyboardHost = new KeyboardHost();
   private surfaceId: string = '';
+  private titlebarPress?: TouchObject;
 
   private send(event: DesktopEvent): void {
     event.surface = this.surfaceId;
@@ -18,6 +19,7 @@ struct Index {
   @LocalStorageProp('slintWindowId') private windowId: number = 1;
 
   aboutToDisappear(): void {
+    this.titlebarPress = undefined;
     this.keyboard.reset();
     if (this.surfaceId.length === 0) return;
     this.send({ op: 'detach', id: this.windowId });
@@ -45,9 +47,20 @@ struct Index {
         .onBlur(() => this.keyboard.reset())
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) this.getUIContext().getFocusController().requestFocus('slintInput');
-          if (event.source === SourceType.Mouse) return;
           if (event.changedTouches.length === 0) return;
           const p = event.changedTouches[0];
+          // startMoving on pointer down immediately restores a maximized window.
+          // Wait for a drag, still inside ArkUI's synchronous touch callback.
+          if (event.type === TouchType.Down) {
+            this.titlebarPress = DesktopHost.isTitlebarDragArea(this.windowId, p.x, p.y) ? p : undefined;
+          } else if (event.type !== TouchType.Move) {
+            this.titlebarPress = undefined;
+          } else if (this.titlebarPress?.id === p.id &&
+            Math.hypot(p.x - this.titlebarPress.x, p.y - this.titlebarPress.y) >= 3) {
+            this.titlebarPress = undefined;
+            DesktopHost.beginTitlebarMove(this.windowId);
+          }
+          if (event.source === SourceType.Mouse) return;
           const kind = event.type === TouchType.Down ? 0 : event.type === TouchType.Up ? 1 :
             event.type === TouchType.Cancel ? 3 : 2;
           this.send({ op: 'pointer', id: this.windowId, kind, x: p.x, y: p.y, button: 0 });

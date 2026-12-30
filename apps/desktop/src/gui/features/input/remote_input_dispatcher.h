@@ -30,8 +30,12 @@ namespace crossdesk {
 // Serializes native input, recovery and display resets off the RTC thread.
 class RemoteInputDispatcher {
  public:
+  // Ordering information is local to this receiver, never part of the wire format.
+  struct Input : RemoteAction {
+    bool restore_position = false;
+  };
   using Apply =
-      std::function<InputOutcome(const std::string&, const RemoteAction&)>;
+      std::function<InputOutcome(const std::string&, const Input&)>;
   using Release = std::function<InputOutcome(const std::string&)>;
   using Report =
       std::function<void(const std::string&, int64_t, int64_t, InputOutcome)>;
@@ -68,7 +72,7 @@ class RemoteInputDispatcher {
   enum class ItemKind { input, cleanup, reset_display };
   struct Item {
     std::string id;
-    std::optional<RemoteAction> action;  // Present only for ordinary input.
+    std::optional<Input> action;  // Present only for ordinary input.
     Clock::time_point queued_at;
     ItemKind kind = ItemKind::cleanup;
     // Zero requests full controller cleanup; otherwise only these mouse

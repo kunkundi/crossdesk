@@ -220,9 +220,17 @@ On Linux, the main and remote control windows use different application grouping
 
 On macOS, CrossDesk keeps one application icon in the Dock. The main and remote control windows can be switched and minimized independently and do not automatically merge into native window tabs. Closing the main window keeps the Dock icon while another window is visible or minimized, and remote connections continue running. Once all windows are closed, the application remains in the menu bar, where you can reopen the main window.
 
-For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-64 builds can use NVIDIA codecs. Macs use VideoToolbox. Linux arm64 builds use software H.264 and AV1 codecs.
+Windows can encode H.265 in hardware using Media Foundation, AMD AMF or NVIDIA NVENC in CUDA-enabled builds. Macs use VideoToolbox.
 
-Network statistics show the platform and CrossDesk version for both the controller and the host. Capture Method shows how the host captures its screen, such as DXGI or ScreenCaptureKit. The host encoder and controller decoder show the codecs actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
+Linux builds try VA-API first for H.264 and H.265 by default. Encoding and decoding are checked independently, and neither requires CUDA. If VA-API is unavailable, CUDA-enabled Linux x86-64 builds try NVIDIA codecs. H.264 can also fall back to OpenH264. Linux arm64 supports software AV1 encoding and decoding.
+
+After the peers negotiate H.265, Windows, macOS and Linux hosts can switch to Kvazaar if hardware encoding fails to start or stops working. The controller receives a new H.265 keyframe without reconnecting. On Linux, a one-second VA-API frame timeout also triggers fallback.
+
+Choose **Show network status** on the session toolbar. If **Remote encoder** shows `Kvazaar (H.265)`, the host is using software encoding. This can increase CPU usage and reduce frame rate. CrossDesk checks hardware support again when you reconnect.
+
+**How can I check hardware decoding on a Linux controller?** Choose **Show network status** on the session toolbar and check **Local decoder**. `VA-API (H.264)` and `VA-API (H.265)` indicate hardware decoding through VA-API. `OpenH264 (H.264)` indicates software decoding. If you expected VA-API, check the system VA driver and whether the CrossDesk process has read and write access to the appropriate `/dev/dri/renderD*` node. For GPU selection, see the [Linux build guide](BUILD_EN.md#linux).
+
+Network statistics show the platform and CrossDesk version for both the controller and the host. Capture Method shows how the host captures its screen, such as DXGI or ScreenCaptureKit. **Remote encoder** and **Local decoder** show the codecs actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
 Turn on the speaker in the controller’s session toolbar to hear the Windows host’s default playback device. To hear apps routed separately to headphones, VB-CABLE, or other devices, enable **Settings → General → Privacy → Capture all audio outputs** on the host and save. This option appears on Windows systems that support capture across devices. Saving also updates active sessions. If capture across devices fails to start, CrossDesk falls back to the default output.
 
@@ -564,7 +572,7 @@ In **View only**, you can follow the pointer on the selected display when the re
 
 | To do this | Choose this mode |
 | --- | --- |
-| [Wake on LAN](#wake-on-lan) | Open **Recent connections → … → Power management → Wake on LAN** on the target card. Check the MAC and IPv4 or enter the authorized relay ID. |
+| [Wake on LAN](#wake-on-lan) | This option is hidden in the current version’s device menu on phones and tablets. |
 | Update a saved password | Open **…** on the device card in **Recent connections** and select **Edit connection password** or **Edit lock-screen password**. Enter the new password and tap **Save**. This leaves the remote computer’s passwords unchanged. Mobile controllers support automatic unlock for Windows only. For a domain name, first connect successfully with **Save password** selected to verify the device. |
 | Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
@@ -723,7 +731,7 @@ View-only connections and background DeskHub previews do not trigger an unlock. 
 
 ## Remote power management
 
-Under **Recent connections**, click **…** on a saved device and hover over **Power management**. Choose **[Wake on LAN](#wake-on-lan)**, **Restart**, or **Shut down** from the menu on the right. You can also open power management from the device card in DeskHub. View-only sessions disable restart and shutdown.
+Under **Recent connections**, click **…** on a saved device and hover over **Power management**. Choose **Restart** or **Shut down** from the menu on the right. You can also open power management from the device card in DeskHub. View-only sessions disable restart and shutdown. The current version hides [Wake on LAN](#wake-on-lan).
 
 1. On the target computer, open **Settings → General → Power management → Manage**, turn on **Allow remote shutdown and restart** and save. This setting starts off, including when upgrading from device-specific grants. It cannot be enabled during incoming remote control.
 2. On the controller, open the target’s **Power management** menu and choose **Restart** or **Shut down**. Check the target and action, save your work and make sure you can turn the computer back on.
@@ -733,7 +741,7 @@ Anyone with the current permanent connection password can use these actions when
 
 CrossDesk checks signatures automatically and remembers the target’s identity. No manual pairing is needed. For an older IP record without an identity, connect directly once with the permanent password. If the identity changes, verify the target before removing its outdated history entry and connecting again.
 
-ID mode requires both devices online on the same signaling service that supports power routing. Direct mode uses a short encrypted connection on the existing LAN port without a cloud ID. Neither requires an active desktop stream. Supported targets include Windows desktops, service-managed Windows hosts and Linux desktops with noninteractive system power permissions. macOS targets are unavailable. Mobile devices retain their existing wake functions.
+ID mode requires both devices online on the same signaling service that supports power routing. Direct mode uses a short encrypted connection on the existing LAN port without a cloud ID. Neither requires an active desktop stream. Supported targets include Windows desktops, service-managed Windows hosts and Linux desktops with noninteractive system power permissions. macOS targets are unavailable.
 
 On installed Windows builds, **Allow remote shutdown and restart** controls both the desktop app and the background service. With [autostart](#windows-service) enabled and the service online, you can also restart or shut down the computer before Windows sign-in. Turn off the switch and save to disable new requests in both modes. Exiting from the system tray stops the service until you reopen CrossDesk or boot the computer again.
 
@@ -743,11 +751,16 @@ Update the app and service together on the target. If you previously enabled pow
 
 The controller monitors a restart for up to three minutes. A short outage or an unstable network may cause observation to time out. Check the device before retrying a timed-out or unknown result. Stopping observation cannot undo a submission.
 
-For multiple devices use **DeskHub → More → Power management**. Review skipped devices and entries marked `WoL ?`, which lack a saved local wake adapter. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions.
+For multiple devices use **DeskHub → More → Power management**. Review the device list and the reasons for any skipped devices before confirming. Batches require saved credentials, accept up to 32 devices and submit up to four requests at a time. Confirmation expires after 60 seconds. Closing the batch dialog stops further submissions.
 
 <a id="wake-on-lan"></a>
 
 ## Wake on LAN for Windows
+
+**Wake on LAN is hidden in the current version.** The device menu on desktop, Android, iOS and HarmonyOS mobile clients has no wake command. **Keep computer awake** only prevents idle sleep. Before shutting down a computer remotely, make sure you have another way to turn it back on.
+
+<details>
+<summary>Setup for versions that show Wake on LAN</summary>
 
 First test wake from sleep while both computers are on the same local network. Windows supports waking from S3 sleep or explicit S4 hibernation. Some firmware also supports wake after shutdown. Windows does not guarantee wake from Fast Startup shutdown or S5. The adapter must remain powered. See [Microsoft’s power state guide](https://learn.microsoft.com/windows/win32/power/system-power-states).
 
@@ -770,6 +783,8 @@ First test wake from sleep while both computers are on the same local network. W
 3. To revoke the grant, turn off relaying on that target’s card and save, or delete the outgoing record on the relay. Removing controller trust also blocks its requests.
 
 A sent packet only confirms transmission. The controller waits up to 120 seconds for a fresh ID presence update or for the saved direct TCP endpoint to accept connections. Once the device is online, connect manually. Cancelling stops the wait. If the relay is unavailable, check the server version, clocks, trust and relay status.
+
+</details>
 
 <a id="windows-service"></a>
 

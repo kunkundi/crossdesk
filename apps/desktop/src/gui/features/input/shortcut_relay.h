@@ -30,6 +30,12 @@ class ShortcutRelay {
   // session was re-enabled in the meantime. Never inject a tail on the bridge.
   using Holds = std::map<KeyboardKeyId, uint64_t>;
 
+  // A routed press stays in the upstream snapshot until key-up, even after
+  // cancellation. It was never injected on this desktop.
+  static bool HeldLocally(const PressedKeys& pressed, const Holds& routed, KeyboardKeyId id) {
+    return pressed.count(id) && !routed.count(id);
+  }
+
   void Start(Session session, const shortcuts::Bindings& bindings) {
     std::lock_guard lock(mutex_);
     Reset();

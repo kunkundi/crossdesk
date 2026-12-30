@@ -356,6 +356,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 #ifdef __APPLE__
+  // Window subscriptions travel independently of the ordered button stream.
+  // Keep a desktop release on the input worker, after its down and Escape,
+  // even if the destination has already been unsubscribed here.
+  const bool ordered_release = remote_action.type == ControlType::mouse &&
+      IsMouseButtonUp(remote_action.m.flag) && remote_action.mouse_display >= 0 &&
+      remote_action.pointer_sequence && source_id == runtime->keyboard_label_;
   if (!viewer && (remote_action.type == ControlType::display_windows ||
       remote_action.type == ControlType::display_resolution ||
       remote_action.type == ControlType::mouse || remote_action.type == ControlType::touch_frame) &&
@@ -365,7 +371,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
       auto sub = runtime->controller_displays_.find(remote_id);
       if (sub != runtime->controller_displays_.end()) sub->second.publish_view = true;
     }
-    return;
+    if (!ordered_release) return;
+    // A resubscription before the worker runs must not revive this position.
+    remote_action.binding = 0;
   }
 #endif
   if (remote_action.type == ControlType::display_windows) {
@@ -853,14 +861,15 @@ void PeerEventHandler::OnReceiveDataBuffer(
         if (source_id == props->control_data_label_ ||
             (source_id == props->data_label_ && !props->remote_host_info_received_ &&
              props->display_info_list_.empty())) {
-          props->display_info_list_.clear();
+          std::vector<DisplayInfo> displays;
+          displays.reserve(remote_action.i.display_num);
           for (int i = 0; i < remote_action.i.display_num; i++) {
-            props->display_info_list_.push_back(
-                DisplayInfo(remote_action.i.display_list[i],
-                            remote_action.i.left[i], remote_action.i.top[i],
-                            remote_action.i.right[i], remote_action.i.bottom[i]));
+            displays.emplace_back(remote_action.i.display_list[i],
+                                  remote_action.i.left[i], remote_action.i.top[i],
+                                  remote_action.i.right[i], remote_action.i.bottom[i]);
           }
-          props->display_windows_.SetDisplayCount(props->display_info_list_.size());
+          props->display_windows_.SetDisplays(props->display_info_list_, displays);
+          props->display_info_list_ = std::move(displays);
         }
         props->recent_connection_dirty_ = true;
       }
@@ -936,14 +945,32 @@ void PeerEventHandler::OnReceiveDataBuffer(
 }
 
 InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
-                                  const RemoteAction& remote_action) {
+                                          const RemoteInputDispatcher::Input& remote_action) {
 #if defined(__linux__) && !defined(__OHOS__)
   if (greeter_ && !greeter_->Active()) return InputOutcome::ignored;
 #endif
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+#if defined(__APPLE__) || defined(_WIN32)
+  // Earlier viewers identified drag Escapes only by their display revision.
+  // The host may already have cancelled this press during display removal.
+  if (remote_action.type == ControlType::keyboard &&
+      (remote_action.drag_escape || remote_action.display_revision) &&
+      remote_action.k.key_value == 0x1b) {
+    if (remote_action.k.flag == KeyFlag::key_up) return InputOutcome::ignored;
+    return devices_.CancelRemoteDrag(remote_id) ? InputOutcome::applied : InputOutcome::failed;
+  }
+#endif
 #ifdef __APPLE__
   if ((remote_action.type == ControlType::mouse || remote_action.type == ControlType::touch_frame) &&
-      !CheckDisplayAction(remote_id, remote_action)) return InputOutcome::ignored;
+      !CheckDisplayAction(remote_id, remote_action)) {
+    // Never inject a position from a retired display. Release only this
+    // controller's held button and let the dispatcher retry a failed up.
+    if (remote_action.type == ControlType::mouse && IsMouseButtonUp(remote_action.m.flag) &&
+        !devices_.ReleaseRemoteMouseButtons(remote_id, 1u << MouseButtonIndex(remote_action.m.flag),
+                                             remote_action.mouse_display))
+      return InputOutcome::failed;
+    return InputOutcome::ignored;
+  }
 #endif
   if (ViewportPending() && (remote_action.type == ControlType::mouse ||
                             remote_action.type == ControlType::touch_frame))
@@ -1011,8 +1038,17 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   }
 
   if (remote_action.type == ControlType::mouse) {
-    return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
+    return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag, display,
         [this, &remote_id, &remote_action, display] {
+          // Restore the endpoint only after checking button ownership. Keep
+          // it and the release together, even if motion injection fails.
+          if (remote_action.restore_position) {
+            RemoteAction endpoint = remote_action;
+            endpoint.m.flag = MouseFlag::move;
+            endpoint.mouse_click_compatibility = false;
+            endpoint.focus_request = 0;
+            InjectRemoteMouse(remote_id, std::move(endpoint), display);
+          }
           return InjectRemoteMouse(remote_id, remote_action, display);
         });
   } else if (remote_action.type == ControlType::keyboard) {

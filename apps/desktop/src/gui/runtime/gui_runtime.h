@@ -362,13 +362,15 @@ class GuiRuntime : protected gui_detail::GuiState {
   void WaitForSessionCleanup();
   std::shared_ptr<RemoteSession> FindRemoteSession(
       const std::string& remote_id);
-  enum class KeyboardSource { Physical, RemoteCommand };
+  enum class InputSource { Physical, RemoteCommand, DragEndpoint };
+  void SendDragEscape(uint64_t revision);
+  void SendDisplayDrop(const RemoteAction& up);
   // UI thread: send mapped mouse/keyboard input to the current control target,
   // or every connected session while that target leads DeskHub group control.
   void SendRemoteInput(RemoteAction action, float wheel_delta = 0,
                        bool precise_scroll = false, const std::string& relay_target = {},
-                       KeyboardSource source = KeyboardSource::Physical);
-  InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteAction& action);
+                       InputSource input_source = InputSource::Physical);
+  InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteInputDispatcher::Input& action);
   void HandleAutomation(const std::string& remote_id, const nlohmann::json& request);
   DesktopAutomation desktop_automation_;
   std::mutex automation_mutex_;

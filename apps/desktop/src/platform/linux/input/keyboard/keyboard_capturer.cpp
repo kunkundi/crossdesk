@@ -134,7 +134,7 @@ static uint64_t CaptureIdentity(int source_id, int x11_keycode) {
   return (static_cast<uint64_t>(source_id) << 32) | static_cast<uint32_t>(x11_keycode);
 }
 
-static bool PointerOverWindow(Display* display, Window target) {
+static bool PointerOverWindow(Display* display, Window target, bool dragging) {
   // A window under the pointer may disappear between two XQueryPointer replies.
   ScopedX11ErrorTrap trap(display);
   Window root, child;
@@ -142,6 +142,9 @@ static bool PointerOverWindow(Display* display, Window target) {
   unsigned int buttons;
   if (!XQueryPointer(display, target, &root, &child, &rx, &ry, &x, &y, &buttons))
     return false;
+  // The source keeps focus while the pointer visits another display.
+  // Check the physical button too in case the UI has not processed its up.
+  if (dragging && (buttons & Button1Mask)) return trap.FinishAfterReply() == 0;
   // Follow the visible window hierarchy, including window-manager frames.
   for (Window current = root; current; current = child) {
     if (current == target) return trap.FinishAfterReply() == 0;
@@ -274,7 +277,8 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   Window focus = None;
   int revert = 0;
   XGetInputFocus(capture_display_, &focus, &revert);
-  if (focus != capture_focus_ || !PointerOverWindow(capture_display_, focus)) {
+  if (focus != capture_focus_ ||
+      !PointerOverWindow(capture_display_, focus, capture_filter_ && CaptureAllowed())) {
     ReleaseDeviceKeys(XIAllDevices);
     return;
   }

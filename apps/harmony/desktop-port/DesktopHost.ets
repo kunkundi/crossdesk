@@ -13,12 +13,19 @@ import { display, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { certificateManager } from '@kit.DeviceCertificateKit';
 
+interface TitlebarOverlay {
+  tabsWidth: number;
+  height: number;
+  dark: boolean;
+}
+
 export interface DesktopEvent {
   op: string;
   dark?: boolean;
   displays?: DesktopDisplay[];
   decor?: number;
   noFrame?: boolean;
+  titlebarOverlay?: TitlebarOverlay;
   topmost?: boolean;
   cursor?: number;
   anchor?: number;
@@ -26,6 +33,7 @@ export interface DesktopEvent {
   commit?: boolean;
   id?: number;
   request?: number;
+  folderRequest?: number;
   ok?: boolean;
   permissionDenied?: boolean;
   controlDevice?: boolean;
@@ -102,6 +110,18 @@ export class DesktopHost {
   private static stateRevisions: Map<number, number> = new Map();
 
   static send(event: DesktopEvent): void { native.send(JSON.stringify(event)); }
+
+  // The native buttons intercept their own events before the content receives them.
+  static isTitlebarDragArea(id: number, x: number, y: number): boolean {
+    const props = DesktopHost.properties.get(id);
+    const overlay = props?.titlebarOverlay;
+    return !!overlay && !props?.fullscreen && y >= 0 && y < overlay.height && x >= overlay.tabsWidth;
+  }
+
+  static beginTitlebarMove(id: number): void {
+    DesktopHost.windows.get(id)?.startMoving().catch((error: Error) =>
+      console.warn(`Slint window move: ${error.message}`));
+  }
 
   static requestExit(): boolean {
     if (!DesktopHost.started || DesktopHost.terminating) return false;
@@ -184,6 +204,15 @@ export class DesktopHost {
     }));
     watch(() => target.on('windowRectChange', () => { if (current()) DesktopHost.metrics(id, target); }));
     watch(() => target.on('displayIdChange', () => { if (current()) DesktopHost.metrics(id, target); }));
+    if (DesktopHost.properties.get(id)?.titlebarOverlay) {
+      const layout = (rect: window.TitleButtonRect): void => {
+        // The rect is in vp and can be empty before show or during fullscreen.
+        if (!current() || rect.width <= 0 || rect.height <= 0) return;
+        DesktopHost.send({ op: 'titlebar', id, width: rect.right + rect.width, height: rect.top + rect.height });
+      };
+      watch(() => target.on('windowTitleButtonRectChange', layout));
+      watch(() => layout(target.getTitleButtonRect()));
+    }
     DesktopHost.metrics(id, target);
     watch(() => target.on('windowStatusDidChange', (status: window.WindowStatusType) => {
       if (!current()) return;
@@ -216,6 +245,7 @@ export class DesktopHost {
     try { target.off('windowEvent'); } catch (_) {}
     try { target.off('windowRectChange'); } catch (_) {}
     try { target.off('displayIdChange'); } catch (_) {}
+    try { target.off('windowTitleButtonRectChange'); } catch (_) {}
     try { target.off('windowStatusDidChange'); } catch (_) {}
     try { target.off('windowWillClose'); } catch (_) {}
   }
@@ -270,6 +300,7 @@ export class DesktopHost {
 
   private static async windowCommand(event: DesktopEvent): Promise<void> {
     const id = event.id ?? 0;
+    let target = DesktopHost.windows.get(id);
     if (event.op === 'properties') {
       // Ignore mode commands based on a state older than the latest native
       // transition. Keep independent title/size/stacking updates applicable.
@@ -277,7 +308,10 @@ export class DesktopHost {
         event.fullscreen = undefined; event.maximized = undefined; event.minimized = undefined;
       }
       const prior = DesktopHost.properties.get(id);
+      if (target && event.titlebarOverlay && event.titlebarOverlay.dark !== prior?.titlebarOverlay?.dark)
+        DesktopHost.styleTitleButtons(target, event.titlebarOverlay.dark);
       DesktopHost.properties.set(id, { op: 'properties', id, title: event.title, noFrame: event.noFrame, topmost: event.topmost,
+        titlebarOverlay: event.titlebarOverlay,
         minWidth: event.minWidth, minHeight: event.minHeight, maxWidth: event.maxWidth, maxHeight: event.maxHeight,
         fullscreen: event.fullscreen ?? prior?.fullscreen,
         maximized: event.maximized ?? prior?.maximized, minimized: event.minimized ?? prior?.minimized,
@@ -287,19 +321,27 @@ export class DesktopHost {
       DesktopHost.properties.delete(id);
       DesktopHost.stateRevisions.delete(id);
     }
-    let target = DesktopHost.windows.get(id);
     if (event.op === 'visible' && event.visible && target === undefined) {
+      const saved = DesktopHost.properties.get(id);
       target = await DesktopHost.stage.getMainWindowSync().createSubWindowWithOptions(`crossdesk-slint-${id}`,
-        { title: DesktopHost.properties.get(id)?.title ?? 'CrossDesk', decorEnabled: !DesktopHost.properties.get(id)?.noFrame, isModal: false,
-          zLevelAboveParentLoosened: !DesktopHost.properties.get(id)?.topmost, maximizeSupported: true });
+        { title: saved?.title ?? 'CrossDesk', decorEnabled: !saved?.noFrame, isModal: false,
+          zLevelAboveParentLoosened: !saved?.topmost, maximizeSupported: true });
       DesktopHost.windows.set(id, target);
       try {
         const storage = new LocalStorage();
         storage.setOrCreate('slintWindowId', id);
         await target.loadContent('pages/Index', storage);
+        // Keep native buttons and borders. Let Slint handle double-clicks so
+        // quickly switching tabs cannot also maximize the window.
+        if (saved?.titlebarOverlay) {
+          try {
+            target.setWindowDecorVisible(false);
+            target.setWindowTitleMoveEnabled(false);
+            DesktopHost.styleTitleButtons(target, saved.titlebarOverlay.dark);
+          } catch (error) { console.warn(`Slint title bar setup: ${error.message}`); }
+        }
         await DesktopHost.resizeContent(target, event.width ?? 1216, event.height ?? 903);
         if (event.x !== undefined && event.y !== undefined) await DisplayHost.move(target, event.x, event.y);
-        const saved = DesktopHost.properties.get(id);
         if (saved !== undefined) await DesktopHost.applyProperties(target, saved);
         // Publish geometry only after restoring it; the default placement must
         // not overwrite the shared desktop's saved position during recreation.
@@ -311,6 +353,11 @@ export class DesktopHost {
       }
     }
     if (target === undefined) return;
+    if (event.op === 'pickFolder') {
+      // Keep resize, hide and destroy commands flowing while the picker is open.
+      DesktopHost.pickFolder(id, target, event.folderRequest ?? 0);
+      return;
+    }
     if (event.op === 'ime') { TextInputHost.request(event, target, (reply: DesktopEvent) => DesktopHost.send(reply)); return; }
     if (event.op === 'cursor') {
       if (!DesktopHost.cursorSupported) return;
@@ -360,6 +407,13 @@ export class DesktopHost {
     }
   }
 
+  private static styleTitleButtons(target: window.Window, dark: boolean): void {
+    try {
+      target.setDecorButtonStyle({ colorMode: dark ?
+        ConfigurationConstant.ColorMode.COLOR_MODE_DARK : ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT });
+    } catch (error) { console.warn(`Slint title button style: ${error.message}`); }
+  }
+
   private static decorHeight(target: window.Window): number {
     try { return target.getWindowDecorVisible() ? Math.round(target.getWindowDecorHeight() * DisplayHost.screen(target).densityPixels) : 0; }
     catch { return 0; }
@@ -377,12 +431,12 @@ export class DesktopHost {
   }
 
   private static async applyProperties(target: window.Window, event: DesktopEvent): Promise<void> {
-    if (event.noFrame !== undefined && target.getWindowDecorVisible() === event.noFrame)
+    if (!event.titlebarOverlay && event.noFrame !== undefined && target.getWindowDecorVisible() === event.noFrame)
       target.setWindowDecorVisible(!event.noFrame);
     // A decor-free subwindow has no native title component. Harmony rejects
     // setWindowTitle for it, which must not prevent the Slint status bar from
     // receiving its size/stacking properties or becoming visible.
-    if (event.title !== undefined && target.getWindowDecorVisible()) {
+    if (event.title !== undefined && (event.titlebarOverlay || target.getWindowDecorVisible())) {
       try { await target.setWindowTitle(event.title); }
       catch (error) { console.warn(`Slint window title: ${error.message}`); }
     }
@@ -412,7 +466,9 @@ export class DesktopHost {
       status = target.getWindowStatus();
     }
     if (fullscreen) {
-      if (status !== window.WindowStatusType.FULL_SCREEN) await target.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
+      // The floating system title bar would cover the stream's fullscreen exit.
+      if (status !== window.WindowStatusType.FULL_SCREEN) await target.maximize(saved?.titlebarOverlay ?
+        window.MaximizePresentation.ENTER_IMMERSIVE_DISABLE_TITLE_AND_DOCK_HOVER : window.MaximizePresentation.ENTER_IMMERSIVE);
     } else if (maximized) {
       if (status !== window.WindowStatusType.MAXIMIZE) await target.maximize(window.MaximizePresentation.EXIT_IMMERSIVE);
     } else if (status === window.WindowStatusType.MAXIMIZE || status === window.WindowStatusType.FULL_SCREEN) await target.recover();
@@ -429,6 +485,15 @@ export class DesktopHost {
           'This build cannot send copied text automatically. Try Ctrl+V in the remote window.');
       target.getUIContext().getPromptAction().showToast({ message, duration: 4000 });
     } catch (error) { console.warn(`Slint clipboard notice: ${error.message}`); }
+  }
+
+  private static async pickFolder(id: number, owner: window.Window, folderRequest: number): Promise<void> {
+    const reply: DesktopEvent = { op: 'folderPicked', id, folderRequest, ok: false };
+    try {
+      reply.path = await FileHost.select(DesktopHost.context, true, owner, false);
+      reply.ok = true;
+    } catch (error) { console.warn(`Slint folder picker failed: ${error.code}`); }
+    if (!DesktopHost.terminating && DesktopHost.windows.get(id) === owner) DesktopHost.send(reply);
   }
 
   private static async service(event: DesktopEvent): Promise<void> {

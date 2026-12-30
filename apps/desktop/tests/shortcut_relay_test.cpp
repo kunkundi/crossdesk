@@ -34,6 +34,10 @@ struct Bridge {
     return result;
   }
 
+  bool HeldLocally(int vk) const {
+    return ShortcutRelay::HeldLocally(pressed, routed, KeyboardKey{vk}.Id());
+  }
+
   void Expect(std::initializer_list<int> expected) {
     const auto events = relay.Drain(session);
     Check(events && events->size() == expected.size(), "unexpected number of events");
@@ -115,6 +119,35 @@ void TestCancellation() {
   }
 }
 
+void TestLocalHoldsDuringDragAndText() {
+  constexpr int escape = 0x1B;
+  for (int modifier : {ctrl, alt, win}) {
+    Bridge b;
+    b.relay.Start(session, bindings);
+    Check(b.Input(modifier, true) && b.Input(escape, true), "expected a relayed chord");
+    Check(!b.HeldLocally(modifier), "text or drag cleanup must not toggle a routed modifier");
+    Check(!b.HeldLocally(escape), "routed Escape cannot cancel a drag on the bridge");
+    b.relay.Stop();
+    Check(!b.HeldLocally(modifier) && !b.HeldLocally(escape),
+          "focus loss must not turn a routed press into a local press");
+    b.Input(escape, false);
+    b.Input(modifier, false);
+    Check(b.pressed.empty() && b.routed.empty(), "stale holds must retire on release");
+    b.Input(modifier, true);
+    b.Input(escape, true);
+    Check(b.HeldLocally(modifier) && b.HeldLocally(escape), "lost a new local chord");
+  }
+
+  Bridge b;
+  b.relay.Start(session, bindings);
+  b.Input(shift, true);
+  b.Input(ctrl, true);
+  b.Input(escape, true);  // Reserved ReleaseGallery chord, suppressed on both desktops.
+  Check(b.HeldLocally(shift) && !b.HeldLocally(ctrl) && !b.HeldLocally(escape),
+        "only the mirrored Shift was pressed on the bridge");
+  b.Expect({shift, ctrl});
+}
+
 void TestProtection() {
   Bridge b;
   b.relay.Start({"A", 1, "A", 0}, bindings);
@@ -142,5 +175,6 @@ void TestProtection() {
 int main() {
   TestChords();
   TestCancellation();
+  TestLocalHoldsDuringDragAndText();
   TestProtection();
 }
