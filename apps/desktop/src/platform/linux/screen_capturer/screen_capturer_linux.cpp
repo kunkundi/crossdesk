@@ -164,6 +164,12 @@ const char* ScreenCapturerLinux::CaptureMethod() const {
   }
 }
 
+void ScreenCapturerLinux::PreauthorizeWayland() {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (UsesWaylandPortal()) static_cast<ScreenCapturerWayland*>(impl_.get())->Preauthorize();
+#endif
+}
+
 bool ScreenCapturerLinux::WaylandWorkerExited() const {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   return UsesWaylandPortal() &&
@@ -463,6 +469,8 @@ int ScreenCapturerLinux::RefreshCurrentBackend() {
 #endif
     case BackendType::kWayland:
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+      // Replacing this backend would discard the startup portal session.
+      if (static_cast<ScreenCapturerWayland*>(impl_.get())->WaitingForController()) return 0;
       backend = std::make_unique<ScreenCapturerWayland>(on_wayland_share_ended_);
       backend_name = "Wayland";
       break;

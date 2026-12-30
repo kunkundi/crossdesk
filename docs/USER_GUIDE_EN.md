@@ -41,7 +41,9 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 
 Both contain the same complete application, replace each other and preserve user settings. The standard package can also create virtual desktops after you install the optional dependencies. Installing the virtual desktop package does not start a session or change the default desktop; see [Linux headless operation](HEADLESS_EN.md) to start one. The app's update download button selects the installed package type. Upgrading an existing installation does not automatically remove previously installed Xfce components.
 
-**Linux Wayland permissions** are managed by the host desktop portal. On first use, follow the system prompts to select and share a screen. If only ScreenCast is available or pointer access is withheld, the session is view-only. When remote control is available, screen sharing can include pointer and approved touch input. Keyboard input requires separate approval.
+**Linux Wayland permissions** are managed by the host desktop portal. When CrossDesk starts, follow the system prompts to select and share a screen. After you grant pointer access, CrossDesk requests keyboard permission separately on desktops that support it. If only ScreenCast is available or pointer access is withheld, the session is view-only. Screen sharing can also include approved touch input.
+
+The desktop may display a sharing indicator immediately. CrossDesk keeps the approved session open and starts reading frames when a controller connects. If you cancel sharing at startup or stop it from the desktop, the system may ask again on the next connection.
 
 On supported desktops, CrossDesk **remembers screen sharing and keyboard permissions by default** and tries to restore them after a restart. Options you turned off stay off after an upgrade. On the host, open **Settings → General → Wayland** to turn off either switch or select **Forget all**. Changes take effect immediately without ending the current session. Disconnect all controllers before turning a switch back on.
 

@@ -47,6 +47,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   int SendTextCommand(const std::string& text, const TextInputContext& context) override;
   bool NeedsKeyRepeatRelease();
   void SetWaylandCancellation(const std::atomic<bool>* reset) { wayland_reset_ = reset; }
+  void PreauthorizeWaylandInput();
   void EndWaylandInput();
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,

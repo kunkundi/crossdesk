@@ -384,6 +384,11 @@ bool PlatformKeyboardCapturer::HasWaylandTextBackend(bool allow_virtual_keyboard
 }
 #endif
 
+void PlatformKeyboardCapturer::PreauthorizeWaylandInput() {
+  if (SharedWaylandPointerGranted() && !(wayland_reset_ && *wayland_reset_))
+    UseWaylandPortal();
+}
+
 bool PlatformKeyboardCapturer::InitWaylandPortal() {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   CleanupWaylandPortal();
@@ -401,6 +406,11 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
     return false;
   }
   dbus_connection_set_exit_on_disconnect(dbus_connection_, FALSE);
+  const auto portals = QueryWaylandPortals(dbus_connection_);
+  if (portals.devices && !(*portals.devices & kRemoteDesktopDeviceKeyboard)) {
+    CleanupWaylandPortal();
+    return false;
+  }
 
   const std::string session_handle_token =
       MakeToken("crossdesk_keyboard_session");
@@ -473,11 +483,6 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
   }
 
   const char* session_handle = wayland_session_handle_.c_str();
-  const auto portals = QueryWaylandPortals(dbus_connection_);
-  if (portals.devices && !(*portals.devices & kRemoteDesktopDeviceKeyboard)) {
-    CleanupWaylandPortal();
-    return false;
-  }
   PortalConsent consent(PortalScope::Keyboard);
   const bool select_ok = SendPortalRequestAndHandleResponse(
       dbus_connection_, kPortalRemoteDesktopInterface, "SelectDevices",

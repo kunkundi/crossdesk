@@ -344,6 +344,19 @@ function setup_targets()
                 "deps/submodules/minirtc/src/api")
             add_syslinks("X11", "Xext", "Xrandr", "Xfixes", "Xtst", "pthread")
             add_files("apps/desktop/tests/linux_x11_capture_recovery_test.cpp")
+
+        if is_config("USE_WAYLAND", true) then
+            target("linux_wayland_preauthorization_test")
+                set_kind("binary")
+                set_default(false)
+                add_deps("rd_log")
+                add_includedirs("apps/desktop/src/common", "apps/desktop/src/screen_capturer",
+                    "apps/desktop/src/platform/linux/common", "apps/desktop/src/platform/linux/screen_capturer",
+                    "libs/wire/include", "deps/submodules/minirtc/src/api")
+                add_files("apps/desktop/tests/linux_wayland_preauthorization_test.cpp",
+                    "apps/desktop/src/platform/linux/screen_capturer/screen_capturer_wayland.cpp",
+                    "apps/desktop/src/common/shared_cursor_state.cpp")
+        end
     end
 
     if is_os("linux") and is_arch("x86_64") and is_config("USE_CUDA", true) then

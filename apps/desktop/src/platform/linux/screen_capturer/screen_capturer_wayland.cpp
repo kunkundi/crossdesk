@@ -98,11 +98,21 @@ int ScreenCapturerWayland::Destroy() {
   return 0;
 }
 
-int ScreenCapturerWayland::Start(bool show_cursor) {
-  if (running_) {
-    return 0;
-  }
+void ScreenCapturerWayland::Preauthorize() {
+  if (running_ || waiting_for_controller_) return;
+  waiting_for_controller_ = true;
+  StartWorker(false);
+}
 
+int ScreenCapturerWayland::Start(bool show_cursor) {
+  // A controller can arrive while the desktop is still showing the prompt.
+  // Let the same worker finish it, including reporting any refusal.
+  if (waiting_for_controller_.exchange(false) || running_) return 0;
+  StartWorker(show_cursor);
+  return 0;
+}
+
+void ScreenCapturerWayland::StartWorker(bool show_cursor) {
   if (thread_.joinable()) thread_.join();
   worker_exited_ = false;
   legacy_share_ = false;
@@ -123,7 +133,6 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
     Run();
     worker_exited_ = true;  // Portal and PipeWire teardown are complete.
   });
-  return 0;
 }
 
 int ScreenCapturerWayland::Stop() {
@@ -131,6 +140,8 @@ int ScreenCapturerWayland::Stop() {
   if (thread_.joinable()) {
     thread_.join();
   }
+  waiting_for_controller_ = false;
+  worker_exited_ = false;
   pipewire_node_id_ = 0;
   cursor_metadata_enabled_ = false;
   cursor_metadata_seen_ = false;
@@ -200,7 +211,11 @@ void ScreenCapturerWayland::Run() {
       if ((portals_.ScreenOnly() || SelectPortalDevices(consent)) &&
           running_ && SelectPortalSource(consent) && running_ && StartPortalSession(consent)) {
         legacy_share_ = !portals_.CanRememberScreen();
-        RunPipeWire(*closed);
+        // Keep the grant live and observe revocation without opening a
+        // PipeWire remote or receiving any frames before the first viewer.
+        while (running_ && waiting_for_controller_ && !closed->Poll())
+          std::this_thread::sleep_for(kPortalPollInterval);
+        if (running_ && !waiting_for_controller_) RunPipeWire(*closed);
       }
     }
   }

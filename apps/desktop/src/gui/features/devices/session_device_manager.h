@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -126,6 +127,7 @@ public:
   // during final destruction after the input dispatcher has been stopped.
   int StopMouseController(bool force = false);
 #if defined(__linux__) && !defined(__OHOS__)
+  void PreauthorizeWayland();
   void SetXWaylandKeyboardWindow(unsigned long xid) { xwayland_keyboard_window_ = xid; }
 #endif
   int StartKeyboardCapturer();
@@ -204,10 +206,13 @@ private:
 #if defined(__linux__) && !defined(__OHOS__)
   bool TryDetachEndedWaylandPointer();
   bool WaylandInputBlocked() const;
+  void UpdateWaylandKeyboardAuthorization();
   std::atomic<uint64_t> wayland_failed_epoch_{0};
   std::atomic<bool> wayland_portal_capture_{false};
   std::atomic<bool> wayland_share_reset_{false};
   std::atomic<bool> wayland_keyboard_reset_{false};
+  std::atomic<bool> wayland_keyboard_pending_{false};
+  std::future<void> wayland_keyboard_request_;
   uint64_t wayland_mouse_failed_epoch_ = 0;
   unsigned long xwayland_keyboard_window_ = 0;
 #endif

@@ -2600,6 +2600,9 @@ int GuiApplication::Run(bool login_launch) {
       LoginLaunchTrayPolicy::Action::kShowMainWindow) {
     PresentInitialMainWindow();
   }
+#if defined(__linux__) && !defined(__OHOS__)
+  if (IsInteractiveWaylandDesktop()) devices_.PreauthorizeWayland();
+#endif
   UpdateTickInterval();
   slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
   Cleanup();

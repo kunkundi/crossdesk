@@ -41,6 +41,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
   const char* CaptureMethod() const override;
   void RequireX11() { require_x11_ = true; }
   bool UsesWaylandPortal() const { return backend_ == BackendType::kWayland; }
+  void PreauthorizeWayland();
   // Installed before Init(). The worker reports the end of sharing before
   // teardown, while WaylandWorkerExited() reports when it is safe to restart.
   void SetWaylandShareEndedCallback(std::function<void()> callback) {

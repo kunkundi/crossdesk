@@ -850,6 +850,38 @@ int SessionDeviceManager::StartMouseController() {
 }
 
 #if defined(__linux__) && !defined(__OHOS__)
+void SessionDeviceManager::PreauthorizeWayland() {
+  if (owner_.greeter_ || owner_.x11_host_ || EnsureCaptureReady() != 0) return;
+  auto* capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
+  if (!capture->UsesWaylandPortal()) return;
+  // Reserve keyboard initialization before the worker can publish a pointer
+  // grant. An early key must not start a second prompt on the input thread.
+  wayland_keyboard_pending_ = keyboard_capturer_ != nullptr;
+  capture->PreauthorizeWayland();
+}
+
+void SessionDeviceManager::UpdateWaylandKeyboardAuthorization() {
+  if (!wayland_keyboard_pending_) return;
+  try {
+    if (wayland_keyboard_request_.valid()) {
+      if (wayland_keyboard_request_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+      wayland_keyboard_request_.get();
+    } else if (!wayland_keyboard_reset_) {
+      // ScreenCast and view-only grants never authorize a keyboard request.
+      if (!SharedWaylandPointerGranted()) return;
+      if (auto* keyboard = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_)) {
+        wayland_keyboard_request_ = std::async(std::launch::async,
+            &PlatformKeyboardCapturer::PreauthorizeWaylandInput, keyboard);
+        return;
+      }
+    }
+  } catch (const std::exception&) {
+    LOG_WARN("Could not prepare Wayland keyboard input at startup");
+  }
+  wayland_keyboard_pending_ = false;
+}
+
 bool SessionDeviceManager::TryDetachEndedWaylandPointer() {
   std::unique_ptr<MouseController> retired;
   {
@@ -1177,6 +1209,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
 #if defined(__linux__) && !defined(__OHOS__)
   const bool share_was_ended = WaylandShareEnded();
   auto* linux_capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
+  UpdateWaylandKeyboardAuthorization();
   if (wayland_share_reset_) {
     // An old portal cannot reissue a grant. Keep only an already approved
     // share in this process until the user stops sharing or exits.
@@ -1194,8 +1227,14 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     wayland_share_reset_ = false;
     return;  // Resample controllers before opening another portal.
   }
-  if (owner_.screen_capturer_is_started_ && linux_capture->WaylandWorkerExited()) {
+  if (linux_capture && linux_capture->WaylandWorkerExited()) {
     if (!TryDetachEndedWaylandPointer()) return;
+    // An idle startup grant can be revoked before there is a controller
+    // whose disconnect would normally release the keyboard session.
+    if (!owner_.screen_capturer_is_started_) {
+      if (wayland_keyboard_pending_) return;
+      FinishWaylandKeyboardSession();
+    }
     StopScreenCapturer();
     SyncDisplayInfo();
     owner_.privacy_.IdleCaptureStopped();
@@ -1470,7 +1509,7 @@ bool SessionDeviceManager::SupportsTextInput() const {
 bool SessionDeviceManager::SendTextCommand(const std::string& text,
                                           const TextInputContext& context) {
 #if defined(__linux__) && !defined(__OHOS__)
-  if (WaylandInputBlocked()) return false;
+  if (WaylandInputBlocked() || wayland_keyboard_pending_) return false;
   FinishWaylandKeyboardSession();
 #endif
   return keyboard_capturer_ && keyboard_capturer_->SendTextCommand(text, context) == 0;
@@ -1480,6 +1519,7 @@ bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,
                                                uint32_t scan_code,
                                                bool extended) {
 #if defined(__linux__) && !defined(__OHOS__)
+  if (wayland_keyboard_pending_) return !is_down;
   if (is_down) {
     if (WaylandInputBlocked()) return false;
     FinishWaylandKeyboardSession();
@@ -1497,9 +1537,9 @@ bool SessionDeviceManager::WaylandInputBlocked() const {
          (wayland_portal_capture_ && !SharedWaylandPointerGranted());
 }
 
-// Called under KeyboardController's input lock, including on a fast reconnect.
 void SessionDeviceManager::FinishWaylandKeyboardSession() {
-  if (!wayland_keyboard_reset_.exchange(false)) return;
+  // Leave cancellation set while the startup request owns the keyboard.
+  if (wayland_keyboard_pending_ || !wayland_keyboard_reset_.exchange(false)) return;
   if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
     capture->EndWaylandInput();
 }
@@ -1733,6 +1773,10 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
+#if defined(__linux__) && !defined(__OHOS__)
+  wayland_keyboard_reset_ = true;
+  if (wayland_keyboard_request_.valid()) wayland_keyboard_request_.wait();
+#endif
   {
     std::lock_guard lock(display_captures_mutex_);
     for (auto& [_, capture] : display_captures_)

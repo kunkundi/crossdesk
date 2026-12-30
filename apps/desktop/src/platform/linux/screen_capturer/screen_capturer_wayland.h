@@ -47,6 +47,8 @@ class ScreenCapturerWayland : public ScreenCapturer {
   int Init(const int fps, cb_desktop_data cb) override;
   void SetCaptureFrameRate(int fps) override { if (fps > 0) fps_ = fps; }
   int Destroy() override;
+  void Preauthorize();
+  bool WaitingForController() const { return waiting_for_controller_; }
   int Start(bool show_cursor) override;
   int Stop() override;
   void SetVideoWanted(bool wanted) { video_wanted_ = wanted; }
@@ -74,6 +76,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   bool OpenPipeWireRemote();
   bool SetupPipeWireStream(bool relaxed_connect, PipeWireConnectMode mode);
 
+  void StartWorker(bool show_cursor);
   void Run();
   void RunPipeWire(WaylandPortalClosedWatch& closed);
   void CleanupPipeWire();
@@ -95,6 +98,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   std::thread thread_;
   std::function<void()> on_share_ended_;
   std::atomic<bool> running_{false};
+  std::atomic<bool> waiting_for_controller_{false};
   std::atomic<bool> worker_exited_{false};
   std::atomic<bool> legacy_share_{false};
   std::atomic<bool> paused_{false};
