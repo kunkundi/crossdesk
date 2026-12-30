@@ -17,6 +17,7 @@
 
 #include "platform.h"
 #include "rd_log.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 namespace crossdesk {
@@ -108,8 +109,7 @@ void LogDbusError(const char* action, DBusError* error) {
   }
 
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -233,6 +233,7 @@ std::string BuildSessionHandleFromRequestPath(
 }
 
 struct PortalResponseState {
+  std::string sender;
   std::string request_path;
   bool received = false;
   DBusMessage* message = nullptr;
@@ -251,7 +252,8 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
   }
 
   const char* path = dbus_message_get_path(message);
-  if (!path || state->request_path != path) {
+  if (!path || state->request_path != path ||
+      !dbus_message_has_sender(message, state->sender.c_str())) {
     return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
   }
 
@@ -266,6 +268,7 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
 }
 
 DBusMessage* WaitForPortalResponse(DBusConnection* connection,
+                                   const std::string& sender,
                                    const std::string& request_path,
                                    int timeout_ms = 120000) {
   if (!connection || request_path.empty()) {
@@ -273,6 +276,7 @@ DBusMessage* WaitForPortalResponse(DBusConnection* connection,
   }
 
   PortalResponseState state;
+  state.sender = sender;
   state.request_path = request_path;
 
   DBusError error;
@@ -358,7 +362,7 @@ bool SendPortalRequestAndHandleResponse(
     const char* method_name, const char* action_name,
     const std::function<bool(DBusMessage*)>& append_message_args,
     const std::function<bool(uint32_t, DBusMessageIter*)>& handle_results,
-    std::string* request_path_out = nullptr) {
+    std::string* request_path_out = nullptr, bool* unavailable = nullptr) {
   if (!connection || !interface_name || interface_name[0] == '\0' ||
       !method_name || method_name[0] == '\0') {
     return false;
@@ -383,6 +387,11 @@ bool SendPortalRequestAndHandleResponse(
       connection, message, -1, &error);
   dbus_message_unref(message);
   if (!reply) {
+    if (unavailable) {
+      *unavailable = dbus_error_has_name(&error, DBUS_ERROR_SERVICE_UNKNOWN) ||
+                     dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_METHOD) ||
+                     dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_INTERFACE);
+    }
     LogDbusError(action_name ? action_name : method_name, &error);
     dbus_error_free(&error);
     return false;
@@ -390,15 +399,17 @@ bool SendPortalRequestAndHandleResponse(
 
   std::string request_path;
   const bool got_request_path = ExtractRequestPath(reply, &request_path);
+  const char* sender = dbus_message_get_sender(reply);
+  const std::string owner = sender ? sender : "";
   dbus_message_unref(reply);
-  if (!got_request_path) {
+  if (!got_request_path || owner.empty()) {
     return false;
   }
   if (request_path_out) {
     *request_path_out = request_path;
   }
 
-  DBusMessage* response = WaitForPortalResponse(connection, request_path);
+  DBusMessage* response = WaitForPortalResponse(connection, owner, request_path);
   if (!response) {
     LOG_ERROR("Timed out waiting for {} response", method_name);
     return false;
@@ -406,7 +417,8 @@ bool SendPortalRequestAndHandleResponse(
 
   uint32_t response_code = 1;
   DBusMessageIter results;
-  const bool parsed = ExtractPortalResponse(response, &response_code, &results);
+  const bool parsed = dbus_message_has_signature(response, "ua{sv}") &&
+                      ExtractPortalResponse(response, &response_code, &results);
   if (!parsed) {
     dbus_message_unref(response);
     LOG_ERROR("{} response was malformed", method_name);
@@ -426,6 +438,7 @@ bool PlatformMouseController::InitWaylandPortal() {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   CleanupWaylandPortal();
 
+  wayland_portal_unavailable_ = false;
   auto attach_shared_session =
       [this](const SharedWaylandPortalSessionInfo& shared_session) {
         dbus_connection_ = shared_session.connection;
@@ -487,30 +500,11 @@ bool PlatformMouseController::InitWaylandPortal() {
   DBusError error;
   dbus_error_init(&error);
 
-  DBusConnection* check_connection = dbus_bus_get(DBUS_BUS_SESSION, &error);
-  if (!check_connection) {
-    LogDbusError("dbus_bus_get", &error);
-    dbus_error_free(&error);
-    return false;
-  }
-
-  const dbus_bool_t has_owner =
-      dbus_bus_name_has_owner(check_connection, kPortalBusName, &error);
-  if (dbus_error_is_set(&error)) {
-    LogDbusError("dbus_bus_name_has_owner", &error);
-    dbus_error_free(&error);
-    dbus_connection_unref(check_connection);
-    return false;
-  }
-  dbus_connection_unref(check_connection);
-
-  if (!has_owner) {
-    LOG_ERROR("xdg-desktop-portal is not available on session bus");
-    return false;
-  }
-
   dbus_connection_ = dbus_bus_get_private(DBUS_BUS_SESSION, &error);
   if (!dbus_connection_) {
+    wayland_portal_unavailable_ = dbus_error_has_name(&error, DBUS_ERROR_NO_SERVER) ||
+                                  dbus_error_has_name(&error, DBUS_ERROR_FILE_NOT_FOUND) ||
+                                  dbus_error_has_name(&error, DBUS_ERROR_NOT_SUPPORTED);
     LogDbusError("dbus_bus_get_private", &error);
     dbus_error_free(&error);
     return false;
@@ -568,7 +562,7 @@ bool PlatformMouseController::InitWaylandPortal() {
         }
         return true;
       },
-      &request_path);
+      &request_path, &wayland_portal_unavailable_);
 
   if (!create_ok) {
     CleanupWaylandPortal();
@@ -587,6 +581,7 @@ bool PlatformMouseController::InitWaylandPortal() {
   }
 
   const char* session_handle = wayland_session_handle_.c_str();
+  PortalConsent consent(PortalScope::Sharing);
   const bool select_ok = SendPortalRequestAndHandleResponse(
       dbus_connection_, kPortalRemoteDesktopInterface, "SelectDevices",
       "SelectDevices",
@@ -599,6 +594,9 @@ bool PlatformMouseController::InitWaylandPortal() {
         dbus_message_iter_open_container(&iter, DBUS_TYPE_ARRAY, "{sv}",
                                          &options);
         AppendDictEntryUint32(&options, "types", kRemoteDesktopDevicePointer);
+        if (RememberPortalPermission(PortalScope::Sharing))
+          consent.AppendOptions(QueryWaylandPortals(dbus_connection_), &options,
+                                kRemoteDesktopDevicePointer);
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_mouse_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -713,6 +711,7 @@ bool PlatformMouseController::InitWaylandPortal() {
               "RemoteDesktop.Start did not return a screencast stream id");
           return false;
         }
+        consent.Granted(results, granted_devices);
         wayland_absolute_stream_id_ = stream.id;
         wayland_portal_space_width_ = stream.width;
         wayland_portal_space_height_ = stream.height;

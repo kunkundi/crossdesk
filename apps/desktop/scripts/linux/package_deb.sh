@@ -23,7 +23,7 @@ ALSA_RUNTIME_DEP="libasound2 | libasound2t64"
 # Deepin's installer can loop on a required alternative when only FUSE 2 is
 # installed. Only clipboard file pasting needs a FUSE runtime and mount helper.
 FUSE_RUNTIME_RECOMMENDS="fuse3 (>= 3.2) | fuse (>= 2.9)"
-PORTAL_RUNTIME_RECOMMENDS="xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-kde | xdg-desktop-portal-wlr"
+PORTAL_RUNTIME_RECOMMENDS="xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-wlr, libsecret-1-0"
 TRAY_RUNTIME_RECOMMENDS="libayatana-appindicator3-1 | libappindicator3-1"
 # Ubuntu's libevdi1 recommends the matching driver. Recommending evdi-dkms
 # directly can pull in an OEM kernel via Provides when universe is disabled.

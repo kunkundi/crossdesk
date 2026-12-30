@@ -12,6 +12,8 @@ Start with [download and installation](../README.md#download). This guide covers
 
 Windows Setup prepares [Virtual Display Driver (VDD)](https://github.com/VirtualDrivers/Virtual-Display-Driver) and standard VB-CABLE, reusing drivers already on the host. VDD requires x64 or ARM64 Windows. In the portable edition, connecting to a headless host or enabling **Turn off physical displays** may require someone at the host to approve driver installation or grant administrator privileges.
 
+**During silent installation with WinGet or `/S`**, if Windows needs approval for the VDD publisher, Setup logs a warning and registers the service without installing VDD. For headless access, open an administrator terminal on the host, go to the installation folder and run `.\CrossDesk.exe --install-display-driver`. Check the publisher and choose **Install**. Clear **Always trust** to approve only this installation. For managed deployments, administrators can [approve the signing certificate](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/trusted-publishers-certificate-store) in advance. CrossDesk does not import certificates.
+
 **Match window** uses a virtual display only when it can do so without installing a driver or requesting administrator privileges. If the host cannot enable VDD, the controller displays a notice and selects a resolution supported by the physical display. You may see black bars around the video.
 
 Windows may switch the default output to the virtual cable when installing VB-CABLE. CrossDesk tries to restore your previous output. If the driver requires a restart, open CrossDesk under the same account after restarting Windows to complete the check. If you ran the installer with a different administrator account, check the output for your usual account manually.
@@ -38,6 +40,14 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 ```
 
 Both contain the same complete application, replace each other and preserve user settings. The standard package can also create virtual desktops after you install the optional dependencies. Installing the virtual desktop package does not start a session or change the default desktop; see [Linux headless operation](HEADLESS_EN.md) to start one. The app's update download button selects the installed package type. Upgrading an existing installation does not automatically remove previously installed Xfce components.
+
+**Linux Wayland permissions** are managed by the host desktop portal. On first use, follow the system prompts to select and share a screen. If only ScreenCast is available or pointer access is withheld, the session is view-only. When remote control is available, screen sharing can include pointer and approved touch input. Keyboard input requires separate approval.
+
+On supported desktops, CrossDesk **remembers screen sharing and keyboard permissions by default** and tries to restore them after a restart. Options you turned off stay off after an upgrade. On the host, open **Settings → General → Wayland** to turn off either switch or select **Forget all**. Changes take effect immediately without ending the current session. Disconnect all controllers before turning a switch back on.
+
+Restoring permissions requires a working user keyring (libsecret) and a portal that supports [RemoteDesktop v2 or later](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html#session-persistence) for remote control or standalone [ScreenCast v4 or later](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html#session-persistence) for viewing. The desktop may ask for approval again if the keyring is locked or the permission cannot be restored.
+
+On older portals without restoration support, CrossDesk keeps the approved sharing session open after the last controller disconnects so you can reconnect. To end sharing immediately, use the desktop’s stop-sharing control or quit CrossDesk. The next session will require approval again. Connection passwords and trusted device checks still apply.
 
 **NVIDIA hardware acceleration on Linux:** the NVIDIA codec paths in the prebuilt amd64 packages require compatible hardware, drivers and their runtime libraries (`libcuda.so.1`, `libnvidia-encode.so.1` and `libnvcuvid.so.1`), not the full `nvidia-cuda-toolkit` development toolchain. Install matching driver runtimes through your distribution or GPU vendor; package names vary by distribution and driver version. New packages no longer recommend CUDA Toolkit, but do not automatically remove previously installed components.
 
@@ -113,6 +123,8 @@ The UDP range includes both endpoints. Publish each UDP port under the same numb
 2. Open the [Web Client](https://web.crossdesk.cn/), enter the **Remote Device ID** and **Password**, and click **Connect**.
 3. Use the page's display, mouse-mode, and keyboard controls during the session. Phone and tablet browsers can also connect.
 
+To remap a physical key, open **Key mapping (按键映射)** in the floating menu. Choose **Add key remapping (添加替代规则)**, select the local and remote keys, then save. The browser remembers settings for each remote device. System or browser shortcuts may intercept some keys.
+
 For self-hosting, connect both sides to the same service. Browser deployment is documented in [CrossDesk Web Client](https://github.com/kunkundi/crossdesk-web-client).
 
 <p align="center">
@@ -160,6 +172,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
 | Cursor mode | Click the pointer icon on the control bar to choose **Local cursor**, **Remote cursor**, or **Hide cursor**. Press `Ctrl+Alt+C` (`Control+Option+C` on macOS) to cycle through them. If a game draws its own cursor, choose **Hide cursor** and leave game mode off. Your local pointer returns over the toolbar, the black bars, and outside the window. |
 | Game mode | Click the gamepad to enable game mode. Click it again to cancel. When you move the pointer into the remote view, the toolbar collapses and you can turn continuously. The default exit shortcut is **Control+Option+Return** (macOS) or **Ctrl+Alt+Enter** (Windows and Linux) on your local keyboard. Switching windows also exits game mode. Available when the host supports relative mouse input. |
+| Key mapping | Click the keyboard icon between Clipboard and Video settings to choose a layout or remap individual keys |
 | Video settings | Adjust video quality, capture frame rate, remote display resolution, DPI scaling, and video preference |
 | Network statistics | Inspect traffic, packet loss, frame rate, resolution, direct / relay mode, encryption status, the remote encoder, and the local decoder |
 | Privacy screen | Enable or disable the host's privacy screen; hover to see its status and available actions |
@@ -335,7 +348,11 @@ On Windows controllers, **Video settings → Forward system shortcuts (global ho
 
 **Key mapping**
 
-Open **Video settings → Key mapping** on the session toolbar. When connecting between macOS and Windows or Linux, choose a layout or change any of the three modifiers directly.
+Click the keyboard icon on the session toolbar to open **Key mapping**. Choose **Add key remapping**, select the local key on the left and the remote key on the right, then choose **Save**. For example, map Right Alt to Win and hold Right Alt while pressing `R` to open Run on a Windows host.
+
+You can choose the left and right variants of Ctrl, Alt, Shift, and Win (Control, Option, Shift, and Command on Mac), as well as Caps Lock, F1–F12, Esc, Tab, arrows, letters, numbers, and other keys. Each local key can have one rule. Several keys can share a target. A rule for a specific side takes precedence over the general modifier setting. Use the switch to pause a rule or the delete button to remove it.
+
+When connecting between macOS and Windows or Linux, you can also choose a layout or change any of the three modifiers directly.
 
 | Layout | Mac keys sent for Ctrl, Win and Alt on Windows, in order |
 |---|---|
@@ -611,6 +628,8 @@ The keyboard stays closed for recognized password fields and read-only areas, in
 **Customize an external keyboard**
 
 On Android, iOS, iPadOS, and HarmonyOS, open **Key mapping** in the floating menu. Choose a layout or change individual modifiers, then tap **Save**. Mobile devices use the original keys by default. Changes apply only to external keyboards. The on-screen keyboard, shortcut bar and touch game controls keep their own settings.
+
+If your tablet intercepts the Win key, choose **Add key remapping** under **Key mapping**. Map Right Alt, Right Option, or Caps Lock to Win and tap **Save**. Hold the selected key and press `R` to open Run on the remote Windows computer. Choose a key your operating system passes to the app. Caps Lock may still toggle on the tablet.
 
 **Copy text between a phone or tablet and a computer**
 

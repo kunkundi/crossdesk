@@ -23,6 +23,8 @@ Unicode true
 !define UNLOCK_DLL "$SYSDIR\crossdesk_unlock.dll"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
 !define REPAIR_FILENAME "Repair-CrossDesk-Service.cmd"
+!define VDD_NAME "Virtual Display Driver"
+!define ERROR_AUTHENTICODE_TRUST_NOT_ESTABLISHED 0xE0000242
 Var DriverName
 
 ; Installer icon path
@@ -508,7 +510,12 @@ FunctionEnd
         ${EndIf}
         DetailPrint "$(DriverDeferred)"
     ${ElseIf} $0 != 0
-        StrCpy $DriverSetupResult 1603
+        ; VDD can be approved later from an interactive administrator session.
+        ; Compare numerically because ExecWait returns a signed decimal code.
+        ${If} $DriverName != "${VDD_NAME}"
+        ${OrIf} $0 <> ${ERROR_AUTHENTICODE_TRUST_NOT_ESTABLISHED}
+            StrCpy $DriverSetupResult 1603
+        ${EndIf}
         DetailPrint "$(DriverFailed)"
         MessageBox MB_ICONEXCLAMATION|MB_OK "$(DriverFailed)$\r$\n$(DriverRetry)" /SD IDOK
     ${Else}
@@ -520,7 +527,10 @@ Function PrepareBundledDrivers
     StrCpy $DriverSetupResult 0
     ; The upstream package has no native 32-bit Windows driver.
     ${If} ${RunningX64}
-        !insertmacro PrepareDriver "Virtual Display Driver" "--install-display-driver"
+        StrCpy $1 "--install-display-driver"
+        IfSilent 0 +2
+        StrCpy $1 "$1 --silent"
+        !insertmacro PrepareDriver "${VDD_NAME}" "$1"
     ${EndIf}
     !insertmacro PrepareDriver "VB-CABLE" "--install-audio-driver"
 FunctionEnd

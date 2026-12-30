@@ -72,6 +72,7 @@ struct MappedTypingKeys {
 
   void Include(const KeyboardProfile& profile) {
     for (const auto& rule : profile.rules) {
+      if (!rule.enabled) continue;
       masks[rule.from.key] |= rule.from.modifiers ? 1u << rule.from.modifiers : 0xffffu;
       if (rule.StartsShortcut()) {
         shortcut_keys.set(rule.from.key);

@@ -29,6 +29,7 @@ class PlatformMouseController final : public MouseController {
   virtual ~PlatformMouseController();
 
  public:
+  static constexpr int kPortalRefused = -4;
   virtual int Init(std::vector<DisplayInfo> display_info_list);
   virtual int Destroy();
   int SendMouseCommand(RemoteAction remote_action, int display_index,
@@ -37,8 +38,8 @@ class PlatformMouseController final : public MouseController {
   bool UsesWaylandPointer() const override { return use_wayland_portal_; }
   // When capture owns the portal, input must never request separate consent.
   void RequireSharedWaylandSession() { require_shared_wayland_session_ = true; }
-  bool InvalidateSharedWaylandSession() {
-    if (!using_shared_wayland_session_) return false;
+  bool InvalidateWaylandSession() {
+    if (!use_wayland_portal_) return false;
     // Closing the portal releases its buttons. Destroy must not retry each
     // button against the revoked session on the UI thread.
     pressed_buttons_ = 0;
@@ -94,6 +95,7 @@ class PlatformMouseController final : public MouseController {
   int wayland_portal_space_width_ = 0;
   int wayland_portal_space_height_ = 0;
   double wayland_absolute_scale_ = 1.0;
+  bool wayland_portal_unavailable_ = false;
   bool require_shared_wayland_session_ = false;
   bool using_shared_wayland_session_ = false;
 };

@@ -516,6 +516,10 @@
 "传输记录" = "Aktarım geçmişi";
 "暂无传输记录" = "Henüz aktarım yok";
 "已选 {0} 项" = "{0} seçildi";
+"添加替代规则" = "Tuş eşlemesi ekle";
+"左 {0}" = "Sol {0}";
+"右 {0}" = "Sağ {0}";
+"这个本地按键已有替代规则" = "Bu yerel tuş zaten eşlendi";
 "按键映射" = "Tuş eşleme";
 "本地按键" = "Yerel tuş";
 "远端按键" = "Uzak tuş";

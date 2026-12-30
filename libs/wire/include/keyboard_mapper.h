@@ -23,7 +23,13 @@ namespace crossdesk {
 struct KeyChord {
   int key = 0;
   unsigned modifiers = 0;
+  // Win and left Win share a VK. An explicit side distinguishes a physical
+  // override from the existing mapping for the whole modifier family.
+  bool sided = false;
   static constexpr int kModifiers[] = {0x11, 0x10, 0x12, 0x5B};
+  static constexpr std::pair<int, std::string_view> kSides[] = {
+      {0xA2, "LCtrl"}, {0xA3, "RCtrl"}, {0xA4, "LAlt"}, {0xA5, "RAlt"},
+      {0xA0, "LShift"}, {0xA1, "RShift"}, {0x5B, "LWin"}, {0x5C, "RWin"}};
 
   static int Family(size_t value) {
     if (value > 0xFF) return 0;
@@ -37,7 +43,7 @@ struct KeyChord {
     return 0;
   }
   bool operator==(const KeyChord& other) const {
-    return key == other.key && modifiers == other.modifiers;
+    return key == other.key && modifiers == other.modifiers && sided == other.sided;
   }
 
   static const std::vector<std::pair<int, std::string>>& Keys() {
@@ -102,6 +108,10 @@ struct KeyChord {
 
   std::string Label(bool mac = false) const {
     if (!key) return "Off";
+    if (sided) {
+      for (auto [vk, token] : kSides)
+        if (key == vk) return std::string(token);
+    }
     std::string result;
     for (int mod : kModifiers)
       if (modifiers & Bit(mod)) result += Name(mod, mac) + "+";
@@ -146,11 +156,13 @@ struct KeyChord {
 struct KeyboardProfile {
   struct Rule {
     KeyChord from, to;
+    bool enabled = true;
 
-    // Option/Alt can normally produce a character. Once it acts as Win or
-    // Ctrl, let the following key reach the mapper as a physical press.
+    // A changed modifier can affect the character produced by the local
+    // layout. Forward the next key as a physical press in that case.
     bool StartsShortcut() const {
-      if (from.key == 0x12) return to.key == 0x11 || to.key == 0x5B;
+      if (from.sided) return true;
+      if (from.key == 0x12) return to.key != 0x12;
       return !KeyChord::Bit(from.key) && (KeyChord::Bit(to.key) || to.modifiers);
     }
   };
@@ -159,9 +171,9 @@ struct KeyboardProfile {
   // -1 follows the controller's existing Ctrl/Command preference.
   int swap = -1;
 
-  const Rule* Find(KeyChord chord) const {
+  const Rule* Find(KeyChord chord, bool include_disabled = false) const {
     for (const auto& rule : rules)
-      if (rule.from == chord) return &rule;
+      if (rule.from == chord && (include_disabled || rule.enabled)) return &rule;
     return nullptr;
   }
 
@@ -170,6 +182,7 @@ struct KeyboardProfile {
     std::string out = swap == 1 ? "@swap" : swap == 0 ? "@plain" : "";
     for (const auto& rule : rules) {
       if (!out.empty()) out += '\n';
+      if (!rule.enabled) out += '!';
       out += rule.from.Label() + "=" + rule.to.Label();
     }
     return out;
@@ -188,11 +201,18 @@ struct KeyboardProfile {
       }
       // The retired input-source toggle saved this exception with an explicit base policy.
       if (next.swap >= 0 && line == "Ctrl+Space=Ctrl+Space") continue;
-      const auto split = line.find('=');
       Rule rule;
+      if (line.front() == '!') {
+        rule.enabled = false;
+        line.remove_prefix(1);
+      }
+      const auto split = line.find('=');
+      const auto source = line.substr(0, split);
+      for (auto [vk, token] : KeyChord::kSides)
+        if (source == token) rule.from = {vk, 0, true};
       if (next.rules.size() >= kLimit || split == line.npos ||
-          !KeyChord::Parse(line.substr(0, split), rule.from) || !rule.from.key ||
-          !KeyChord::Parse(line.substr(split + 1), rule.to) || next.Find(rule.from))
+          (!rule.from.sided && !KeyChord::Parse(source, rule.from)) || !rule.from.key ||
+          !KeyChord::Parse(line.substr(split + 1), rule.to) || next.Find(rule.from, true))
         return false;
       next.rules.push_back(rule);
     }
@@ -201,13 +221,94 @@ struct KeyboardProfile {
   }
 };
 
-// The editor exposes only the three modifiers that differ between PC and
-// Apple keyboards. Keep other saved shortcuts intact when editing these rows.
+// The three layout rows affect whole modifier families. Extra single-key
+// overrides are independent of the layout and leave saved chords intact.
 struct KeyboardMappingDraft {
   using Keys = std::array<int, 3>;
   enum Preset { Original, Shortcuts, Physical, Custom };
   static constexpr Keys kPC{17, 91, 18};
   static constexpr Keys kMac{17, 18, 91};
+
+  struct Replacement {
+    int source, target;
+    bool enabled;
+    size_t rule;
+  };
+
+  static const std::vector<KeyChord>& ReplacementSources() {
+    static const auto keys = [] {
+      std::vector<KeyChord> result{{20}};
+      for (auto side : KeyChord::kSides) result.push_back({side.first, 0, true});
+      for (int vk : {27, 9, 13, 32, 8, 46, 45, 36, 35, 33, 34, 37, 38, 39, 40, 44, 19, 145, 144})
+        result.push_back({vk});
+      for (int vk = 112; vk <= 123; ++vk) result.push_back({vk});
+      for (const auto& [vk, name] : KeyChord::Keys()) {
+        if (KeyChord::Bit(vk) || vk == 93 || (vk >= 124 && vk <= 135)) continue;
+        if (std::find(result.begin(), result.end(), KeyChord{vk}) == result.end()) result.push_back({vk});
+      }
+      return result;
+    }();
+    return keys;
+  }
+
+  static const std::vector<int>& ReplacementTargets() {
+    static const auto keys = [] {
+      std::vector<int> result{91, 17, 18, 16};
+      for (const auto& source : ReplacementSources())
+        if (!source.sided) result.push_back(source.key);
+      return result;
+    }();
+    return keys;
+  }
+
+  std::vector<Replacement> Replacements() const {
+    std::vector<Replacement> result;
+    const auto& sources = ReplacementSources();
+    const auto& targets = ReplacementTargets();
+    for (size_t i = 0; i < profile.rules.size(); ++i) {
+      const auto& rule = profile.rules[i];
+      if (rule.to.modifiers) continue;
+      auto from = std::find(sources.begin(), sources.end(), rule.from);
+      auto to = std::find(targets.begin(), targets.end(), rule.to.key);
+      if (from != sources.end() && to != targets.end())
+        result.push_back({int(from - sources.begin()), int(to - targets.begin()), rule.enabled, i});
+    }
+    return result;
+  }
+
+  bool EditReplacement(std::string_view op, int row, int index) {
+    auto& rules = profile.rules;
+    const auto& sources = ReplacementSources();
+    const auto& targets = ReplacementTargets();
+    if (op == "add") {
+      if (rules.size() >= KeyboardProfile::kLimit) return false;
+      for (auto source : sources) {
+        if (profile.Find(source, true)) continue;
+        const int target = KeyChord::Family(source.key) == 91 ? 17 : 91;
+        rules.insert(rules.begin(), KeyboardProfile::Rule{source, {target}});
+        return true;
+      }
+      return false;
+    }
+    const auto rows = Replacements();
+    if (row < 0 || size_t(row) >= rows.size()) return false;
+    const auto i = rows[row].rule;
+    auto& rule = rules[i];
+    if (op == "remove") {
+      rules.erase(rules.begin() + i);
+    } else if (op == "toggle") {
+      rule.enabled = !rule.enabled;
+    } else if (op == "source" && index >= 0 && size_t(index) < sources.size()) {
+      auto other = profile.Find(sources[index], true);
+      if (other && other != &rule) return false;
+      rule.from = sources[index];
+    } else if (op == "target" && index >= 0 && size_t(index) < targets.size()) {
+      rule.to = {targets[index]};
+    } else {
+      return false;
+    }
+    return true;
+  }
 
   KeyboardProfile profile;
   bool local_mac = false;
@@ -219,7 +320,26 @@ struct KeyboardMappingDraft {
   static std::string Name(int key, bool mac) {
     if (mac && key == 17) return "Control";
     if (mac && key == 91) return "Command";
+    // Profile tokens stay stable even when the keycap label has spaces.
+    switch (key) {
+      case 20: return "Caps Lock";
+      case 33: return "Page Up";
+      case 34: return "Page Down";
+      case 44: return "Print Screen";
+      case 144: return "Num Lock";
+      case 145: return "Scroll Lock";
+    }
     return KeyChord::Name(key, mac);
+  }
+  static std::string SourceName(KeyChord key, bool mac, bool linux_host,
+                                const std::string& left, const std::string& right) {
+    const int vk = KeyChord::Family(key.key);
+    const auto label = linux_host && vk == 91 ? "Super" : Name(vk, mac);
+    if (!key.sided) return label;
+    const bool right_side = vk == 0x5B ? key.key == 0x5C : key.key % 2 != 0;
+    auto text = right_side ? right : left;
+    const auto at = text.find("{0}");
+    return at == text.npos ? label : text.replace(at, 3, label);
   }
   bool Swapped() const { return profile.swap < 0 ? default_swap : profile.swap != 0; }
   static int Swap(int key) { return key == 17 ? 91 : key == 91 ? 17 : key; }
@@ -315,6 +435,7 @@ class KeyboardMapper {
       unsigned mods = 0;
       for (const auto& p : presses_) mods |= KeyChord::Bit(p.input.key_value);
       auto* rule = mods ? profile_.Find({vk, mods}) : nullptr;
+      if (!rule && KeyChord::Bit(vk)) rule = profile_.Find({int(input.key_value), 0, true});
       if (!rule) rule = profile_.Find({vk, 0});
       Press next{input, input};
       if (rule) {

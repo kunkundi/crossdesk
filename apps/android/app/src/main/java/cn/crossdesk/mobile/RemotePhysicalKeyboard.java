@@ -26,17 +26,20 @@ final class RemotePhysicalKeyboard {
     private final Map<Long, Press> presses = new HashMap<>();
     // Different keys/devices can own the same remote code. Keep first-down order for cleanup.
     private final Set<Integer> held = new LinkedHashSet<>();
-    private boolean rightCtrlAsWin, altCapsAsAltTab;
+    private boolean altCapsAsAltTab;
 
     RemotePhysicalKeyboard(Sender sender, Consumer<String> commit) {
         this.sender = sender;
         this.commit = commit;
     }
 
-    void setRightCtrlAsWin(boolean enabled) { rightCtrlAsWin = enabled; }
     void setAltCapsAsAltTab(boolean enabled) { altCapsAsAltTab = enabled; }
 
-    boolean hasShortcutModifier() { return held.contains(CTRL) || held.contains(ALT) || held.contains(WIN); }
+    private boolean holdsModifier(int family) {
+        for (int key : held) if (KeyMap.family(key) == family) return true;
+        return false;
+    }
+    boolean hasShortcutModifier() { return holdsModifier(CTRL) || holdsModifier(ALT) || holdsModifier(WIN); }
     boolean isHeld(int code) { return held.contains(code); }
 
     // Keep repeats and key-up local even if the shortcut's modifiers go up first.
@@ -47,11 +50,12 @@ final class RemotePhysicalKeyboard {
 
     boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean preferImeKeys, boolean swapCtrlCmd,
                  IntPredicate forwardNewPress) {
-        return down(event, hardware, layoutText, preferImeKeys, swapCtrlCmd, false, forwardNewPress);
+        return down(event, hardware, layoutText, preferImeKeys, swapCtrlCmd,
+                KeyMap.windowsCode(event.getKeyCode()), false, forwardNewPress);
     }
 
     boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean preferImeKeys, boolean swapCtrlCmd,
-                 boolean mapped, IntPredicate forwardNewPress) {
+                 int code, boolean mapped, IntPredicate forwardNewPress) {
         int device = event.getDeviceId(), key = event.getKeyCode();
         long id = identity(device, key);
         if (!layoutText) accents.remove(device);
@@ -68,12 +72,10 @@ final class RemotePhysicalKeyboard {
 
         boolean capsAsTab = !mapped && hardware && altCapsAsAltTab && key == KeyEvent.KEYCODE_CAPS_LOCK
                 && (isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_LEFT) || isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_RIGHT));
-        int code = KeyMap.windowsCode(key);
         if (capsAsTab) code = TAB;
         else if (hardware && swapCtrlCmd && (code == CTRL || code == WIN)) code = code == CTRL ? WIN : CTRL;
-        else if (!mapped && hardware && rightCtrlAsWin && key == KeyEvent.KEYCODE_CTRL_RIGHT) code = WIN;
         else if (isEscBack(event)) code = 0x1B;
-        if (!forwardNewPress.test(code)) {
+        if (!forwardNewPress.test(KeyMap.family(code))) {
             accents.remove(device);
             return false;
         }
@@ -99,8 +101,8 @@ final class RemotePhysicalKeyboard {
     // Right Alt can select a character or act as an ordinary shortcut. Only
     // treat it as AltGr when the device's own character map changes the result.
     boolean layoutChord(KeyEvent event) {
-        if (event.isCtrlPressed() || event.isMetaPressed() || isHeld(CTRL) || isHeld(WIN)) return false;
-        if (!event.isAltPressed() && !isHeld(ALT)) return true;
+        if (event.isCtrlPressed() || event.isMetaPressed() || holdsModifier(CTRL) || holdsModifier(WIN)) return false;
+        if (!event.isAltPressed() && !holdsModifier(ALT)) return true;
         int meta = event.getMetaState();
         int alt = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON | KeyEvent.META_ALT_RIGHT_ON;
         return (meta & KeyEvent.META_ALT_RIGHT_ON) != 0 && (meta & KeyEvent.META_ALT_LEFT_ON) == 0
@@ -174,7 +176,7 @@ final class RemotePhysicalKeyboard {
 
     private boolean isPhysicalAlt(int device, int key) {
         Press press = presses.get(identity(device, key));
-        return press != null && press.hardware && press.code == ALT;
+        return press != null && press.hardware && KeyMap.family(press.code) == ALT;
     }
 
     static boolean isEscBack(KeyEvent event) {
@@ -191,6 +193,7 @@ final class RemotePhysicalKeyboard {
     }
 
     private static boolean modifier(int code) {
+        code = KeyMap.family(code);
         return code == SHIFT || code == CTRL || code == ALT || code == WIN;
     }
 

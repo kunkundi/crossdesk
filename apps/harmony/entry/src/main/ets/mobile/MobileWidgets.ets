@@ -37,6 +37,9 @@ export struct MobileIcon {
       case 'history': return ["M5.5 5.5a8.5 8.5 0 1 1-1 12M3 4v6h6M12 7v6l4 2"];
       case 'unlock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 7.5-2M12 15v2"];
       case 'check': return ["M5 12l4 4L19 6"];
+      case 'key_mapping':
+        return ['M4 3h4q2 0 2 2v4q0 2-2 2H4q-2 0-2-2V5q0-2 2-2Z M16 13h4q2 0 2 2v4q0 2-2 2h-4q-2 0-2-2v-4q0-2 2-2Z',
+          'M6 14v4h5m-3-3 3 3-3 3M18 10V6h-5m3 3-3-3 3-3'];
       case 'invert_wheel':
         return ['M1 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0Z M7 6v4', 'M19 4v16M16 7l3-3 3 3M16 17l3 3 3-3'];
       case 'cursor_follow':

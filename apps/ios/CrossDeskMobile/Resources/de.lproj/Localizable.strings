@@ -516,6 +516,10 @@
 "传输记录" = "Übertragungsverlauf";
 "暂无传输记录" = "Noch keine Übertragungen";
 "已选 {0} 项" = "{0} ausgewählt";
+"添加替代规则" = "Neue Tastenbelegung";
+"左 {0}" = "{0} links";
+"右 {0}" = "{0} rechts";
+"这个本地按键已有替代规则" = "Diese lokale Taste ist bereits belegt";
 "按键映射" = "Tastenbelegung";
 "本地按键" = "Lokale Taste";
 "远端按键" = "Entfernte Taste";

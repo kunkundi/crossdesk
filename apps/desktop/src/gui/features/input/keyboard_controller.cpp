@@ -1395,10 +1395,14 @@ bool KeyboardController::ReleaseRemotePressedKeysLocked(
     pending_key_releases_.Queue(remote_id, keys);
     remote_states_.erase(state_it);
   }
-  return pending_key_releases_.ReleaseController(
+  const bool released = pending_key_releases_.ReleaseController(
       remote_id, [this](const KeyboardKey& key) {
         return InjectRemoteKey(key.key_code, false, key.scan_code, key.extended);
       });
+#if defined(__linux__) && !defined(__OHOS__)
+  owner_.devices_.FinishWaylandKeyboardSession();
+#endif
+  return released;
 }
 
 void KeyboardController::ReleaseAllRemotePressedKeys(const char* reason) {

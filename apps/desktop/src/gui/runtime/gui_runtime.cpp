@@ -246,6 +246,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
                props->remote_platform_ == HostPlatform::Unknown)) {
             mapped.keyboard_locks = action.keyboard_locks;
             for (const auto& rule : props->key_profile_.rules) {
+              if (!rule.enabled) continue;
               for (int vk : {rule.from.key, rule.to.key}) {
                 if (vk == kVkCapsLock) mapped.keyboard_locks.caps.reset();
                 if (vk == kVkNumLock) mapped.keyboard_locks.num.reset();

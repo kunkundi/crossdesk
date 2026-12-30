@@ -8,7 +8,9 @@
     <string name="text_2613ef239f44ce59" formatted="false">"カメラの切り欠き領域を使用"</string>
     <string name="text_001b6984b9c4a055" formatted="false">"アプリの切り替え時にピクチャ・イン・ピクチャを開始"</string>
     <string name="text_6d6d42a095b85441" formatted="false">"物理キーの割り当て変更"</string>
-    <string name="text_176b1211c8266faa" formatted="false">"右 Ctrl をリモートの Win に変更"</string>
+    <string name="text_5bfbea834e356540" formatted="false">"キーの割り当てを追加"</string>
+    <string name="text_d72e0a65e68ab51f" formatted="false">"左 {0}"</string>
+    <string name="text_3b62c6f6ac442e5c" formatted="false">"右 {0}"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock をリモートの Alt+Tab に変更"</string>
     <string name="text_50d535f74dfbb0a6" formatted="false">"マウスの戻るボタンをリモートの右クリックとして送信"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"前面でのリモート操作中にアプリが受け取った物理キーのみ変更します。システム予約キーは取得しません。この端末の Caps Lock は切り替わることがあります。"</string>
@@ -546,6 +548,7 @@
     <string name="text_589de1433cbfdab4" formatted="false">"転送履歴"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"転送履歴はありません"</string>
     <string name="text_95d30bca39245514" formatted="false">"{0} 件を選択中"</string>
+    <string name="text_7062977931d27ded" formatted="false">"このローカルキーはすでに割り当てられています"</string>
     <string name="text_97e6c6efe610a2a8" formatted="false">"キー割り当て"</string>
     <string name="text_e4c24e53534cd7ed" formatted="false">"ローカルキー"</string>
     <string name="text_b30ccd369e3fbd40" formatted="false">"リモートキー"</string>

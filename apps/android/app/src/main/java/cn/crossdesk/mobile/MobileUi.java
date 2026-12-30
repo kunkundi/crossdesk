@@ -214,6 +214,10 @@ final class MobileUi {
                     path(c,6,10,10,10);path(c,8,8,8,12);c.drawPoint(15,11,paint);c.drawPoint(18,9,paint);break;
                 case "keyboard":
                     c.drawRoundRect(2,5,22,19,3,3,paint);for(int y=9;y<=12;y+=3)for(int x=6;x<=18;x+=4)c.drawPoint(x,y,paint);c.drawLine(7,16,17,16,paint);break;
+                case "key_mapping":
+                    c.drawRoundRect(2,3,10,11,2,2,paint);c.drawRoundRect(14,13,22,21,2,2,paint);
+                    path(c,6,14,6,18,11,18);path(c,8,15,11,18,8,21);
+                    path(c,18,10,18,6,13,6);path(c,16,3,13,6,16,9);break;
                 case "display":
                 case "monitor_eye":
                     c.drawRoundRect(2,3,22,17,2,2,paint);

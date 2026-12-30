@@ -516,6 +516,10 @@
 "传输记录" = "Historial de transferencias";
 "暂无传输记录" = "Aún no hay transferencias";
 "已选 {0} 项" = "Selección: {0}";
+"添加替代规则" = "Añadir reasignación";
+"左 {0}" = "{0} izquierda";
+"右 {0}" = "{0} derecha";
+"这个本地按键已有替代规则" = "Esta tecla local ya está asignada";
 "按键映射" = "Asignación de teclas";
 "本地按键" = "Tecla local";
 "远端按键" = "Tecla remota";

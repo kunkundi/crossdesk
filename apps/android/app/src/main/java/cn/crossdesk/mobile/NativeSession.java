@@ -836,16 +836,16 @@ final class NativeSession implements AutoCloseable {
         if (viewOnly) return;
         execute(() -> { if (connected) nPhysicalKey(handle, code, down, profile, swap); });
     }
-    void chord(int code, int[] addedModifiers, boolean releaseKey) {
+    void chord(int code, int[] modifiers) {
         if (viewOnly || closed || !connected) return;
         execute(() -> {
             if (!connected) return;
             try {
-                for (int modifier : addedModifiers) nKey(handle, modifier, true);
+                for (int modifier : modifiers) nKey(handle, modifier, true);
                 nKey(handle, code, true);
             } finally {
-                if (releaseKey) nKey(handle, code, false);
-                for (int i = addedModifiers.length - 1; i >= 0; i--) nKey(handle, addedModifiers[i], false);
+                nKey(handle, code, false);
+                for (int i = modifiers.length - 1; i >= 0; i--) nKey(handle, modifiers[i], false);
             }
         });
     }

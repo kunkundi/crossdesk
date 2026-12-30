@@ -27,8 +27,8 @@ class MobileKeyboardMapping {
       profile_.Decode(encoded);
       encoded_ = encoded;
     }
-    // Android and iOS deliver generic modifier VKs. With a custom profile
-    // use the same left-side VKs that a synthesized shortcut would hold.
+    // Older callers can still deliver generic modifiers. Only normalize
+    // those values so physical left/right overrides stay distinguishable.
     if (!encoded_.empty() && key >= 16 && key <= 18) key = 0xA0 + 2 * (key - 16);
     KeyboardStateKey input{size_t(key), 0, false};
     // Without a profile the platform has already applied its legacy shortcuts.

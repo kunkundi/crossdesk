@@ -39,6 +39,9 @@ int PlatformMouseController::Init(std::vector<DisplayInfo> display_info_list) {
       return 0;
     }
     if (require_shared_wayland_session_) return 1;
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+    if (!wayland_portal_unavailable_) return kPortalRefused;
+#endif
     LOG_WARN(
         "Wayland mouse control init failed, falling back to X11/XTest backend");
   }

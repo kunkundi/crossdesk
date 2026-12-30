@@ -516,6 +516,10 @@
 "传输记录" = "Historique des transferts";
 "暂无传输记录" = "Aucun transfert pour le moment";
 "已选 {0} 项" = "Sélection : {0}";
+"添加替代规则" = "Ajouter un remappage";
+"左 {0}" = "{0} gauche";
+"右 {0}" = "{0} droite";
+"这个本地按键已有替代规则" = "Cette touche locale est déjà affectée";
 "按键映射" = "Mappage des touches";
 "本地按键" = "Touche locale";
 "远端按键" = "Touche distante";

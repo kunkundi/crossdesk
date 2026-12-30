@@ -163,7 +163,7 @@ private:
   void BindWakeCallbacks();
   void TickWake();
   std::string PowerServer() const;
-  bool LocalPowerSettings();
+  bool CanGrantLocalPermission();
   power::Context PowerContext();
   power::Endpoint PowerTarget(const std::string& id);
   bool PowerControlAllowed(const std::string& id);

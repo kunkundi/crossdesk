@@ -32,7 +32,12 @@ final class RemotePhysicalKeyboard {
     private var held: [UIKeyboardHIDUsage: UInt] = [:]
     private var deleteRepeat: RemoteDeleteRepeat?
 
-    var shortcutHeld: Bool { held.values.contains { [0x11, 0x12, 0x5B].contains($0) } }
+    private func family(_ code: UInt) -> UInt {
+        if (0xA0...0xA5).contains(code) { return 0x10 + (code - 0xA0) / 2 }
+        return code == 0x5C ? 0x5B : code
+    }
+
+    var shortcutHeld: Bool { held.values.contains { [0x11, 0x12, 0x5B].contains(family($0)) } }
 
     // Both the video surface and the system keyboard's text field can own focus.
     // Route a release to the original owner even if the host changed input methods.
@@ -102,13 +107,18 @@ final class RemotePhysicalKeyboard {
         if held.values.contains(where: { mappedShortcuts.contains(Int($0)) }) { return true }
         var mask = 0
         for (bit, key) in [17, 16, 18, 91].enumerated() {
-            if held.values.contains(UInt(key)) { mask |= 1 << bit }
+            if held.values.contains(where: { family($0) == UInt(key) }) { mask |= 1 << bit }
         }
         return mappedTypingKeys.contains(Int(code)) || mappedTypingKeys.contains(Int(code) | (mask << 16))
     }
 
     func windowsCode(_ usage: UIKeyboardHIDUsage) -> UInt? {
         let raw = UInt(usage.rawValue)
+        // Preserve both sides until the shared mapper has selected a rule.
+        if !mappedTypingKeys.isEmpty && (0xE0...0xE7).contains(raw) {
+            let sides: [UInt] = [0xA2, 0xA0, 0xA4, 0x5B, 0xA3, 0xA1, 0xA5, 0x5C]
+            return sides[Int(raw - 0xE0)]
+        }
         switch raw {
         case 0x04...0x1D: return 0x41 + raw - 0x04 // A–Z
         case 0x1E...0x26: return 0x31 + raw - 0x1E // 1–9
