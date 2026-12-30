@@ -969,7 +969,7 @@ class ScopedVddMode {
   static constexpr wchar_t kDefaultDirectory[] = L"C:\\VirtualDisplayDriver";
   static constexpr wchar_t kVendorKey[] = L"SOFTWARE\\MikeTheTech";
   static constexpr wchar_t kDriverKey[] = L"SOFTWARE\\MikeTheTech\\VirtualDisplayDriver";
-  HANDLE mutex_ = CreateMutexW(nullptr, FALSE, L"Global\\CrossDesk.VddMode");
+  HANDLE mutex_ = CreateMutexW(nullptr, FALSE, kVddModeMutex);
   bool locked_ = false;
   HANDLE file_ = INVALID_HANDLE_VALUE;
   std::wstring directory_;
@@ -1081,6 +1081,7 @@ bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancel
   });
   if (cancelled.load()) SetError(error, "cancelled");
   else if (failed_add) SetError(error, "vdd_device_add_failed:" + std::to_string(CM_PROB_FAILED_ADD));
+  else if (!VddBindingMatches(instance_)) SetError(error, "vdd_driver_conflict");
   else if (!arrived) SetError(error, "vdd_monitor_not_attached");
   else return true;
   return false;
@@ -1099,16 +1100,14 @@ bool VddDisplay::Acquire(const VirtualDisplaySettings& settings, bool for_privac
   if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
       !CheckTokenMembership(nullptr, sid, &admin) || !admin)
     return AcquireRemote(settings, for_privacy, error, cancelled);
-  if (!settings.viewport_output) {
-    if (!settings.allow_setup) {
-      // Even an elevated process can get a publisher prompt during staging.
-      if (!IsVddDriverStaged()) {
-        SetError(error, "vdd_not_staged");
-        return false;
-      }
-    } else if ((!settings.extended_output || !IsVddDriverStaged()) &&
-               InstallVddDriver(error) != ERROR_SUCCESS) return false;
-  }
+  if (settings.viewport_output || !settings.allow_setup) {
+    // Never stage or migrate a driver while replacing a privacy viewport.
+    if (!IsVddDriverStaged()) {
+      SetError(error, "vdd_not_staged");
+      return false;
+    }
+  } else if ((!settings.extended_output || !IsVddDriverStaged()) &&
+             InstallVddDriver(error) != ERROR_SUCCESS) return false;
   if (cancelled.load()) {
     SetError(error, "cancelled");
     return false;
@@ -1145,15 +1144,13 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   info.pszDeviceDescription = L"CrossDesk Virtual Display";
   info.CapabilityFlags = SWDeviceCapabilitiesRemovable | SWDeviceCapabilitiesSilentInstall |
                          SWDeviceCapabilitiesDriverRequired;
-  // Set this before PnP announces arrival. The broker also creates the
-  // extension reserved by privacy mode under its own, non-privacy role.
-  const bool quiet = for_privacy || settings.extended_output;
-  if (quiet) SuppressVddMonitorSounds(adapter);
+  // Headless retries also reconnect the adapter and its child monitor.
+  SuppressVddMonitorSounds(adapter);
   DEVPROP_BOOLEAN no_connect_sound = DEVPROP_TRUE;
   const DEVPROPERTY sound{{DEVPKEY_Device_NoConnectSound, DEVPROP_STORE_SYSTEM, nullptr},
                           DEVPROP_TYPE_BOOLEAN, sizeof(no_connect_sound), &no_connect_sound};
   const HRESULT hr = SwDeviceCreate(L"CrossDeskVDD", L"HTREE\\ROOT\\0", &info,
-                                    quiet ? 1 : 0, quiet ? &sound : nullptr,
+                                    1, &sound,
                                     DeviceCreation::Complete, &creation, &device_);
   if (FAILED(hr)) {
     SetError(error, "vdd_create_failed:" + std::to_string(hr));
@@ -1175,7 +1172,7 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   const bool attached = arrived(instance_);
   // A newly enumerated monitor did not exist before SwDeviceCreate. Cover
   // its removal and subsequent arrivals once the driver exposes the target.
-  if (quiet) SuppressVddMonitorSounds(instance_.c_str());
+  SuppressVddMonitorSounds(instance_.c_str());
   if (!attached) {
     if (error && error->empty()) *error = "vdd_monitor_not_attached";
     Release(nullptr);

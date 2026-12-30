@@ -121,8 +121,8 @@ void Serve(HANDLE pipe, HANDLE event, HANDLE stop, VddRole role, DWORD owner) {
   bool sent = false;
   // A service only uses a pre-staged package. Setup from a portable folder
   // requires a separate interactive UAC approval, even if the service exists.
-  const bool ready = viewport || (owner ? InstallVddDriver(&error) == ERROR_SUCCESS
-                                        : IsVddDriverStaged());
+  const bool ready = owner && !viewport ? InstallVddDriver(&error) == ERROR_SUCCESS
+                                        : IsVddDriverStaged();
   if (!ready && error.empty()) error = "vdd_not_staged";
   if (WaitForSingleObject(client.value, 0) != WAIT_TIMEOUT ||
       (stop && WaitForSingleObject(stop, 0) != WAIT_TIMEOUT) ||

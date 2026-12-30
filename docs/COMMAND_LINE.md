@@ -171,7 +171,16 @@ Windows 安装器直接调用 `crossdesk_service.exe --install` 注册服务。�
 
 静默安装会复用已有驱动，或让 Windows 在不弹窗的情况下验证并预装驱动包。若 VDD 发布者尚未获信任（`0xE0000242`），安装器会记录警告并继续注册服务。安装账户的 `%LOCALAPPDATA%\CrossDesk\logs\crossdesk-driver-setup.log` 会显示 `vdd_stage_failed:3758096962`。服务注册失败、其他驱动错误及重启状态（`3010`、`3017`）仍会返回非零退出码。
 
-企业部署如需确保 VDD 可用，请先核验对应系统架构的 `vdd\x64\MttVDD.cat` 或 `vdd\ARM64\MttVDD.cat` 的数字签名，并通过可信渠道核对签名证书指纹。经管理员批准后，可通过组策略将该签名证书部署到本地计算机的[受信任的发布者](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/trusted-publishers-certificate-store)。此授权也适用于同一证书签署的其他驱动包。证书轮换时需重新核验。CrossDesk 不会自动导入证书。
+企业部署时，请先按被控端的系统和原生架构核验驱动目录下 `MttVDD.cat` 的数字签名，并通过可信渠道核对签名证书指纹。
+
+| 系统 | 驱动版本 | x64 目录 | ARM64 目录 |
+| --- | --- | --- | --- |
+| Windows 10 客户端 | 24.12.24 | `vdd\win10\x64` | `vdd\win10\ARM64` |
+| Windows 11 | 26.12.3 | `vdd\x64` | `vdd\ARM64` |
+
+如果 Windows 10 已暂存 26.12.3，请在没有活动虚拟屏的维护窗口运行安装命令。CrossDesk 仅迁移可确认归属且未共享的驱动包。日志中的 `vdd_driver_conflict` 表示需要检查设备占用、驱动归属或实际绑定版本。仅暂存 24.12.24 不能保证 Windows 会选用它。
+
+经管理员批准后，可通过组策略将该签名证书部署到本地计算机的[受信任的发布者](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/trusted-publishers-certificate-store)。此授权也适用于同一证书签署的其他驱动包。证书轮换时需重新核验。CrossDesk 不会自动导入证书。
 
 部署脚本可在安装目录中用管理员 PowerShell 单独重试并核对预装结果。驱动命令会返回实际错误码，包括 `0xE0000242`。返回 `0` 表示驱动包已就绪，虚拟屏在使用时创建。
 

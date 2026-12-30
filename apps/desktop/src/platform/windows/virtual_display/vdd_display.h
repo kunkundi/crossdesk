@@ -22,12 +22,16 @@
 
 namespace crossdesk {
 
+inline constexpr wchar_t kVddModeMutex[] = L"Global\\CrossDesk.VddMode";
+
 DWORD InstallVddDriver(std::string* error, bool silent = false);
 DWORD UninstallVddDriver(std::string* error);
 void RetireLegacyDisplayAfterVddAttach();
 
 bool HasVddPackage();
 bool IsVddDriverStaged();
+// The Windows 10 workaround requires both the selected INF and the shared UMDF image.
+bool VddBindingMatches(std::wstring instance);
 
 // Two controller hints plus the size used before a local replacement.
 using VddViewportModes = std::array<VirtualDisplayMode, 3>;

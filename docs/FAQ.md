@@ -114,7 +114,9 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 
 无人值守模式会优先恢复已记录的显示分辨率，没有记录时使用 1920×1080。如果被控端无法启用虚拟显示驱动（VDD），控制端会显示一次提示。此时仍可能进入系统提供的兼容画面，分辨率和帧率会降低。接入真实显示器后重新连接，也可以检查是否恢复正常画面。
 
-安装版和便携版的 `vdd` 目录包含 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3) 及其许可。驱动按 Windows 的架构选择，支持 x64 和 ARM64 系统。原生 32 位 Windows 无法创建 VDD 虚拟屏。安装驱动时，Windows 可能要求确认发布者。
+安装版和便携版都包含官方签名的 Virtual Display Driver（VDD）。部分 Windows 10 电脑使用 26.12.3 时，即使设备管理器显示驱动正常，也无法挂载虚拟显示器。CrossDesk 在 Windows 10 客户端使用 [24.12.24](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/24.12.24)，在 Windows 11 上继续使用 [26.12.3](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3)。两套驱动均按系统架构选择 x64 或 ARM64。原生 32 位 Windows 无法创建 VDD 虚拟屏。安装驱动时，Windows 可能要求确认发布者。
+
+Windows 10 升级时，两个版本同时留在驱动存储中，Windows 可能在切换隐私屏或扩展屏时重新选中 26.12.3。CrossDesk 会先准备兼容驱动，只在确认 26.12.3 由自己安装、所有相关设备均已断开且没有其他应用的设备共用时，才移除冲突的驱动包。若日志出现 `vdd_driver_conflict`，请先断开所有远程连接，再在被控端安装目录以管理员身份运行 `.\CrossDesk.exe --install-display-driver`。若其他软件也使用该驱动，请由管理员协调版本，避免强制删除共享驱动或关闭系统版本校验。
 
 如果设备管理器中的 Virtual Display Driver 报代码 31、驱动包安装失败或用户拒绝管理员授权，CrossDesk 会暂停本次无屏会话的自动重试。遇到其他临时故障时，最多连续尝试 3 次。处理驱动问题后，断开所有控制端再重新连接即可重试。反馈代码 31 时，请附上 Windows 版本和诊断日志。
 

@@ -69,9 +69,9 @@ function setup_targets()
             return
         end
         local source = path.join(os.projectdir(), "apps/desktop/resources/windows/vdd")
-        for _, arch in ipairs({"x64", "ARM64"}) do
+        for _, package_dir in ipairs({"x64", "ARM64", "win10/x64", "win10/ARM64"}) do
             for _, file in ipairs({"MttVDD.inf", "MttVDD.cat", "MttVDD.dll"}) do
-                local driver = path.join(source, arch, file)
+                local driver = path.join(source, package_dir, file)
                 assert(os.isfile(driver), "Missing Virtual Display Driver file: " .. driver)
             end
         end

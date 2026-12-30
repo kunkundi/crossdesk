@@ -37,7 +37,9 @@ class HeadlessRecovery {
   bool RecordFailure(std::string_view error) {
     if (error == "cancelled") return false;
     const auto operation = error.substr(0, error.find(':'));
-    if (operation == "vdd_device_add_failed" || operation == "vdd_stage_failed" ||
+    if (operation == "vdd_device_add_failed" || operation == "vdd_driver_conflict" ||
+        operation == "vdd_stage_failed" || operation == "vdd_package_not_staged" ||
+        operation == "vdd_delete_driver_failed" || operation == "vdd_remove_device_failed" ||
         operation == "vdd_restart_required" || operation == "vdd_package_missing" ||
         operation == "vdd_unsupported_architecture" || operation == "vdd_elevation_failed" ||
         operation == "vdd_elevation_declined") {

@@ -10,7 +10,7 @@
 
 ## 安装补充与系统权限
 
-Windows 安装版会同时准备 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver)和标准版 VB-CABLE，已有驱动会直接复用。VDD 需要 x64 或 ARM64 版 Windows。便携版在无屏连接或开启「关闭实体显示器」时，可能需要在被控端确认安装驱动或授予管理员权限。
+Windows 安装版会同时准备 [Virtual Display Driver（VDD）](https://github.com/VirtualDrivers/Virtual-Display-Driver) 和标准版 VB-CABLE，并复用已有的兼容驱动。VDD 需要 x64 或 ARM64 版 Windows。Windows 10 使用 24.12.24，Windows 11 使用 26.12.3。Windows 10 升级前请先断开远程连接，遇到驱动冲突时请参阅[无屏连接说明](FAQ.md#被控-windows-电脑没有接显示器)。便携版在无屏连接或开启「关闭实体显示器」时，可能需要在被控端确认安装驱动或授予管理员权限。
 
 **通过 WinGet 或 `/S` 静默安装**时，如果 Windows 需要确认 VDD 发布者，安装程序会记录警告并继续注册服务，VDD 暂未安装。需要无屏远控时，请在被控端以管理员身份打开终端，进入安装目录，运行 `.\CrossDesk.exe --install-display-driver`，核对发布者后选择“安装”。可以取消勾选“始终信任”，只批准本次安装。批量部署请参阅 [Windows 虚拟显示驱动部署](COMMAND_LINE.md#windows-driver-deployment)。
 
