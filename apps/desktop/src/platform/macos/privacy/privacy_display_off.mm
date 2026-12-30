@@ -275,12 +275,12 @@ void ServeViewports(int events, CGDirectDisplayID& target, CFTypeRef& owned,
       bool positioned = false;
       AwaitDisplay(events, deadline, [&] {
         if (!Isolated(target)) return false;
-        if (!positioned && CGMainDisplayID() != target) {
+        if (CGDisplayIsMain(target) == 1) return select();
+        if (!positioned) {
           positioned = true;
           SetDisplaysEnabled({}, false, kCGConfigureForAppOnly, target);
-          return false;
         }
-        return CGMainDisplayID() == target && select();
+        return false;
       });
     } else {
       std::this_thread::sleep_until(ready_at);
@@ -306,7 +306,7 @@ int RunMacPrivacyDisplayGuard() {
   static_assert(std::is_trivially_copyable_v<MacViewportConfig>);
   if (recv(kGuardSocket, &config, sizeof(config), MSG_WAITALL) != sizeof(config)) return 1;
   if (config.scale && (!ValidMacViewport(config.requested, config.scale) ||
-                       config.source != CGMainDisplayID())) return 1;
+                       CGDisplayIsMain(config.source) != 1)) return 1;
   const int events = WatchGuardOwner();
   if (events < 0) return 1;
   const timespec no_wait{};
@@ -370,7 +370,9 @@ int RunMacPrivacyDisplayGuard() {
     // advertised mode. Reapply the negotiated mode on this same display
     // before the GUI requests its first frame. A matching mode is a no-op.
     const auto isolated = [&] {
-      return Isolated(target) && (!selected_scale || CGMainDisplayID() == target);
+      // On headless Macs CGMainDisplayID() can still name the disabled
+      // source after WindowServer has made the target the main display.
+      return Isolated(target) && (!selected_scale || CGDisplayIsMain(target) == 1);
     };
     if (SetDisplaysEnabled(displays, false, kCGConfigureForAppOnly, target) == kCGErrorSuccess &&
         AwaitDisplay(events, deadline, isolated) &&
@@ -488,6 +490,11 @@ bool MacPrivacyDisplayOff::Resize(const MacViewportConfig& config) {
 
 bool MacPrivacyDisplayOff::Healthy() const {
   return running() && GuardConnected(socket_, resizing_) && Isolated(target_, resizing_);
+}
+
+bool MacPrivacyDisplayOff::HasOriginalDisplay(CGDirectDisplayID id) const {
+  return std::any_of(previous_displays_.begin(), previous_displays_.end(),
+                     [id](const auto& display) { return display.id == id; });
 }
 
 void MacPrivacyDisplayOff::Stop(bool wait) {
@@ -611,5 +618,13 @@ bool MacDisplayLease::PrivacyActive() {
   auto& shared = Shared();
   std::lock_guard lock(shared.mutex);
   return shared.privacy;
+}
+
+bool MacDisplayLease::PreservesDisplay(CGDirectDisplayID id) {
+  auto& shared = Shared();
+  // A removal can arrive while Start is registering the original outputs
+  // or Stop is waiting for the guard. Let the next topology probe recheck.
+  std::unique_lock lock(shared.mutex, std::try_to_lock);
+  return !lock || shared.guard.HasOriginalDisplay(id);
 }
 }  // namespace crossdesk

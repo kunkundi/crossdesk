@@ -29,6 +29,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <utility>
 
 namespace crossdesk::harmony::desktop {
 namespace {
@@ -70,10 +71,13 @@ class DesktopWindow final : public slint::platform::WindowAdapter {
   float density = 1;
   int decor = 0;
   bool no_frame = false, topmost = false;
+  std::optional<HarmonyTitlebarOverlay> titlebar_overlay;
   KeyboardState keyboard;
   PointerState pointer;
   const void* ime_adapter = nullptr;
   uint64_t ime_session = 0;
+  uint32_t folder_request = 0;
+  HarmonyFolderCallback folder_callback;
   std::string surface_id;
   WindowMode window_mode;
   uint64_t state_revision = 0;
@@ -86,7 +90,10 @@ class DesktopWindow final : public slint::platform::WindowAdapter {
   void request_redraw() override { dirty = true; }
   void set_visible(bool value) override {
     if (!scaled) SetDensity(Environment().value("density", 1.f));
-    if (!value) ReleaseInput();
+    if (!value) {
+      folder_callback = {};
+      ReleaseInput();
+    }
     visible = value;
     if (value) can_restore_on_activation = true;
     Json command{{"op", "visible"}, {"id", id}, {"visible", value}, {"width", extent.width}, {"height", extent.height}};
@@ -110,6 +117,12 @@ class DesktopWindow final : public slint::platform::WindowAdapter {
                                   uint32_t(std::max(1.f, constraints.preferred.height * density))});
     Json command{{"op", "properties"}, {"id", id}, {"title", std::string(properties.title())},
         {"stateRevision", state_revision}, {"noFrame", no_frame}, {"topmost", topmost}};
+    if (titlebar_overlay) {
+      // Read through Slint's property tracker so a tab or theme change also
+      // refreshes the native hit area without polling the GUI thread.
+      const auto layout = titlebar_overlay->layout();
+      command["titlebarOverlay"] = {{"tabsWidth", layout.tabs_width}, {"height", layout.height}, {"dark", layout.dark}};
+    }
     const Json requested{{"fullscreen", properties.is_fullscreen()}, {"maximized", properties.is_maximized()},
                          {"minimized", properties.is_minimized()}};
     // Layout/title updates must not reapply an old window mode while the OS
@@ -191,6 +204,17 @@ void Dispatch(const Json& command) {
   const auto found = windows.find(command.value("id", 0));
   if (found == windows.end()) return;
   auto& adapter = *found->second;
+  if (op == "titlebar") {
+    if (adapter.titlebar_overlay) adapter.titlebar_overlay->resize(command.at("height"), command.at("width"));
+    return;
+  }
+  if (op == "folderPicked") {
+    if (!adapter.folder_callback || command.value("folderRequest", 0u) != adapter.folder_request) return;
+    auto done = std::exchange(adapter.folder_callback, {});
+    if (command.value("ok", false)) done(command.value("path", ""));
+    else done(std::nullopt);
+    return;
+  }
   // ArkUI can finish a callback after Slint has focused another editor in the
   // same window. Window identity alone is not an input-session identity.
   if (command.contains("imeSession") && command.value("imeSession", uint64_t{0}) != adapter.ime_session) return;
@@ -400,19 +424,34 @@ napi_value Init(napi_env env, napi_value exports) {
 }
 napi_module module = {1, 0, nullptr, Init, "slint_desktop", nullptr, {0}};
 }
-bool WindowActive(const slint::Window& window) {
+DesktopWindow* FindWindow(const slint::Window& window) {
   const auto& handle = window.window_handle().handle();
   for (const auto& [id, adapter] : windows) {
     const auto& candidate = adapter->window().window_handle().handle();
-    if (handle._0 == candidate._0 && handle._1 == candidate._1)
-      return adapter->active && adapter->visible && !window.is_minimized();
+    if (handle._0 == candidate._0 && handle._1 == candidate._1) return adapter;
   }
-  return false;
+  return nullptr;
 }
 }
 namespace crossdesk {
 bool IsHarmonyWindowActive(const slint::Window& window) {
-  return harmony::desktop::WindowActive(window);
+  const auto* adapter = harmony::desktop::FindWindow(window);
+  return adapter && adapter->active && adapter->visible && !window.is_minimized();
+}
+void SetHarmonyTitlebarOverlay(const slint::Window& window, HarmonyTitlebarOverlay overlay) {
+  if (auto* adapter = harmony::desktop::FindWindow(window)) {
+    adapter->titlebar_overlay = std::move(overlay);
+    // The native button rect is empty until showWindow(). Reserve the default
+    // PC caption for the first layout and update it when ArkUI reports the rect.
+    adapter->titlebar_overlay->resize(37, 140);
+  }
+}
+void PickHarmonyFolder(const slint::Window& window, HarmonyFolderCallback done) {
+  auto* adapter = harmony::desktop::FindWindow(window);
+  if (!adapter || !adapter->visible || adapter->folder_callback) return;
+  adapter->folder_callback = std::move(done);
+  harmony::desktop::Emit({{"op", "pickFolder"}, {"id", adapter->id},
+                          {"folderRequest", ++adapter->folder_request}});
 }
 }
 extern "C" __attribute__((constructor)) void RegisterSlintDesktop() { napi_module_register(&crossdesk::harmony::desktop::module); }

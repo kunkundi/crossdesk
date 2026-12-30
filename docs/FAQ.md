@@ -16,6 +16,12 @@
 
 公共服务的兼容性变更也会影响旧客户端；请核对 [Release 说明](https://github.com/kunkundi/crossdesk/releases)，尽量让两端使用兼容的近期版本。
 
+## 已连接，一直显示“画面接收中”
+
+桌面端通过 ID 连接时，如果远端仍有响应，但前台窗口连续 15 秒没有显示首帧，可以点 **重新连接**。也可以继续等待，首帧到达后提示会自动消失。
+
+如果反复出现，记下时间，导出两端的诊断日志。主控端 `crossdesk.log` 中的 `Remote stream waiting for first frame` 会记录当前路径和收包情况。当 `recent_report=true` 时，`video_rtp=0` 表示最近一次统计尚未记录视频包，可对照被控端的采集和编码日志。若 `video_rtp` 大于零而 `decoded=0x0`，还需检查关键帧是否完整、解码是否成功。分享日志前请遮盖设备 ID 和网络地址。
+
 ## Mac mini 没有接显示器，如何远程连接？
 
 在已登录的 Mac 上为 CrossDesk 授予录屏权限。「设置」中的「未连接显示器时自动创建虚拟屏」默认开启。只剩 macOS 占位屏或没有显示器时，CrossDesk 会创建 **CrossDesk Virtual Display**，默认分辨率为 1920×1080。连接后，可在控制栏的「设置 → 分辨率」中切换到 2560×1440 或 3840×2160（4K）。已有实体显示器或 Snug 虚拟屏时，CrossDesk 使用现有屏幕。无屏时断开连接会保留虚拟屏供下次连接。接回显示器或关闭该设置后，CrossDesk 会在空闲时撤掉自己创建的屏幕。
@@ -69,6 +75,12 @@ Wayland 画面捕获依赖启用了 Wayland 支持的构建、宿主系统 PipeW
 ## Linux 电脑未连接显示器或没有图形会话
 
 正常启动 CrossDesk 即可自动发现并选择当前用户的已有 X11 桌面，保留原来的 Dock 和应用，无需知道显示编号；多个会话会根据登录状态和活动状态自动选择。只看到 CrossDesk、背景一片黑，通常是创建了未运行桌面环境的裸 Xvfb；请改为复用原桌面。需要独立虚拟桌面时安装 `xvfb xfce4 dbus`，使用 `--headless-size 1920x1080 --headless-session startxfce4`。部署与限制见 [Linux 无头运行](HEADLESS.md)。
+
+## Windows 启动后主窗口只有标题栏，内容区一片白
+
+从系统托盘退出 CrossDesk，用记事本打开安装版的 `%LOCALAPPDATA%\CrossDesk\cache\config.ini`。便携版请打开 `CrossDesk.exe` 旁的 `data\config.ini`。
+
+在 `[Settings]` 下修改或添加 `slint_backend = winit-software`，保存并重启客户端。环境变量 `SLINT_BACKEND` 优先于配置文件，若已设置，请先取消该覆盖。要恢复自动选择，将配置值改回 `auto` 并重启客户端。
 
 ## Windows 锁屏后无法操作
 
@@ -151,6 +163,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Server disconnected / TLS error | Network access, signaling endpoint, certificate dates, hostname, and system trust. See [self-hosting](SELF_HOSTING_EN.md). |
 | Remote device offline | Keep the host running, connect both sides to the same signaling server, and copy its current ID again. |
 | P2P connection failed | The default connection policy already allows TURN relay fallback. Enable Force Relay in Settings, save, and reconnect to troubleshoot direct connections. For self-hosting, check Coturn and relay/media firewall ports. Review [release compatibility notes](https://github.com/kunkundi/crossdesk/releases). |
+| Connected but still waiting for the remote screen | In a foreground desktop ID session, you can reconnect after 15 seconds without a first frame or keep waiting while the host responds. If this recurs, compare both devices’ logs for the same time. Look for `Remote stream waiting for first frame` in the controller’s `crossdesk.log`. With `recent_report=true`, `video_rtp=0` means no video packets were counted as of the latest report. If packets arrived but `decoded=0x0`, check keyframe delivery and decoding. Redact device IDs and network addresses before sharing logs. |
 | Mac client shows the toolbar but the remote video is black | [Try software video rendering](#mac-client-video-rendering). |
 | Black screen / no input on a Mac host | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
 | Microphone icon missing | Open the session toolbar or the mobile floating menu and turn off view-only mode. Both the controller and the desktop host need a version that supports microphone forwarding. |
@@ -159,6 +172,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Virtual microphone unavailable on a Mac host | Look for `CrossDesk Microphone` in **System Settings → Sound → Input** on that Mac. [Check the Mac host’s virtual microphone](USER_GUIDE_EN.md#macos-virtual-microphone) |
 | No capture on Linux Wayland | Check the Wayland build option, host PipeWire 0.3, and desktop portal permission. Compare with an X11 session. See [Linux build instructions](BUILD_EN.md#linux). |
 | Linux host has no monitor or graphical session | Start CrossDesk normally to automatically discover and select your existing desktop, preserving its Dock and apps; no display number is needed. A bare Xvfb shows only CrossDesk on a black background; use an existing session or install Xfce and specify `--headless-session startxfce4`. See [Linux headless operation](HEADLESS_EN.md). |
+| Windows shows a title bar above a blank white main window | Quit CrossDesk from the system tray. Open `%LOCALAPPDATA%\CrossDesk\cache\config.ini` (portable builds use `data\config.ini` next to `CrossDesk.exe`). Under `[Settings]`, set `slint_backend = winit-software`, save and restart. The `SLINT_BACKEND` environment variable takes priority. To restore automatic selection, unset it, change the setting back to `auto` and restart. |
 | Cannot control a Windows lock screen | Install/start CrossDesk Service and keep the host client running. See [service commands](../README.md#windows-service). |
 | Android can connect but cannot type a Windows login password | Locking on disconnect does not verify service availability. Check CrossDesk Service, then compare the phone IME with **Computer keyboard** in the remote keyboard panel. Include both client versions, installer/portable edition, and both keyboard results in the report. |
 | Windows touch keyboard opens but cannot type in privacy mode | Update CrossDesk on the Windows host. Older versions may block simulated keystrokes from the touch keyboard. Select the remote text field, then open the touch keyboard from the Windows taskbar. |

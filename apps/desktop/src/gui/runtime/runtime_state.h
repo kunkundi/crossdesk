@@ -244,7 +244,8 @@ struct ConnectionState {
       selection = {request, -1, 0, {}, accepted};
       publish_view = true;
     }
-    bool RefreshView(std::vector<DisplayInfo> outputs, int extension, bool live);
+    bool RefreshView(std::vector<DisplayInfo> outputs, int extension, bool live,
+                     std::vector<int>& retired);
 #endif
 
     bool Wants(int slot) const {

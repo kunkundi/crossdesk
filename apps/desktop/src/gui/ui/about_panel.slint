@@ -59,6 +59,8 @@ export component AboutNavigationRow inherits FlatSurface {
     in property <bool> grouped: false;
     in property <bool> external: false;
     in property <bool> enabled: true;
+    private property <color> secondary-color: touch.pressed || touch.has-hover
+        ? WorkbenchStyle.text : WorkbenchStyle.muted-text;
     callback clicked;
     min-width: 0px;
     min-height: max(root.has-logo ? 56px : 44px, labels.preferred-height + 20px);
@@ -97,13 +99,13 @@ export component AboutNavigationRow inherits FlatSurface {
         height: self.preferred-height; spacing: 4px;
         Text { text: root.title; color: WorkbenchStyle.text; font-size: 13px; wrap: word-wrap; }
         if root.subtitle != "": Text {
-            text: root.subtitle; color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+            text: root.subtitle; color: root.secondary-color; font-size: 11px; wrap: word-wrap;
         }
     }
     detail-label := Text {
         x: parent.width - self.width - 36px; height: parent.height;
         width: min(100px, self.preferred-width);
-        text: root.detail; color: WorkbenchStyle.muted; font-size: 11px;
+        text: root.detail; color: root.secondary-color; font-size: 11px;
         vertical-alignment: center; overflow: elide;
         accessible-role: none;
     }
@@ -150,7 +152,7 @@ export component AboutPanel inherits SettingsDialog {
                 padding: 0px; spacing: 10px;
                 Text {
                     text: GalleryStrings.texts[136];
-                    color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap;
+                    color: WorkbenchStyle.muted-text; font-size: 12px; wrap: word-wrap;
                 }
                 Rectangle {
                     height: notice.preferred-height + 32px;
@@ -161,12 +163,12 @@ export component AboutPanel inherits SettingsDialog {
                         Text { text: GalleryStrings.texts[137]; color: WorkbenchStyle.text; font-size: 14px; font-weight: 600; }
                         Text {
                             text: GalleryStrings.texts[138];
-                            color: WorkbenchStyle.muted; font-size: 13px; wrap: word-wrap;
+                            color: WorkbenchStyle.muted-text; font-size: 13px; wrap: word-wrap;
                             font-family: "CrossDesk Message Spacing";
                         }
                         Text {
                             text: "(c) Copyright 2009 - 2012 INRIA - All rights reserved";
-                            color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+                            color: WorkbenchStyle.muted-text; font-size: 11px; wrap: word-wrap;
                             font-family: "CrossDesk Message Spacing";
                         }
                         if root.openfec-index >= 0: AboutNavigationRow {
@@ -186,7 +188,7 @@ export component AboutPanel inherits SettingsDialog {
             }
             if root.page == AboutPage.component: VerticalLayout {
                 padding: 0px; spacing: 12px;
-                Text { text: root.selected.version + " · " + root.selected.license; color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap; }
+                Text { text: root.selected.version + " · " + root.selected.license; color: WorkbenchStyle.muted-text; font-size: 12px; wrap: word-wrap; }
                 AboutNavigationRow {
                     title: AboutStrings.view-source; external: true;
                     clicked => { root.open-link(root.selected.source-url); }
@@ -198,7 +200,7 @@ export component AboutPanel inherits SettingsDialog {
                 }
                 if root.selected.documents.length == 0: Text {
                     text: GalleryStrings.texts[140];
-                    color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap;
+                    color: WorkbenchStyle.muted-text; font-size: 12px; wrap: word-wrap;
                 }
             }
             if root.page == AboutPage.source: VerticalLayout {

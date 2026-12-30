@@ -56,7 +56,8 @@ class FileBrowserWindow {
     std::shared_ptr<slint::VectorModel<ui::BrowserTreeEntry>> tree =
         std::make_shared<slint::VectorModel<ui::BrowserTreeEntry>>();
   };
-  struct Request { bool remote, tree; std::string path; };
+  enum class Navigation { Open, ExpandTree, PickedFolder };
+  struct Request { bool remote, tree; std::string path; bool picked_folder; };
   struct DragPayload {
     std::weak_ptr<int> owner;
     uint64_t epoch = 0;
@@ -65,7 +66,7 @@ class FileBrowserWindow {
     std::string source_directory, target_directory;
     std::shared_ptr<const std::vector<std::string>> paths;
   };
-  void Navigate(bool remote, const std::string& path, bool tree = false);
+  void Navigate(bool remote, const std::string& path, Navigation action = Navigation::Open);
   void OpenDirectory(bool remote, const std::string& path);
   void ShowWhenReady();
   void Close(bool dont_ask_again);
@@ -100,7 +101,10 @@ class FileBrowserWindow {
   window_work_area::WindowFit fit_;
   slint::ComponentHandle<ui::FileBrowserWindow> window_ = ui::FileBrowserWindow::create();
   Pane panes_[2];
-  std::shared_ptr<int> drag_owner_ = std::make_shared<int>(0);
+#ifdef __OHOS__
+  std::set<std::string> picked_folders_;
+#endif
+  std::shared_ptr<int> window_owner_ = std::make_shared<int>(0);
   std::shared_ptr<const std::vector<std::string>> drag_selection_[2];
   uint64_t drag_epoch_ = 0;
   std::map<uint32_t, Request> requests_;

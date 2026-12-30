@@ -153,7 +153,7 @@ bool GuiRuntime::PollMacFollow() {
       found->current != change.resolution && !shared && session.guard.Healthy()) {
     const auto target = session.guard.target();
     std::lock_guard lock(mac_display_mode_mutex);
-    if (target == capture.follow_target && target == CGMainDisplayID() &&
+    if (target == capture.follow_target && CGDisplayIsMain(target) == 1 &&
         SetMacViewportMode(target, change.resolution, startup_scale)) {
       LOG_INFO("macOS viewport request={} restored display={} from {}x{} to {}x{} after promotion",
                change.request_id, target, found->current.width, found->current.height,
@@ -377,7 +377,7 @@ bool GuiRuntime::PrepareMacFollow(PendingDisplayResolution& command, bool& accep
     } else {
       const bool shared = info->virtual_follow && MacDisplayLease::PrivacyActive() &&
                           GetMacPrivacyCaptureState().display_off_target == id;
-      if (id != CGMainDisplayID() || CGDisplayIsInMirrorSet(id) != 0 ||
+      if (CGDisplayIsMain(id) != 1 || CGDisplayIsInMirrorSet(id) != 0 ||
           (!shared && (privacy_.Engaged() || MacDisplayLease::PrivacyActive())) ||
           (!shared && !headless && !command.mac_replaced &&
            (SameDisplayAspect(info->current, change.resolution) ||

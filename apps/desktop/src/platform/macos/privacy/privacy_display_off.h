@@ -35,6 +35,7 @@ class MacPrivacyDisplayOff {
   void Stop(bool wait = true);
   bool running() const { return socket_ >= 0; }
   bool recovered() const { return !running() && child_ < 0 && previous_displays_.empty(); }
+  bool HasOriginalDisplay(CGDirectDisplayID id) const;
   CGDirectDisplayID target() const { return resizing_ ? 0 : target_; }
 
  private:
@@ -68,6 +69,7 @@ class MacDisplayLease {
   bool recovered() const;
   CGDirectDisplayID target() const { return target_; }
   static bool PrivacyActive();
+  static bool PreservesDisplay(CGDirectDisplayID id);
   static bool Supported();
 
  private:

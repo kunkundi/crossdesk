@@ -452,6 +452,8 @@ json wire::ActionJson(const RemoteAction& action) {
                             {"scan_code", action.k.scan_code},
                             {"extended", action.k.extended},
                             {"flag", action.k.flag}};
+      if (action.k.key_value == 0x1b && action.drag_escape)
+        object["keyboard"]["drag_escape"] = true;
       break;
     case ControlType::keyboard_state: {
       json keys = json::array();
@@ -858,6 +860,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.k.extended = object.at("keyboard").value("extended", false);
         output.k.flag = static_cast<KeyFlag>(
             object.at("keyboard").at("flag").get<int>());
+        output.drag_escape = output.k.key_value == 0x1b &&
+                             object.at("keyboard").value("drag_escape", false);
         break;
       case ControlType::keyboard_state: {
         const auto& keyboard_state_object = object.at("keyboard_state");

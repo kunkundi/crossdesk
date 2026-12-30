@@ -109,6 +109,16 @@ struct SecretService {
   void (*free_password)(char*) = Symbol<void (*)(char*)>("secret_password_free");
   using Search = void* (*)(const void*, int, void*, void**, ...);
   Search search = Symbol<Search>("secret_password_search_sync");
+  using Retrieve = void* (*)(void*, void*, void**);
+  Retrieve retrieve = Symbol<Retrieve>("secret_retrievable_retrieve_secret_sync");
+  using GetService = void* (*)(int, void*, void**);
+  GetService get_service = Symbol<GetService>("secret_service_get_sync");
+  using Collection = void* (*)(void*, const char*, int, void*, void**);
+  Collection collection_for_alias = Symbol<Collection>("secret_collection_for_alias_sync");
+  int (*locked)(void*) = Symbol<int (*)(void*)>("secret_collection_get_locked");
+  void* (*nth)(void*, unsigned) = Symbol<void* (*)(void*, unsigned)>("g_list_nth_data");
+  const char* (*text)(void*) = Symbol<const char* (*)(void*)>("secret_value_get_text");
+  void (*free_value)(void*) = Symbol<void (*)(void*)>("secret_value_unref");
   void (*unref)(void*) = Symbol<void (*)(void*)>("g_object_unref");
   void (*free_list)(void*, void (*)(void*)) =
       Symbol<void (*)(void*, void (*)(void*))>("g_list_free_full");
@@ -119,7 +129,21 @@ struct SecretService {
   }
   void* connection = MakeSchema("org.crossdesk.Connection");
   void* unlock = MakeSchema("org.crossdesk.WindowsUnlock");
+  void* portal = search && retrieve && nth && text && free_value && free_list && unref
+                     ? MakeSchema("org.crossdesk.WaylandPortal") : nullptr;
+  bool PortalKeyringUnlocked() const {
+    if (!get_service || !collection_for_alias || !locked || !unref) return false;
+    void* service = get_service(0, nullptr, nullptr);
+    if (!service) return false;
+    void* collection = collection_for_alias(service, "default", 0, nullptr, nullptr);
+    unref(service);
+    if (!collection) return false;
+    const bool unlocked = !locked(collection);
+    unref(collection);
+    return unlocked;
+  }
   void* Schema(Purpose purpose) const {
+    if (purpose == Purpose::WaylandPortal) return portal;
     return purpose == Purpose::ScreenUnlock ? unlock : connection;
   }
 };
@@ -134,6 +158,24 @@ bool Load(Purpose purpose, const std::string& target, Secret& result, bool* miss
   auto& b = Backend();
   if (!b.Schema(purpose)) return false;
   void* error = nullptr;
+  if (purpose == Purpose::WaylandPortal) {
+    // An incoming connection must not trigger the password lookup helper's
+    // unlock prompt. Search without SECRET_SEARCH_UNLOCK, then read the item
+    // directly. A missing, locked or ambiguous record means normal consent.
+    constexpr int kSearchAll = 1 << 1;
+    void* items = b.search(b.portal, kSearchAll, nullptr, &error, "target", target.c_str(), nullptr);
+    if (!items) {
+      if (missing) *missing = !error;
+      if (error) b.free_error(error);
+      return false;
+    }
+    void* value = b.nth(items, 1) ? nullptr : b.retrieve(b.nth(items, 0), nullptr, nullptr);
+    b.free_list(items, b.unref);
+    if (!value) return false;
+    const std::unique_ptr<void, decltype(b.free_value)> guard(value, b.free_value);
+    const char* text = b.text(value);
+    return text && DecodeSecret(purpose, text, result);
+  }
   char* value = b.lookup(b.Schema(purpose), nullptr, &error, "target", target.c_str(), nullptr);
   if (!value) {
     if (missing) *missing = !error;
@@ -147,6 +189,9 @@ bool Save(Purpose purpose, const std::string& target, const Secret& value) {
   auto& b = Backend();
   if (!b.Schema(purpose) || value.text.empty() || value.text.size() > kMaxEntrySize ||
       value.text.find('\0') != std::string::npos) return false;
+  // An incoming session must not prompt to create or unlock a keyring
+  // just because the desktop returned a new restore token.
+  if (purpose == Purpose::WaylandPortal && !b.PortalKeyringUnlocked()) return false;
   constexpr char digits[] = "0123456789abcdef";
   Secret encoded;
   const size_t size = purpose == Purpose::ScreenUnlock
@@ -160,6 +205,7 @@ bool Save(Purpose purpose, const std::string& target, const Secret& value) {
   encoded.text.resize(size, '.');
   const char* label = purpose == Purpose::ScreenUnlock ? "CrossDesk Screen Unlock"
                                                         : "CrossDesk Connection";
+  if (purpose == Purpose::WaylandPortal) label = "CrossDesk Wayland";
   return b.store(b.Schema(purpose), "default", label, encoded.text.c_str(),
                  nullptr, nullptr, "target", target.c_str(), nullptr);
 }

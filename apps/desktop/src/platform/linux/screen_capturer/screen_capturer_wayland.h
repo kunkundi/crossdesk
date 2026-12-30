@@ -24,14 +24,16 @@ struct pw_thread_loop;
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "screen_capturer.h"
+#include "wayland_portal_shared.h"
 
 namespace crossdesk {
 
 class LinuxCursorThemeMatcher;
-class WaylandPortalClosedWatch;
+class PortalConsent;
 
 class ScreenCapturerWayland : public ScreenCapturer {
  public:
@@ -49,6 +51,9 @@ class ScreenCapturerWayland : public ScreenCapturer {
   int Stop() override;
   void SetVideoWanted(bool wanted) { video_wanted_ = wanted; }
   bool WorkerExited() const { return worker_exited_.load(); }
+  // Only a confirmed legacy share can remain open across reconnects.
+  bool KeepActiveShare() const { return legacy_share_ && running_; }
+  void RequestStop() { running_ = false; }
 
   int Pause(int monitor_index) override;
   int Resume(int monitor_index) override;
@@ -61,11 +66,10 @@ class ScreenCapturerWayland : public ScreenCapturer {
  private:
   bool CheckPortalAvailability() const;
   bool ConnectSessionBus();
-  bool CreatePortalSession();
-  bool SelectPortalDevices();
-  bool SelectPortalSource();
-  bool GetAvailableCursorModes(uint32_t* modes) const;
-  bool StartPortalSession();
+  bool CreatePortalSession(bool* missing_interface);
+  bool SelectPortalDevices(PortalConsent& consent);
+  bool SelectPortalSource(PortalConsent& consent);
+  bool StartPortalSession(PortalConsent& consent);
   bool EnsurePipeWireRuntimeAvailable() const;
   bool OpenPipeWireRemote();
   bool SetupPipeWireStream(bool relaxed_connect, PipeWireConnectMode mode);
@@ -76,6 +80,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   void CleanupDbus();
   void ClosePortalSession();
   void HandlePipeWireBuffer();
+  const uint8_t* FramePixels(pw_buffer* buffer);
   void HandleCursorMetadata(const spa_meta& metadata);
   void DeliverPendingFrame();
   void OnDeliveryTimer();
@@ -91,6 +96,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   std::function<void()> on_share_ended_;
   std::atomic<bool> running_{false};
   std::atomic<bool> worker_exited_{false};
+  std::atomic<bool> legacy_share_{false};
   std::atomic<bool> paused_{false};
   std::atomic<bool> video_wanted_{true};
   std::atomic<int> monitor_index_{0};
@@ -106,6 +112,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   std::vector<DisplayInfo> display_info_list_;
 
   DBusConnection* dbus_connection_ = nullptr;
+  WaylandPortalCapabilities portals_;
   std::string session_handle_;
   std::string display_name_ = "WAYLAND0";
   uint32_t pipewire_node_id_ = 0;
@@ -120,6 +127,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   // including the final update before a compositor stops producing buffers.
   spa_source* delivery_timer_ = nullptr;
   pw_buffer* pending_frame_ = nullptr;
+  std::unordered_map<pw_buffer*, std::shared_ptr<uint8_t>> read_mappings_;
   bool stream_is_streaming_ = false;  // PipeWire loop only.
   std::chrono::steady_clock::time_point next_delivery_{};
   bool pipewire_initialized_ = false;

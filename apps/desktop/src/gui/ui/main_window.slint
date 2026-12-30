@@ -59,6 +59,7 @@ export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed, c
 export enum UpdateDownloadState { idle, downloading, verifying, waiting-to-retry, downloaded }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
+export enum PortalAction { sharing, keyboard, forget-all }
 enum CopyFeedback { idle, success, failed }
 enum CopyTarget { address, password }
 enum SponsorPlatform { afdian, kofi, github }
@@ -1061,6 +1062,15 @@ export component MainWindow inherits Window {
     in property <bool> screen-recording-granted: true;
     in property <bool> accessibility-granted: true;
     in-out property <bool> wayland-notice-open: false;
+    in property <bool> portal-supported;
+    in property <bool> portal-keyboard-supported: root.portal-supported;
+    in property <bool> portal-view-only;
+    in property <bool> portal-local;
+    in property <bool> portal-pending;
+    in property <bool> portal-error;
+    in property <bool> remember-sharing;
+    in property <bool> remember-keyboard;
+    callback portal-action(PortalAction, bool);
     in property <bool> portable-service-settings-visible: false;
     in property <bool> portable-service-dialog-open: false;
     in property <bool> portable-service-suppressed-notice-open: false;
@@ -2394,7 +2404,7 @@ export component MainWindow inherits Window {
                                 private property <GalleryMenuItem> power-item: {
                                     label: GalleryStrings.texts[313], icon: FontAwesomeIcons.power-off, enabled: true};
                                 private property <GalleryMenuItem> shortcut-item: {
-                                    action: "shortcut", label: GalleryStrings.texts[375], icon: FontAwesomeIcons.arrow-up-right-from-square, enabled: true};
+                                    action: "shortcut", label: GalleryStrings.texts[381], icon: FontAwesomeIcons.arrow-up-right-from-square, enabled: true};
                                 private property <GalleryMenuItem> delete-item: {
                                     label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true};
                                 items: connection.incoming ? [self.alias-item, self.delete-item] : connection.shortcut-available
@@ -4248,6 +4258,44 @@ export component MainWindow inherits Window {
                         if root.service-autostart-hint != "": Text {
                             text: root.service-autostart-hint; wrap: word-wrap;
                             font-size: 11px; color: WorkbenchStyle.muted-text;
+                        }
+                        // These controls apply immediately. A draft must never re-enable
+                        // a permission forgotten in the other window.
+                        if root.portal-supported || root.remember-sharing || root.remember-keyboard || root.portal-error: VerticalLayout {
+                            spacing: 6px;
+                            SettingsGroup {
+                                title: "Wayland"; rows: root.portal-keyboard-supported || root.remember-keyboard ? 3 : 2;
+                                SettingsToggleRow {
+                                    label: root.portal-view-only ? GalleryStrings.texts[380] : GalleryStrings.texts[375];
+                                    checked: root.remember-sharing;
+                                    enabled: !root.portal-pending && (self.checked || (root.portal-supported && root.portal-local));
+                                    toggle-on-click: false;
+                                    clicked => { root.portal-action(PortalAction.sharing, !root.remember-sharing); }
+                                }
+                                if root.portal-keyboard-supported || root.remember-keyboard: SettingsToggleRow {
+                                    label: GalleryStrings.texts[376]; checked: root.remember-keyboard;
+                                    enabled: !root.portal-pending && (self.checked || (root.portal-keyboard-supported && root.portal-local));
+                                    toggle-on-click: false;
+                                    clicked => { root.portal-action(PortalAction.keyboard, !root.remember-keyboard); }
+                                }
+                                SettingsRow {
+                                    label: UiStrings.wayland-recommendation-title; divider: false;
+                                    label-reserve: forget-all.width + 24px;
+                                    forget-all := SettingsButton {
+                                        x: parent.width - self.width - 12px; y: 4px;
+                                        width: max(104px, self.label-width); height: 28px;
+                                        text: GalleryStrings.texts[377];
+                                        enabled: !root.portal-pending && (root.remember-sharing || root.remember-keyboard || root.portal-error);
+                                        clicked => { root.portal-action(PortalAction.forget-all, false); }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.portal-error ? GalleryStrings.texts[379]
+                                    : GalleryStrings.texts[378] + (root.portal-local ? "" : " " + GalleryStrings.texts[338]);
+                                wrap: word-wrap; font-size: 11px;
+                                color: root.portal-error ? UiTheme.error-text(#c43c43) : WorkbenchStyle.muted-text;
+                            }
                         }
 
                     }

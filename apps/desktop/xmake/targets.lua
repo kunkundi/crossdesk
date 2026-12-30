@@ -202,6 +202,15 @@ function setup_targets()
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
+    target("display_drag_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/display_drag_test.cpp",
+            "apps/desktop/src/gui/features/input/remote_input_dispatcher.cpp")
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})
@@ -886,6 +895,19 @@ function setup_targets()
             add_includedirs("apps/desktop/src/platform/windows/service",
                 "apps/desktop/src/platform/windows/screen_capturer")
         elseif is_os("macosx") then
+            before_build(function(target)
+                if target:is_rebuilt() then return end
+                import("core.project.depend")
+                -- Every GUI translation unit includes project headers. A Clang
+                -- record containing only its source can silently reuse an old
+                -- GuiRuntime layout after a header change.
+                for _, file in ipairs(target:dependfiles()) do
+                    local info = depend.load(file, {target = target})
+                    if info and info.depfiles_format == "gcc" and #(info.files or {}) < 2 then
+                        os.rm(file)
+                    end
+                end
+            end)
             add_files("apps/desktop/resources/macos/crossdesk.icns",
                 "apps/desktop/resources/macos/status_item.svg",
                 {rule = "utils.bin2c", nozeroend = true})
@@ -1026,6 +1048,8 @@ function setup_targets()
                     {dependfile = target:dependfile(object) .. ".vbcable", files = {script}, values = {hash.sha256(script)}})
             end)
         elseif is_os("macosx") then
+            -- Debuggers can launch the binary without xmake run's library path.
+            if is_mode("debug") then add_rpathdirs("@executable_path") end
             -- xmake run starts the bare executable. TCC also needs the usage
             -- description when there is no application bundle on disk.
             add_ldflags("-Wl,-sectcreate,__TEXT,__info_plist," ..

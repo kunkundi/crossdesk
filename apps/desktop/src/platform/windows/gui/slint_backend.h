@@ -22,8 +22,11 @@ struct SlintBackendSelection {
 };
 
 inline constexpr char kSlintRendererProbeArgument[] = "--slint-renderer-probe";
+inline constexpr uint32_t kSlintProbeFrameTimeoutMs = 2000;
 inline constexpr int kSlintProbeNoFrame = 2;
+inline constexpr int kSlintProbeSnapshotFailed = 3;
 inline constexpr int kSlintProbeWindows10Radeon = 649;
+inline constexpr int kSlintProbeWindows11Radeon780M = 1000;
 
 // Call before creating any Slint components. The executable's main() must
 // dispatch kSlintRendererProbeArgument before services, settings or the daemon.

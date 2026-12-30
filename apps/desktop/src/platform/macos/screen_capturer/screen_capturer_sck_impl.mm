@@ -33,6 +33,7 @@
 #include "video_resolution_limit.h"
 #include "privacy_controller.h"
 #include "../privacy/privacy_capture_state.h"
+#include "../privacy/privacy_display_off.h"
 #include <algorithm>
 
 using namespace crossdesk;
@@ -290,6 +291,9 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
         if (!mapped || (privacy.IsolatedTarget() && mapped != retired)) continue;
         const bool gone = complete && std::find(online.begin(), online.end(), mapped) == online.end();
         if (!gone && (retired != mapped || CGDisplayIsOnline(mapped) == 1)) continue;
+        // The guard disables the source before it can announce the new
+        // capture target. Its temporary output borrows this stream binding.
+        if (mapped != retired && MacDisplayLease::PreservesDisplay(mapped)) continue;
         if (current_display_ == mapped) {
           current_display_ = kCGNullDirectDisplay;
           reconfigure = true;
@@ -647,6 +651,10 @@ bool ScreenCapturerSckImpl::RefreshActiveDisplays(size_t baseline, bool connecte
     if (!id) continue;
     const auto found = identities.find(id);
     if (found != identities.end() && SameMacOutput(slot.identity, found->second)) continue;
+    if (found == identities.end() && MacDisplayLease::PreservesDisplay(id)) {
+      retry = true;
+      continue;
+    }
     if (current_display_ == id) {
       idle_image_ = nil;
       current_display_ = kCGNullDirectDisplay;

@@ -113,32 +113,12 @@ int ScreenCapturerLinux::Init(const int fps, cb_desktop_data cb) {
              force_backend);
   }
 
-  const bool wayland_session = IsWaylandSession();
-  if (wayland_session) {
-    if (kDrmBuildEnabled) {
-      LOG_INFO("Wayland session detected, prefer DRM -> X11 -> Wayland");
-      if (InitDrm() == 0) {
-        return 0;
-      }
-    } else {
-      LOG_INFO("Wayland session detected, DRM disabled, prefer X11 -> Wayland");
-    }
-
-    if (InitX11() == 0) {
-      return 0;
-    }
-
-    if (kDrmBuildEnabled) {
-      LOG_WARN(
-          "DRM and X11 init failed in Wayland session, trying Wayland portal");
-    } else {
-      LOG_WARN("X11 init failed in Wayland session, trying Wayland portal");
-    }
-    if (kWaylandBuildEnabled) {
-      return InitWayland();
-    }
-    LOG_ERROR("Wayland session detected but Wayland backend is disabled");
-    return -1;
+  if (IsWaylandSession()) {
+    // XWayland can expose a readable root without the native windows.
+    // Choose a backend before asking for consent, never after a refusal.
+    if (kWaylandBuildEnabled && InitWayland() == 0) return 0;
+    if (kDrmBuildEnabled && InitDrm() == 0) return 0;
+    return InitX11();
   }
 
   if (InitX11() == 0) {
@@ -193,6 +173,21 @@ bool ScreenCapturerLinux::WaylandWorkerExited() const {
 #endif
 }
 
+bool ScreenCapturerLinux::KeepWaylandShare() const {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  return UsesWaylandPortal() &&
+         static_cast<ScreenCapturerWayland*>(impl_.get())->KeepActiveShare();
+#else
+  return false;
+#endif
+}
+
+void ScreenCapturerLinux::RequestWaylandStop() {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (UsesWaylandPortal()) static_cast<ScreenCapturerWayland*>(impl_.get())->RequestStop();
+#endif
+}
+
 int ScreenCapturerLinux::Start(bool show_cursor) {
   if (!impl_) {
     LOG_ERROR("Linux screen capturer backend is not initialized");
@@ -244,15 +239,6 @@ int ScreenCapturerLinux::Start(bool show_cursor) {
       return 0;
     }
   }
-  if (backend_ == BackendType::kWayland && kWaylandBuildEnabled) {
-    if (kDrmBuildEnabled && TryFallbackToDrm(show_cursor)) {
-      return 0;
-    }
-    if (TryFallbackToX11(show_cursor)) {
-      return 0;
-    }
-  }
-
   return ret;
 }
 

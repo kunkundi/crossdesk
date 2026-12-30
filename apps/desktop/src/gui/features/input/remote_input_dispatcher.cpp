@@ -55,10 +55,16 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
   if (!Accepts(action)) return Result::rejected;
   std::unique_lock lock(mutex_);
   if (stopping_ || !connected_.count(id)) return Result::rejected;
+  bool restore_position = false;
   if (action.type == ControlType::mouse && action.pointer_sequence) {
     auto& latest = last_pointer_sequence_[id];
     // Reliable button edges must run even if a later hover arrived first.
     if (IsMove(action) && action.pointer_sequence <= latest) return Result::rejected;
+    // A hover from after the drop can overtake both reliable packets, or
+    // arrive between them and replace the pending endpoint. The release
+    // carries the same absolute position, including the display binding.
+    restore_position = action.m.flag == MouseFlag::left_up && !action.m.relative &&
+                       action.mouse_display >= 0 && action.pointer_sequence < latest;
     latest = std::max(latest, action.pointer_sequence);
   }
   // An absolute position supersedes an earlier position. Each relative delta
@@ -67,7 +73,7 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     auto& last = pending_.back();
     if (!last.completion && last.id == id && last.IsInput() &&
         IsMove(*last.action) && !last.action->m.relative) {
-      last.action = action;
+      last.action = Input{action};
       last.queued_at = Clock::now();
       return Result::coalesced;
     }
@@ -84,7 +90,7 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
                      return !a.pen && !b.pen && a.id == b.id &&
                             a.phase == TouchPhase::move && b.phase == TouchPhase::move;
                    })) {
-      tail.action = action;
+      tail.action = Input{action};
       return Result::coalesced;
     }
   }
@@ -94,7 +100,8 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     RejectDiscarded(discarded);
     return Result::overflow;
   }
-  pending_.push_back({id, action, Clock::now(), ItemKind::input, 0, std::move(completion)});
+  pending_.push_back({id, Input{action, restore_position}, Clock::now(),
+                      ItemKind::input, 0, std::move(completion)});
   ++pending_counts_[id];
   ready_.notify_one();
   return Result::queued;

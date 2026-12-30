@@ -85,6 +85,9 @@ private:
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
   void FinishTrustUpdate(bool gallery, bool importing, TrustUpdateResult result);
 #ifndef __OHOS__
+  bool HandleDisplayDrag(StreamView& view, int button, int kind, VideoPoint position);
+  bool DeferDisplayDrop(const std::shared_ptr<RemoteSession>& session, int source,
+                        uint64_t layout_generation, const RemoteAction& up);
   bool HandleFileDrag(StreamView& view, int button, int kind, VideoPoint position);
   void FinishFileDrag(StreamView& view);
   void CancelFileDrag(StreamView& view, bool escape_pressed = false);
@@ -161,7 +164,7 @@ private:
   void BindWakeCallbacks();
   void TickWake();
   std::string PowerServer() const;
-  bool LocalPowerSettings();
+  bool CanGrantLocalPermission();
   power::Context PowerContext();
   power::Endpoint PowerTarget(const std::string& id);
   bool PowerControlAllowed(const std::string& id);
@@ -195,7 +198,7 @@ private:
   bool DeleteGroup(const std::string& name);
   enum class InputReset { All, KeepLocalUi, DisplaySwitch };
   void ReleasePressedInput(InputReset reset = InputReset::All);
-  void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
+  void ReleasePressedMouseButtons(bool relative = false, int only_button = 0, bool cancel_drag = false);
   void EndGameMouse(StreamView& view);
   bool FlushGameMouseMotion(StreamView& view);
   void ReleaseInput(bool preserve_local_ui = false);
@@ -208,7 +211,7 @@ private:
   void SyncStreamWindows();
   void ResetRemoteCapture(RemoteSession& session);
   void BindStreamSession(StreamView& view);
-  void BeginStreamRecovery(StreamView& view, bool timed_out);
+  void BeginStreamRecovery(StreamView& view, const char* timeout_error);
   void SyncStreamRecovery(StreamView& view);
   void InitializeStreamWindow(StreamView& view);
   void SetStreamFullscreen(StreamView& view, bool fullscreen);
@@ -332,6 +335,8 @@ private:
   void FlushPointerMove();
   void SendPointerInput(int button, int kind, float x, float y, bool shift,
                         bool relative = false);
+  void SendMappedPointer(const std::shared_ptr<RemoteSession>& session, int button, int kind,
+                         VideoPoint point, int display, bool shift, bool relative = false);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))

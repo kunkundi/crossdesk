@@ -37,7 +37,7 @@ GuiRuntime::GuiRuntime()
     : clipboard_(*this), devices_(*this), transfers_(*this), settings_(*this),
       keyboard_(*this),
       remote_input_(
-          [this](const std::string& id, const RemoteAction& action) {
+          [this](const std::string& id, const RemoteInputDispatcher::Input& action) {
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
 #endif
@@ -105,14 +105,38 @@ GuiRuntime::~GuiRuntime() {
   RestoreHostDisplayResolutions(true);
 }
 
+void GuiRuntime::SendDragEscape(uint64_t revision) {
+  RemoteAction escape{};
+  escape.type = ControlType::keyboard;
+  escape.k = {0x1b, 0x01, false, KeyFlag::key_down};
+  escape.drag_escape = true;
+  // A live display host can deduplicate this pair against hotplug cleanup.
+  // Older hosts receive ordinary Escape edges, bypassing local key mappings.
+  escape.display_revision = revision;
+  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
+  escape.k.flag = KeyFlag::key_up;
+  SendRemoteInput(escape, 0, false, {}, InputSource::RemoteCommand);
+}
+
+void GuiRuntime::SendDisplayDrop(const RemoteAction& up) {
+  // The last native move may have been coalesced with the release. Split
+  // the pair only after the paste queue has accepted the whole gesture.
+  auto endpoint = up;
+  endpoint.m.flag = MouseFlag::move;
+  SendRemoteInput(endpoint, 0, false, {}, InputSource::DragEndpoint);
+  SendRemoteInput(up);
+}
+
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll,
-                                 const std::string& relay_target, KeyboardSource keyboard_source) {
+                                 const std::string& relay_target, InputSource input_source) {
   const bool mouse = action.type == ControlType::mouse;
-  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
+  const bool absolute_move = mouse && action.m.flag == MouseFlag::move && !action.m.relative;
+  const bool drag_endpoint = absolute_move && input_source == InputSource::DragEndpoint;
+  if (mouse && input_source == InputSource::Physical &&
+      keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
   const bool text = action.type == ControlType::text_input;
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;
-  const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
   if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
@@ -138,7 +162,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool wheel = mouse && (action.m.flag == MouseFlag::wheel_vertical ||
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
-  const bool map_keys = keyboard && keyboard_source == KeyboardSource::Physical;
+  const bool map_keys = keyboard && input_source != InputSource::RemoteCommand;
   auto message = (mouse || map_keys) ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
       MacosModifierSwap::kSupported && map_keys && config_center_ &&
@@ -158,20 +182,29 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (mouse && IsSideButton(action.m.flag) && !props->side_buttons_supported_) continue;
     if (wheel) {
-      const bool precise = precise_scroll && props->precise_wheel_supported_;
       const bool vertical = action.m.flag == MouseFlag::wheel_vertical;
       const auto& device = props->device_preference_key_;
       bool invert = vertical && config_center_->IsWheelInverted(device);
-#if defined(_WIN32) || defined(__APPLE__)
-      if (!vertical) {
-        // Positive X moves content right in winit, but scrolls the viewport right on Windows.
-        std::lock_guard version_lock(props->remote_version_mutex_);
-        invert = props->remote_platform_ == HostPlatform::Windows;
-      }
+      HostPlatform platform = HostPlatform::Unknown;
+#if defined(__APPLE__) || defined(_WIN32)
+      bool need_platform = !vertical;
+#ifdef __APPLE__
+      // Mac-to-Mac line events preserve the native magnitude on either axis.
+      need_platform = need_platform || !precise_scroll;
 #endif
+      if (need_platform) {
+        std::lock_guard version_lock(props->remote_version_mutex_);
+        platform = props->remote_platform_;
+      }
+      // Positive X moves content right in winit, but scrolls the viewport right on Windows.
+      if (!vertical) invert = platform == HostPlatform::Windows;
+#endif
+      const auto mode = ScrollAccumulator::SelectMode(
+          precise_scroll, props->precise_wheel_supported_, platform);
+      const bool precise = mode == ScrollAccumulator::Mode::Precise;
       const int amount = props->scroll_.Consume(vertical, invert ? -wheel_delta : wheel_delta,
           config_center_->GetWheelSensitivityPercent(device),
-          ScrollAccumulator::Clock::now(), precise);
+          ScrollAccumulator::Clock::now(), mode);
       if (amount == 0) continue;
       RemoteAction scaled{};
       scaled.type = ControlType::mouse;
@@ -183,7 +216,13 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       message = scaled.to_json();
     } else if (mouse) {
       auto input = action;
-      if (!props->displays_.Stamp(input)) continue;
+      if (!props->displays_.Stamp(input) ||
+          (action.display_revision && action.display_revision != input.display_revision)) {
+        // The last move may never have reached a now-retired display. Keep
+        // the ordered up, without authorizing coordinates on its replacement.
+        if (!releasing || input.mouse_display < 0) continue;
+        input.binding = 0;
+      }
       message = input.to_json();
     }
     if (map_keys) {
@@ -251,9 +290,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
     }
-    // Keep Shift transitions, clicks and wheel gestures in the same reliable
-    // order. Relative deltas are additive, so keep them ordered with button
-    // edges as well. Only absolute hover can be superseded by a later move.
+    // A drag endpoint must precede its button-up even when the last native
+    // move was coalesced. Keep both on the same reliable channel.
+    const bool replaceable_move = absolute_move && !drag_endpoint;
     auto& legacy = props->legacy_display_input_;
     if (legacy.Target() >= 0 && !props->display_input_supported_) {
       // DeskHub shows the main stream, including when a group follower
@@ -269,10 +308,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
         position.pointer_sequence = ++pointer_sequence_;
         if (legacy.Send(props->peer_, position.to_json(), false, true) != 0) continue;
       }
-      legacy.Send(props->peer_, payload, text, mouse_move && !action.m.relative);
+      legacy.Send(props->peer_, payload, text, replaceable_move);
       continue;
     }
-    const int result = mouse_move && !action.m.relative
+    const int result = replaceable_move
         ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(

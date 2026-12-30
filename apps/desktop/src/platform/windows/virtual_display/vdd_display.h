@@ -22,7 +22,7 @@
 
 namespace crossdesk {
 
-DWORD InstallVddDriver(std::string* error);
+DWORD InstallVddDriver(std::string* error, bool silent = false);
 DWORD UninstallVddDriver(std::string* error);
 void RetireLegacyDisplayAfterVddAttach();
 

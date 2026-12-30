@@ -134,7 +134,7 @@ static uint64_t CaptureIdentity(int source_id, int x11_keycode) {
   return (static_cast<uint64_t>(source_id) << 32) | static_cast<uint32_t>(x11_keycode);
 }
 
-static bool PointerOverWindow(Display* display, Window target) {
+static bool PointerOverWindow(Display* display, Window target, bool dragging) {
   // A window under the pointer may disappear between two XQueryPointer replies.
   ScopedX11ErrorTrap trap(display);
   Window root, child;
@@ -142,6 +142,9 @@ static bool PointerOverWindow(Display* display, Window target) {
   unsigned int buttons;
   if (!XQueryPointer(display, target, &root, &child, &rx, &ry, &x, &y, &buttons))
     return false;
+  // The source keeps focus while the pointer visits another display.
+  // Check the physical button too in case the UI has not processed its up.
+  if (dragging && (buttons & Button1Mask)) return trap.FinishAfterReply() == 0;
   // Follow the visible window hierarchy, including window-manager frames.
   for (Window current = root; current; current = child) {
     if (current == target) return trap.FinishAfterReply() == 0;
@@ -274,7 +277,8 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   Window focus = None;
   int revert = 0;
   XGetInputFocus(capture_display_, &focus, &revert);
-  if (focus != capture_focus_ || !PointerOverWindow(capture_display_, focus)) {
+  if (focus != capture_focus_ ||
+      !PointerOverWindow(capture_display_, focus, capture_filter_ && CaptureAllowed())) {
     ReleaseDeviceKeys(XIAllDevices);
     return;
   }
@@ -548,8 +552,14 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
   // Unicode packets are handled per peer before physical keyboard injection.
   if (key_code == kVkPacket) return -1;
+  // A stale release must not start a new prompt after the last disconnect.
+  if (!is_down && !wayland_init_attempted_ && IsWaylandSession()) return 0;
   if (UseWaylandPortal())
     return SendWaylandKeyboardCommand(key_code, is_down, scan_code, extended);
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  // Only a missing portal permits the legacy backend, never a refusal.
+  if (wayland_init_attempted_ && !wayland_portal_unavailable_) return -1;
+#endif
 
   if (!display_) {
     LOG_ERROR("Display not initialized.");

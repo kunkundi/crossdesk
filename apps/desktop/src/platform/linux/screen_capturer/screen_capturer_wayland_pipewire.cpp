@@ -8,6 +8,8 @@
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
 
 #include <dlfcn.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -706,6 +708,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
     events.remove_buffer = [](void* userdata, pw_buffer* buffer) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);
       if (self->pending_frame_ == buffer) self->pending_frame_ = nullptr;
+      self->read_mappings_.erase(buffer);
     };
     events.process = [](void* userdata) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);
@@ -726,7 +729,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
 
   uint8_t buffer[4096];
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-  const spa_pod* params[std::size(kPixelFormats)];
+  const spa_pod* params[2 * std::size(kPixelFormats)];
   int param_count = 0;
   const spa_rectangle fixed_size{
       static_cast<uint32_t>(logical_width_ > 0 ? logical_width_
@@ -740,19 +743,28 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
   // running stream can stall fixed-rate producers or retire the last image.
   const spa_fraction preferred_rate{kVideoFrameRates.back(), 1}, min_rate{0, 1}, max_rate{INT32_MAX, 1};
   if (!relaxed_connect) {
-    for (const auto& format : kPixelFormats) {
-      const auto* param =
-          reinterpret_cast<const spa_pod*>(spa_pod_builder_add_object(
-              &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
-              SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
-              SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-              SPA_FORMAT_VIDEO_format, SPA_POD_Id(format.id),
-              SPA_FORMAT_VIDEO_size,
-              SPA_POD_CHOICE_RANGE_Rectangle(&fixed_size, &min_size,
-                                             &max_size),
-              SPA_FORMAT_VIDEO_maxFramerate,
-              SPA_POD_CHOICE_RANGE_Fraction(&preferred_rate, &min_rate, &max_rate)));
-      if (param) params[param_count++] = param;
+    // Some virtual outputs advertise an empty maxFramerate range. Offer
+    // the same formats without a rate constraint as a second choice, before
+    // negotiation fails and the producer destroys the portal node.
+    for (bool specify_rate : {true, false}) {
+      for (const auto& format : kPixelFormats) {
+        spa_pod_frame frame{};
+        spa_pod_builder_push_object(&builder, &frame, SPA_TYPE_OBJECT_Format,
+                                    SPA_PARAM_EnumFormat);
+        spa_pod_builder_add(
+            &builder, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+            SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+            SPA_FORMAT_VIDEO_format, SPA_POD_Id(format.id),
+            SPA_FORMAT_VIDEO_size,
+            SPA_POD_CHOICE_RANGE_Rectangle(&fixed_size, &min_size, &max_size), 0);
+        if (specify_rate) {
+          spa_pod_builder_add(
+              &builder, SPA_FORMAT_VIDEO_maxFramerate,
+              SPA_POD_CHOICE_RANGE_Fraction(&preferred_rate, &min_rate, &max_rate), 0);
+        }
+        const auto* param = static_cast<const spa_pod*>(spa_pod_builder_pop(&builder, &frame));
+        if (param) params[param_count++] = param;
+      }
     }
 
     if (param_count == 0) {
@@ -825,6 +837,7 @@ void ScreenCapturerWayland::CleanupPipeWire() {
   if (pw_stream_ && pipewire) {
     pipewire->stream_destroy(pw_stream_);
   }
+  read_mappings_.clear();
   pw_stream_ = nullptr;
 
   if (pw_core_ && pipewire) {
@@ -993,7 +1006,7 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
   }
 
   if (spa_buffer->n_datas == 0 || !spa_buffer->datas ||
-      !spa_buffer->datas[0].data || !spa_buffer->datas[0].chunk ||
+      !spa_buffer->datas[0].chunk ||
       !spa_buffer->datas[0].chunk->size) {
     requeue();
     return;
@@ -1009,6 +1022,32 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
                              delivery_timer_, &delay, nullptr, false) >= 0) return;
   }
   DeliverPendingFrame();
+}
+
+const uint8_t* ScreenCapturerWayland::FramePixels(pw_buffer* buffer) {
+  const auto& data = buffer->buffer->datas[0];
+  // Older producers may omit READABLE on a shared memory file. PipeWire
+  // 1.6 can then return a non-null but unreadable automatic mapping.
+  if (data.type != SPA_DATA_MemFd || (data.data && (data.flags & SPA_DATA_FLAG_READABLE)))
+    return static_cast<const uint8_t*>(data.data);
+  if (auto it = read_mappings_.find(buffer); it != read_mappings_.end())
+    return it->second.get();
+  struct stat info{};
+  const uint64_t end = uint64_t{data.mapoffset} + data.maxsize;
+  if (data.fd < 0 || data.fd > std::numeric_limits<int>::max() ||
+      fstat(data.fd, &info) ||
+      info.st_size < 0 || end > static_cast<uint64_t>(info.st_size)) return nullptr;
+  const long page = sysconf(_SC_PAGESIZE);
+  if (page <= 0) return nullptr;
+  const size_t delta = data.mapoffset % page;
+  const size_t length = delta + data.maxsize;
+  if (length < data.maxsize) return nullptr;
+  void* base = mmap(nullptr, length, PROT_READ, MAP_SHARED, data.fd, data.mapoffset - delta);
+  if (base == MAP_FAILED) return nullptr;
+  auto* pixels = static_cast<uint8_t*>(base) + delta;
+  read_mappings_[buffer] = std::shared_ptr<uint8_t>(
+      pixels, [base, length](uint8_t*) { munmap(base, length); });
+  return pixels;
 }
 
 void ScreenCapturerWayland::DeliverPendingFrame() {
@@ -1028,9 +1067,6 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
     return;
   }
 
-  uint8_t* src = static_cast<uint8_t*>(data.data);
-  src += data.chunk->offset;
-
   int stride = frame_stride_;
   if (data.chunk->stride > 0) {
     stride = data.chunk->stride;
@@ -1040,10 +1076,18 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
 
   int even_width = frame_width_ & ~1;
   int even_height = frame_height_ & ~1;
-  if (even_width <= 0 || even_height <= 0) {
+  if (even_width <= 0 || even_height <= 0 || stride < even_width * 4 || !data.maxsize) {
     requeue();
     return;
   }
+  const uint32_t offset = data.chunk->offset % data.maxsize;
+  const uint64_t required = static_cast<uint64_t>(stride) * (even_height - 1) + even_width * 4;
+  const auto* pixels = FramePixels(buffer);
+  if (!pixels || required > data.maxsize - offset || required > data.chunk->size) {
+    requeue();
+    return;
+  }
+  const auto* src = pixels + offset;
 
   const auto now = std::chrono::steady_clock::now();
   const auto interval = std::chrono::nanoseconds(1'000'000'000 / fps_.load());

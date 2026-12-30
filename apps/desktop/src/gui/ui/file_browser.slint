@@ -166,6 +166,9 @@ component BrowserSortHeader inherits FlatSurface {
 
 component BrowserPane inherits WorkbenchCard {
     in property <bool> chinese;
+    in property <bool> folder-picker;
+    private property <string> browse-text: root.folder-picker ? (root.chinese ? "选择文件夹" : "Choose folder")
+        : (root.chinese ? "磁盘" : "Drives");
     in property <bool> waiting;
     in property <string> retry-text;
     in property <string> retry-path;
@@ -413,6 +416,14 @@ component BrowserPane inherits WorkbenchCard {
                     alignment: center;
                     BrowserButton { width: 112px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "清空筛选" : "Clear filter"; clicked => { root.filter-text = ""; root.filter(""); } }
                 }
+                if root.folder-picker && root.filter-text == "": HorizontalLayout {
+                    alignment: center;
+                    BrowserButton {
+                        width: max(112px, self.content-width); height: 28px; text: root.browse-text;
+                        enabled: root.enabled && !root.dragging;
+                        clicked => { root.navigate("@roots"); }
+                    }
+                }
             }
             if root.error != "" && !root.busy: Rectangle {
                 width: parent.width; height: parent.height; background: WorkbenchStyle.surface;
@@ -427,6 +438,11 @@ component BrowserPane inherits WorkbenchCard {
                             width: max(128px, self.content-width); height: 28px; text-size: ImGuiFontStyle.base;
                             text: root.retry-text != "" ? root.retry-text : root.chinese ? "打开主目录" : "Open home folder";
                             clicked => { root.navigate(root.retry-text != "" ? root.retry-path : ""); }
+                        }
+                        if root.folder-picker: BrowserButton {
+                            width: max(112px, self.content-width); height: 28px; text: root.browse-text;
+                            enabled: root.enabled && !root.dragging;
+                            clicked => { root.navigate("@roots"); }
                         }
                     }
                 }
@@ -470,7 +486,7 @@ component BrowserPane inherits WorkbenchCard {
                 HorizontalLayout {
                     height: 28px; spacing: 8px;
                     BrowserButton { text: root.chinese ? "主目录" : "Home"; quiet: true; height: 28px; clicked => { root.navigate(""); directory-popup.close(); } }
-                    BrowserButton { text: root.chinese ? "磁盘" : "Drives"; quiet: true; height: 28px; clicked => { root.navigate("@roots"); directory-popup.close(); } }
+                    BrowserButton { text: root.browse-text; quiet: true; height: 28px; clicked => { directory-popup.close(); root.navigate("@roots"); } }
                 }
                 tree-list := Rectangle {
                     out property <length> content-gutter: 18px;
@@ -537,6 +553,7 @@ export component FileBrowserWindow inherits Window {
     in property <string> peer-name;
     in property <string> local-role;
     in property <string> remote-role;
+    in property <bool> local-folder-picker;
     in-out property <string> local-path;
     in-out property <string> remote-path;
     in property <string> local-current-path;
@@ -674,6 +691,7 @@ export component FileBrowserWindow inherits Window {
             HorizontalLayout {
                 vertical-stretch: 1; spacing: 12px;
                 local-pane := BrowserPane {
+                    folder-picker: root.local-folder-picker;
                     width: (parent.width - 12px) / 2;
                     enabled: !root.close-prompt-open;
                     horizontal-stretch: 1; chinese: root.chinese; heading: root.chinese ? "本机" : "Local"; subtitle: root.local-role;

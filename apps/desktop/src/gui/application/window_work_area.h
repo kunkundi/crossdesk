@@ -89,7 +89,7 @@ inline Size NativeFrame([[maybe_unused]] const slint::Window& window,
 #elif defined(__APPLE__)
   return {0, MainWindowInitialPositionYOffset()};
 #else
-  // X11 client-side decorations already occupy space inside the canvas.
+  // Client-side titlebars and native button overlays already occupy the canvas.
   return custom_titlebar ? Size{} : Size{16, 40};
 #endif
 }
@@ -194,7 +194,9 @@ class WindowFit {
     auto& window = component->window();
     PlacementRequest request;
     bool custom_titlebar = false;
-    if constexpr (requires { component->get_custom_titlebar(); })
+    if constexpr (requires { component->get_client_titlebar_height(); })
+      custom_titlebar = component->get_client_titlebar_height() > 0;
+    else if constexpr (requires { component->get_custom_titlebar(); })
       custom_titlebar = component->get_custom_titlebar();
     request.frame = NativeFrame(window, custom_titlebar);
     request.client = requested;

@@ -52,6 +52,7 @@
 #include "features/gallery/gallery_workspace.h"
 #include "features/gallery/preview_bandwidth.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/input/display_drag.h"
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
 #include "features/input/stream_keyboard_focus.h"
@@ -115,6 +116,8 @@
 #include <unistd.h>
 
 #include "platform/autostart_backend.h"
+#include "platform/linux/common/wayland_portal_consent.h"
+#include "platform/linux/common/x11_error_trap.h"
 #include "platform/linux/gui/cuda_graphics.h"
 #include "platform/linux/gui/tray/linux_tray.h"
 #include "platform/linux/gui/wayland_activation.h"
@@ -145,6 +148,13 @@ namespace crossdesk {
 namespace {
 
 using namespace std::chrono_literals;
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool IsInteractiveWaylandDesktop() {
+  return IsWaylandSession() && !HeadlessConsole::Instance().active() &&
+         !std::getenv("CROSSDESK_HEADLESS_ACTIVE");
+}
+#endif
 
 std::optional<MouseFlag> PointerButtonFlag(int button, bool down) {
   using Button = slint::PointerEventButton;
@@ -377,6 +387,16 @@ std::optional<unsigned long> X11GetWindowProcessId(Display* display,
   return process_id;
 }
 
+bool X11GeometryMatches(const slint::Window& window, int x, int y, int width, int height) {
+  const auto position = window.position();
+  const auto size = window.size();
+  constexpr int kGeometryTolerance = 4;
+  return std::abs(x - position.x) <= kGeometryTolerance &&
+         std::abs(y - position.y) <= kGeometryTolerance &&
+         std::abs(width - static_cast<int>(size.width)) <= kGeometryTolerance &&
+         std::abs(height - static_cast<int>(size.height)) <= kGeometryTolerance;
+}
+
 bool X11WindowMatches(Display* display, ::Window x11_window,
                       const slint::Window& slint_window) {
   if (!display || !x11_window) {
@@ -396,15 +416,7 @@ bool X11WindowMatches(Display* display, ::Window x11_window,
     return false;
   }
 
-  const auto position = slint_window.position();
-  const auto size = slint_window.size();
-  constexpr int kGeometryTolerance = 4;
-  return std::abs(root_x - position.x) <= kGeometryTolerance &&
-         std::abs(root_y - position.y) <= kGeometryTolerance &&
-         std::abs(attributes.width - static_cast<int>(size.width)) <=
-             kGeometryTolerance &&
-         std::abs(attributes.height - static_cast<int>(size.height)) <=
-             kGeometryTolerance;
+  return X11GeometryMatches(slint_window, root_x, root_y, attributes.width, attributes.height);
 }
 
 ::Window ActiveX11StreamWindow(Display* display, const slint::Window& window) {
@@ -893,19 +905,28 @@ std::optional<ScreenPoint> RemoteFilePoint(gui_detail::RemoteSession& session, V
                      d.top + std::clamp(static_cast<int>(position.y * d.height), 0, d.height - 1)};
 }
 
-std::optional<ScreenPoint> LocalFilePoint(const slint::Window& window, float x, float y) {
+struct DragPoint {
+  int x, y;
+#ifdef __linux__
+  ::Window root_child;
+#endif
+};
+
+std::optional<DragPoint> DragScreenPoint(const slint::Window& window, float x, float y,
+                                         [[maybe_unused]] WindowDragState& drag) {
   // Winit can deliver a captured release after CursorLeft with (-1, -1)
   // instead of a final CursorMoved. Never treat that sentinel as a folder.
 #if defined(__APPLE__)
   int sx, sy;
-  if (MacFileDragScreenPoint(window.appkit_view(), x, y, sx, sy)) return ScreenPoint{sx, sy};
+  if (MacFileDragScreenPoint(window.appkit_view(), x, y, sx, sy)) return DragPoint{sx, sy};
 #elif defined(_WIN32)
   POINT point{std::lround(x * window.scale_factor()), std::lround(y * window.scale_factor())};
   if ((x == -1 && y == -1) ? GetCursorPos(&point) : ClientToScreen(window.win32_hwnd(), &point))
-    return ScreenPoint{point.x, point.y};
+    return DragPoint{point.x, point.y};
 #elif defined(__linux__)
   if (window.wayland_surface()) return {};
-  std::unique_ptr<Display, decltype(&XCloseDisplay)> display(XOpenDisplay(nullptr), XCloseDisplay);
+  auto& display = drag.x11_display;
+  if (!display) display.reset(XOpenDisplay(nullptr));
   if (!display) return {};
   int sx, sy;
   ::Window child;
@@ -914,16 +935,92 @@ std::optional<ScreenPoint> LocalFilePoint(const slint::Window& window, float x, 
     int local_x, local_y;
     unsigned buttons;
     if (XQueryPointer(display.get(), DefaultRootWindow(display.get()), &root, &child,
-                      &sx, &sy, &local_x, &local_y, &buttons)) return ScreenPoint{sx, sy};
+                      &sx, &sy, &local_x, &local_y, &buttons)) return DragPoint{sx, sy, child};
     return {};
   }
+  ScopedX11ErrorTrap trap(display.get());
   const auto active = ActiveX11StreamWindow(display.get(), window);
   if (active && XTranslateCoordinates(display.get(), active, DefaultRootWindow(display.get()),
-      std::lround(x * window.scale_factor()), std::lround(y * window.scale_factor()), &sx, &sy, &child))
-    return ScreenPoint{sx, sy};
+      std::lround(x * window.scale_factor()), std::lround(y * window.scale_factor()), &sx, &sy, &child) &&
+      !trap.FinishAfterReply())
+    return DragPoint{sx, sy, child};
 #endif
   return {};
 }
+
+// An implicit grab delivers events to the source window even outside it.
+// Resolve the topmost native window once per event, including on release.
+struct DisplayDragTarget {
+  bool external = false;
+#if defined(_WIN32)
+  HWND top = nullptr;
+  POINT client{};
+#elif defined(__APPLE__)
+  std::int64_t top = 0;
+  ScreenPoint screen;
+#elif defined(__linux__)
+  std::string title;
+  int left = 0, top = 0, width = 0, height = 0, local_x = 0, local_y = 0;
+#endif
+
+  DisplayDragTarget(DragPoint point, [[maybe_unused]] WindowDragState& drag) {
+    const int x = point.x, y = point.y;
+#if defined(_WIN32)
+    client = {x, y};
+    top = GetAncestor(WindowFromPoint(client), GA_ROOT);
+    DWORD pid = 0;
+    if (top && GetWindowThreadProcessId(top, &pid)) external = pid != GetCurrentProcessId();
+    if (top && !external && !ScreenToClient(top, &client)) top = nullptr;
+#elif defined(__APPLE__)
+    screen = {x, y};
+    top = MacDisplayDragWindow(x, y, external);
+#elif defined(__linux__)
+    auto* display = drag.x11_display.get();
+    if (!display || !point.root_child) return;
+    ScopedX11ErrorTrap trap(display);
+    const auto root = DefaultRootWindow(display);
+    // Both screen-coordinate queries already returned the root's child.
+    ::Window child = point.root_child;
+    while (child) {
+      const auto current = child;
+      if (!XTranslateCoordinates(display, root, current, x, y, &local_x, &local_y, &child)) break;
+      const auto pid = X11GetWindowProcessId(display, current);
+      if (!pid) continue;
+      external = *pid != static_cast<unsigned long>(getpid());
+      XWindowAttributes attributes{};
+      if (!external && XGetWindowAttributes(display, current, &attributes)) {
+        title = X11WindowTitle(display, current);
+        left = x - local_x;
+        top = y - local_y;
+        width = attributes.width;
+        height = attributes.height;
+      }
+      break;
+    }
+    if (trap.FinishAfterReply()) {
+      external = false;
+      width = 0;
+    }
+#endif
+  }
+
+  std::optional<VideoPoint> LocalPoint(const slint::Window& window,
+                                       [[maybe_unused]] const slint::SharedString& name) const {
+#if defined(_WIN32)
+    if (top && top == window.win32_hwnd())
+      return VideoPoint{client.x / window.scale_factor(), client.y / window.scale_factor()};
+#elif defined(__APPLE__)
+    VideoPoint point{};
+    if (MacDisplayDragPosition(window.appkit_view(), top, screen.first, screen.second, point.x, point.y))
+      return point;
+#elif defined(__linux__)
+    if (width && !window.wayland_surface() && title == std::string_view(name) &&
+        X11GeometryMatches(window, left, top, width, height))
+      return VideoPoint{local_x / window.scale_factor(), local_y / window.scale_factor()};
+#endif
+    return {};
+  }
+};
 
 std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
   float x = 0, y = 0;
@@ -958,15 +1055,24 @@ std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
 #endif
 
 #if defined(_WIN32) || defined(__APPLE__)
-auto StreamKeyboardTarget(const slint::Window& window) {
+auto StreamKeyboardTarget(const slint::Window& window, const std::shared_ptr<std::atomic<bool>>& dragging) {
 #if defined(_WIN32)
-  return [hwnd = window.win32_hwnd()] {
+  return [hwnd = window.win32_hwnd(), dragging] {
+    if (!hwnd || GetForegroundWindow() != hwnd) return false;
+    if (*dragging) {
+      // The keyboard hook runs on another thread. Check the source thread's grab.
+      GUITHREADINFO info{sizeof(GUITHREADINFO)};
+      if (GetGUIThreadInfo(GetWindowThreadProcessId(hwnd, nullptr), &info) && info.hwndCapture == hwnd)
+        return true;
+    }
     POINT point{};
-    return hwnd && GetForegroundWindow() == hwnd && GetCursorPos(&point) &&
-           GetAncestor(WindowFromPoint(point), GA_ROOT) == hwnd;
+    return GetCursorPos(&point) && GetAncestor(WindowFromPoint(point), GA_ROOT) == hwnd;
   };
 #else
-  return [view = window.appkit_view()] { return IsMacStreamKeyboardTarget(view); };
+  return [view = window.appkit_view(), dragging] {
+    return IsMacStreamKeyboardTarget(view) || (*dragging && IsStreamWindowActive(view) &&
+        CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft));
+  };
 #endif
 }
 #endif
@@ -1282,7 +1388,24 @@ struct StreamResizeNotice {
   }
 };
 
-constexpr int kStreamTitlebarLogicalHeight = 32;
+#if defined(__OHOS__)
+void ConfigureHarmonyStreamTitlebar(const auto& component) {
+  const auto weak = slint::ComponentWeakHandle(component);
+  SetHarmonyTitlebarOverlay(component->window(), {
+      .layout = [weak]() -> HarmonyTitlebarOverlay::Layout {
+        auto window = weak.lock();
+        if (!window) return {};
+        return {(*window)->get_windows_tabs_width(), (*window)->get_video_area_top(),
+                (*window)->template global<ui::UiTheme>().get_dark()};
+      },
+      .resize = [weak](float height, float buttons_width) {
+        if (auto window = weak.lock()) {
+          (*window)->set_client_titlebar_height(height);
+          (*window)->set_native_buttons_width(buttons_width);
+        }
+      }});
+}
+#endif
 
 template <typename Component>
 bool PositionWindowAtCenter(const Component& component, const slint::Window& anchor,
@@ -1877,6 +2000,20 @@ struct GuiApplication::StreamView {
     return VideoBounds{frame.x, frame.y, frame.x + frame.width, frame.y + frame.height};
   }
 
+  bool DisplayDragReady(int slot) const {
+    if (slot < 0) return false;
+    if (slot == session->selected_display_) {
+      return Visible() && window->get_has_frame() && window->get_status_text().empty() &&
+          !window->get_local_input_active() && !window->get_game_mode_enabled() &&
+          !window->get_fullscreen_transitioning();
+    }
+    auto it = display_windows.find(slot);
+    if (it == display_windows.end()) return false;
+    const auto& target = it->second.window;
+    return target->window().is_visible() && !target->window().is_minimized() &&
+        target->get_control_enabled() && target->get_display_status().empty() && target->get_has_frame();
+  }
+
   bool WaitingForSensitivityReentry() const {
     return sensitivity_capture == SensitivityCapture::Handoff ||
            sensitivity_capture == SensitivityCapture::HandoffInside ||
@@ -2040,6 +2177,13 @@ struct GuiApplication::SlintUi {
 #endif
   } hidden_stream;
   int pointer_display = -1;  // Target of the last sent position, also used for forced button-up.
+  std::optional<DisplayDrag> display_drag;
+  // Native hooks may outlive a focus change. Give each owner its own flag.
+  std::shared_ptr<std::atomic<bool>> drag_capture;
+  void EndDisplayDrag() {
+    if (drag_capture) *drag_capture = false;
+    display_drag.reset();
+  }
   int PointerDisplay(const RemoteSession& session) const {
     if (!session.display_input_supported_) return -1;
     if (input_display >= 0 || !gallery_control_id.empty() ||
@@ -2047,6 +2191,11 @@ struct GuiApplication::SlintUi {
       return input_display;
     const int selected = session.selected_display_.load();
     return selected < kMaxResolutionDisplays ? selected : -1;
+  }
+  bool DisplayDragCurrent(const RemoteSession& session, int target) const {
+    return display_drag && display_drag->Current(PointerDisplay(session), session.displays_.Revision()) &&
+        session.display_windows_.Unchanged(display_drag->source, display_drag->layout_generation) &&
+        session.display_windows_.Unchanged(target, display_drag->layout_generation);
   }
   float pointer_x = 0, pointer_y = 0;
   std::set<int> pressed_mouse_buttons;
@@ -2184,6 +2333,53 @@ struct GuiApplication::SlintUi {
   Display* x11_focus_display = nullptr;
   bool native_titlebar_move = false;
 
+  // Keep the portal probe and keyring I/O off the UI thread. Both windows
+  // share one pending operation, including retries after partial cleanup.
+  struct PortalSettingsResult {
+    bool ok;
+    std::optional<PortalRememberSupport> support;
+  };
+  std::future<PortalSettingsResult> portal_settings;
+
+  void UpdatePortalSettings(std::optional<ui::PortalAction> action = {}, bool enable = false) {
+    if (portal_settings.valid() || !IsInteractiveWaylandDesktop()) return;
+    try {
+      portal_settings = std::async(std::launch::async, [action, enable]() -> PortalSettingsResult {
+        if (!action) return {true, QueryPortalRememberSupport()};
+        if (*action == ui::PortalAction::ForgetAll) return {ForgetAllPortalPermissions(), {}};
+        const auto scope = *action == ui::PortalAction::Sharing
+            ? PortalScope::Sharing : PortalScope::Keyboard;
+        return {SetRememberPortalPermission(scope, enable), {}};
+      });
+      for (auto& window : {main, wall}) window->set_portal_pending(true);
+    } catch (const std::system_error&) {
+      for (auto& window : {main, wall}) window->set_portal_error(true);
+    }
+  }
+
+  void PollPortalSettings() {
+    if (!portal_settings.valid() || portal_settings.wait_for(0ms) != std::future_status::ready) return;
+    PortalSettingsResult result{};
+    try {
+      result = portal_settings.get();
+    } catch (const std::exception&) {
+      // Never include keyring or portal diagnostics in logs.
+    }
+    for (auto& window : {main, wall}) {
+      if (result.support) {
+        window->set_portal_supported(result.support->sharing);
+        window->set_portal_keyboard_supported(result.support->keyboard);
+        window->set_portal_view_only(result.support->view_only);
+      }
+      window->set_portal_error(!result.ok || PortalStorageFailed());
+      window->set_remember_sharing(
+          RememberPortalPermission(PortalScope::Sharing, window->get_portal_supported()));
+      window->set_remember_keyboard(
+          RememberPortalPermission(PortalScope::Keyboard, window->get_portal_keyboard_supported()));
+      window->set_portal_pending(false);
+    }
+  }
+
   void ConfigureLinuxTitlebar(const auto& window, bool custom) const {
     window->set_custom_titlebar(custom);
     window->template global<ui::LinuxTitlebarStyle>().set_native_move(native_titlebar_move);
@@ -2284,6 +2480,10 @@ int GuiApplication::Run(bool login_launch, [[maybe_unused]] const std::string& s
     power_.policy.Load(path_manager_->GetConfigPath() / "power", trusted_devices_->PublicKey());
   power_endpoint_ = power_.policy.Ready();
   wake_.Load(path_manager_->GetConfigPath() / "wake");
+#if defined(__linux__) && !defined(__OHOS__)
+  if (IsInteractiveWaylandDesktop())
+    InitializePortalConsent(path_manager_->GetConfigPath() / "wayland");
+#endif
 #ifdef __APPLE__
   StartMacPermissionMigration(false);
 #endif
@@ -3715,6 +3915,18 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_cancel_settings([this, main] {
     ResetSettingsUi(main->get_gallery_mode());
   });
+#if defined(__linux__) && !defined(__OHOS__)
+  main->on_portal_action([this, main](ui::PortalAction action, bool enable) {
+    if (!main->get_settings_open()) return;
+    // Incoming control can begin between paint and click. Never trust the
+    // enabled state alone or apply a queued draft after disconnection.
+    if (enable && action == ui::PortalAction::Keyboard && !main->get_portal_keyboard_supported())
+      return;
+    if (enable && (!main->get_portal_supported() || !main->get_portal_local() ||
+                   !CanGrantLocalPermission())) return;
+    ui_->UpdatePortalSettings(action, enable);
+  });
+#endif
 #if defined(__OHOS__)
   main->on_refresh_autostart_status([] { RefreshHarmonyAutostartStatus(); });
 #endif
@@ -4583,6 +4795,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #ifndef __OHOS__
     const auto drag_position = view.sensitivity_capture == StreamView::SensitivityCapture::Active
         ? view.sensitivity_motion.Position() : VideoPoint{x, y};
+    if (accepted && HandleDisplayDrag(view, mouse_button, static_cast<int>(kind), drag_position)) return;
     if (accepted && HandleFileDrag(view, mouse_button, static_cast<int>(kind), drag_position)) return;
 #endif
     bool send = false;
@@ -4590,6 +4803,16 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       send = kind != slint::PointerEventKind::Move && FlushGameMouseMotion(view);
     } else if (accepted && view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
       send = kind != slint::PointerEventKind::Move && FlushSensitivityCapture(view);
+#ifndef __OHOS__
+      // The last raw delta can cross the edge during the physical up. The
+      // newly restored absolute input surface will not receive a second up.
+      if (!send && kind == slint::PointerEventKind::Up && button == slint::PointerEventButton::Left &&
+          view.sensitivity_capture != StreamView::SensitivityCapture::Active) {
+        view.file_drag.reset();
+        ReleasePressedMouseButtons(false, mouse_button);
+        view.window->invoke_set_remote_button(button, false);
+      }
+#endif
     } else if (accepted) {
       send = kind == slint::PointerEventKind::Up ||
           PrepareSensitivityCapture(view, {x, y}, kind == slint::PointerEventKind::Down);
@@ -4716,6 +4939,9 @@ void GuiApplication::Tick() {
     }
   }
   PollDiagnosticExport();
+#if defined(__linux__) && !defined(__OHOS__)
+  ui_->PollPortalSettings();
+#endif
 #ifdef _WIN32
   PollWindowsPathDialog();
   TickLocalHost();
@@ -6141,6 +6367,10 @@ void GuiApplication::SyncMainWindow() {
     main->set_release_name(UiText(release_name_));
     main->set_release_date(UiText(release_date_));
     main->set_settings_session_active(HasActiveSession() || server_switching_);
+#if defined(__linux__) && !defined(__OHOS__)
+    if (main->get_settings_open() && main->get_portal_supported())
+      main->set_portal_local(CanGrantLocalPermission());
+#endif
   }
   if (show_offline_warning_window_) {
     ui_->main->set_offline_warning(UiText(offline_warning_text_));
@@ -6612,9 +6842,12 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   controlled_remote_id_ = id;
   ui_->input_display = slot;
   focus_on_stream_window_ = true;
-#if defined(_WIN32) || defined(__APPLE__)
+#ifndef __OHOS__
   // The hook may see the next shortcut before Slint dispatches a pointer leave.
-  const auto target = StreamKeyboardTarget(window);
+  ui_->drag_capture = std::make_shared<std::atomic<bool>>(false);
+#endif
+#if defined(_WIN32) || defined(__APPLE__)
+  const auto target = StreamKeyboardTarget(window, ui_->drag_capture);
   devices_.SetKeyboardCaptureFilter(target);
   if (display) display->on_keyboard_pointer_inside(target);
   else view.window->on_keyboard_pointer_inside(target);
@@ -6630,6 +6863,17 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
 #endif
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  // The hook runs on its own X11 connection. Only the UI thread may
+  // query Slint, and only the current grab may extend keyboard capture.
+  const auto dragging = [grab = ui_->drag_capture] { return grab->load(); };
+  devices_.SetKeyboardCaptureFilter(dragging);
+  const auto bind_pointer = [dragging](auto* source) {
+    source->on_keyboard_pointer_inside([source, dragging] {
+      return source->get_pointer_in_window() || dragging();
+    });
+  };
+  if (display) bind_pointer(display);
+  else bind_pointer(&*view.window);
   keyboard_.SetWaylandSurface(window.wayland_surface());
   if (!keyboard_.UsesWaylandWindow() && IsWaylandSession()) {
     if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
@@ -6718,7 +6962,8 @@ bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
   const bool was_capturing = std::exchange(start_keyboard_capturer_, capture);
   if (was_capturing && !capture) {
     devices_.StopKeyboardCapturer();
-    keyboard_.ForceReleasePressedKeys();
+    if (view.session->control_mouse_) keyboard_.ReleaseKeysOnPointerLeave();
+    else keyboard_.ForceReleasePressedKeys();
   }
   if (capture && !was_capturing) SyncKeyboardLocks();
 #ifdef __APPLE__
@@ -7156,15 +7401,41 @@ void GuiApplication::BindStreamSession(StreamView& view) {
   view.session->SetVideoRenderer(view.renderer);
 }
 
-void GuiApplication::BeginStreamRecovery(StreamView& view, bool timed_out) {
+namespace {
+void LogStreamTimeout(gui_detail::RemoteSession& session, const char* reason) {
+  const auto path = session.traversal_mode_.load();
+  const auto stats = session.net_traffic_stats_.Load();
+  const auto codecs = session.net_traffic_stats_.LoadVideoCodecs();
+  const auto decoded = session.received_video_stats_.Get();
+  bool host_info;
+  {
+    std::lock_guard lock(session.remote_version_mutex_);
+    host_info = session.remote_host_info_received_;
+  }
+  // Record presence only. Host-supplied strings and endpoint addresses do
+  // not belong in this diagnostic.
+  LOG_WARN("{}: join={} path={} turn={} recent_report={} video_rtp={} audio_rtp={} "
+           "data_rtp={} rtt_ms={} host_info={} capture_reported={} encoder_reported={} "
+           "decoder_reported={} decoded={}x{}",
+           reason, session.join_attempt_,
+           path == MiniRtcTraversalP2P ? "p2p" : path == MiniRtcTraversalRelay ? "relay" : "unknown",
+           stats.relay_protocol[0] ? stats.relay_protocol : "-", session.net_traffic_stats_.HasRecentReport(),
+           stats.video_inbound_stats.rtp_packet_count, stats.audio_inbound_stats.rtp_packet_count,
+           stats.data_inbound_stats.rtp_packet_count, stats.rtt_ms, host_info,
+           !codecs.capture_method.empty(), !codecs.remote_encoder.empty(),
+           !codecs.local_decoder.empty(), decoded.width, decoded.height);
+}
+}  // namespace
+
+void GuiApplication::BeginStreamRecovery(StreamView& view, const char* timeout_error) {
   const auto& props = view.session;
   const auto& id = props->remote_id_;
   if (props->closing_ || !props->was_connected_ || !props->join_attempt_ ||
       pending_reconnects_.count(id) ||
-      props->connection_status_ != (timed_out ? MiniRtcConnectionConnected : MiniRtcConnectionFailed))
+      props->connection_status_ != (timeout_error ? MiniRtcConnectionConnected : MiniRtcConnectionFailed))
     return;
 
-  if (timed_out) props->join_error_ = "对端未响应，请确认设备在线后重试。";
+  if (timeout_error) props->join_error_ = timeout_error;
   props->recovery_from_ = props->join_attempt_;
   view.restore_display = props->selected_display_;
   view.recovery_audio = props->audio_capture_button_pressed_;
@@ -7190,12 +7461,13 @@ void GuiApplication::BeginStreamRecovery(StreamView& view, bool timed_out) {
   view.window->set_has_frame(false);
   view.window->set_disconnect_lock_pending(false);
   CloseRemoteSession(props);
-  if (timed_out) ResetRemoteSessionResources(props);
+  if (timeout_error) ResetRemoteSessionResources(props);
   props->SetVideoRenderer(nullptr);
 }
 
 void GuiApplication::SyncStreamRecovery(StreamView& view) {
   using namespace std::chrono;
+  static constexpr char kFrameTimeout[] = "等待远端画面超时，请重新连接。";
   const auto& props = view.session;
   const auto& id = props->remote_id_;
   const auto now = steady_clock::now();
@@ -7203,37 +7475,57 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
   auto& stream = view.window;
 
   using State = gui_detail::StreamLiveness::State;
+  using Video = gui_detail::StreamLiveness::Video;
   const bool paused = props->preview_subscription_supported_ &&
       props->preview_requested_.request_id && props->preview_requested_.fps == 0;
   const bool monitor = !paused && !props->closing_ && !props->recovery_from_ &&
       props->connection_status_ == MiniRtcConnectionConnected;
-  const auto state = props->stream_liveness_.Poll(monitor, now);
-  if (state == State::Waiting) {
+  auto video = Video::Inactive;
+  if (stream->get_has_frame()) {
+    video = Video::Presented;
+  } else if (monitor && props->primary_video_expected_ && !props->CapturePaused() &&
+             !props->lan_session_ && !props->wall_managed_ && props->join_attempt_ &&
+             stream->get_video_warning().empty() && view.Visible()) {
+    video = Video::Expected;
+  }
+  const auto state = props->stream_liveness_.Poll(monitor, now, video);
+  const bool frame_overdue = state == State::FirstFrameOverdue;
+  const bool manual = std::exchange(view.retry_requested, false);
+  if (state == State::Waiting || (frame_overdue && !manual)) {
     if (!view.waiting_for_peer) {
       view.waiting_for_peer = true;
       if (controlled_remote_id_ == id) ReleaseControl();
-      // Re-arm the normal keyframe retries even though the old image is cached.
-      stream->set_has_frame(false);
-      props->received_display_ = -1;
-      if (props->primary_video_expected_) RequestDisplayKeyFrame(*props, props->selected_display_);
+      if (!frame_overdue) {
+        // Re-arm the normal keyframe retries even though the old image is cached.
+        stream->set_has_frame(false);
+        props->received_display_ = -1;
+        if (props->primary_video_expected_) RequestDisplayKeyFrame(*props, props->selected_display_);
+      }
     }
-    stream->set_recovery_text(UiText(localization::Literal("正在等待远端设备响应…", language)));
+    // Keep requesting keyframes until the user retries or a late frame arrives.
+    if (frame_overdue && !stream->get_recovery_retry())
+      LogStreamTimeout(*props, "Remote stream waiting for first frame");
+    stream->set_recovery_retry(frame_overdue);
+    if (frame_overdue) stream->set_recovery_button(UiText(localization::signal_reconnect[language]));
+    stream->set_recovery_text(UiText(localization::Literal(
+        frame_overdue ? kFrameTimeout : "正在等待远端设备响应…", language)));
     return;
   }
   if (view.waiting_for_peer) {
     // A probe can return before video resumes. Don't reveal the pre-outage
     // desktop or accept input over it while waiting for the new keyframe.
     if (state == State::Active && monitor && props->primary_video_expected_ &&
-        (props->received_display_ < 0 || !stream->get_has_frame())) {
+        !stream->get_recovery_retry() && (props->received_display_ < 0 || !stream->get_has_frame())) {
       stream->set_recovery_text(UiText(localization::receiving_screen[language]));
       return;
     }
     view.waiting_for_peer = false;
     stream->set_recovery_text("");
+    stream->set_recovery_retry(false);
   }
   const bool timed_out = state == State::TimedOut;
   if (timed_out) {
-    LOG_WARN("Remote stream timed out without inbound traffic or RTT replies");
+    LogStreamTimeout(*props, "Remote stream timed out without inbound traffic or RTT replies");
     if (props->lan_session_ || props->wall_managed_ || !props->join_attempt_) {
       DisconnectSession(id);
       return;
@@ -7241,15 +7533,17 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
   }
 
   using Retry = RemoteSession::IceRetry;
-  if (!timed_out && !props->recovery_from_ && props->ice_retry_ == Retry::Idle) return;
+  if (!timed_out && !frame_overdue && !props->recovery_from_ && props->ice_retry_ == Retry::Idle) return;
   const auto retry = props->ice_retry_.exchange(Retry::Idle);
-  const bool manual = std::exchange(view.retry_requested, false);
   if (exit_ || server_switching_ || !IdConnectionsAllowed() || !props->stream_window_open_ ||
       props->lan_session_ || props->wall_managed_ || props->remote_close_pending_ ||
       props->remote_trust_rejected_ || FindRemoteSession(id) != props) return;
 
   const bool starting = !props->recovery_from_;
-  if (starting) BeginStreamRecovery(view, timed_out && retry == Retry::Idle);
+  if (starting) {
+    const char* timeout_error = frame_overdue ? kFrameTimeout : "对端未响应，请确认设备在线后重试。";
+    BeginStreamRecovery(view, retry == Retry::Idle ? timeout_error : nullptr);
+  }
   if (!props->recovery_from_) return;
   const auto auth = props->connection_auth_.Get();
   bool automatic = false;
@@ -7325,7 +7619,8 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
       view.recovery_deadline = now + seconds(15);
     failed = now >= view.recovery_deadline;
     if (failed) {
-      props->join_error_ = "等待远端画面超时，请重新连接。";
+      LogStreamTimeout(*props, "Reconnected stream timed out waiting for first frame");
+      props->join_error_ = kFrameTimeout;
       message = localization::Literal(props->join_error_, language);
       CloseRemoteSession(props);
     } else {
@@ -7370,7 +7665,9 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   } else {
     view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
   }
-#if defined(__linux__) && !defined(__OHOS__)
+#if defined(__OHOS__)
+  ConfigureHarmonyStreamTitlebar(stream);
+#elif defined(__linux__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
   ui_->ConfigureLinuxTitlebar(stream, use_x11_custom_titlebar_);
 #endif
@@ -7392,7 +7689,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   view.presenter.PrepareWindow(stream, [this, &view] {
     NotifyVideoFrameReady(*view.session);
   });
-  if (stream->get_custom_titlebar()) view.normal_size.height += kStreamTitlebarLogicalHeight;
+  view.normal_size.height += static_cast<int>(stream->get_client_titlebar_height());
   if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
     view.normal_size = *saved;
   // Windows waits for the native frame to fit the saved size to the monitor's work area.
@@ -7519,14 +7816,16 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   });
 #if defined(_WIN32)
   InitializeWindowsStreamTitlebar(window);
-#elif defined(__linux__) && !defined(__OHOS__)
+#elif defined(__OHOS__)
+  ConfigureHarmonyStreamTitlebar(window);
+#elif defined(__linux__)
   window->window().set_xdg_app_id("crossdesk-remote-control");
   ui_->ConfigureLinuxTitlebar(window, use_x11_custom_titlebar_);
   window->on_stream_title_drag([&display](int phase, float x, float y) {
     DragWindow(display.window, phase, x, y, display.drag);
   });
 #endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+#if defined(_WIN32) || defined(__linux__) || defined(__OHOS__)
   window->on_minimize_stream_window([&display] { display.window->window().set_minimized(true); });
   window->on_toggle_maximize_stream_window([&display] {
     auto& native = display.window->window();
@@ -7554,6 +7853,9 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
       if (controlled_remote_id_ == view.session->remote_id_ && ui_->input_display == slot)
         ReleasePressedMouseButtons();
     } else if (AcceptStreamInput(view, slot)) {
+#ifndef __OHOS__
+      if (HandleDisplayDrag(view, static_cast<int>(button), static_cast<int>(kind), {x, y})) return;
+#endif
       SendPointerInput(static_cast<int>(button), static_cast<int>(kind), x, y, shift);
     }
   });
@@ -7614,7 +7916,7 @@ void GuiApplication::OpenDisplayWindowForTab(
   auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
   BindDisplayWindowInput(view, slot);
   SyncStreamDisplayTabs(view, true);
-  const float height = 540.f + (display.window->get_custom_titlebar() ? kStreamTitlebarLogicalHeight : 0);
+  const float height = 540.f + display.window->get_client_titlebar_height();
   display.PlaceOnDisplay(target_display, {960, height}, view.window->window());
   display.window->window().set_minimized(false);
   display.window->show();
@@ -7722,7 +8024,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   const auto now = std::chrono::steady_clock::now();
   const auto selection = session.display_windows_.Poll(now);
   if (session.selected_display_ != selection.current) {
-    if (controlled_remote_id_ == session.remote_id_ && ui_->input_display < 0)
+    if (controlled_remote_id_ == session.remote_id_ && (ui_->input_display < 0 || ui_->display_drag))
       ReleasePressedInput(InputReset::DisplaySwitch);
     session.selected_display_ = selection.current;
     view.viewport = {};
@@ -7846,6 +8148,12 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
     }
   }
+  // The destination can disappear without the source window losing focus.
+  if (ui_->display_drag && controlled_remote_id_ == session.remote_id_ &&
+      (reset || !available || !session.display_input_supported_ || view.display_windows.empty() ||
+       !session.control_mouse_ || session.view_only_ || !view.DisplayDragReady(ui_->pointer_display) ||
+       !ui_->DisplayDragCurrent(session, ui_->pointer_display)))
+    ReleasePressedInput();
   if (legacy_input.Target() >= 0 && session.peer_) {
     const bool owns_input = controlled_remote_id_ == session.remote_id_ && ui_->gallery_control_id.empty();
     const int target = owns_input && ui_->input_display >= 0 && session.control_mouse_ && !session.view_only_
@@ -8865,7 +9173,7 @@ std::string GuiApplication::PowerServer() const {
   return server.Public() ? "CrossDesk" : server.Key();
 }
 
-bool GuiApplication::LocalPowerSettings() {
+bool GuiApplication::CanGrantLocalPermission() {
   if (unattended_host_ || server_switching_ || (lan_ && lan_->HasIncomingSession())) return false;
 #ifdef _WIN32
   if (managed_host_frontend_ &&
@@ -9173,7 +9481,7 @@ void GuiApplication::PowerAction(const std::string& action) {
     return;
   }
   if (action == "apply" && view.get_page() == "settings") {
-    const bool local = LocalPowerSettings();
+    const bool local = CanGrantLocalPermission();
     if (!context.host || !context.identity) {
       view.set_feedback(332);
       return;
@@ -11420,17 +11728,157 @@ void GuiApplication::ResetPointerMotion() {
 }
 
 #ifndef __OHOS__
+bool GuiApplication::HandleDisplayDrag(StreamView& view, int button, int kind, VideoPoint position) {
+  using Kind = slint::PointerEventKind;
+  using Route = DisplayDrag::Route;
+  auto& drag = ui_->display_drag;
+  if (!drag) return false;
+  const bool release = kind == static_cast<int>(Kind::Up) &&
+      button == static_cast<int>(slint::PointerEventButton::Left);
+  if (view.file_drag && view.file_drag->drop_target.valid()) return false;
+  if (!release && kind != static_cast<int>(Kind::Move)) {
+    // Do not let another button retarget a live drop to the source window.
+    if (drag->crossed) {
+      if (kind == static_cast<int>(Kind::Down) && ui_->input_display < 0)
+        view.window->invoke_set_remote_button(static_cast<slint::PointerEventButton>(button), false);
+      return true;
+    }
+    // A second press ends single-button routing even during relative capture.
+    if (kind == static_cast<int>(Kind::Down)) ui_->EndDisplayDrag();
+    return false;
+  }
+  if (view.sensitivity_capture == StreamView::SensitivityCapture::Active) return false;
+  const auto& session = view.session;
+  if (!ui_->DisplayDragCurrent(*session, ui_->pointer_display) ||
+      !session->display_windows_.RoutesByDisplay() || session->display_subscription_reset_ ||
+      view.display_windows.empty() || !view.DisplayDragReady(ui_->pointer_display) ||
+      session != FindRemoteSession(controlled_remote_id_)) {
+    view.file_drag.reset();
+    ReleasePressedMouseButtons();
+    return true;
+  }
+
+  const auto& main = view.window;
+  const auto* detached = ui_->input_display < 0 ? nullptr :
+      &*view.display_windows.at(ui_->input_display).window;
+  const auto& source = detached ? detached->window() : main->window();
+  const float top = detached ? detached->get_video_area_top() : main->get_video_area_top();
+  const auto screen = DragScreenPoint(source, position.x, position.y + top, view.drag);
+  DisplayDrag::Hit hit;
+  bool external = false;
+  if (screen) {
+    const DisplayDragTarget target(*screen, view.drag);
+    external = target.external;
+    const int selected = session->selected_display_.load();
+    if (!external && view.Visible()) {
+      if (auto local = target.LocalPoint(main->window(), main->get_session_title())) {
+        hit.display = selected;
+        const float inset = main->get_video_area_top();
+        if (view.DisplayDragReady(selected) &&
+            !main->invoke_is_local_control_area(local->x, local->y - inset))
+          hit = DisplayDrag::Hit::FromClient(selected, *local, inset, view.VideoFrame(),
+                                              main->window().scale_factor());
+      }
+    }
+    if (hit.display < 0 && !external) {
+      for (auto& [slot, display] : view.display_windows) {
+        const auto& window = display.window;
+        const auto& native = window->window();
+        if (!native.is_visible() || native.is_minimized()) continue;
+        if (auto local = target.LocalPoint(native, window->get_display_title())) {
+          hit.display = slot;
+          const float inset = window->get_video_area_top();
+          if (!view.DisplayDragReady(slot) ||
+              window->invoke_is_local_control_area(local->x, local->y - inset)) break;
+          const auto bounds = ContainedVideoBounds(window->get_video_area_width(),
+              window->get_video_area_height(), window->get_source_width(), window->get_source_height());
+          hit = DisplayDrag::Hit::FromClient(slot, *local, inset, bounds, native.scale_factor());
+          break;
+        }
+      }
+    }
+  }
+
+  switch (drag->Resolve(hit, release, external)) {
+    case Route::Source:
+      return false;
+    case Route::Hold:
+      return true;
+    case Route::Cancel:
+      view.file_drag.reset();
+      CancelRemoteDrag();
+      return true;
+    case Route::LocalDrop:
+      if (view.file_drag) return false;
+      [[fallthrough]];
+    case Route::LastPoint:
+      hit = {ui_->pointer_display, VideoPoint{ui_->pointer_x, ui_->pointer_y}};
+      break;
+    case Route::Target:
+      break;
+  }
+  // Invalidate any pending drag-source lookup before it can cancel the host's
+  // drag (Escape + button up) or enqueue a download.
+  view.file_drag.reset();
+  if (release && drag->crossed && keyboard_capturer_is_started_ &&
+      !keyboard_capturer_uses_window_events_) {
+    // Apply any queued Ctrl/Shift change before deciding copy vs. move.
+    devices_.DrainCapturedKeyboardInput();
+    if (!drag) return true;  // A local shortcut may have ended capture.
+  }
+  SendMappedPointer(session, button, kind, *hit.point, hit.display, false);
+  return true;
+}
+
+bool GuiApplication::DeferDisplayDrop(const std::shared_ptr<RemoteSession>& session, int source,
+                                      uint64_t layout_generation, const RemoteAction& up) {
+  if (!keyboard_.PastePending()) return false;
+  // A slot can be closed and reopened with the same remote binding while
+  // waiting for the clipboard. Keep neither the session nor its windows alive.
+  const auto frame = [view = FindStreamView(session->remote_id_)](int slot)
+      -> std::weak_ptr<gui_detail::DisplayWindowFrame> {
+    if (view) {
+      auto it = view->display_windows.find(slot);
+      if (it != view->display_windows.end()) return it->second.frame;
+    }
+    return {};
+  };
+  const int target = up.mouse_display;
+  return keyboard_.DeferPointerForPaste(up, 0, false,
+      [this, weak = std::weak_ptr(session), generation = session->input_generation_.load(),
+       selected = session->selected_display_.load(), revision = up.display_revision,
+       source, target, layout_generation, from = frame(source), to = frame(target)] {
+        const auto session = weak.lock();
+        const auto* view = FindStreamView(controlled_remote_id_);
+        if (!session || !view || view->session != session || !focus_on_stream_window_ ||
+            session != FindRemoteSession(controlled_remote_id_) || session->closing_ ||
+            session->input_generation_ != generation || !session->control_mouse_ || session->view_only_ ||
+            session->display_subscription_reset_ || !session->display_input_supported_ ||
+            !session->display_windows_.RoutesByDisplay() || ui_->PointerDisplay(*session) != source ||
+            session->selected_display_ != selected || session->displays_.Revision() != revision)
+          return false;
+        const auto selection = session->displays_.SelectionOr({selected});
+        if (selection.current != selected || selection.pending >= 0) return false;
+        const auto ready = [&](int slot, const auto& original) {
+          if (!session->display_windows_.Unchanged(slot, layout_generation) ||
+              !view->DisplayDragReady(slot)) return false;
+          if (slot != selected) {
+            const auto& subscribed = view->subscribed_displays;
+            const auto it = view->display_windows.find(slot);
+            if (it == view->display_windows.end() || it->second.frame != original.lock() ||
+                !std::binary_search(subscribed.begin(), subscribed.end(), slot)) return false;
+          }
+          RemoteAction probe{};
+          probe.type = ControlType::mouse;
+          probe.mouse_display = slot;
+          return session->displays_.Stamp(probe) && probe.display_revision == revision;
+        };
+        return ready(source, from) && ready(target, to);
+      });
+}
+
 void GuiApplication::CancelRemoteDrag() {
-  FlushPointerMove();
-  RemoteAction escape{};
-  escape.type = ControlType::keyboard;
-  escape.k = {0x1b, 0x01, false, KeyFlag::key_down};
-  // Always cancel the remote drag before releasing the mouse, even when
-  // the physical Escape key has been remapped or disabled.
-  SendRemoteInput(escape, 0, false, {}, KeyboardSource::RemoteCommand);
-  escape.k.flag = KeyFlag::key_up;
-  SendRemoteInput(escape, 0, false, {}, KeyboardSource::RemoteCommand);
-  ReleasePressedMouseButtons();
+  ReleasePressedMouseButtons(false, 0, /*cancel_drag=*/true);
 }
 
 void GuiApplication::CancelFileDrag(StreamView& view, bool escape_pressed) {
@@ -11482,9 +11930,9 @@ bool GuiApplication::HandleFileDrag(StreamView& view, int button, int kind, Vide
         })) { view.file_drag.reset(); return false; }
   }
   if (release) {
-    const auto point = LocalFilePoint(window, position.x, y);
+    const auto point = DragScreenPoint(window, position.x, y, view.drag);
     if (!point) { view.file_drag.reset(); return drag->handed_off; }
-    drag->drop_target = transfers_.browser().CaptureDropTarget(view.session->remote_id_, point->first, point->second);
+    drag->drop_target = transfers_.browser().CaptureDropTarget(view.session->remote_id_, point->x, point->y);
     drag->release_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   }
   FinishFileDrag(view);
@@ -11500,7 +11948,7 @@ void GuiApplication::FinishFileDrag(StreamView& view) {
     return;
   }
   if (drag->paths->empty()) { CancelFileDrag(view); return; }
-  if (!drag->outside) return;
+  if (!drag->outside || (ui_->display_drag && !drag->drop_target.valid())) return;
   // Only cancel a confirmed file drag. An ordinary drag that leaves the
   // window still receives its normal remote button-up.
   if (!drag->handed_off && ui_->pressed_mouse_buttons.count(1)) {
@@ -11529,6 +11977,9 @@ bool GuiApplication::PrepareSensitivityCapture(StreamView& view, VideoPoint loca
   if (!bounds || view.session->view_only_ || stream->get_fullscreen_transitioning()) return false;
   auto& state = view.sensitivity_capture;
   if (view.WaitingForSensitivityReentry()) {
+    // The original surface owns the entire chord, including buttons pressed
+    // after the handoff. Re-enter relative mode only after its last up.
+    if (!ui_->pressed_mouse_buttons.empty()) return true;
     if (!bounds->Contains(local)) {
       if (state == Capture::WarpedEdge) return false;
       state = Capture::Ready;
@@ -11598,9 +12049,8 @@ void GuiApplication::EndSensitivityCapture(StreamView& view, std::optional<Video
     return PlaceStreamControlPointer(window, handoff->x, video_top + handoff->y);
   };
   if (keep_drag) {
-    // Relative-mode buttons came from the capture overlay. Transfer the
-    // outstanding release to the absolute input surface before hiding it.
-    stream->invoke_set_remote_button(slint::PointerEventButton::Left, true);
+    for (int button : ui_->pressed_mouse_buttons)
+      stream->invoke_hand_off_sensitivity_drag(static_cast<slint::PointerEventButton>(button));
   } else {
     stream->invoke_reset_pressed_input();
   }
@@ -11665,13 +12115,14 @@ bool GuiApplication::FlushSensitivityCapture(StreamView& view) {
   }
   const auto edge = view.sensitivity_motion.ExitEdge();
   const bool file_drag = view.file_drag && view.file_drag->paths && !view.file_drag->paths->empty();
-  if ((can_handoff || file_drag) && edge && !stream->get_fullscreen_enabled()) {
+  const bool keep_drag = file_drag || ui_->display_drag.has_value();
+  if ((can_handoff || keep_drag) && edge && !stream->get_fullscreen_enabled()) {
     // Native placement can round to a physical pixel. Stay at least one
     // physical pixel inside the exclusive frame edges.
     const float pixel = 1 / std::max(0.01f, stream->window().scale_factor());
     const VideoPoint target{std::min(point.x, std::max(bounds->left, bounds->right - pixel)),
                             std::min(point.y, std::max(bounds->top, bounds->bottom - pixel))};
-    EndSensitivityCapture(view, target, edge, file_drag);
+    EndSensitivityCapture(view, target, edge, keep_drag);
     return false;
   }
 #endif
@@ -11793,7 +12244,9 @@ void GuiApplication::FlushPointerMove() {
   if (!move) return;
   const auto session = ui_->move_session.lock();
   if (session && session == FindRemoteSession(controlled_remote_id_) && session->control_mouse_ &&
-      move->mouse_display == ui_->PointerDisplay(*session)) {
+      move->mouse_display == ui_->pointer_display &&
+      (ui_->display_drag ? ui_->DisplayDragCurrent(*session, move->mouse_display)
+                         : move->mouse_display == ui_->PointerDisplay(*session))) {
     SendRemoteInput(*move);
     ui_->next_pointer_send = std::chrono::steady_clock::now() + 4ms;
   }
@@ -11819,14 +12272,18 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
     if (kind != 2) return;
     point = VideoPoint{ui_->pointer_x, ui_->pointer_y};
   }
+  SendMappedPointer(props, button, kind, *point, relative ? -1 : ui_->PointerDisplay(*props), shift, relative);
+}
 
+void GuiApplication::SendMappedPointer(const std::shared_ptr<RemoteSession>& props, int button, int kind,
+                                        VideoPoint point, int display, bool shift, bool relative) {
   RemoteAction action{};
   action.type = ControlType::mouse;
   action.m = {};
-  action.m.x = point->x;
-  action.m.y = point->y;
+  action.m.x = point.x;
+  action.m.y = point.y;
   action.m.relative = relative;
-  action.mouse_display = relative ? -1 : ui_->PointerDisplay(*props);
+  action.mouse_display = display;
   // Slint enum order: Cancel=0, Down=1, Up=2, Move=3.
   if (kind == 3) {
     action.m.flag = MouseFlag::move;
@@ -11840,15 +12297,62 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
     return;
   }
 
-  if (kind != 3) FlushPointerMove();
+#ifndef __OHOS__
+  std::optional<DisplayDrag> drop;
+  if (ui_->display_drag && ui_->display_drag->crossed) {
+    // The hit window can outlive the advertised output. Check the new target
+    // before sending any motion or draining the previous pending position.
+    const bool release = action.m.flag == MouseFlag::left_up;
+    if ((release || display != ui_->pointer_display) && !ui_->DisplayDragCurrent(*props, display)) {
+      CancelRemoteDrag();
+      return;
+    }
+    if (release) drop = ui_->display_drag;
+  }
+  // A reliable endpoint supersedes only an identical, still-unsent move.
+  const auto& pending = ui_->pending_move;
+  if (drop && pending && pending->mouse_display == display && pending->m.x == point.x &&
+      pending->m.y == point.y && pending->display_revision == drop->revision &&
+      ui_->move_session.lock() == props) {
+    ui_->pending_move.reset();
+  }
+#endif
+  if (kind != 3 || display != ui_->pointer_display) FlushPointerMove();
   if (kind == 1) {
     SyncPointerShift(shift);
     ui_->pressed_mouse_buttons.insert(button);
+#ifndef __OHOS__
+    auto* view = FindStreamView(props->remote_id_);
+    if (button == static_cast<int>(slint::PointerEventButton::Left) && display >= 0 &&
+        ui_->pressed_mouse_buttons.size() == 1 && ui_->gallery_control_id.empty() &&
+        view && view->session == props && !view->display_windows.empty() &&
+        view->DisplayDragReady(display) && !view->window->get_game_mode_enabled() &&
+        props->display_windows_.RoutesByDisplay() && CanUseGlobalPointerPosition() &&
+        window_work_area::CanPosition(view->window->window())) {
+      const auto layout = props->display_windows_.LayoutGeneration();
+      if (!props->display_windows_.Unchanged(display, layout)) {
+        ui_->pressed_mouse_buttons.erase(button);
+        return;
+      }
+      ui_->display_drag = DisplayDrag{display, props->displays_.Revision(), layout};
+      if (ui_->drag_capture) *ui_->drag_capture = true;
+    }
+#endif
   }
-  if (kind == 2) ui_->pressed_mouse_buttons.erase(button);
+  if (ui_->display_drag) action.display_revision = ui_->display_drag->revision;
+  if (kind == 2) {
+    ui_->pressed_mouse_buttons.erase(button);
+    if (button == static_cast<int>(slint::PointerEventButton::Left)) ui_->EndDisplayDrag();
+  }
   ui_->pointer_display = action.mouse_display;
-  ui_->pointer_x = point->x;
-  ui_->pointer_y = point->y;
+  ui_->pointer_x = point.x;
+  ui_->pointer_y = point.y;
+#ifndef __OHOS__
+  if (drop) {
+    if (!DeferDisplayDrop(props, drop->source, drop->layout_generation, action)) SendDisplayDrop(action);
+    return;
+  }
+#endif
   if (kind == 3 && !relative) {
     // Send the first move immediately. Keep the latest absolute endpoint of a
     // burst and flush it before a click or scroll. Relative deltas are additive.
@@ -11866,6 +12370,7 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
 
 void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
                                      float y, bool shift, bool precise, bool relative) {
+  if (ui_->display_drag && ui_->display_drag->crossed) return;
   FlushPointerMove();
   auto props = FindRemoteSession(controlled_remote_id_);
   if (!props || !props->peer_ || !props->control_mouse_) {
@@ -12231,6 +12736,13 @@ void GuiApplication::ReleasePressedInput(InputReset reset) {
     std::shared_lock lock(remote_sessions_mutex_);
     for (const auto& [_, session] : remote_sessions_) session->scroll_ = {};
   }
+#ifndef __OHOS__
+  // Detect an unsent drag before either reset clears its paste queue.
+  if (ui_->display_drag && keyboard_.DiscardDeferredDrag()) {
+    ui_->pressed_mouse_buttons.erase(static_cast<int>(slint::PointerEventButton::Left));
+    ui_->EndDisplayDrag();
+  }
+#endif
   ResetPointerMotion();
   keyboard_.ForceReleasePressedKeys(reset == InputReset::DisplaySwitch);
   auto* view = FindStreamView(controlled_remote_id_);
@@ -12245,7 +12757,26 @@ void GuiApplication::ReleasePressedInput(InputReset reset) {
   }
 }
 
-void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button) {
+void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button, bool cancel_drag) {
+  const auto left = static_cast<int>(slint::PointerEventButton::Left);
+  uint64_t drag_revision = 0;
+#ifndef __OHOS__
+  if ((cancel_drag || ui_->display_drag) && (!only_button || only_button == left)) {
+    if (ui_->display_drag && ui_->display_drag->crossed) {
+      cancel_drag = true;
+      drag_revision = ui_->display_drag->revision;
+    }
+    ui_->EndDisplayDrag();
+    ui_->pending_move.reset();
+    ui_->pointer_timer.stop();
+    if (cancel_drag && ui_->pressed_mouse_buttons.count(left)) {
+      // A deferred press never reached the host. Otherwise cancel and
+      // release together, without replaying any queued drag motion later.
+      if (keyboard_.DiscardDeferredDrag()) ui_->pressed_mouse_buttons.erase(left);
+      else SendDragEscape(drag_revision);
+    }
+  }
+#endif
   for (int button : ui_->pressed_mouse_buttons) {
     if (only_button && button != only_button) continue;
     RemoteAction action{};
@@ -12258,7 +12789,10 @@ void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button) 
     const auto flag = PointerButtonFlag(button, false);
     if (!flag) continue;
     action.m.flag = *flag;
-    SendRemoteInput(action);
+    if (button == left) action.display_revision = drag_revision;
+    const auto source = cancel_drag && button == left
+        ? InputSource::RemoteCommand : InputSource::Physical;
+    SendRemoteInput(action, 0, false, {}, source);
   }
   if (only_button) ui_->pressed_mouse_buttons.erase(only_button);
   else ui_->pressed_mouse_buttons.clear();
@@ -12805,6 +13339,9 @@ void GuiApplication::GalleryAction(const std::string& action,
   if (action == "settings-open") {
     ReleaseControl();
     ResetSettingsUi(gallery_window);
+#if defined(__linux__) && !defined(__OHOS__)
+    ui_->UpdatePortalSettings();
+#endif
     return;
   }
   if (action == "network-open") {

@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "rd_log.h"
+#include "rendering/video_geometry.h"
 #include "platform/common/gui/cuda_opengl_interop.h"
 #include "platform/common/gui/native_video_frame_ref.h"
 #if defined(USE_CUDA) && USE_CUDA &&                                      \
@@ -1875,19 +1876,11 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     source_width = impl_->texture_width;
     source_height = impl_->texture_height;
     sequence = impl_->uploaded_sequence;
-    const double source_aspect =
-        static_cast<double>(source_width) / source_height;
-    const double target_aspect =
-        static_cast<double>(target_width) / content_height;
-    if (source_aspect > target_aspect) {
-      video_height =
-          std::max(1, static_cast<int>(target_width / source_aspect + 0.5));
-      video_y = content_y + (content_height - video_height) / 2;
-    } else {
-      video_width =
-          std::max(1, static_cast<int>(content_height * source_aspect + 0.5));
-      video_x = (target_width - video_width) / 2;
-    }
+    const auto size = FitVideoPixels(source_width, source_height, target_width, content_height);
+    video_width = size.width;
+    video_height = size.height;
+    video_y = content_y + (content_height - video_height) / 2;
+    video_x = (target_width - video_width) / 2;
   }
 
   while (glGetError() != GL_NO_ERROR) {
