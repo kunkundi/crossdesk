@@ -508,8 +508,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
             static_cast<MiniRtcVideoQuality>(settings.quality),
             preview && preview->fps == 15 ? 15 : settings.frame_rate,
             static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;
-    if (remote_action.vs.accepted)
+    if (remote_action.vs.accepted) {
       runtime->preview_subscriptions_.SetVideoFrameRate(remote_id, settings.frame_rate);
+      runtime->preview_subscriptions_.SetConstantFrameRate(
+          remote_id,
+          settings.preference == MiniRtcVideoDegradationPreferenceDisabled);
+    }
     LOG_INFO(
         "Video settings: source={} request={} quality={} fps={} preference={} "
         "accepted={}",

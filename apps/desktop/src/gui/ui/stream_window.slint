@@ -60,6 +60,9 @@ export global StreamStrings {
     in-out property <string> priority-frame-rate: "Frame rate";
     in-out property <string> priority-quality: "Quality";
     in-out property <string> priority-balanced: "Balanced";
+    in-out property <string> fixed-frame-rate: "Fixed frame rate (Direct/LAN)";
+    in-out property <string> fixed-frame-rate-hint: "Bypasses sender QoS and keeps constant capture FPS on direct/LAN connections.";
+    in-out property <string> fixed-frame-rate-relay-hint: "Relay connection active — falls back to adaptive QoS until a direct/LAN path is used.";
 
     in-out property <string> open-display-window: "Open in separate window";
     in-out property <string> cannot-open-display-window: "This display cannot be opened in a separate window.";
@@ -1509,7 +1512,10 @@ export component StreamWindow inherits Window {
     private property <[string]> all-frame-rates: ["30 fps", "60 fps", "120 fps", "144 fps"];
     in-out property <int> frame-rate-index: 1;
     in-out property <int> adaptation-policy-index: 1;
+    in-out property <bool> fixed-frame-rate: false;
+    in property <bool> fixed-frame-rate-relay: false;
     callback change-video-settings(int, int, int);
+    callback toggle-fixed-frame-rate(bool);
     in-out property <float> mouse-sensitivity-percent: 100;
     in-out property <float> wheel-sensitivity-percent: 100;
     in property <string> sensitivity-error;
@@ -1728,8 +1734,9 @@ export component StreamWindow inherits Window {
         + (root.remote-resolution-visible ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing
             + StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.item-spacing : 0px)
         + (root.remote-scale-options.length > 1 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
-        + (1 + (root.global-keyboard-hook-visible ? 1 : 0))
+        + (2 + (root.global-keyboard-hook-visible ? 1 : 0))
             * (StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.row-spacing)
+        + (root.fixed-frame-rate ? 34px : 0px)
         + (root.video-settings-enabled && root.video-settings-feedback == "" ? 0px : 38px)
         + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.remote-resolution-feedback != "" ? 32px : 0px);
@@ -3269,18 +3276,30 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.video-quality;
                             options: [StreamStrings.quality-low, StreamStrings.quality-medium, StreamStrings.quality-high];
                             selected: root.video-quality-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(index, root.frame-rate-index, root.adaptation-policy-index); }
+                            choose(index) => { root.change-video-settings(index, root.frame-rate-index, root.fixed-frame-rate ? 3 : root.adaptation-policy-index); }
                         }
                         VideoSettingRow {
                             label: StreamStrings.frame-rate; options: root.high-frame-rate-supported ? root.all-frame-rates : root.standard-frame-rates;
                             selected: root.frame-rate-index; enabled: root.video-settings-enabled;
-                            choose(index) => { root.change-video-settings(root.video-quality-index, index, root.adaptation-policy-index); }
+                            choose(index) => { root.change-video-settings(root.video-quality-index, index, root.fixed-frame-rate ? 3 : root.adaptation-policy-index); }
                         }
                         VideoSettingRow {
                             label: StreamStrings.adaptation-policy;
                             options: [StreamStrings.priority-frame-rate, StreamStrings.priority-quality, StreamStrings.priority-balanced];
-                            selected: root.adaptation-policy-index; enabled: root.video-settings-enabled;
+                            selected: root.adaptation-policy-index;
+                            enabled: root.video-settings-enabled && !root.fixed-frame-rate;
                             choose(index) => { root.change-video-settings(root.video-quality-index, root.frame-rate-index, index); }
+                        }
+                        StreamToggleRow {
+                            label: StreamStrings.fixed-frame-rate;
+                            checked: root.fixed-frame-rate;
+                            enabled: root.video-settings-enabled;
+                            toggled(enabled) => { root.toggle-fixed-frame-rate(enabled); }
+                        }
+                        if root.fixed-frame-rate: Text {
+                            text: root.fixed-frame-rate-relay ? StreamStrings.fixed-frame-rate-relay-hint : StreamStrings.fixed-frame-rate-hint;
+                            wrap: word-wrap;
+                            color: UiTheme.disabled-text; font-size: 11px;
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;

@@ -4464,22 +4464,23 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SetSessionViewOnly(props, props->control_mouse_);
     SetStreamKeyboardFocus(view, true);
   });
-  stream->on_change_video_settings([&view](int quality, int frame_rate_index,
-                                          int preference) {
+  const auto send_video_settings = [&view](int quality, int frame_rate, int preference) {
     const auto& props = view.session;
     if (!props->peer_ ||
         props->connection_status_.load() != MiniRtcConnectionConnected)
       return;
     RemoteAction action{};
     action.type = ControlType::video_settings;
-    if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
-    action.vs = {quality, kVideoFrameRates[frame_rate_index], preference};
+    action.vs = {quality, frame_rate, preference};
     if (!ValidVideoSettings(action.vs) ||
         (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_))
       return;
     {
       std::lock_guard lock(props->video_settings_mutex_);
       if (!props->video_settings_supported_) return;
+      if (preference >= 0 && preference <= 2) {
+        props->last_adaptive_preference_ = preference;
+      }
       action.vs.request_id = props->video_settings_.request_id + 1;
       const auto message = action.to_json();
       if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
@@ -4490,6 +4491,26 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       props->video_settings_failed_ = false;
       props->video_settings_request_tick_ = SDL_GetTicks();
     }
+  };
+  stream->on_change_video_settings([send_video_settings](int quality, int frame_rate_index,
+                                                         int preference) {
+    if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
+    send_video_settings(quality, kVideoFrameRates[frame_rate_index], preference);
+  });
+  stream->on_toggle_fixed_frame_rate([&view, send_video_settings](bool enabled) {
+    int quality = 2;
+    int frame_rate = 60;
+    int restore_preference = 1;
+    {
+      std::lock_guard lock(view.session->video_settings_mutex_);
+      quality = view.session->video_settings_.quality;
+      frame_rate = view.session->video_settings_.frame_rate;
+      restore_preference = view.session->last_adaptive_preference_;
+    }
+    send_video_settings(
+        quality, frame_rate,
+        enabled ? static_cast<int>(MiniRtcVideoDegradationPreferenceDisabled)
+                : restore_preference);
   });
   const auto change_resolution = [this, &view](bool follow, std::optional<DisplayResolution> fixed = {}) {
     const auto& props = view.session;
@@ -8717,7 +8738,17 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
     stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
         props->video_settings_.frame_rate) - kVideoFrameRates.begin()));
-    stream->set_adaptation_policy_index(props->video_settings_.preference);
+    const bool fixed_fps =
+        props->video_settings_.preference == MiniRtcVideoDegradationPreferenceDisabled;
+    if (!fixed_fps && props->video_settings_.preference >= 0 &&
+        props->video_settings_.preference <= 2) {
+      props->last_adaptive_preference_ = props->video_settings_.preference;
+    }
+    stream->set_fixed_frame_rate(fixed_fps);
+    stream->set_fixed_frame_rate_relay(
+        !props->lan_session_ && props->traversal_mode_.load() == MiniRtcTraversalRelay);
+    stream->set_adaptation_policy_index(
+        fixed_fps ? props->last_adaptive_preference_ : props->video_settings_.preference);
   }
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);

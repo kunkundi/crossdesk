@@ -37,12 +37,29 @@ public:
     auto &state = states_[id];
     if (state.request.fps != request.fps) state.next.clear();
     state.request = request;
-    if (request.fps > 0) frame_rates_[id] = request.frame_rate;
+    if (request.fps > 0) {
+      frame_rates_[id] = request.frame_rate;
+      constant_frame_rates_[id] = request.EncoderPreference() == 3;
+    }
     return true;
   }
   void SetVideoFrameRate(const std::string& id, int fps) {
     std::lock_guard lock(mutex_);
     frame_rates_[id] = fps;
+  }
+  void SetConstantFrameRate(const std::string& id, bool enabled) {
+    std::lock_guard lock(mutex_);
+    constant_frame_rates_[id] = enabled;
+  }
+  bool WantsConstantFrameRate(const std::vector<std::string>& connected) {
+    std::lock_guard lock(mutex_);
+    for (const auto& id : connected) {
+      const auto preview = states_.find(id);
+      if (preview != states_.end() && preview->second.request.fps < 60) continue;
+      const auto it = constant_frame_rates_.find(id);
+      if (it != constant_frame_rates_.end() && it->second) return true;
+    }
+    return false;
   }
   // Share the highest interactive request. Legacy controllers expect 60 FPS.
   int CaptureFrameRate(const std::vector<std::string>& connected) {
@@ -111,6 +128,7 @@ public:
     std::lock_guard lock(mutex_);
     states_.erase(id);
     frame_rates_.erase(id);
+    constant_frame_rates_.erase(id);
     legacy_audio_.erase(id);
   }
 
@@ -124,6 +142,7 @@ private:
   std::unordered_map<std::string, bool> legacy_audio_;
   std::unordered_map<std::string, State> states_;
   std::unordered_map<std::string, int> frame_rates_;
+  std::unordered_map<std::string, bool> constant_frame_rates_;
 };
 } // namespace crossdesk
 

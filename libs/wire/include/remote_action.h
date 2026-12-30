@@ -317,7 +317,7 @@ struct PrivacyStatus {
 struct VideoSettings {
   int quality;     // 0: low, 1: medium, 2: high
   int frame_rate;  // One of kVideoFrameRates.
-  int preference;  // 0: frame rate, 1: quality, 2: balanced
+  int preference;  // 0: frame rate, 1: quality, 2: balanced, 3: fixed (direct/LAN)
   uint32_t request_id;
   bool accepted;  // Only meaningful in video_settings_status.
 };
@@ -331,7 +331,7 @@ struct VideoCodecStatus {
 inline bool ValidVideoSettings(const VideoSettings& settings) {
   return settings.quality >= 0 && settings.quality <= 2 &&
          IsVideoFrameRate(settings.frame_rate) &&
-         settings.preference >= 0 && settings.preference <= 2;
+         settings.preference >= 0 && settings.preference <= 3;
 }
 
 inline constexpr std::size_t kMaxTextInputBytes = 16 * 1024;

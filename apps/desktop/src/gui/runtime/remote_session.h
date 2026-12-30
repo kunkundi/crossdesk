@@ -419,6 +419,7 @@ struct RemoteSession {
   // Requested and confirmed settings for this remote session only.
   static constexpr VideoSettings kDefaultVideoSettings{2, 60, 1};
   VideoSettings video_settings_ = kDefaultVideoSettings;
+  int last_adaptive_preference_ = kDefaultVideoSettings.preference;
   // The initial capability negotiation is automatic. Only later requests
   // come from the user's video settings menu.
   uint32_t initial_video_settings_request_ = 0;

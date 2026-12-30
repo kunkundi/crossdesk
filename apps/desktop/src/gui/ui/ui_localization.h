@@ -444,6 +444,22 @@ inline int ApplyStreamWindowStrings(
       Text(localization::video_priority_quality[language]));
   strings.set_priority_balanced(
       Text(localization::video_priority_balanced[language]));
+  strings.set_fixed_frame_rate(Text(
+      language == 0 ? "固定帧率（局域网/直连）"
+                    : (language == 3 ? "固定影格率（區域網路/直連）"
+                                     : "Fixed frame rate (Direct/LAN)")));
+  strings.set_fixed_frame_rate_hint(Text(
+      language == 0
+          ? "直连/局域网下跳过发送端 QoS 降级，并保持采集端恒定帧率。"
+          : (language == 3
+                 ? "直連/區域網路下略過傳送端 QoS 降級，並保持採集端恆定影格率。"
+                 : "Bypasses sender QoS and keeps constant capture FPS on direct/LAN connections.")));
+  strings.set_fixed_frame_rate_relay_hint(Text(
+      language == 0
+          ? "当前为中继连接，将自动回退为自适应 QoS，直连后生效。"
+          : (language == 3
+                 ? "目前為中繼連線，將自動回退為自適應 QoS，直連後生效。"
+                 : "Relay connection active — falls back to adaptive QoS until a direct/LAN path is used.")));
   strings.set_audio(Text(localization::audio_capture[language]));
   strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
   strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));

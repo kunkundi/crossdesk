@@ -611,6 +611,12 @@ void ScreenCapturerWin::SetCaptureFrameRate(int fps) {
   LOG_INFO("Windows capturer: target frame rate {} fps", fps);
 }
 
+void ScreenCapturerWin::SetConstantFrameRate(bool enabled) {
+  constant_frame_rate_.store(enabled, std::memory_order_relaxed);
+  std::lock_guard lock(impl_mutex_);
+  if (impl_) impl_->SetConstantFrameRate(enabled);
+}
+
 int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
   ResolveVirtualDisplaySettings();  // Remember size and scale before a later unplug/reboot.
   NotifyPrivacyCapture(false);

@@ -874,7 +874,13 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const bool need_cpu = cached_gpu && wmf_demand_ && wmf_demand_->PrefersCpu();
       // A throttled viewer may have missed the last present. Offer it once
       // after a 15 fps preview period, then use the idle cadence.
-      const auto interval = final_refresh_pending ? kFinalFrameRefreshDelay : kIdleRefreshInterval;
+      const bool constant_fps = constant_frame_rate_.load(std::memory_order_relaxed);
+      const auto idle_interval = constant_fps
+          ? std::chrono::nanoseconds(1000000000LL / (std::clamp)(fps, 1, 240))
+          : std::chrono::duration_cast<std::chrono::nanoseconds>(kIdleRefreshInterval);
+      const auto interval = final_refresh_pending
+          ? std::chrono::duration_cast<std::chrono::nanoseconds>(kFinalFrameRefreshDelay)
+          : idle_interval;
       if (!redraw && !refresh_pointer && !need_cpu && std::chrono::steady_clock::now() - last_delivery < interval)
         return false;
       if (cached_gpu && ((redraw && cursor.draw) || need_cpu)) {
@@ -959,7 +965,10 @@ void ScreenCapturerDxgi::CaptureLoop() {
     timeout_input.next_topology_check = next_topology_check;
     timeout_input.last_delivery = last_delivery;
     timeout_input.final_refresh_delay = kFinalFrameRefreshDelay;
-    timeout_input.idle_refresh_interval = kIdleRefreshInterval;
+    timeout_input.idle_refresh_interval =
+        constant_frame_rate_.load(std::memory_order_relaxed)
+            ? std::chrono::milliseconds((std::max)(1, 1000 / (std::clamp)(fps, 1, 240)))
+            : std::chrono::duration_cast<std::chrono::milliseconds>(kIdleRefreshInterval);
     const uint32_t acquire_timeout_ms =
         ComputeDxgiAcquireTimeoutMs(timeout_input);
     const HRESULT hr = duplication_->AcquireNextFrame(

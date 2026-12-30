@@ -56,6 +56,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   void SetCaptureNeeded(std::function<bool()> needed) { capture_needed_ = std::move(needed); }
   void SetWaitingForVdd(std::function<bool()> waiting) { waiting_for_vdd_ = std::move(waiting); }
   void SetCaptureFrameRate(int fps) override;
+  void SetConstantFrameRate(bool enabled) override;
   const char* CaptureMethod() const override { return delivered_method_.load(); }
   // Desktop controllers draw their local pointer. Prepare a separate image for
   // Web peers that require cursor pixels, without switching the desktop stream.
@@ -90,6 +91,7 @@ class ScreenCapturerWin : public ScreenCapturer {
  private:
   // Outlives each backend, including replacement sessions after fallback.
   const std::shared_ptr<std::atomic<int>> capture_frame_rate_ = std::make_shared<std::atomic<int>>(60);
+  std::atomic<bool> constant_frame_rate_{false};
   std::atomic<const char*> delivered_method_{""};
   std::unique_ptr<ScreenCapturer> impl_;
   // A stalled DXGI worker may still own a duplication while WGC/GDI starts.

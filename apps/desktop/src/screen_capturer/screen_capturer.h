@@ -65,6 +65,8 @@ class ScreenCapturer {
   virtual void SetCaptureFrameRate(int fps) {}
   // Name with static lifetime for the active capture backend, or empty if unknown.
   virtual const char* CaptureMethod() const { return ""; }
+  // Repeat cached frames at the target capture FPS when the desktop is idle.
+  virtual void SetConstantFrameRate(bool enabled) {}
 };
 }  // namespace crossdesk
 #endif

@@ -50,6 +50,9 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   void SetCursorCapture(bool enabled) {
     show_cursor_.store(enabled, std::memory_order_relaxed);
   }
+  void SetConstantFrameRate(bool enabled) override {
+    constant_frame_rate_.store(enabled, std::memory_order_relaxed);
+  }
 
   int Pause(int monitor_index) override;
   int Resume(int monitor_index) override;
@@ -130,6 +133,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<int> monitor_index_{0};
   std::atomic<bool> show_cursor_{true};
   std::atomic<bool> refresh_pointer_{false};
+  std::atomic<bool> constant_frame_rate_{false};
   std::thread thread_;
   int fps_ = 60;
   const std::atomic<int>* const live_frame_rate_;

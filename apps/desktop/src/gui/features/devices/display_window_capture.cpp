@@ -237,7 +237,12 @@ void SessionDeviceManager::UpdateDisplayCaptures() {
     }
 #else
     const int fps = main_view ? capture_frame_rate_.load() : 30;
-    if (capture.capturer) capture.capturer->SetCaptureFrameRate(fps);
+    if (capture.capturer) {
+      capture.capturer->SetCaptureFrameRate(fps);
+      capture.capturer->SetConstantFrameRate(
+          main_view && owner_.preview_subscriptions_.WantsConstantFrameRate(
+                           owner_.ConnectedControllers()));
+    }
 #endif
     if (capture.capturer || now < capture.retry_at) continue;
     capture.target = displays[slot];

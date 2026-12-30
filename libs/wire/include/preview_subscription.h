@@ -96,7 +96,7 @@ struct PreviewSubscription {
            result.fps != 15 && result.fps != 60) ||
           result.quality < 0 || result.quality > 2 ||
           !IsVideoFrameRate(result.frame_rate) ||
-          result.preference < 0 || result.preference > 2)
+          result.preference < 0 || result.preference > 3)
         return {};
       if (json.contains("audio")) {
         if (!json.at("audio").is_boolean())

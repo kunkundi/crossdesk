@@ -152,6 +152,7 @@ static int CopyCapturedPixelBufferToNv12(void *owner, uint8_t *destination,
 - (void)releaseCapturer;
 - (void)privacyCoversChanged:(NSNotification*)notification;
 - (void)scheduleHealthCheck:(uint64_t)session;
+- (void)updateConstantFrameTimer:(BOOL)enabled fps:(int)fps;
 - (void)configurationFinished:(SCStream*)stream generation:(uint64_t)generation
                      revision:(uint64_t)revision complete:(BOOL)complete
                 configuration:(SCStreamConfiguration*)configuration error:(NSError*)error;
@@ -168,6 +169,7 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
  public:
   int Init(const int fps, cb_desktop_data cb) override;
   void SetCaptureFrameRate(int fps) override;
+  void SetConstantFrameRate(bool enabled) override;
   void SetPrivacyController(PrivacyController* privacy) override { privacy_ = privacy; }
 
   int Start(bool show_cursor) override;
@@ -203,6 +205,7 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
  private:
   std::vector<MacCaptureOutput> slots_;
   int fps_ = 60;
+  bool constant_fps_ = false;
   bool show_cursor_ = false;
   bool capture_requested_ = false;
   // Start() accepts an asynchronous request. Only its completion marks the
@@ -244,6 +247,7 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
                              NSError* error);
   void RetryPrivacyFilter();
   bool CheckCaptureHealth(uint64_t session);
+  void RepeatConstantFrame();
   void CaptureConfigurationChanged() { StartOrReconfigureCapturer(); }
   struct Probe {
     std::atomic<bool> done{false};
@@ -725,6 +729,8 @@ bool ScreenCapturerSckImpl::RefreshIdleDisplays(const std::function<bool(size_t)
 int ScreenCapturerSckImpl::Start(bool show_cursor) {
   SckHelper* helper;
   uint64_t session;
+  bool constant_fps = false;
+  int fps = 60;
   {
     std::lock_guard<std::mutex> lock(lock_);
     if (slots_.empty() || !helper_) {
@@ -740,10 +746,13 @@ int ScreenCapturerSckImpl::Start(bool show_cursor) {
     capture_attempt_started_ = Clock::now();
     session = ++capture_session_;
     helper = helper_;
+    constant_fps = constant_fps_;
+    fps = fps_;
     invalid_stream_id_logged_ = false;
     native_output_logged_ = false;
   }
   [helper scheduleHealthCheck:session];
+  [helper updateConstantFrameTimer:constant_fps fps:fps];
   StartOrReconfigureCapturer();
   return 0;
 }
@@ -828,32 +837,63 @@ int ScreenCapturerSckImpl::Destroy() {
 }
 
 void ScreenCapturerSckImpl::SetCaptureFrameRate(int fps) {
+  SckHelper* helper = nil;
+  bool constant_fps = false;
+  bool running = false;
   {
     std::lock_guard lock(lock_);
     if (fps <= 0 || fps_ == fps) return;
     fps_ = fps;
+    helper = helper_;
+    constant_fps = constant_fps_;
+    running = capture_requested_;
+  }
+  if (helper && running && constant_fps) {
+    [helper updateConstantFrameTimer:YES fps:fps];
   }
   StartOrReconfigureCapturer();
 }
 
-int ScreenCapturerSckImpl::Stop() {
-  std::lock_guard<std::mutex> lock(lock_);
-  capture_requested_ = false;
-  awaiting_recovery_filter_ = false;
-  stream_running_ = received_frame_ = recovery_pending_ = false;
-  idle_image_ = nil;
-  recovery_attempt_ = 0;
-  suspended_since_ = {};
-  ++capture_session_;
-  configuration_in_flight_ = reconfigure_pending_ = false;
-  applied_configuration_ = nil;
-  ++configuration_generation_;
-  if (stream_) {
-    LOG_INFO("Stopping stream");
-    [stream_ stopCaptureWithCompletionHandler:nil];
-    stream_ = nil;
+void ScreenCapturerSckImpl::SetConstantFrameRate(bool enabled) {
+  SckHelper* helper = nil;
+  int fps = 60;
+  bool running = false;
+  {
+    std::lock_guard lock(lock_);
+    if (constant_fps_ == enabled) return;
+    constant_fps_ = enabled;
+    helper = helper_;
+    fps = fps_;
+    running = capture_requested_;
   }
-  if (privacy_) privacy_->CaptureChanged(false);
+  if (helper) {
+    [helper updateConstantFrameTimer:(enabled && running) fps:fps];
+  }
+}
+
+int ScreenCapturerSckImpl::Stop() {
+  SckHelper* helper = nil;
+  {
+    std::lock_guard<std::mutex> lock(lock_);
+    helper = helper_;
+    capture_requested_ = false;
+    awaiting_recovery_filter_ = false;
+    stream_running_ = received_frame_ = recovery_pending_ = false;
+    idle_image_ = nil;
+    recovery_attempt_ = 0;
+    suspended_since_ = {};
+    ++capture_session_;
+    configuration_in_flight_ = reconfigure_pending_ = false;
+    applied_configuration_ = nil;
+    ++configuration_generation_;
+    if (stream_) {
+      LOG_INFO("Stopping stream");
+      [stream_ stopCaptureWithCompletionHandler:nil];
+      stream_ = nil;
+    }
+    if (privacy_) privacy_->CaptureChanged(false);
+  }
+  if (helper) [helper updateConstantFrameTimer:NO fps:60];
 
   return 0;
 }
@@ -1354,6 +1394,33 @@ bool ScreenCapturerSckImpl::CheckCaptureHealth(uint64_t session) {
   return true;
 }
 
+void ScreenCapturerSckImpl::RepeatConstantFrame() {
+  __attribute__((objc_precise_lifetime)) id image = nil;
+  cb_desktop_data callback;
+  std::string stream_id;
+  {
+    std::lock_guard lock(lock_);
+    if (!constant_fps_ || !capture_requested_ || !stream_running_ ||
+        configuration_in_flight_ || awaiting_recovery_filter_ || !idle_image_ ||
+        applied_filter_revision_ != GetMacPrivacyCaptureState().revision) {
+      return;
+    }
+    const auto now = Clock::now();
+    const int fps = std::clamp(fps_, 1, 240);
+    const auto interval = std::chrono::nanoseconds(1000000000LL / fps);
+    if (last_delivery_ != Clock::time_point{} &&
+        now - last_delivery_ < interval * 9 / 10) {
+      return;
+    }
+    stream_id = FrameStream();
+    if (stream_id.empty() || !_on_data) return;
+    image = idle_image_;
+    callback = _on_data;
+    last_delivery_ = now;
+  }
+  if (image) DeliverPixelBuffer(callback, stream_id, (__bridge CVPixelBufferRef)image);
+}
+
 void ScreenCapturerSckImpl::CaptureStopped(SCStream* source, NSError* error) {
   if (!source) return;
   // The system's explicit Stop Sharing action cancels capture until the next
@@ -1491,6 +1558,9 @@ void ScreenCapturerSckImpl::StartOrReconfigureCapturer() {
   std::mutex _capturer_lock;
   ScreenCapturerSckImpl *_capturer;
   dispatch_queue_t _completion_queue;
+  dispatch_queue_t _repeat_queue;
+  std::mutex _timer_lock;
+  dispatch_source_t _repeat_timer;
 }
 
 - (instancetype)initWithCapturer:(ScreenCapturerSckImpl *)capturer {
@@ -1499,6 +1569,8 @@ void ScreenCapturerSckImpl::StartOrReconfigureCapturer() {
     _capturer = capturer;
     _completion_queue = dispatch_queue_create("CrossDesk.ScreenCaptureKit.Completions",
                                               DISPATCH_QUEUE_SERIAL);
+    _repeat_queue = dispatch_queue_create("CrossDesk.ScreenCaptureKit.ConstantFps",
+                                          DISPATCH_QUEUE_SERIAL);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(privacyCoversChanged:)
         name:@"CrossDeskPrivacyCoversChanged" object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(screenParametersChanged:)
@@ -1507,6 +1579,31 @@ void ScreenCapturerSckImpl::StartOrReconfigureCapturer() {
         name:@"CrossDeskHeadlessDisplayLost" object:nil];
   }
   return self;
+}
+
+- (void)updateConstantFrameTimer:(BOOL)enabled fps:(int)fps {
+  std::lock_guard<std::mutex> lock(_timer_lock);
+  if (_repeat_timer) {
+    dispatch_source_cancel(_repeat_timer);
+    _repeat_timer = nil;
+  }
+  if (!enabled) return;
+  const int clamped = std::clamp(fps, 1, 240);
+  const uint64_t interval_ns = NSEC_PER_SEC / static_cast<uint64_t>(clamped);
+  dispatch_source_t timer = dispatch_source_create(
+      DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _repeat_queue);
+  dispatch_source_set_timer(
+      timer, dispatch_time(DISPATCH_TIME_NOW, interval_ns), interval_ns,
+      std::min<uint64_t>(interval_ns / 4, NSEC_PER_MSEC));
+  __weak SckHelper* weak_self = self;
+  dispatch_source_set_event_handler(timer, ^{
+    SckHelper* strong_self = weak_self;
+    if (!strong_self) return;
+    std::lock_guard<std::mutex> guard(strong_self->_capturer_lock);
+    if (strong_self->_capturer) strong_self->_capturer->RepeatConstantFrame();
+  });
+  _repeat_timer = timer;
+  dispatch_resume(timer);
 }
 
 - (void)privacyCoversChanged:(NSNotification*)notification {
@@ -1594,6 +1691,7 @@ void ScreenCapturerSckImpl::StartOrReconfigureCapturer() {
 }
 
 - (void)releaseCapturer {
+  [self updateConstantFrameTimer:NO fps:60];
   [NSNotificationCenter.defaultCenter removeObserver:self];
   std::lock_guard<std::mutex> lock(_capturer_lock);
   _capturer = nullptr;

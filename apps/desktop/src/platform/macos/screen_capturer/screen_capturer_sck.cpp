@@ -36,6 +36,10 @@ void ScreenCapturerSck::SetCaptureFrameRate(int fps) {
   if (screen_capturer_sck_impl_) screen_capturer_sck_impl_->SetCaptureFrameRate(fps);
 }
 
+void ScreenCapturerSck::SetConstantFrameRate(bool enabled) {
+  if (screen_capturer_sck_impl_) screen_capturer_sck_impl_->SetConstantFrameRate(enabled);
+}
+
 int ScreenCapturerSck::Destroy() {
   if (screen_capturer_sck_impl_) {
     screen_capturer_sck_impl_->Destroy();
