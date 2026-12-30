@@ -157,21 +157,74 @@ export component SettingsGroup inherits Rectangle {
     }
 }
 
+// Each window draws one hint above the scroll view, outside its clipping area.
+export global SettingsHint {
+    in-out property <string> text;
+    in-out property <length> pointer-x;
+    in-out property <length> row-top;
+    in-out property <length> row-bottom;
+}
+
+export component SettingsHintArea inherits TouchArea {
+    in property <string> hint;
+    private property <length> shown-top: -1px;
+    height: 36px;
+    function update-hint() {
+        if self.has-hover && self.hint != "" {
+            self.shown-top = self.absolute-position.y;
+            SettingsHint.text = self.hint;
+            SettingsHint.pointer-x = self.absolute-position.x + self.mouse-x;
+            SettingsHint.row-top = self.shown-top;
+            SettingsHint.row-bottom = self.shown-top + self.height;
+        } else if self.shown-top >= 0px {
+            // Adjacent rows can have identical messages. Only clear our own.
+            if SettingsHint.row-top == self.shown-top { SettingsHint.text = ""; }
+            self.shown-top = -1px;
+        }
+    }
+    changed has-hover => { self.update-hint(); }
+    changed hint => { self.update-hint(); }
+    pointer-event(event) => { self.update-hint(); }
+}
+
+// Only cover disabled controls. A neighboring action such as Manage stays live.
+export component SettingsLockHint inherits SettingsHintArea {
+    out property <length> label-inset: self.enabled ? 16px : 0px;
+    x: 0px; y: 0px;
+    enabled: self.hint != "";
+    mouse-cursor: help;
+    if root.enabled: Text {
+        x: 12px; y: 0px; width: 11px; height: 36px;
+        text: FontAwesomeIcons.lock; font-family: "Font Awesome 6 Free";
+        font-weight: 900; font-size: 11px; color: WorkbenchStyle.muted-text;
+        vertical-alignment: center; accessible-role: none;
+    }
+}
+
 export component SettingsRow inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     in property <bool> divider: true;
     in property <length> label-reserve: 128px;
+    in property <string> disabled-hint;
+    in property <length> hint-width: root.width;
     height: 36px;
     Text {
-        x: 12px; width: parent.width - root.label-reserve; height: parent.height;
-        text: root.label; color: root.enabled ? UiTheme.primary-text(#34445a) : UiTheme.inactive-text(#9ba5b3);
+        x: 12px + lock.label-inset; width: parent.width - root.label-reserve - lock.label-inset; height: parent.height;
+        accessible-description: lock.hint;
+        text: root.label;
+        color: root.enabled ? UiTheme.primary-text(#34445a)
+            : lock.enabled ? WorkbenchStyle.muted-text : UiTheme.inactive-text(#9ba5b3);
         font-size: 12px; overflow: elide; vertical-alignment: center;
     }
     if root.divider: SurfaceSeparator {
         x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; outline-color: UiSurface.separator;
     }
     @children
+    lock := SettingsLockHint {
+        width: root.hint-width;
+        hint: root.enabled ? "" : root.disabled-hint;
+    }
 }
 
 export component SettingsToggleRow inherits SettingsRow {
@@ -185,17 +238,6 @@ export component SettingsToggleRow inherits SettingsRow {
         toggle-on-click: root.toggle-on-click;
         clicked => { root.clicked(); }
     }
-}
-
-export component SettingsHintArea inherits TouchArea {
-    callback hover-changed(bool, length, length);
-    height: 36px;
-    function update-hint() {
-        root.hover-changed(self.has-hover, self.absolute-position.x + self.mouse-x,
-            self.absolute-position.y + self.mouse-y);
-    }
-    changed has-hover => { self.update-hint(); }
-    pointer-event(event) => { self.update-hint(); }
 }
 
 export component SettingsHintToggleRow inherits SettingsHintArea {

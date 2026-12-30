@@ -440,7 +440,11 @@ The 60 FPS recommendations for 720p through 4K use YouTube's H.264 ingest guidan
 
 On desktop, open **Settings → General → Theme** to choose **Follow system** (default), **Light**, or **Dark**. Saving applies the theme to open CrossDesk windows and keeps the preference for the next launch.
 
-Open **☰ → Settings** in the top-right corner, choose **General / Shortcuts / DeskHub**, and click **Save** to apply changes. Switching tabs preserves pending changes; **Cancel** discards them. General settings are grouped into interface, video, networking, and further sections available by scrolling. Configure codecs and connections before connecting; some settings are disabled during an active session. Adjust ordinary session quality, frame rate, and video preference from its toolbar.
+Open **☰ → Settings** in the top-right corner, choose **General / Shortcuts / DeskHub**, and click **Save** to apply changes. Switching tabs preserves pending changes. **Cancel** discards them. General settings are grouped into interface, video, networking, and further sections available by scrolling.
+
+**Hover over the lock icon** next to a setting to see why it is unavailable. If a remote session is the reason, end all remote sessions. On the computer itself, open **☰ → Settings → General**, make your changes, and click **Save**. The connection password does not authorize changes to these settings. During a session, you can still adjust quality, frame rate, and video preference under **Video settings** on the toolbar.
+
+If CrossDesk is switching servers, wait for the switch to finish. **IP direct only** mode or proxy settings may still limit some options after you disconnect. **Auto Start** remains unavailable on unsupported builds.
 
 <p align="center">
   <img src="images/desktop-settings-en.png" width="720" alt="Updated General settings with General and DeskHub tabs, language, video codec, and networking options" />

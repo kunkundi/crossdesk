@@ -262,16 +262,37 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   const int popup_y = std::min(popup_anchor_y, int(height) - popup_height);
   screen.Click(combo_x, popup_y + padding + 1.5f * row_height, 4);
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
-  // A session starting while a codec menu is open disables the setting.
-  // Existing popup rows must not remain actionable after that transition.
-  const int codec_y = int(settings_y + 224);
+  // Account for the optional renderer row above Video. Prove the same click
+  // selects H.265 when unlocked, so clicking a different dropdown cannot pass.
+  const auto backends = main->get_slint_backend_options();
+  const int codec_y = combo_y + (backends && backends->row_count() ? 3 : 2) * 36 + 14 + 24;
+  const auto second_choice = codec_y + 18 + padding + 1.5f * row_height;
+  const auto codec_menu = [&] { return screen.Region(combo_x - 32, codec_y + 24, 60, 52); };
+  const auto closed = codec_menu();
   screen.Click(combo_x, codec_y);
+  if (!Check(codec_menu() != closed, "Codec menu must open before a session starts")) return false;
   main->set_settings_session_active(true);
   screen.Settle();
-  screen.Click(combo_x, codec_y + 48, 4);
+  screen.Click(combo_x, second_choice, 4);
   if (!Check(main->get_codec_index() == 0,
              "A disabled codec dropdown must close and reject its stale options")) return false;
+  const auto& strings = main->global<crossdesk::ui::UiStrings>();
+  screen.Click(combo_x, codec_y);
+  if (!Check(main->get_settings_hint_text() == strings.get_settings_session_hint() &&
+             !main->get_settings_hint_text().empty() && codec_menu() != closed,
+             "The disabled codec must show local editing instructions")) return false;
+  main->set_server_switching(true);
+  screen.Settle(3);
+  if (!Check(main->get_settings_hint_text() == strings.get_settings_switch_hint(),
+             "The reason must follow a server switch without moving the pointer")) return false;
+  main->set_server_switching(false);
   main->set_settings_session_active(false);
+  screen.Settle();
+  if (!Check(main->get_settings_hint_text().empty() && codec_menu() == closed,
+             "Unlocking must clear the hint and any old popup")) return false;
+  screen.Click(combo_x, codec_y);
+  screen.Click(combo_x, second_choice);
+  if (!Check(main->get_codec_index() == 1, "Codec selection must resume after disconnect")) return false;
   screen.Click(width / 2 + 32, settings_y + 412);
   if (!Check(!main->get_settings_open(), "Settings Cancel must close the dialog immediately")) return false;
   screen.Click(width - 38, 20);
@@ -284,6 +305,68 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   if (!Check(main->get_about_open(), "About must open directly from the application menu")) return false;
   screen.Key(slint::platform::key_codes::Escape);
   return Check(!main->get_about_open(), "Escape must dismiss About");
+}
+
+bool VerifySettingsLockHints(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  auto& window = main->window();
+  const float width = main->get_minimum_window_width(), height = main->get_minimum_window_height();
+  const float center = width / 2, top = (height - 446) / 2;
+  window.set_size(slint::LogicalSize({width, height}));
+  main->set_slint_backend_options(std::make_shared<slint::VectorModel<slint::SharedString>>());
+  main->set_proxy_mode_index(2);
+  main->set_settings_session_active(true);
+  main->show();
+  main->set_settings_open(true);
+  screen.Settle();
+  const auto& strings = main->global<crossdesk::ui::UiStrings>();
+  const auto session = strings.get_settings_session_hint();
+  const auto scroll = [&](float delta) {
+    window.dispatch_pointer_scroll_event(slint::LogicalPosition({center, top + 260}), 0, delta);
+    screen.Settle();
+  };
+  const auto hover = [&](float x, float y) {
+    window.dispatch_pointer_move_event(slint::LogicalPosition({center + x, top + y}));
+    screen.Settle(3);
+    return main->get_settings_hint_text();
+  };
+  // With two interface rows, bring the first network row to y=124.
+  scroll(-282);
+  if (!Check(hover(144, 196) == strings.get_proxy_system_time_hint() &&
+             hover(144, 232) == strings.get_proxy_requires_relay_hint(),
+             "Proxy restrictions must not promise that disconnecting will unlock the toggles")) return false;
+  if (!Check(hover(-157, 268) == session && hover(40, 268) == session &&
+             hover(132, 268).empty(), "The lock must cover the server picker but not Manage")) return false;
+  screen.Click(center + 132, top + 268);
+  if (!Check(main->get_self_host_settings_open(), "Server management must remain available")) return false;
+  main->set_self_host_settings_open(false);
+  screen.Settle(3);
+  main->set_network_mode_index(1);
+  if (!Check(hover(80, 304) == strings.get_settings_ip_only_hint(),
+             "IP-only restrictions must take priority over the session")) return false;
+  main->set_network_mode_index(2);
+  screen.Settle(3);
+  if (!Check(main->get_settings_hint_text() == session, "The proxy reason must follow the draft mode")) return false;
+  scroll(-144);
+  if (!Check(main->get_settings_hint_text().empty() && hover(90, 196) == session &&
+             hover(90, 232) == session && hover(90, 268) == session,
+             "Scrolling must clear the old hint and each manual proxy field must explain its lock")) return false;
+  scroll(-2000);
+  if (!Check(hover(110, 212) == session && hover(144, 322) == session && hover(144, 358) == session,
+             "Save path, autostart and daemon must all explain the session lock")) return false;
+  screen.Click(center + 144, top + 358);
+  screen.Click(center + 144, top + 322);
+  if (!Check(!main->get_daemon_enabled() && !main->get_autostart_enabled(),
+             "Clicking a lock must not change the startup preferences")) return false;
+  main->set_autostart_available(false);
+  main->set_settings_session_active(false);
+  screen.Settle(3);
+  if (!Check(main->get_settings_hint_text() == strings.get_autostart_unavailable_hint(),
+             "An unsupported autostart switch must remain explained after disconnect")) return false;
+  screen.Click(center + 144, top + 358);
+  return Check(main->get_daemon_enabled() && main->get_settings_hint_text().empty(),
+               "Other settings must become editable once the session ends");
 }
 
 bool VerifyAutostartSettings(RenderTestPlatform& platform) {
@@ -508,6 +591,7 @@ int main() {
   slint::platform::set_platform(std::move(platform));
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
+  if (!VerifySettingsLockHints(*backend)) return 8;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
