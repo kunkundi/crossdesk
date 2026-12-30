@@ -2,6 +2,7 @@
 
 #include <remote_action.h>
 #include "screen_capturer_wayland_build.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
@@ -46,8 +47,7 @@ std::string MakeToken(const char* prefix) {
 
 void LogDbusError(const char* action, DBusError* error) {
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -162,6 +162,7 @@ std::string BuildSessionHandleFromRequestPath(
 }
 
 struct PortalResponseState {
+  std::string sender;
   std::string request_path;
   bool received = false;
   DBusMessage* message = nullptr;
@@ -180,7 +181,8 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
   }
 
   const char* path = dbus_message_get_path(message);
-  if (!path || state->request_path != path) {
+  if (!path || state->request_path != path ||
+      !dbus_message_has_sender(message, state->sender.c_str())) {
     return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
   }
 
@@ -195,6 +197,7 @@ DBusHandlerResult HandlePortalResponseSignal(DBusConnection* connection,
 }
 
 DBusMessage* WaitForPortalResponse(DBusConnection* connection,
+                                   const std::string& sender,
                                    const std::string& request_path,
                                    const std::atomic<bool>& running,
                                    int timeout_ms = 120000) {
@@ -203,6 +206,7 @@ DBusMessage* WaitForPortalResponse(DBusConnection* connection,
   }
 
   PortalResponseState state;
+  state.sender = sender;
   state.request_path = request_path;
 
   DBusError error;
@@ -290,7 +294,7 @@ bool SendPortalRequestAndHandleResponse(
     const std::function<bool(DBusMessage*)>& append_message_args,
     const std::atomic<bool>& running,
     const std::function<bool(uint32_t, DBusMessageIter*)>& handle_results,
-    std::string* request_path_out = nullptr) {
+    std::string* request_path_out = nullptr, bool* missing_interface = nullptr) {
   if (!connection || !interface_name || interface_name[0] == '\0' ||
       !method_name || method_name[0] == '\0') {
     return false;
@@ -315,6 +319,10 @@ bool SendPortalRequestAndHandleResponse(
       connection, message, -1, &error);
   dbus_message_unref(message);
   if (!reply) {
+    if (missing_interface) {
+      *missing_interface = dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_METHOD) ||
+                           dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_INTERFACE);
+    }
     LogDbusError(action_name ? action_name : method_name, &error);
     dbus_error_free(&error);
     return false;
@@ -322,8 +330,10 @@ bool SendPortalRequestAndHandleResponse(
 
   std::string request_path;
   const bool got_request_path = ExtractRequestPath(reply, &request_path);
+  const char* sender = dbus_message_get_sender(reply);
+  const std::string owner = sender ? sender : "";
   dbus_message_unref(reply);
-  if (!got_request_path) {
+  if (!got_request_path || owner.empty()) {
     return false;
   }
   if (request_path_out) {
@@ -331,7 +341,7 @@ bool SendPortalRequestAndHandleResponse(
   }
 
   DBusMessage* response =
-      WaitForPortalResponse(connection, request_path, running);
+      WaitForPortalResponse(connection, owner, request_path, running);
   if (!response) {
     LOG_ERROR("Timed out waiting for {} response", method_name);
     return false;
@@ -339,7 +349,8 @@ bool SendPortalRequestAndHandleResponse(
 
   uint32_t response_code = 1;
   DBusMessageIter results;
-  const bool parsed = ExtractPortalResponse(response, &response_code, &results);
+  const bool parsed = dbus_message_has_signature(response, "ua{sv}") &&
+                      ExtractPortalResponse(response, &response_code, &results);
   if (!parsed) {
     dbus_message_unref(response);
     LOG_ERROR("{} response was malformed", method_name);
@@ -365,17 +376,13 @@ bool ScreenCapturerWayland::CheckPortalAvailability() const {
     return false;
   }
 
-  const dbus_bool_t has_owner =
-      dbus_bus_name_has_owner(connection, kPortalBusName, &error);
-  if (dbus_error_is_set(&error)) {
-    LogDbusError("dbus_bus_name_has_owner", &error);
-    dbus_error_free(&error);
-    dbus_connection_unref(connection);
-    return false;
-  }
-
+  // Querying a property also activates the portal after a fresh login.
+  // Older brokers can serve requests without advertising capabilities.
+  const auto sources = AvailableWaylandSourceTypes(connection);
+  const bool available = sources ? (*sources & kScreenCastSourceMonitor) != 0
+                                 : dbus_bus_name_has_owner(connection, kPortalBusName, nullptr);
   dbus_connection_unref(connection);
-  return has_owner == TRUE;
+  return available;
 }
 
 bool ScreenCapturerWayland::ConnectSessionBus() {
@@ -397,7 +404,7 @@ bool ScreenCapturerWayland::ConnectSessionBus() {
   return true;
 }
 
-bool ScreenCapturerWayland::CreatePortalSession() {
+bool ScreenCapturerWayland::CreatePortalSession(bool* missing_interface) {
   if (!dbus_connection_) {
     return false;
   }
@@ -405,7 +412,8 @@ bool ScreenCapturerWayland::CreatePortalSession() {
   const std::string session_handle_token = MakeToken("crossdesk_session");
   std::string request_path;
   const bool ok = SendPortalRequestAndHandleResponse(
-      dbus_connection_, kPortalRemoteDesktopInterface, "CreateSession",
+      dbus_connection_, portals_.ScreenOnly() ? kPortalScreenCastInterface
+                                              : kPortalRemoteDesktopInterface, "CreateSession",
       "CreateSession",
       [&](DBusMessage* message) {
         DBusMessageIter iter;
@@ -454,7 +462,7 @@ bool ScreenCapturerWayland::CreatePortalSession() {
         }
         return true;
       },
-      &request_path);
+      &request_path, missing_interface);
   if (!ok) {
     return false;
   }
@@ -463,10 +471,7 @@ bool ScreenCapturerWayland::CreatePortalSession() {
     const std::string fallback_handle =
         BuildSessionHandleFromRequestPath(request_path, session_handle_token);
     if (!fallback_handle.empty()) {
-      LOG_WARN(
-          "CreateSession response missing session_handle, using derived handle "
-          "{}",
-          fallback_handle);
+      LOG_WARN("CreateSession response missing session_handle, using derived handle");
       session_handle_ = fallback_handle;
     }
   }
@@ -479,16 +484,16 @@ bool ScreenCapturerWayland::CreatePortalSession() {
   return true;
 }
 
-bool ScreenCapturerWayland::SelectPortalSource() {
+bool ScreenCapturerWayland::SelectPortalSource(PortalConsent& consent) {
   if (!dbus_connection_ || session_handle_.empty()) {
     return false;
   }
 
-  uint32_t available_cursor_modes = kCursorModeHidden | kCursorModeEmbedded;
-  if (!GetAvailableCursorModes(&available_cursor_modes)) {
-    LOG_WARN(
-        "Unable to query portal cursor modes; using hidden/embedded fallback");
-  }
+  // v1 predates cursor_mode. Without an advertised mode use the default.
+  const auto modes = portals_.screen_cast >= 2
+                         ? AvailableWaylandCursorModes(dbus_connection_)
+                         : std::nullopt;
+  const uint32_t available_cursor_modes = modes.value_or(kCursorModeHidden);
 
   uint32_t cursor_mode = 0;
   cursor_metadata_enabled_ = false;
@@ -546,7 +551,8 @@ bool ScreenCapturerWayland::SelectPortalSource() {
                                          &options);
         AppendDictEntryUint32(&options, "types", kScreenCastSourceMonitor);
         AppendDictEntryBool(&options, "multiple", false);
-        AppendDictEntryUint32(&options, "cursor_mode", cursor_mode);
+        if (modes) AppendDictEntryUint32(&options, "cursor_mode", cursor_mode);
+        if (portals_.ScreenOnly()) consent.AppendOptions(portals_, &options, 0);
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -563,51 +569,7 @@ bool ScreenCapturerWayland::SelectPortalSource() {
       });
 }
 
-bool ScreenCapturerWayland::GetAvailableCursorModes(uint32_t* modes) const {
-  if (!dbus_connection_ || !modes) {
-    return false;
-  }
-
-  DBusMessage* message = dbus_message_new_method_call(
-      kPortalBusName, kPortalObjectPath, "org.freedesktop.DBus.Properties",
-      "Get");
-  if (!message) {
-    return false;
-  }
-
-  const char* interface_name = kPortalScreenCastInterface;
-  const char* property_name = "AvailableCursorModes";
-  dbus_message_append_args(message, DBUS_TYPE_STRING, &interface_name,
-                           DBUS_TYPE_STRING, &property_name,
-                           DBUS_TYPE_INVALID);
-
-  DBusError error;
-  dbus_error_init(&error);
-  DBusMessage* reply = dbus_connection_send_with_reply_and_block(
-      dbus_connection_, message, -1, &error);
-  dbus_message_unref(message);
-  if (!reply) {
-    LogDbusError("Get AvailableCursorModes", &error);
-    dbus_error_free(&error);
-    return false;
-  }
-
-  DBusMessageIter iter;
-  bool parsed = false;
-  if (dbus_message_iter_init(reply, &iter) &&
-      dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_VARIANT) {
-    DBusMessageIter variant;
-    dbus_message_iter_recurse(&iter, &variant);
-    if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_UINT32) {
-      dbus_message_iter_get_basic(&variant, modes);
-      parsed = true;
-    }
-  }
-  dbus_message_unref(reply);
-  return parsed;
-}
-
-bool ScreenCapturerWayland::SelectPortalDevices() {
+bool ScreenCapturerWayland::SelectPortalDevices(PortalConsent& consent) {
   if (!dbus_connection_ || session_handle_.empty()) {
     return false;
   }
@@ -624,7 +586,9 @@ bool ScreenCapturerWayland::SelectPortalDevices() {
                                        &session_handle);
         dbus_message_iter_open_container(&iter, DBUS_TYPE_ARRAY, "{sv}",
                                          &options);
-        AppendDictEntryUint32(&options, "types", WaylandPointerDeviceTypes(dbus_connection_));
+        const auto devices = portals_.PointerDevices();
+        AppendDictEntryUint32(&options, "types", devices);
+        consent.AppendOptions(portals_, &options, devices);
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -641,7 +605,7 @@ bool ScreenCapturerWayland::SelectPortalDevices() {
       });
 }
 
-bool ScreenCapturerWayland::StartPortalSession() {
+bool ScreenCapturerWayland::StartPortalSession(PortalConsent& consent) {
   if (!dbus_connection_ || session_handle_.empty()) {
     return false;
   }
@@ -651,7 +615,8 @@ bool ScreenCapturerWayland::StartPortalSession() {
   pointer_granted_ = false;
   WaylandPortalStream portal_stream;
   const bool ok = SendPortalRequestAndHandleResponse(
-      dbus_connection_, kPortalRemoteDesktopInterface, "Start", "Start",
+      dbus_connection_, portals_.ScreenOnly() ? kPortalScreenCastInterface
+                                              : kPortalRemoteDesktopInterface, "Start", "Start",
       [&](DBusMessage* message) {
         DBusMessageIter iter;
         DBusMessageIter options;
@@ -707,8 +672,13 @@ bool ScreenCapturerWayland::StartPortalSession() {
 
           dbus_message_iter_next(&dict);
         }
-        touch_granted_ = (granted_devices & 4u) != 0;
+        // ScreenCast can grant a stream, never input. A combined session
+        // may also grant just the screen when local interaction is unchecked.
+        if (portals_.ScreenOnly()) granted_devices = 0;
         pointer_granted_ = (granted_devices & kRemoteDesktopDevicePointer) != 0;
+        touch_granted_ = pointer_granted_ && (granted_devices & portals_.PointerDevices() & 4u);
+        if (running_ && portal_stream.id)
+          consent.Granted(results, granted_devices);
         return true;
       });
   if (!ok) {
@@ -720,8 +690,7 @@ bool ScreenCapturerWayland::StartPortalSession() {
     return false;
   }
   if (!pointer_granted_) {
-    LOG_ERROR("Start response did not grant pointer control");
-    return false;
+    LOG_INFO("Wayland portal granted view-only screen sharing");
   }
 
   shared_session_registered_ =

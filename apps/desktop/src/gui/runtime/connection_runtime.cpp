@@ -487,8 +487,8 @@ void GuiRuntime::HandleServerControllerDisconnected(
       privacy_restore_hold_ = HoldWindowsPrivacyDisplayRestore();
 #endif
     disconnect_lock_.Disconnected(remote_id, lock_on_disconnect, displays_off);
-    remote_input_.Disconnect(remote_id);
     devices_.OnControllerConnectionsChanged(remote_id);
+    remote_input_.Disconnect(remote_id);
     controller_hosts_.erase(remote_id);
     controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);

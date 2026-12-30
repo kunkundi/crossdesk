@@ -44,8 +44,7 @@ constexpr int kPortalCloseWaitMs = 100;
 
 void LogCloseDbusError(const char* action, DBusError* error) {
   if (error && dbus_error_is_set(error)) {
-    LOG_ERROR("{} failed: {} ({})", action,
-              error->message ? error->message : "unknown",
+    LOG_ERROR("{} failed: {}", action,
               error->name ? error->name : "unknown");
   } else {
     LOG_ERROR("{} failed", action);
@@ -255,36 +254,82 @@ bool WaylandPortalClosedWatch::Poll(int timeout_ms) {
 }
 #endif
 
-std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
-  std::optional<uint32_t> devices;
+namespace {
+constexpr char kRemoteDesktop[] = "org.freedesktop.portal.RemoteDesktop";
+constexpr char kScreenCast[] = "org.freedesktop.portal.ScreenCast";
+
+std::optional<uint32_t> PortalProperty(DBusConnection* connection,
+                                       const char* interface, const char* name,
+                                       bool* missing = nullptr) {
+  std::optional<uint32_t> result;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   auto* request = dbus_message_new_method_call(kPortalBusName, "/org/freedesktop/portal/desktop",
       "org.freedesktop.DBus.Properties", "Get");
-  if (!request) return devices;
-  const char* interface = "org.freedesktop.portal.RemoteDesktop";
-  const char* name = "AvailableDeviceTypes";
+  if (!request) return result;
   dbus_message_append_args(request, DBUS_TYPE_STRING, &interface, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID);
-  auto* reply = dbus_connection_send_with_reply_and_block(connection, request, 1000, nullptr);
+  DBusError error = DBUS_ERROR_INIT;
+  auto* reply = dbus_connection_send_with_reply_and_block(connection, request, 1000, &error);
   dbus_message_unref(request);
+  // GDBus uses InvalidArgs for "no such interface" and for "no such
+  // property". Check both original RemoteDesktop properties before deciding.
+  if (missing)
+    *missing = dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_INTERFACE) ||
+               dbus_error_has_name(&error, DBUS_ERROR_INVALID_ARGS);
+  dbus_error_free(&error);
   if (reply) {
     DBusMessageIter iter{}, value{};
     if (dbus_message_iter_init(reply, &iter) && dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_VARIANT) {
       dbus_message_iter_recurse(&iter, &value);
       if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
-        uint32_t available = 0;
-        dbus_message_iter_get_basic(&value, &available);
-        devices = available;
+        uint32_t number = 0;
+        dbus_message_iter_get_basic(&value, &number);
+        result = number;
       }
     }
     dbus_message_unref(reply);
   }
 #endif
-  return devices;
+  return result;
+}
+}  // namespace
+
+std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
+  return PortalProperty(connection, kRemoteDesktop, "AvailableDeviceTypes");
 }
 
-uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
-  // Preserve pointer-only requests on older portals and add touch when supported.
-  return 2u | (AvailableWaylandDeviceTypes(connection).value_or(0) & 4u);
+std::optional<uint32_t> AvailableWaylandSourceTypes(DBusConnection* connection) {
+  return PortalProperty(connection, kScreenCast, "AvailableSourceTypes");
+}
+
+std::optional<uint32_t> AvailableWaylandCursorModes(DBusConnection* connection) {
+  return PortalProperty(connection, kScreenCast, "AvailableCursorModes");
+}
+
+WaylandPortalCapabilities QueryWaylandPortals(DBusConnection* connection) {
+  WaylandPortalCapabilities result;
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  auto* bus = connection ? connection : dbus_bus_get(DBUS_BUS_SESSION, nullptr);
+  if (!bus) return result;
+  result.screen_cast = PortalProperty(bus, kScreenCast, "version").value_or(0);
+  bool missing_version = false, missing_devices = false;
+  result.remote_desktop = PortalProperty(bus, kRemoteDesktop, "version",
+                                         &missing_version).value_or(0);
+  result.devices = PortalProperty(bus, kRemoteDesktop, "AvailableDeviceTypes", &missing_devices);
+  result.remote_missing = result.screen_cast && missing_version && missing_devices;
+  if (!connection) dbus_connection_unref(bus);
+#endif
+  return result;
+}
+
+bool SharedWaylandPointerGranted() {
+  std::lock_guard lock(SharedSessionMutex());
+  return SharedSessionActive() && SharedSessionInfo().pointer_granted;
+}
+
+std::string SharedWaylandPointerSession() {
+  std::lock_guard lock(SharedSessionMutex());
+  if (!SharedSessionActive() || !SharedSessionInfo().pointer_granted) return {};
+  return SharedSessionInfo().session_handle;
 }
 
 WaylandPortalStream SharedWaylandStream(uint32_t id) {
@@ -394,6 +439,7 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
 
   if (!session_handle.empty()) {
     WaylandPortalClosedWatch closed(connection, session_handle);
+    bool acknowledged = false;
     DBusMessage* message = dbus_message_new_method_call(
         kPortalBusName, session_handle.c_str(), kPortalSessionInterface,
         "Close");
@@ -407,13 +453,16 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
         dbus_error_free(&error);
       }
       if (reply) {
+        acknowledged = true;
         dbus_message_unref(reply);
       }
       dbus_message_unref(message);
     }
 
-    if (!closed.Poll(kPortalCloseWaitMs))
-      LOG_WARN("Timed out waiting for portal session to close: {}", session_handle);
+    // Some portals only emit Closed when the desktop ends the session.
+    // A successful reply to our own Close already confirms the teardown.
+    if (!acknowledged && !closed.Poll(kPortalCloseWaitMs))
+      LOG_WARN("Timed out waiting for portal session to close");
   }
 
   dbus_connection_close(connection);

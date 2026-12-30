@@ -552,8 +552,14 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
   // Unicode packets are handled per peer before physical keyboard injection.
   if (key_code == kVkPacket) return -1;
+  // A stale release must not start a new prompt after the last disconnect.
+  if (!is_down && !wayland_init_attempted_ && IsWaylandSession()) return 0;
   if (UseWaylandPortal())
     return SendWaylandKeyboardCommand(key_code, is_down, scan_code, extended);
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  // Only a missing portal permits the legacy backend, never a refusal.
+  if (wayland_init_attempted_ && !wayland_portal_unavailable_) return -1;
+#endif
 
   if (!display_) {
     LOG_ERROR("Display not initialized.");

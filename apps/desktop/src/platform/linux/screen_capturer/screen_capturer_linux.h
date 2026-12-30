@@ -47,6 +47,8 @@ class ScreenCapturerLinux : public ScreenCapturer {
     on_wayland_share_ended_ = std::move(callback);
   }
   bool WaylandWorkerExited() const;
+  bool KeepWaylandShare() const;
+  void RequestWaylandStop();
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;
   virtual void SetVideoWanted(bool wanted);
   int SwitchTo(int monitor_index) override;

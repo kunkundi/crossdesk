@@ -17,6 +17,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "shared_cursor_state.h"
+#include "wayland_portal_consent.h"
 #include "wayland_portal_shared.h"
 
 namespace crossdesk {
@@ -104,6 +105,7 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
 
   if (thread_.joinable()) thread_.join();
   worker_exited_ = false;
+  legacy_share_ = false;
   show_cursor_ = show_cursor;
   cursor_metadata_enabled_ = false;
   cursor_metadata_seen_ = false;
@@ -182,10 +184,24 @@ std::vector<DisplayInfo> ScreenCapturerWayland::GetDisplayInfoList() {
 void ScreenCapturerWayland::Run() {
   // Portal setup can prompt the user. Only request it once per start.
   std::optional<WaylandPortalClosedWatch> closed;
-  if (ConnectSessionBus() && CreatePortalSession()) {
-    closed.emplace(dbus_connection_, session_handle_);
-    if (SelectPortalDevices() && SelectPortalSource() && StartPortalSession()) {
-      RunPipeWire(*closed);
+  if (ConnectSessionBus()) {
+    portals_ = QueryWaylandPortals(dbus_connection_);
+    bool missing = false;
+    bool created = running_ && CreatePortalSession(&missing);
+    // Some older brokers do not expose interface properties. Only a missing
+    // method permits changing portals, never a refused or cancelled request.
+    if (!created && running_ && !portals_.ScreenOnly() && missing) {
+      portals_.remote_missing = true;
+      created = CreatePortalSession(nullptr);
+    }
+    if (created && running_) {
+      closed.emplace(dbus_connection_, session_handle_);
+      PortalConsent consent(PortalScope::Sharing);
+      if ((portals_.ScreenOnly() || SelectPortalDevices(consent)) &&
+          running_ && SelectPortalSource(consent) && running_ && StartPortalSession(consent)) {
+        legacy_share_ = !portals_.CanRememberScreen();
+        RunPipeWire(*closed);
+      }
     }
   }
   // A controller arriving during teardown belongs to the next portal session.
