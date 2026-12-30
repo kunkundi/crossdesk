@@ -395,7 +395,7 @@ bool IsVddDriverStaged() {
   return published && !published->empty();
 }
 
-DWORD InstallVddDriver(std::string* error) {
+DWORD InstallVddDriver(std::string* error, bool silent) {
   const auto directory = PackageDirectory();
   if (directory.empty()) return Failure(error, "vdd_unsupported_architecture", ERROR_NOT_SUPPORTED);
   if (!HasPackage(directory)) return Failure(error, "vdd_package_missing", ERROR_FILE_NOT_FOUND);
@@ -406,7 +406,17 @@ DWORD InstallVddDriver(std::string* error) {
   DWORD result = ERROR_SUCCESS;
   if (before->empty()) {
     LOG_INFO("VDD: staging the signed driver package");
-    result = RunPnpUtil(L"/add-driver \"" + (directory / L"MttVDD.inf").wstring() + L"\"");
+    const auto inf = directory / L"MttVDD.inf";
+    if (silent) {
+      // SetupAPI's noninteractive mode is process-local. A separate pnputil
+      // can still prompt for publisher approval on a logged-in desktop.
+      const BOOL previous = SetupSetNonInteractiveMode(TRUE);
+      if (!SetupCopyOEMInfW(inf.c_str(), nullptr, SPOST_PATH, 0, nullptr, 0, nullptr, nullptr))
+        result = GetLastError();
+      SetupSetNonInteractiveMode(previous);
+    } else {
+      result = RunPnpUtil(L"/add-driver \"" + inf.wstring() + L"\"");
+    }
     if (result != ERROR_SUCCESS && result != ERROR_SUCCESS_REBOOT_REQUIRED)
       return Failure(error, "vdd_stage_failed", result);
   }

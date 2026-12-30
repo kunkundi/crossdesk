@@ -510,18 +510,19 @@ int main(int argc, char* argv[]) {
     return result;
   }
   // Installer maintenance must not start the GUI or the process supervisor.
-  if (argc == 2 && (std::strcmp(argv[1], "--install-display-driver") == 0 ||
-                    std::strcmp(argv[1], "--uninstall-display-driver") == 0 ||
-                    std::strcmp(argv[1], "--install-audio-driver") == 0)) {
+  const bool install_display = argc >= 2 && std::strcmp(argv[1], "--install-display-driver") == 0;
+  const bool uninstall_display = argc == 2 && std::strcmp(argv[1], "--uninstall-display-driver") == 0;
+  const bool install_audio = argc == 2 && std::strcmp(argv[1], "--install-audio-driver") == 0;
+  if (install_display || uninstall_display || install_audio) {
+    const bool silent = argc == 3 && std::strcmp(argv[2], "--silent") == 0;
+    if (argc != 2 && !silent) return ERROR_INVALID_PARAMETER;
     if (!crossdesk::IsAdministratorProcess()) return ERROR_ELEVATION_REQUIRED;
     crossdesk::PathManager paths("CrossDesk");
     crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-driver-setup");
-    if (std::strcmp(argv[1], "--install-audio-driver") == 0)
-      return static_cast<int>(crossdesk::InstallVbCableDriver());
+    if (install_audio) return static_cast<int>(crossdesk::InstallVbCableDriver());
     std::string error;
-    const auto result = std::strcmp(argv[1], "--uninstall-display-driver") == 0
-                            ? crossdesk::UninstallVddDriver(&error)
-                            : crossdesk::InstallVddDriver(&error);
+    const auto result = install_display ? crossdesk::InstallVddDriver(&error, silent)
+                                        : crossdesk::UninstallVddDriver(&error);
     if (!error.empty()) crossdesk::get_logger()->warn("Virtual display driver setup: {}", error);
     return static_cast<int>(result);
   }
