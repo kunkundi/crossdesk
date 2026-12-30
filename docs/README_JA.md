@@ -33,7 +33,7 @@
 <table border="1">
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160" height="148">
+    <td align="center" valign="middle" width="176" height="168">
       <a href="https://crossdesk.hualong-ai.com/">
         <img src="images/sponsors/hualongai.png" width="148" height="148" alt="HuaLongAI" />
       </a>
@@ -46,7 +46,7 @@
 </tbody>
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160" height="148">
+    <td align="center" valign="middle" width="176" height="168">
       <a href="https://zhenapi.ai/p/crossdesk">
         <img src="../apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI" />
       </a>
