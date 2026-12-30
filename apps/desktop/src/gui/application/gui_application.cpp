@@ -115,6 +115,7 @@
 #include <unistd.h>
 
 #include "platform/autostart_backend.h"
+#include "platform/linux/common/wayland_portal_consent.h"
 #include "platform/linux/common/x11_error_trap.h"
 #include "platform/linux/gui/cuda_graphics.h"
 #include "platform/linux/gui/tray/linux_tray.h"
@@ -146,6 +147,13 @@ namespace crossdesk {
 namespace {
 
 using namespace std::chrono_literals;
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool IsInteractiveWaylandDesktop() {
+  return IsWaylandSession() && !HeadlessConsole::Instance().active() &&
+         !std::getenv("CROSSDESK_HEADLESS_ACTIVE");
+}
+#endif
 
 std::optional<MouseFlag> PointerButtonFlag(int button, bool down) {
   using Button = slint::PointerEventButton;
@@ -2321,6 +2329,53 @@ struct GuiApplication::SlintUi {
   Display* x11_focus_display = nullptr;
   bool native_titlebar_move = false;
 
+  // Keep the portal probe and keyring I/O off the UI thread. Both windows
+  // share one pending operation, including retries after partial cleanup.
+  struct PortalSettingsResult {
+    bool ok;
+    std::optional<PortalRememberSupport> support;
+  };
+  std::future<PortalSettingsResult> portal_settings;
+
+  void UpdatePortalSettings(std::optional<ui::PortalAction> action = {}, bool enable = false) {
+    if (portal_settings.valid() || !IsInteractiveWaylandDesktop()) return;
+    try {
+      portal_settings = std::async(std::launch::async, [action, enable]() -> PortalSettingsResult {
+        if (!action) return {true, QueryPortalRememberSupport()};
+        if (*action == ui::PortalAction::ForgetAll) return {ForgetAllPortalPermissions(), {}};
+        const auto scope = *action == ui::PortalAction::Sharing
+            ? PortalScope::Sharing : PortalScope::Keyboard;
+        return {SetRememberPortalPermission(scope, enable), {}};
+      });
+      for (auto& window : {main, wall}) window->set_portal_pending(true);
+    } catch (const std::system_error&) {
+      for (auto& window : {main, wall}) window->set_portal_error(true);
+    }
+  }
+
+  void PollPortalSettings() {
+    if (!portal_settings.valid() || portal_settings.wait_for(0ms) != std::future_status::ready) return;
+    PortalSettingsResult result{};
+    try {
+      result = portal_settings.get();
+    } catch (const std::exception&) {
+      // Never include keyring or portal diagnostics in logs.
+    }
+    for (auto& window : {main, wall}) {
+      if (result.support) {
+        window->set_portal_supported(result.support->sharing);
+        window->set_portal_keyboard_supported(result.support->keyboard);
+        window->set_portal_view_only(result.support->view_only);
+      }
+      window->set_portal_error(!result.ok || PortalStorageFailed());
+      window->set_remember_sharing(
+          RememberPortalPermission(PortalScope::Sharing, window->get_portal_supported()));
+      window->set_remember_keyboard(
+          RememberPortalPermission(PortalScope::Keyboard, window->get_portal_keyboard_supported()));
+      window->set_portal_pending(false);
+    }
+  }
+
   void ConfigureLinuxTitlebar(const auto& window, bool custom) const {
     window->set_custom_titlebar(custom);
     window->template global<ui::LinuxTitlebarStyle>().set_native_move(native_titlebar_move);
@@ -2421,6 +2476,10 @@ int GuiApplication::Run(bool login_launch) {
     power_.policy.Load(path_manager_->GetConfigPath() / "power", trusted_devices_->PublicKey());
   power_endpoint_ = power_.policy.Ready();
   wake_.Load(path_manager_->GetConfigPath() / "wake");
+#if defined(__linux__) && !defined(__OHOS__)
+  if (IsInteractiveWaylandDesktop())
+    InitializePortalConsent(path_manager_->GetConfigPath() / "wayland");
+#endif
 #ifdef __APPLE__
   StartMacPermissionMigration(false);
 #endif
@@ -3831,6 +3890,18 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_cancel_settings([this, main] {
     ResetSettingsUi(main->get_gallery_mode());
   });
+#if defined(__linux__) && !defined(__OHOS__)
+  main->on_portal_action([this, main](ui::PortalAction action, bool enable) {
+    if (!main->get_settings_open()) return;
+    // Incoming control can begin between paint and click. Never trust the
+    // enabled state alone or apply a queued draft after disconnection.
+    if (enable && action == ui::PortalAction::Keyboard && !main->get_portal_keyboard_supported())
+      return;
+    if (enable && (!main->get_portal_supported() || !main->get_portal_local() ||
+                   !CanGrantLocalPermission())) return;
+    ui_->UpdatePortalSettings(action, enable);
+  });
+#endif
 #if defined(__OHOS__)
   main->on_refresh_autostart_status([] { RefreshHarmonyAutostartStatus(); });
 #endif
@@ -4843,6 +4914,9 @@ void GuiApplication::Tick() {
     }
   }
   PollDiagnosticExport();
+#if defined(__linux__) && !defined(__OHOS__)
+  ui_->PollPortalSettings();
+#endif
 #ifdef _WIN32
   PollWindowsPathDialog();
   TickLocalHost();
@@ -6265,6 +6339,10 @@ void GuiApplication::SyncMainWindow() {
     main->set_release_name(UiText(release_name_));
     main->set_release_date(UiText(release_date_));
     main->set_settings_session_active(HasActiveSession() || server_switching_);
+#if defined(__linux__) && !defined(__OHOS__)
+    if (main->get_settings_open() && main->get_portal_supported())
+      main->set_portal_local(CanGrantLocalPermission());
+#endif
   }
   if (show_offline_warning_window_) {
     ui_->main->set_offline_warning(UiText(offline_warning_text_));
@@ -9064,7 +9142,7 @@ std::string GuiApplication::PowerServer() const {
   return server.Public() ? "CrossDesk" : server.Key();
 }
 
-bool GuiApplication::LocalPowerSettings() {
+bool GuiApplication::CanGrantLocalPermission() {
   if (unattended_host_ || server_switching_ || (lan_ && lan_->HasIncomingSession())) return false;
 #ifdef _WIN32
   if (managed_host_frontend_ &&
@@ -9372,7 +9450,7 @@ void GuiApplication::PowerAction(const std::string& action) {
     return;
   }
   if (action == "apply" && view.get_page() == "settings") {
-    const bool local = LocalPowerSettings();
+    const bool local = CanGrantLocalPermission();
     if (!context.host || !context.identity) {
       view.set_feedback(332);
       return;
@@ -13158,6 +13236,9 @@ void GuiApplication::GalleryAction(const std::string& action,
   if (action == "settings-open") {
     ReleaseControl();
     ResetSettingsUi(gallery_window);
+#if defined(__linux__) && !defined(__OHOS__)
+    ui_->UpdatePortalSettings();
+#endif
     return;
   }
   if (action == "network-open") {

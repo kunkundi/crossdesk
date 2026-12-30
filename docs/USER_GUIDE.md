@@ -41,6 +41,14 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 
 两个包包含相同的完整程序，互相替换并保留用户配置；普通版自行补齐依赖后也能创建虚拟桌面。安装虚拟桌面版不会自动启动会话或切换默认桌面，启动方法见 [Linux 无头运行](HEADLESS.md)。应用更新的下载按钮会选择已安装的包类型。已有版本升级后不会自动删除先前安装的 Xfce。
 
+**Linux Wayland 授权** 由被控电脑的桌面门户管理。首次共享请按系统提示选择屏幕并授权。只有 ScreenCast 接口或未授予鼠标权限时，控制端只能观看。支持远程控制时，屏幕共享可包含鼠标和系统允许的触控，键盘输入需单独授权。
+
+系统支持时，CrossDesk **默认记住屏幕共享和键盘输入授权**，重启后会尝试恢复。升级时会保留你已关闭的选项。在被控电脑的 **设置 → 常规 → Wayland** 中可分别关闭记忆，或点击 **全部忘记**。修改立即生效，不会结束当前共享。要重新开启，请先断开所有控制端。
+
+恢复授权需要当前用户的系统密钥环（libsecret）和支持恢复授权的桌面门户。远控需要 [RemoteDesktop 第 2 版或更高版本](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html#session-persistence)，仅观看时可使用独立的 [ScreenCast 第 4 版或更高版本](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html#session-persistence)。密钥环锁定或系统无法恢复授权时，桌面可能要求重新确认。
+
+旧版门户不支持恢复授权时，断开最后一个控制端后，CrossDesk 会保留已批准的共享会话，方便重连。要立即结束共享，请使用桌面的停止共享功能或退出 CrossDesk。之后再次共享需重新授权。所有连接仍须通过密码或可信设备检查。
+
 **Linux NVIDIA 硬件加速：** amd64 预编译包的 NVIDIA 编解码路径需要兼容的显卡、驱动及其运行库（`libcuda.so.1`、`libnvidia-encode.so.1`、`libnvcuvid.so.1`），不需要安装完整的 `nvidia-cuda-toolkit` 开发工具链。请通过发行版或显卡厂商提供的方式安装匹配的驱动运行库；具体包名随发行版和驱动版本而异。新版安装包不再推荐安装 CUDA Toolkit，但不会自动移除此前已安装的组件。
 
 **macOS 首次运行：** 按应用提示，在“系统设置 → 隐私与安全性”中授予 CrossDesk **屏幕录制**（新系统可能显示为“屏幕与系统音频录制”）及 **辅助功能**权限，再按系统提示重新打开应用。前者用于捕获桌面，后者用于远程键鼠输入。
