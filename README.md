@@ -33,27 +33,40 @@
 <table border="1">
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://crossdesk.hualong-ai.com/">
-        <img src="apps/desktop/src/gui/ui/icons/sponsors/hualongai.png" width="128" height="128" alt="HuaLongAI 华龙算力" />
+        <img src="docs/images/sponsors/hualongai.png" width="148" height="148" alt="HuaLongAI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI 华龙算力</a></strong></p>
+      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI</a></strong></p>
       <p>A stable, efficient API relay for Codex, zero-injection Kiro, and Claude models. HuaLongAI sources 100% of its models directly from official providers, with no substitutions. It offers high availability and reports an average SLA above 99.2%. Token-level billing lets you verify each charge. Enterprise contracts and invoices are available.</p>
     </td>
   </tr>
 </tbody>
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://zhenapi.ai/p/crossdesk">
-        <img src="apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI 真API" />
+        <img src="apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI 真API</a></strong></p>
+      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI</a></strong></p>
       <p>A transparent, reliable enterprise-grade LLM API relay supporting the full lineup of Claude, Codex, GPT, Gemini, DeepSeek, and more. 100% official full-power sources with zero substitutions; transparent pay-as-you-go billing with non-expiring credits, free signup trial credit, enterprise contracts, and invoices.</p>
+    </td>
+  </tr>
+</tbody>
+<tbody>
+  <tr>
+    <td align="center" valign="middle" width="160" height="148">
+      <a href="https://anwenmao.com/crossdesk?aff=CROSSDESK">
+        <img src="docs/images/sponsors/anwenmao.png" width="128" height="128" alt="Anwenmao API" />
+      </a>
+    </td>
+    <td valign="middle">
+      <p><strong><a href="https://anwenmao.com/crossdesk?aff=CROSSDESK">Anwenmao API</a></strong></p>
+      <p>Anwenmao API — Reliable Access, Effortless AI. Access Claude, GPT, Gemini, DeepSeek and more with full model capabilities and automatic failover. Pay as you go, enjoy credits that never expire, a 5% top-up bonus, and free trial credits for new users.</p>
     </td>
   </tr>
 </tbody>

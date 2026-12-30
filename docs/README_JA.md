@@ -33,26 +33,26 @@
 <table border="1">
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://crossdesk.hualong-ai.com/">
-        <img src="../apps/desktop/src/gui/ui/icons/sponsors/hualongai.png" width="128" height="128" alt="HuaLongAI 华龙算力" />
+        <img src="images/sponsors/hualongai.png" width="148" height="148" alt="HuaLongAI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI 华龙算力</a></strong></p>
+      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI</a></strong></p>
       <p>Codex、インジェクションなしの Kiro、Claude モデル向けの、安定した効率的な API リレーです。HuaLongAI はモデルを 100% 公式プロバイダーから直接調達しており、代替品は一切使用していません。高可用性を備え、平均 SLA は 99.2% 以上と公表されています。トークン単位の課金により、請求を 1 件ずつ確認できます。法人契約と請求書の発行にも対応しています。</p>
     </td>
   </tr>
 </tbody>
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://zhenapi.ai/p/crossdesk">
-        <img src="../apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI 真API" />
+        <img src="../apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI 真API</a></strong></p>
+      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI</a></strong></p>
       <p>透明性と信頼性を兼ね備えたエンタープライズ向けLLM API中継プラットフォーム。Claude、Codex、GPT、Gemini、DeepSeekなどの全モデルに対応しています。100%公式フルスペック直結・劣化なし。透明な従量課金で残高は無期限、新規登録で無料クレジットを進呈し、法人契約および請求書発行にも対応しています。</p>
     </td>
   </tr>

@@ -33,26 +33,26 @@
 <table border="1">
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://crossdesk.hualong-ai.com/">
-        <img src="../apps/desktop/src/gui/ui/icons/sponsors/hualongai.png" width="128" height="128" alt="HuaLongAI 华龙算力" />
+        <img src="images/sponsors/hualongai.png" width="148" height="148" alt="HuaLongAI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI 华龙算力</a></strong></p>
+      <p><strong><a href="https://crossdesk.hualong-ai.com/">HuaLongAI</a></strong></p>
       <p>HuaLongAI предоставляет доступ по API к Codex, Kiro без инъекций и моделям семейства Claude. По данным компании, все модели поступают напрямую от официальных поставщиков без подмены, а средний показатель SLA превышает 99,2 %. Детализация до токена позволяет проверить каждое списание. Для организаций доступны договоры и счета.</p>
     </td>
   </tr>
 </tbody>
 <tbody>
   <tr>
-    <td align="center" valign="middle" width="160">
+    <td align="center" valign="middle" width="160" height="148">
       <a href="https://zhenapi.ai/p/crossdesk">
-        <img src="../apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI 真API" />
+        <img src="../apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI" />
       </a>
     </td>
     <td valign="middle">
-      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI 真API</a></strong></p>
+      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI</a></strong></p>
       <p>Надёжная корпоративная платформа с прозрачными условиями доступа по API ко всем моделям Claude, Codex, GPT, Gemini, DeepSeek и других семейств. Все модели доступны напрямую от официальных поставщиков, с полной функциональностью и без подмены. Оплата по факту использования, средства на балансе не сгорают. При регистрации начисляется бесплатный пробный кредит. Для организаций доступны договоры и счета.</p>
     </td>
   </tr>
