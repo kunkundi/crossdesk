@@ -14,7 +14,9 @@ final class LocalizationKeys {
         IDS.put("使用摄像头挖孔区域", R.string.text_2613ef239f44ce59);
         IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
-        IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
+        IDS.put("添加替代规则", R.string.text_5bfbea834e356540);
+        IDS.put("左 {0}", R.string.text_d72e0a65e68ab51f);
+        IDS.put("右 {0}", R.string.text_3b62c6f6ac442e5c);
         IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
         IDS.put("鼠标返回键 → 远端右键", R.string.text_50d535f74dfbb0a6);
         IDS.put("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。", R.string.text_b0fe210aea1da5ec);
@@ -552,6 +554,7 @@ final class LocalizationKeys {
         IDS.put("传输记录", R.string.text_589de1433cbfdab4);
         IDS.put("暂无传输记录", R.string.text_990f283d1b1d7b57);
         IDS.put("已选 {0} 项", R.string.text_95d30bca39245514);
+        IDS.put("这个本地按键已有替代规则", R.string.text_7062977931d27ded);
         IDS.put("按键映射", R.string.text_97e6c6efe610a2a8);
         IDS.put("本地按键", R.string.text_e4c24e53534cd7ed);
         IDS.put("远端按键", R.string.text_b30ccd369e3fbd40);

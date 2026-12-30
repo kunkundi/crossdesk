@@ -68,7 +68,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final String AUTO_CAPTURE_MOUSE = "autoCaptureMouse";
     private static final String EDGE_VIDEO = "edgeVideo";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
-    private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
+    private static final String ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
             MOUSE_BACK_AS_RIGHT_CLICK = "mouseBackAsRightClick";
     private SharedPreferences preferences;
     private ThemeMode.Choice themeMode;
@@ -160,7 +160,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private void loadKeyboardMapping() {
-        String profile = preferences.getString(mappingKey(true), preferences.getString(mappingKey(false), ""));
+        String profile = preferences.getString(mappingKey(true), KeyboardMappingDialog.platformProfile(preferences, mappingKey(false)));
         if (profile.equals(keyboardProfile)) return;
         releaseKeys();
         keyboardProfile = profile;
@@ -216,7 +216,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             pageHost.getViewTreeObserver().addOnGlobalFocusChangeListener((old, next) -> syncKeyboardCapture());
         }
         host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
-        physicalKeyboard.setRightCtrlAsWin(preferences.getBoolean(RIGHT_CTRL_AS_WIN, false));
         physicalKeyboard.setAltCapsAsAltTab(preferences.getBoolean(ALT_CAPS_AS_ALT_TAB, false));
         mouseBackAsRightClick = preferences.getBoolean(MOUSE_BACK_AS_RIGHT_CLICK, false);
         recentPresence.sender=ids->{if(signaling!=null&&!signaling.isClosed())signaling.presenceRequest(ids);};
@@ -1327,8 +1326,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 checked -> updatePictureInPicture());
         ui.gap(content, 28);
         LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, false, physicalKeyboard::setRightCtrlAsWin);
-        ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
         ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("鼠标返回键 → 远端右键"), MOUSE_BACK_AS_RIGHT_CLICK, false,
@@ -1617,10 +1614,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void sendKeyChord(int code, int... modifiers) {
         if (!ready || session == null) return;
-        // Capture ownership on the input thread before queuing the chord on RTC.
-        int[] addedModifiers = Arrays.stream(RemoteShortcuts.normalize(modifiers))
-                .filter(modifier -> !physicalKeyboard.isHeld(modifier)).toArray();
-        session.chord(code, addedModifiers, !physicalKeyboard.isHeld(code));
+        // Native nKey checks the keys held after mapping, including shared targets.
+        session.chord(code, RemoteShortcuts.normalize(modifiers));
     }
     private void shortcut(int code){sendKeyChord(code, hostPlatform.equals("macos") ? 0x5B : 0x11);}
     private void selectDisplay() {
@@ -2263,6 +2258,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         View focus = getCurrentFocus();
         boolean remoteEditor = focus instanceof RemoteKeyboardInput;
+        // IME key events belong to the editor, even if the same physical key is remapped.
+        if (remoteEditor && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return false;
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (controls == null || controls.menuOpen() || (focus instanceof EditText && !remoteEditor))
                 return false;
@@ -2275,8 +2272,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
                 (hardware && physicalKeyboard.hasShortcutModifier());
-        int vk = KeyMap.windowsCode(keyCode);
         boolean custom = hardware && mappingEnabled();
+        int vk = custom ? KeyMap.physicalCode(keyCode) : KeyMap.windowsCode(keyCode);
+        if (keyCode == KeyEvent.KEYCODE_BACK) vk = 0x1B; // Only a physical Esc reaches here.
         boolean mapped = custom && (mappedKeys.contains(vk) || mappedShortcuts.stream().anyMatch(physicalKeyboard::isHeld) ||
                 mappedKeys.contains(vk | (KeyboardMappingDialog.modifiers(event) << 16)));
         boolean layoutText = hardware && !mapped && useLayoutText();
@@ -2284,7 +2282,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         final boolean forwardShortcut = shortcut;
         boolean preferImeKeys = session.prefersImeKeys();
         boolean swap = hardware && !custom && controls != null && controls.swapMacCtrlCmd();
-        return physicalKeyboard.down(event, hardware, layoutText, preferImeKeys, swap, mapped, code -> {
+        return physicalKeyboard.down(event, hardware, layoutText, preferImeKeys, swap, vk, mapped, code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             RemoteKeyboardInput editor = (RemoteKeyboardInput) focus;

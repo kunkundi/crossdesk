@@ -8,7 +8,9 @@
     <string name="text_2613ef239f44ce59" formatted="false">"카메라 컷아웃 영역 사용"</string>
     <string name="text_001b6984b9c4a055" formatted="false">"앱 전환 시 화면 속 화면 시작"</string>
     <string name="text_6d6d42a095b85441" formatted="false">"물리 키 재매핑"</string>
-    <string name="text_176b1211c8266faa" formatted="false">"오른쪽 Ctrl을 원격 Win 키로 사용"</string>
+    <string name="text_5bfbea834e356540" formatted="false">"키 매핑 추가"</string>
+    <string name="text_d72e0a65e68ab51f" formatted="false">"왼쪽 {0}"</string>
+    <string name="text_3b62c6f6ac442e5c" formatted="false">"오른쪽 {0}"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock을 원격 Alt+Tab으로 사용"</string>
     <string name="text_50d535f74dfbb0a6" formatted="false">"마우스 뒤로 버튼을 원격 오른쪽 클릭으로 사용"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"전면에서 원격 제어 중 앱이 받은 물리 키만 재매핑합니다. 시스템 예약 키는 가로채지 않습니다. 이 기기의 Caps Lock 상태는 바뀔 수 있습니다."</string>
@@ -546,6 +548,7 @@
     <string name="text_589de1433cbfdab4" formatted="false">"전송 기록"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"아직 전송 기록이 없습니다"</string>
     <string name="text_95d30bca39245514" formatted="false">"{0}개 선택됨"</string>
+    <string name="text_7062977931d27ded" formatted="false">"이 로컬 키는 이미 매핑되어 있습니다"</string>
     <string name="text_97e6c6efe610a2a8" formatted="false">"키 매핑"</string>
     <string name="text_e4c24e53534cd7ed" formatted="false">"로컬 키"</string>
     <string name="text_b30ccd369e3fbd40" formatted="false">"원격 키"</string>

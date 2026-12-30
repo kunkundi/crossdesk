@@ -340,8 +340,10 @@ Windows input method can compose hardware keystrokes even with the system
 keyboard panel open. On-screen typing and dictation still use the iPad or
 iPhone input method. Finish or cancel any local composition first.
 
-Open **Key mapping** in the floating menu to adjust the three modifiers on
-an external keyboard. When controlling Windows or Linux, choose **Familiar
+Open **Key mapping** in the floating menu and choose **Add key remapping** to
+replace an external key such as Right Option, F1–F12, Esc, Tab, or an arrow key.
+For example, map Right Option to Win, save, then press Right Option+R to open
+Run on Windows. When controlling Windows or Linux, choose **Familiar
 shortcuts** to send Command+C as Ctrl+C, or **Physical positions** to match the
 positions of the keys on a PC keyboard. When controlling a Mac, you can map
 Control to Command. CrossDesk uses the original keys by default and remembers

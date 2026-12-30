@@ -2031,7 +2031,7 @@ private struct FloatingSessionMenu: View {
                         if !wheelFirst { invertWheelButton }
                         if session.remotePlatform != .unknown {
                             FloatingControlButton(title: NSLocalizedString("按键映射", comment: ""),
-                                                  symbol: "keyboard", selected: !session.keyboardProfile.isEmpty) {
+                                                  symbol: "arrow.left.arrow.right.square", selected: !session.keyboardProfile.isEmpty) {
                                 showingMapping = true
                             }
                         }
@@ -3120,9 +3120,11 @@ private struct KeyboardMappingSheet: View {
     @State private var device = false
     @State private var reset = false
     @State private var error = false
+    @State private var duplicate = false
     private var mac: Bool { session.remotePlatform == .macos }
 
     private func load(restore: Bool = false) {
+        duplicate = false
         let defaults = UserDefaults.standard
         let platform = defaults.string(forKey: session.keyboardMappingKey(device: false)) ?? ""
         let existing = defaults.string(forKey: session.keyboardMappingKey(device: true))
@@ -3134,6 +3136,7 @@ private struct KeyboardMappingSheet: View {
     }
 
     private func change(_ op: String, _ index: Int, row: Int = -1) {
+        duplicate = false
         if op == "preset" && index == 3 {
             draft?.preset = index
             return
@@ -3142,7 +3145,7 @@ private struct KeyboardMappingSheet: View {
             current.profile, mac: mac, swap: session.swapCtrlAndCommand,
             op: op, index: index, row: row
         ) else {
-            error = true
+            if op == "source" { duplicate = true } else { error = true }
             return
         }
         draft = next
@@ -3157,6 +3160,37 @@ private struct KeyboardMappingSheet: View {
         else { UserDefaults.standard.set(value.profile, forKey: key) }
         session.reloadKeyboardMapping()
         dismiss()
+    }
+
+    private func replacement(_ value: HardwareKeyMapping, row: Int) -> some View {
+        let rule = value.rules[row]
+        let keys = HStack(spacing: 6) {
+            Picker("本地按键", selection: Binding(get: { rule.source }, set: { change("source", $0, row: row) })) {
+                ForEach(value.fromKeys.indices, id: \.self) { i in
+                    Text(verbatim: value.fromKeys[i]).tag(i)
+                        .disabled(value.rules.contains { $0.source == i && i != rule.source })
+                }
+            }.labelsHidden().pickerStyle(.menu)
+            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+            Picker("远端按键", selection: Binding(get: { rule.target }, set: { change("target", $0, row: row) })) {
+                ForEach(value.toKeys.indices, id: \.self) { i in Text(verbatim: value.toKeys[i]).tag(i) }
+            }.labelsHidden().pickerStyle(.menu)
+        }
+        let actions = HStack(spacing: 6) {
+            Toggle(isOn: Binding(get: { rule.enabled }, set: { _ in change("toggle", 0, row: row) })) {
+                Text(verbatim: value.fromKeys[rule.source] + " → " + value.toKeys[rule.target])
+            }.labelsHidden()
+            Button(role: .destructive) { change("remove", 0, row: row) } label: {
+                Label("删除", systemImage: "trash").labelStyle(.iconOnly).frame(minWidth: 32, minHeight: 40)
+            }.buttonStyle(.borderless)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack { keys.fixedSize(); Spacer(minLength: 0); actions.fixedSize() }
+            VStack(alignment: .leading, spacing: 4) {
+                keys
+                HStack { Spacer(); actions }
+            }
+        }.font(.subheadline)
     }
 
     var body: some View {
@@ -3187,6 +3221,15 @@ private struct KeyboardMappingSheet: View {
                             Spacer()
                             Text("远端按键")
                         }
+                    }
+                    Section {
+                        Button { change("add", 0) } label: {
+                            Label("添加替代规则", systemImage: "plus")
+                        }.disabled(!value.canAdd)
+                        ForEach(value.rules.indices, id: \.self) { row in
+                            replacement(value, row: row)
+                        }
+                        if duplicate { Text("这个本地按键已有替代规则").foregroundColor(.red) }
                     }
                 }
                 Section {

@@ -123,6 +123,8 @@ The UDP range includes both endpoints. Publish each UDP port under the same numb
 2. Open the [Web Client](https://web.crossdesk.cn/), enter the **Remote Device ID** and **Password**, and click **Connect**.
 3. Use the page's display, mouse-mode, and keyboard controls during the session. Phone and tablet browsers can also connect.
 
+To remap a physical key, open **Key mapping (按键映射)** in the floating menu. Choose **Add key remapping (添加替代规则)**, select the local and remote keys, then save. The browser remembers settings for each remote device. System or browser shortcuts may intercept some keys.
+
 For self-hosting, connect both sides to the same service. Browser deployment is documented in [CrossDesk Web Client](https://github.com/kunkundi/crossdesk-web-client).
 
 <p align="center">
@@ -170,6 +172,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
 | Cursor mode | Click the pointer icon on the control bar to choose **Local cursor**, **Remote cursor**, or **Hide cursor**. Press `Ctrl+Alt+C` (`Control+Option+C` on macOS) to cycle through them. If a game draws its own cursor, choose **Hide cursor** and leave game mode off. Your local pointer returns over the toolbar, the black bars, and outside the window. |
 | Game mode | Click the gamepad to enable game mode. Click it again to cancel. When you move the pointer into the remote view, the toolbar collapses and you can turn continuously. The default exit shortcut is **Control+Option+Return** (macOS) or **Ctrl+Alt+Enter** (Windows and Linux) on your local keyboard. Switching windows also exits game mode. Available when the host supports relative mouse input. |
+| Key mapping | Click the keyboard icon between Clipboard and Video settings to choose a layout or remap individual keys |
 | Video settings | Adjust video quality, capture frame rate, remote display resolution, DPI scaling, and video preference |
 | Network statistics | Inspect traffic, packet loss, frame rate, resolution, direct / relay mode, encryption status, the remote encoder, and the local decoder |
 | Privacy screen | Enable or disable the host's privacy screen; hover to see its status and available actions |
@@ -345,7 +348,11 @@ On Windows controllers, **Video settings → Forward system shortcuts (global ho
 
 **Key mapping**
 
-Open **Video settings → Key mapping** on the session toolbar. When connecting between macOS and Windows or Linux, choose a layout or change any of the three modifiers directly.
+Click the keyboard icon on the session toolbar to open **Key mapping**. Choose **Add key remapping**, select the local key on the left and the remote key on the right, then choose **Save**. For example, map Right Alt to Win and hold Right Alt while pressing `R` to open Run on a Windows host.
+
+You can choose the left and right variants of Ctrl, Alt, Shift, and Win (Control, Option, Shift, and Command on Mac), as well as Caps Lock, F1–F12, Esc, Tab, arrows, letters, numbers, and other keys. Each local key can have one rule. Several keys can share a target. A rule for a specific side takes precedence over the general modifier setting. Use the switch to pause a rule or the delete button to remove it.
+
+When connecting between macOS and Windows or Linux, you can also choose a layout or change any of the three modifiers directly.
 
 | Layout | Mac keys sent for Ctrl, Win and Alt on Windows, in order |
 |---|---|
@@ -621,6 +628,8 @@ The keyboard stays closed for recognized password fields and read-only areas, in
 **Customize an external keyboard**
 
 On Android, iOS, iPadOS, and HarmonyOS, open **Key mapping** in the floating menu. Choose a layout or change individual modifiers, then tap **Save**. Mobile devices use the original keys by default. Changes apply only to external keyboards. The on-screen keyboard, shortcut bar and touch game controls keep their own settings.
+
+If your tablet intercepts the Win key, choose **Add key remapping** under **Key mapping**. Map Right Alt, Right Option, or Caps Lock to Win and tap **Save**. Hold the selected key and press `R` to open Run on the remote Windows computer. Choose a key your operating system passes to the app. Caps Lock may still toggle on the tablet.
 
 **Copy text between a phone or tablet and a computer**
 

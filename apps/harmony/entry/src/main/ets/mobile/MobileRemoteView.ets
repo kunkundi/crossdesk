@@ -656,7 +656,7 @@ export struct MobileRemoteView {
       (index !== 10 || this.state.ready) &&
       (index !== 9 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock', 'invert_wheel', 'cursor_follow', 'keyboard']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock', 'invert_wheel', 'cursor_follow', 'key_mapping']; }
   private swapMacCtrlCmd(): boolean {
     return !this.gameActive && this.state.platform === 'macos' && this.state.swapMacCtrlCmd;
   }

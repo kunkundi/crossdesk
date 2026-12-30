@@ -8,7 +8,9 @@
     <string name="text_2613ef239f44ce59" formatted="false">"Использовать область выреза камеры"</string>
     <string name="text_001b6984b9c4a055" formatted="false">"Включать режим «Картинка в картинке» при переключении приложений"</string>
     <string name="text_6d6d42a095b85441" formatted="false">"Переназначение физических клавиш"</string>
-    <string name="text_176b1211c8266faa" formatted="false">"Правый Ctrl как Win на удалённом ПК"</string>
+    <string name="text_5bfbea834e356540" formatted="false">"Добавить переназначение"</string>
+    <string name="text_d72e0a65e68ab51f" formatted="false">"Левый {0}"</string>
+    <string name="text_3b62c6f6ac442e5c" formatted="false">"Правый {0}"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock как Alt+Tab на удалённом ПК"</string>
     <string name="text_50d535f74dfbb0a6" formatted="false">"Кнопка «Назад» мыши как правая кнопка на удалённом ПК"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"Переназначаются только физические клавиши, полученные в активном окне удалённого управления. Системные клавиши не перехватываются. Caps Lock на этом устройстве всё равно может переключаться."</string>
@@ -546,6 +548,7 @@
     <string name="text_589de1433cbfdab4" formatted="false">"История передач"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"Передач пока нет"</string>
     <string name="text_95d30bca39245514" formatted="false">"Выбрано: {0}"</string>
+    <string name="text_7062977931d27ded" formatted="false">"Для этой клавиши уже задано переназначение"</string>
     <string name="text_97e6c6efe610a2a8" formatted="false">"Переназначение клавиш"</string>
     <string name="text_e4c24e53534cd7ed" formatted="false">"Локальная клавиша"</string>
     <string name="text_b30ccd369e3fbd40" formatted="false">"Удалённая клавиша"</string>

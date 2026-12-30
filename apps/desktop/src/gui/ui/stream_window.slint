@@ -5,8 +5,8 @@ import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox, Spinner } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
-import { SettingsSelect, SettingsButton } from "settings_controls.slint";
-import { KeyboardMappingDialog, MappingStrings } from "keyboard_mapping.slint";
+import { SettingsSelect } from "settings_controls.slint";
+import { KeyboardMappingDialog, MappingStrings, KeyReplacement } from "keyboard_mapping.slint";
 import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition, CursorDisplaySize } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
 import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
@@ -45,7 +45,6 @@ export global StreamStrings {
     in-out property <string> game-mode-exit-hint: StreamStrings.exit-game-mode;
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
-    in-out property <string> keyboard: "Keyboard";
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
     in-out property <string> follow-controller-window: "Match window";
@@ -1346,7 +1345,11 @@ export component StreamWindow inherits Window {
     in property <bool> mapping-device;
     in property <string> mapping-error;
     in property <string> mapping-platform;
-    callback mapping-command(string, int);
+    in property <[string]> mapping-from-keys;
+    in property <[string]> mapping-to-keys;
+    in property <[KeyReplacement]> mapping-replacements;
+    in property <bool> mapping-can-add;
+    callback mapping-command(string, int, int);
     out property <bool> modal-visible: root.unlock-dialog-visible || root.remote-update-visible || root.mapping-open;
     changed unlock-dialog-visible => { if root.unlock-dialog-visible { root.mapping-open = false; } }
     callback dismiss-privacy-unlock;
@@ -1724,7 +1727,7 @@ export component StreamWindow inherits Window {
     private property <length> video-menu-width: min(320px, video.width - 8px);
     private property <length> settings-content-height:
         2 * 10px + StreamSettingsStyle.labeled-row-height
-        + 5 * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
+        + 4 * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
         + (root.remote-resolution-visible ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing
             + StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.item-spacing : 0px)
         + (root.remote-scale-options.length > 1 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
@@ -1866,6 +1869,7 @@ export component StreamWindow inherits Window {
                 if view-only-button.has-hover { return view-only-button.tooltip-info; }
                 if root.shortcuts-visible && shortcut-button.has-hover { return shortcut-button.tooltip-info; }
                 if root.privacy-visible && privacy-button.has-hover { return privacy-button.tooltip-info; }
+                if mapping-button.has-hover { return mapping-button.tooltip-info; }
                 if video-button.has-hover { return video-button.tooltip-info; }
                 if cursor-button.has-hover { return cursor-button.tooltip-info; }
                 if root.game-mouse-available && game-button.has-hover { return game-button.tooltip-info; }
@@ -2436,7 +2440,7 @@ export component StreamWindow inherits Window {
                     : root.control-docked-left ? -root.control-edge-offset : parent.width - self.width + root.control-edge-offset;
                 y: max(0px, min(root.control-pos-y, parent.height - self.height));
                 width: root.control-visual-expanded
-                    ? min(80px + 7 * root.control-button-step + root.control-shortcut-width + root.control-cursor-width
+                    ? min(80px + 8 * root.control-button-step + root.control-shortcut-width + root.control-cursor-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
                         + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
@@ -2608,11 +2612,30 @@ export component StreamWindow inherits Window {
                     accessible-action-default => { if self.action-enabled { self.clicked(); } }
                     clicked => { root.close-control-menus(); root.toggle-clipboard(); }
                 }
+                mapping-button := ControlBarButton {
+                    reveal-progress: root.control-content-progress;
+                    visible: root.control-content-visible;
+                    muted: root.mapping-platform == "";
+                    action-enabled: root.control-expanded && !self.muted;
+                    x: clipboard-button.x + root.control-button-step;
+                    y: (parent.height - self.height) / 2;
+                    icon: FontAwesomeIcons.keyboard;
+                    selected: root.mapping-open;
+                    tooltip: MappingStrings.title;
+                    accessible-role: button;
+                    accessible-label: self.tooltip;
+                    accessible-enabled: self.action-enabled;
+                    accessible-action-default => { if self.action-enabled { self.clicked(); } }
+                    clicked => {
+                        root.close-control-menus();
+                        root.mapping-command("open", -1, 0);
+                    }
+                }
                 video-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: clipboard-button.x + root.control-button-step;
+                    x: mapping-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
                     icon: "\u{f1de}"; selected: root.video-menu-open;
                     tooltip: StreamStrings.settings;
@@ -3286,23 +3309,6 @@ export component StreamWindow inherits Window {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;
                             color: UiTheme.disabled-text; font-size: 11px;
                         }
-                        StreamSettingRow {
-                            label: StreamStrings.keyboard;
-                            SettingsButton {
-                                width: parent.width; height: StreamSettingsStyle.control-height;
-                                text: MappingStrings.title;
-                                normal-outline-color: UiSurface.edge; hover-outline-color: UiSurface.hover;
-                                text-size: ImGuiFontStyle.body; text-color: UiTheme.text;
-                                enabled: root.mapping-platform != "";
-                                clicked => { root.mapping-command("open", 0); }
-                                Text {
-                                    x: parent.width - 30px; width: 20px; height: parent.height;
-                                    text: FontAwesomeIcons.angle-right; font-family: "Font Awesome 6 Free";
-                                    font-weight: 900; font-size: 11px; color: parent.enabled ? UiTheme.secondary-text(#5c626c) : UiTheme.disabled-text;
-                                    horizontal-alignment: center; vertical-alignment: center; accessible-role: none;
-                                }
-                            }
-                        }
                         if root.global-keyboard-hook-visible: StreamToggleRow {
                             label: StreamStrings.global-keyboard-hook;
                             checked: root.global-keyboard-hook;
@@ -3388,13 +3394,15 @@ export component StreamWindow inherits Window {
             if root.mapping-open: KeyboardMappingDialog {
                 z: 15;
                 x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                width: min(460px, parent.width - 16px); height: min(self.natural-height, parent.height - 16px);
+                width: min(488px, parent.width - 16px); height: min(self.natural-height, parent.height - 16px);
                 platform: root.mapping-platform; error: root.mapping-error;
                 sources: root.mapping-sources; targets: root.mapping-targets;
                 selections: root.mapping-selected; preset: root.mapping-preset;
                 cross: root.mapping-cross;
                 device: root.mapping-device;
-                command(op, i) => { root.mapping-command(op, i); }
+                from-keys: root.mapping-from-keys; to-keys: root.mapping-to-keys;
+                replacements: root.mapping-replacements; can-add: root.mapping-can-add;
+                command(op, row, i) => { root.mapping-command(op, row, i); }
                 close => { root.mapping-open = false; }
             }
             if (root.warning-text != "" || root.show-resizing-notice) && !root.modal-visible: StreamNotice {

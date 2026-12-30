@@ -523,14 +523,23 @@ struct SignalServerConfiguration: Equatable {
 }
 
 struct HardwareKeyMapping: Decodable {
+    struct Rule: Decodable {
+        let source, target: Int
+        let enabled: Bool
+    }
     let profile: String
     let sources, targets: [String]
+    let fromKeys, toKeys: [String]
+    let rules: [Rule]
+    let canAdd: Bool
     let selected, typing, shortcuts: [Int]
     var preset: Int
 
     static func load(_ profile: String, mac: Bool, swap: Bool = false,
                      op: String = "", index: Int = -1, row: Int = -1) -> HardwareKeyMapping? {
         let request: [String: Any] = ["profile": profile, "mac": mac, "swap": swap,
+                                      "left": NSLocalizedString("左 {0}", comment: ""),
+                                      "right": NSLocalizedString("右 {0}", comment: ""),
                                       "op": op, "index": index, "row": row]
         guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
         let result = CrossDeskRTCBridge.keyboardMapping(String(decoding: data, as: UTF8.self))

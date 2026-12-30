@@ -8,7 +8,9 @@
     <string name="text_2613ef239f44ce59" formatted="false">"Sử dụng vùng khuyết camera"</string>
     <string name="text_001b6984b9c4a055" formatted="false">"Bật Hình trong hình khi chuyển ứng dụng"</string>
     <string name="text_6d6d42a095b85441" formatted="false">"Gán lại phím vật lý"</string>
-    <string name="text_176b1211c8266faa" formatted="false">"Ctrl phải → Win bên kia"</string>
+    <string name="text_5bfbea834e356540" formatted="false">"Thêm quy tắc gán phím"</string>
+    <string name="text_d72e0a65e68ab51f" formatted="false">"{0} trái"</string>
+    <string name="text_3b62c6f6ac442e5c" formatted="false">"{0} phải"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock → Alt+Tab bên kia"</string>
     <string name="text_50d535f74dfbb0a6" formatted="false">"Nút Quay lại của chuột thành nhấp chuột phải từ xa"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"Chỉ gán lại các phím vật lý mà ứng dụng nhận được khi bạn đang điều khiển từ xa và ứng dụng đang mở trên màn hình. Ứng dụng không chặn các phím dành riêng cho hệ thống. Trạng thái Caps Lock trên máy này vẫn có thể thay đổi."</string>
@@ -546,6 +548,7 @@
     <string name="text_589de1433cbfdab4" formatted="false">"Lịch sử truyền tệp"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"Chưa có lượt truyền tệp"</string>
     <string name="text_95d30bca39245514" formatted="false">"Đã chọn {0} mục"</string>
+    <string name="text_7062977931d27ded" formatted="false">"Phím cục bộ này đã được gán"</string>
     <string name="text_97e6c6efe610a2a8" formatted="false">"Ánh xạ phím"</string>
     <string name="text_e4c24e53534cd7ed" formatted="false">"Phím cục bộ"</string>
     <string name="text_b30ccd369e3fbd40" formatted="false">"Phím từ xa"</string>

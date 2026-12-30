@@ -409,8 +409,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_game_mode_exit_hint(Text(exit_hint));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
-  strings.set_keyboard(Text(localization::Literal("键盘", language)));
   auto& mapping = window->template global<ui::MappingStrings>();
+  mapping.set_add(Text(localization::Literal("添加替代规则", language)));
+  mapping.set_remove(Text(localization::Literal("删除", language)));
   mapping.set_title(Text(localization::Literal("按键映射", language)));
   mapping.set_source(Text(localization::Literal("本地按键", language)));
   mapping.set_target(Text(localization::Literal("远端按键", language)));

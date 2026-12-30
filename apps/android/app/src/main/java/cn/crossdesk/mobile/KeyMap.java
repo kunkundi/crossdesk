@@ -3,6 +3,24 @@ package cn.crossdesk.mobile;
 import android.view.KeyEvent;
 
 final class KeyMap {
+    static int physicalCode(int code) {
+        return switch (code) {
+            case KeyEvent.KEYCODE_SHIFT_LEFT -> 0xA0;
+            case KeyEvent.KEYCODE_SHIFT_RIGHT -> 0xA1;
+            case KeyEvent.KEYCODE_CTRL_LEFT -> 0xA2;
+            case KeyEvent.KEYCODE_CTRL_RIGHT -> 0xA3;
+            case KeyEvent.KEYCODE_ALT_LEFT -> 0xA4;
+            case KeyEvent.KEYCODE_ALT_RIGHT -> 0xA5;
+            case KeyEvent.KEYCODE_META_RIGHT -> 0x5C;
+            default -> windowsCode(code);
+        };
+    }
+
+    static int family(int vk) {
+        if (vk >= 0xA0 && vk <= 0xA5) return 0x10 + (vk - 0xA0) / 2;
+        return vk == 0x5C ? 0x5B : vk;
+    }
+
     static int windowsCode(int code) {
         if (code >= KeyEvent.KEYCODE_A && code <= KeyEvent.KEYCODE_Z) return 0x41 + code - KeyEvent.KEYCODE_A;
         if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) return 0x30 + code - KeyEvent.KEYCODE_0;

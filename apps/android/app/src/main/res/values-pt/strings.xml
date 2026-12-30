@@ -8,7 +8,9 @@
     <string name="text_2613ef239f44ce59" formatted="false">"Usar a área do recorte da câmera"</string>
     <string name="text_001b6984b9c4a055" formatted="false">"Ativar picture-in-picture ao trocar de app"</string>
     <string name="text_6d6d42a095b85441" formatted="false">"Remapeamento de teclas físicas"</string>
-    <string name="text_176b1211c8266faa" formatted="false">"Ctrl direito como Win remoto"</string>
+    <string name="text_5bfbea834e356540" formatted="false">"Adicionar remapeamento"</string>
+    <string name="text_d72e0a65e68ab51f" formatted="false">"{0} esquerdo"</string>
+    <string name="text_3b62c6f6ac442e5c" formatted="false">"{0} direito"</string>
     <string name="text_24e36f654faffb9c" formatted="false">"Alt+Caps Lock como Alt+Tab remoto"</string>
     <string name="text_50d535f74dfbb0a6" formatted="false">"Botão Voltar do mouse como clique direito remoto"</string>
     <string name="text_b0fe210aea1da5ec" formatted="false">"Só remapeia teclas físicas recebidas durante o controle remoto em primeiro plano. Não intercepta teclas reservadas ao sistema. O Caps Lock local ainda pode alternar."</string>
@@ -546,6 +548,7 @@
     <string name="text_589de1433cbfdab4" formatted="false">"Histórico de transferências"</string>
     <string name="text_990f283d1b1d7b57" formatted="false">"Nenhuma transferência ainda"</string>
     <string name="text_95d30bca39245514" formatted="false">"Seleção: {0}"</string>
+    <string name="text_7062977931d27ded" formatted="false">"Esta tecla local já está mapeada"</string>
     <string name="text_97e6c6efe610a2a8" formatted="false">"Mapeamento de teclas"</string>
     <string name="text_e4c24e53534cd7ed" formatted="false">"Tecla local"</string>
     <string name="text_b30ccd369e3fbd40" formatted="false">"Tecla remota"</string>

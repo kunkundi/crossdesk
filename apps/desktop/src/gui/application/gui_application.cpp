@@ -4189,7 +4189,7 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
 }
 
 void GuiApplication::BindKeyboardMapping(StreamView& view) {
-  view.window->on_mapping_command([this, &view](slint::SharedString action, int index) {
+  view.window->on_mapping_command([this, &view](slint::SharedString action, int row, int index) {
     auto& w = view.window;
     auto& draft = view.mapping;
     const std::string op(action);
@@ -4228,6 +4228,14 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
       };
       w->set_mapping_sources(names(draft.Sources(), draft.local_mac, ClientPlatform() == HostPlatform::Linux));
       w->set_mapping_targets(names(draft.Targets(), draft.remote_mac, platform == "linux"));
+      const auto left = localization::Literal("左 {0}", localization_language_index_);
+      const auto right = localization::Literal("右 {0}", localization_language_index_);
+      std::vector<slint::SharedString> sources;
+      for (auto key : draft.ReplacementSources())
+        sources.push_back(UiText(draft.SourceName(key, draft.local_mac, ClientPlatform() == HostPlatform::Linux,
+                                                  left, right)));
+      w->set_mapping_from_keys(std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(sources)));
+      w->set_mapping_to_keys(names(draft.ReplacementTargets(), draft.remote_mac, platform == "linux"));
       w->set_mapping_cross(cross);
       w->set_mapping_open(true);
     } else if (op == "save") {
@@ -4248,13 +4256,26 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
         return;
       }
       const bool ok = op == "preset" ? draft.SelectPreset(index)
-                    : op == "first" ? draft.SelectKey(0, index)
-                    : op == "second" ? draft.SelectKey(1, index)
-                    : op == "third" && draft.SelectKey(2, index);
+                    : op == "key" ? draft.SelectKey(row, index)
+                    : draft.EditReplacement(op, row, index);
+      if (!ok && op == "source") {
+        w->set_mapping_error(UiText(localization::Literal("这个本地按键已有替代规则", localization_language_index_)));
+        return;
+      }
       if (!ok) return error();
       view.reset_mapping = false;
     }
     w->set_mapping_device(view.device_mapping && !view.reset_mapping);
+    std::vector<ui::KeyReplacement> replacements;
+    for (auto rule : draft.Replacements()) {
+      ui::KeyReplacement item{};
+      item.source = rule.source;
+      item.target = rule.target;
+      item.enabled = rule.enabled;
+      replacements.push_back(item);
+    }
+    w->set_mapping_can_add(draft.profile.rules.size() < KeyboardProfile::kLimit);
+    w->set_mapping_replacements(std::make_shared<slint::VectorModel<ui::KeyReplacement>>(std::move(replacements)));
     w->set_mapping_preset(int(draft.Layout()));
     w->set_mapping_selected(std::make_shared<slint::VectorModel<int>>(
         std::vector<int>{draft.Selection(0), draft.Selection(1), draft.Selection(2)}));
