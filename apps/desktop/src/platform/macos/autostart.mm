@@ -30,14 +30,17 @@ bool ConfigureLaunchAgent(const std::string& app_name,
     NSURL* url = [NSURL fileURLWithPath:@(path.c_str())];
     NSMutableDictionary* agent = [NSMutableDictionary dictionary];
     NSArray* arguments = @[executable];
+    bool has_marker = false;
     if (std::filesystem::exists(path, error)) {
-      // Add the marker to our existing job without losing launchd overrides.
+      // Migrate only this installation's login job and preserve launchd overrides.
       NSDictionary* existing = [NSDictionary dictionaryWithContentsOfURL:url error:nullptr];
       if (!existing) return false;
       arguments = existing[@"ProgramArguments"];
       if (![existing[@"Label"] isEqual:label] || ![arguments isKindOfClass:NSArray.class] ||
           ![arguments.firstObject isEqual:executable]) return !create;
-      if ([arguments containsObject:@"--autostart"] || (!create && arguments.count != 1)) return true;
+      has_marker = [arguments containsObject:@"--autostart"];
+      if (!create && !has_marker && arguments.count != 1) return true;
+      if (has_marker && existing[@"ProcessType"]) return true;
       [agent addEntriesFromDictionary:existing];
     } else {
       if (error) return false;
@@ -47,7 +50,11 @@ bool ConfigureLaunchAgent(const std::string& app_name,
       agent[@"Label"] = label;
       agent[@"RunAtLoad"] = @YES;
     }
-    agent[@"ProgramArguments"] = [arguments arrayByAddingObject:@"--autostart"];
+    if (!has_marker) {
+      agent[@"ProgramArguments"] = [arguments arrayByAddingObject:@"--autostart"];
+    }
+    // Default launchd throttling can delay the media pacer's short timers.
+    if (!agent[@"ProcessType"]) agent[@"ProcessType"] = @"Interactive";
     NSData* plist = [NSPropertyListSerialization
         dataWithPropertyList:agent format:NSPropertyListXMLFormat_v1_0
                      options:0 error:nullptr];
