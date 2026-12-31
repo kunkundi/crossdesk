@@ -1156,7 +1156,8 @@ export class MobileController {
   private async checkRemote(version: string): Promise<void> {
     if (this.checkedRemote || !this.foreground || !this.state.consent || !this.state.ready) return;
     this.checkedRemote = true;
-    if (!version || !/^\d+\.\d+\.\d+/.test(version)) { this.state.notice = tr("被控端版本过低，请升级到最新版本。"); this.state.modal = 'upgrade'; return; }
+    // The native bridge clears invalid versions and accepts v-prefixed desktop releases.
+    if (!version) { this.state.notice = tr("被控端版本过低，请升级到最新版本。"); this.state.modal = 'upgrade'; return; }
     const request = ++this.versionRequest, connection = this.connection; this.remoteVersionRequest = request;
     const body = await this.platform.version();
     if (body && request === this.remoteVersionRequest && connection === this.connection && this.foreground && this.state.consent)
