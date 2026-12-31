@@ -803,6 +803,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"安装失败，重试", {"安装失败，重试", "Installation failed · Retry", "Ошибка установки · Повторить", "安裝失敗，重試", "インストール失敗・再試行", "설치 실패 · 재시도", "Installation fehlgeschlagen · Erneut versuchen", "Échec de l’installation · Réessayer", "Error de instalación · Reintentar", "Falha na instalação · Tentar novamente", "Yükleme başarısız · Yeniden dene", "ההתקנה נכשלה · ניסיון חוזר", "Cài đặt thất bại · Thử lại", "فشل التثبيت · إعادة المحاولة"}},
   {"请重启 Windows", {"请重启 Windows", "Restart Windows", "Перезагрузите Windows", "請重新啟動 Windows", "Windows を再起動", "Windows 다시 시작", "Windows neu starten", "Redémarrer Windows", "Reiniciar Windows", "Reiniciar o Windows", "Windows’u yeniden başlatın", "יש להפעיל מחדש את Windows", "Khởi động lại Windows", "أعد تشغيل Windows"}},
   {"所有控制端断开后锁屏", {"所有控制端断开后锁屏", "Locks when all controllers disconnect", "Блокировка после отключения всех управляющих устройств", "所有控制端中斷連線後鎖定螢幕", "すべての操作端末が切断するとロックします", "모든 제어 기기의 연결이 끊기면 잠깁니다", "Sperrt, sobald alle steuernden Geräte getrennt sind", "Verrouillage après la déconnexion de tous les appareils de contrôle", "Se bloquea al desconectarse todos los dispositivos de control", "Bloqueia quando todos os dispositivos de controle se desconectam", "Tüm denetleyicilerin bağlantısı kesilince ekran kilitlenir", "המסך יינעל לאחר ניתוק כל המכשירים השולטים", "Khóa màn hình khi mọi máy điều khiển ngắt kết nối", "يُقفل عند انقطاع اتصال جميع أجهزة التحكم"}},
+  {"此选择按设备保存，直接关闭普通会话窗口时也会沿用。", {"此选择按设备保存，直接关闭普通会话窗口时也会沿用。", "This choice is saved per device and also applies when you close a regular session window.", "Выбор сохраняется для каждого устройства и действует при закрытии окна обычного сеанса.", "此選擇會依裝置儲存，直接關閉一般工作階段視窗時也會套用。", "この設定は端末ごとに保存され、通常のセッションウィンドウを直接閉じたときにも適用されます。", "이 선택은 기기별로 저장되며 일반 세션 창을 바로 닫을 때도 적용됩니다.", "Diese Auswahl wird pro Gerät gespeichert und gilt auch beim Schließen eines normalen Sitzungsfensters.", "Ce choix est enregistré pour chaque appareil et s’applique aussi à la fermeture d’une fenêtre de session normale.", "Esta elección se guarda por dispositivo y también se aplica al cerrar la ventana de una sesión normal.", "Essa escolha é salva por dispositivo e também se aplica ao fechar a janela de uma sessão normal.", "Seçiminiz her cihaz için ayrı kaydedilir ve normal oturum penceresini kapattığınızda da geçerli olur.", "הבחירה נשמרת לכל מכשיר בנפרד וחלה גם בסגירת חלון של הפעלה רגילה.", "Lựa chọn này được lưu riêng cho từng thiết bị và cũng áp dụng khi bạn đóng cửa sổ phiên thông thường.", "يُحفظ هذا الخيار لكل جهاز على حدة ويسري أيضًا عند إغلاق نافذة جلسة عادية."}},
   {"锁屏并断开", {"锁屏并断开", "Lock and disconnect", "Заблокировать и отключиться", "鎖定螢幕並中斷連線", "ロックして切断", "잠그고 연결 끊기", "Sperren und trennen", "Verrouiller et déconnecter", "Bloquear y desconectar", "Bloquear e desconectar", "Kilitle ve bağlantıyı kes", "נעילה וניתוק", "Khóa và ngắt kết nối", "قفل وقطع الاتصال"}},
   {"其他控制端正在使用此设备", {"其他控制端正在使用此设备", "Other controllers are using this device", "Устройством пользуются другие управляющие устройства", "其他控制端正在使用此裝置", "他の操作端末がこのデバイスを使用中です", "다른 제어 기기가 이 장치를 사용 중입니다", "Andere Geräte steuern dieses Gerät gerade", "D’autres appareils contrôlent cet appareil", "Otros dispositivos están controlando este equipo", "Outros dispositivos estão controlando este equipamento", "Bu cihazı başka denetleyiciler kullanıyor", "מכשירים שולטים נוספים משתמשים במכשיר הזה", "Có máy điều khiển khác đang sử dụng thiết bị này", "أجهزة تحكم أخرى تستخدم هذا الجهاز"}},
   {"正在请求锁屏…", {"正在请求锁屏…", "Requesting screen lock…", "Запрашивается блокировка экрана…", "正在要求鎖定螢幕…", "画面ロックを要求中…", "화면 잠금 요청 중…", "Bildschirmsperre wird angefordert…", "Demande de verrouillage en cours…", "Solicitando el bloqueo de pantalla…", "Solicitando o bloqueio da tela…", "Ekran kilidi isteniyor…", "נשלחת בקשה לנעילת המסך…", "Đang yêu cầu khóa màn hình…", "جارٍ طلب قفل الشاشة…"}},
@@ -1390,6 +1391,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"microphone_windows_remote_error", "在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。"},
   {"vb_cable_restart", "请重启 Windows"},
   {"stream_automatic_lock", "所有控制端断开后锁屏"},
+  {"stream_lock_preference_hint", "此选择按设备保存，直接关闭普通会话窗口时也会沿用。"},
   {"stream_lock_and_disconnect", "锁屏并断开"},
   {"stream_other_controllers", "其他控制端正在使用此设备"},
   {"stream_requesting_lock", "正在请求锁屏…"},
@@ -2211,6 +2213,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(microphone_windows_remote_error) \
   X(vb_cable_restart) \
   X(stream_automatic_lock) \
+  X(stream_lock_preference_hint) \
   X(stream_lock_and_disconnect) \
   X(stream_other_controllers) \
   X(stream_requesting_lock) \
