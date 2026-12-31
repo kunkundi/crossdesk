@@ -11412,7 +11412,11 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   } else {
     MiniRtcConnectionParams params{};
     params.video_codec = config_center_->GetPreferredVideoCodec();
+#ifdef CROSSDESK_WIN7
+    params.hardware_acceleration = false;
+#else
     params.hardware_acceleration = true;
+#endif
     params.turn_mode = static_cast<MiniRtcTurnMode>(config_center_->GetTurnMode());
     params.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
     if (params.video_codec != preferred_video_codec_ || params.turn_mode != params_.turn_mode ||

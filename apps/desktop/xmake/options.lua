@@ -40,6 +40,12 @@ function setup_options_and_dependencies(enable_dependencies)
         set_description("Build CrossDesk as a portable package that stores data beside the executable")
     option_end()
 
+    option("CROSSDESK_WIN7")
+        set_default(false)
+        set_showmenu(true)
+        set_description("Build a Windows 7 x64 compatible binary (YY-Thunks, GDI capture, software codecs)")
+    option_end()
+
     -- Keep options discoverable when switching back from a CLI-only build.
     if enable_dependencies == false then
         return
@@ -53,6 +59,9 @@ function setup_options_and_dependencies(enable_dependencies)
     add_defines("USE_CUDA=" .. (is_config("USE_CUDA", true) and "1" or "0"))
     add_defines("USE_WAYLAND=" .. (is_config("USE_WAYLAND", true) and "1" or "0"))
     add_defines("USE_DRM=" .. (is_config("USE_DRM", true) and "1" or "0"))
+    if is_plat("windows") and is_config("CROSSDESK_WIN7", true) then
+        add_defines("CROSSDESK_WIN7=1")
+    end
     if is_mode("debug") then
         add_defines("CROSSDESK_DEBUG", "SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG")
     else

@@ -68,6 +68,41 @@ inline bool DesktopProbeFailed(std::string* reason, const char* stage, DWORD val
   return false;
 }
 
+inline bool IsWindows7Or2008R2() {
+  static const bool is_win7 = []() {
+    struct VersionInfo {
+      ULONG dwOSVersionInfoSize;
+      ULONG dwMajorVersion;
+      ULONG dwMinorVersion;
+      ULONG dwBuildNumber;
+      ULONG dwPlatformId;
+      WCHAR szCSDVersion[128];
+    };
+    using RtlGetVersionFn = LONG(WINAPI*)(VersionInfo*);
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return false;
+    const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
+        GetProcAddress(ntdll, "RtlGetVersion"));
+    if (!rtl_get_version) return false;
+    VersionInfo info{};
+    info.dwOSVersionInfoSize = sizeof(info);
+    return rtl_get_version(&info) == 0 && info.dwMajorVersion == 6 &&
+           info.dwMinorVersion == 1;
+  }();
+  return is_win7;
+}
+
+// On Windows 7 / Server 2008 R2, WTSINFOEX_LEVEL1.SessionFlags swaps
+// WTS_SESSIONSTATE_LOCK (0) and WTS_SESSIONSTATE_UNLOCK (1).
+inline DWORD NormalizeWtsSessionFlags(DWORD flags) {
+  if (!IsWindows7Or2008R2()) return flags;
+  if (flags == static_cast<DWORD>(WTS_SESSIONSTATE_LOCK))
+    return static_cast<DWORD>(WTS_SESSIONSTATE_UNLOCK);
+  if (flags == static_cast<DWORD>(WTS_SESSIONSTATE_UNLOCK))
+    return static_cast<DWORD>(WTS_SESSIONSTATE_LOCK);
+  return flags;
+}
+
 inline bool QueryActiveSessionFlags(DWORD& flags, std::string* reason = nullptr) {
   if (reason) reason->clear();
   DWORD session_id = 0xFFFFFFFF;
@@ -82,7 +117,8 @@ inline bool QueryActiveSessionFlags(DWORD& flags, std::string* reason = nullptr)
   }
   const bool valid = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1;
   const DWORD state = valid ? info->Data.WTSInfoExLevel1.SessionState : 0xFFFFFFFF;
-  flags = valid ? info->Data.WTSInfoExLevel1.SessionFlags : 0xFFFFFFFF;
+  flags = valid ? NormalizeWtsSessionFlags(info->Data.WTSInfoExLevel1.SessionFlags)
+                : 0xFFFFFFFF;
   if (info != nullptr) WTSFreeMemory(info);
   if (!valid) return DesktopProbeFailed(reason, "session_info_invalid", bytes);
   if (state != WTSActive) return DesktopProbeFailed(reason, "session_not_active", state);

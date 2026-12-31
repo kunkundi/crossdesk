@@ -54,6 +54,43 @@ void SetError(std::string* error, const std::string& message) {
 
 }  // namespace
 
+namespace {
+
+// CM_Get_Device_Interface_PropertyW / CM_Get_DevNode_PropertyW /
+// CM_Set_DevNode_PropertyW are Windows 8+ exports in cfgmgr32.dll.
+// Resolve them dynamically so Windows 7 can load the binary cleanly.
+template <typename Fn>
+Fn ResolveCfgMgrProc(const char* name) {
+  const HMODULE module = GetModuleHandleW(L"cfgmgr32.dll");
+  return module ? reinterpret_cast<Fn>(GetProcAddress(module, name)) : nullptr;
+}
+
+CONFIGRET GetDeviceInterfacePropertyW(LPCWSTR iface, const DEVPROPKEY* key,
+                                      DEVPROPTYPE* type, PBYTE buffer,
+                                      PULONG size, ULONG flags) {
+  static const auto fn = ResolveCfgMgrProc<decltype(&CM_Get_Device_Interface_PropertyW)>(
+      "CM_Get_Device_Interface_PropertyW");
+  return fn ? fn(iface, key, type, buffer, size, flags) : CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET GetDevNodePropertyW(DEVINST node, const DEVPROPKEY* key,
+                              DEVPROPTYPE* type, PBYTE buffer,
+                              PULONG size, ULONG flags) {
+  static const auto fn = ResolveCfgMgrProc<decltype(&CM_Get_DevNode_PropertyW)>(
+      "CM_Get_DevNode_PropertyW");
+  return fn ? fn(node, key, type, buffer, size, flags) : CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET SetDevNodePropertyW(DEVINST node, const DEVPROPKEY* key,
+                              DEVPROPTYPE type, PBYTE buffer,
+                              ULONG size, ULONG flags) {
+  static const auto fn = ResolveCfgMgrProc<decltype(&CM_Set_DevNode_PropertyW)>(
+      "CM_Set_DevNode_PropertyW");
+  return fn ? fn(node, key, type, buffer, size, flags) : CR_CALL_NOT_IMPLEMENTED;
+}
+
+}  // namespace
+
 // Resolve the target adapter even in a clone group where the GDI source
 // belongs to a physical GPU.
 std::wstring DisplayAdapterInstanceId(const DISPLAYCONFIG_PATH_TARGET_INFO& target) {
@@ -63,7 +100,7 @@ std::wstring DisplayAdapterInstanceId(const DISPLAYCONFIG_PATH_TARGET_INFO& targ
   wchar_t instance[MAX_DEVICE_ID_LEN]{};
   DEVPROPTYPE type;
   ULONG bytes = sizeof(instance);
-  if (CM_Get_Device_Interface_PropertyW(adapter.adapterDevicePath, &DEVPKEY_Device_InstanceId,
+  if (GetDeviceInterfacePropertyW(adapter.adapterDevicePath, &DEVPKEY_Device_InstanceId,
           &type, reinterpret_cast<BYTE*>(instance), &bytes, 0) != CR_SUCCESS ||
       type != DEVPROP_TYPE_STRING) return {};
   return instance;
@@ -995,17 +1032,17 @@ void SuppressVddMonitorSounds(const wchar_t* adapter) {
     wchar_t parent[MAX_DEVICE_ID_LEN]{};
     DEVPROPTYPE type;
     ULONG bytes = sizeof(parent);
-    if (CM_Get_DevNode_PropertyW(monitor, &DEVPKEY_Device_Parent, &type,
+    if (GetDevNodePropertyW(monitor, &DEVPKEY_Device_Parent, &type,
             reinterpret_cast<BYTE*>(parent), &bytes, 0) != CR_SUCCESS ||
         type != DEVPROP_TYPE_STRING || _wcsicmp(parent, adapter)) continue;
 
     DEVPROP_BOOLEAN quiet = DEVPROP_FALSE;
     bytes = sizeof(quiet);
-    if (CM_Get_DevNode_PropertyW(monitor, &DEVPKEY_Device_NoConnectSound, &type,
+    if (GetDevNodePropertyW(monitor, &DEVPKEY_Device_NoConnectSound, &type,
             reinterpret_cast<BYTE*>(&quiet), &bytes, 0) == CR_SUCCESS &&
         type == DEVPROP_TYPE_BOOLEAN && quiet == DEVPROP_TRUE) continue;
     quiet = DEVPROP_TRUE;
-    const auto result = CM_Set_DevNode_PropertyW(monitor, &DEVPKEY_Device_NoConnectSound,
+    const auto result = SetDevNodePropertyW(monitor, &DEVPKEY_Device_NoConnectSound,
         DEVPROP_TYPE_BOOLEAN, reinterpret_cast<BYTE*>(&quiet), sizeof(quiet), 0);
     if (result != CR_SUCCESS) LOG_DEBUG("VDD: cannot suppress monitor sounds, result={}", result);
   }
@@ -1037,6 +1074,36 @@ bool Connected(const std::wstring& instance) {
   return false;
 }
 
+// SwDeviceCreate/SwDeviceClose are Windows 8+ exports in cfgmgr32.dll.
+// Resolve them dynamically so Windows 7 can load the binary cleanly.
+using SwDeviceCreateFn = decltype(&SwDeviceCreate);
+using SwDeviceCloseFn = decltype(&SwDeviceClose);
+
+SwDeviceCreateFn ResolveSwDeviceCreate() {
+  static const auto fn = []() -> SwDeviceCreateFn {
+    const HMODULE module = GetModuleHandleW(L"cfgmgr32.dll");
+    return module ? reinterpret_cast<SwDeviceCreateFn>(
+                        GetProcAddress(module, "SwDeviceCreate"))
+                  : nullptr;
+  }();
+  return fn;
+}
+
+SwDeviceCloseFn ResolveSwDeviceClose() {
+  static const auto fn = []() -> SwDeviceCloseFn {
+    const HMODULE module = GetModuleHandleW(L"cfgmgr32.dll");
+    return module ? reinterpret_cast<SwDeviceCloseFn>(
+                        GetProcAddress(module, "SwDeviceClose"))
+                  : nullptr;
+  }();
+  return fn;
+}
+
+void CloseSwDevice(HSWDEVICE device) {
+  if (!device) return;
+  if (const auto close = ResolveSwDeviceClose()) close(device);
+}
+
 // SwDeviceCreate reports enumeration before Windows calls the function
 // driver's AddDevice. Read the problem on our own node before releasing it.
 bool DeviceAddFailed(std::wstring& instance) {
@@ -1048,7 +1115,7 @@ bool DeviceAddFailed(std::wstring& instance) {
 
   DEVPROPTYPE type;
   ULONG status = 0, bytes = sizeof(status);
-  if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_ProblemStatus, &type,
+  if (GetDevNodePropertyW(node, &DEVPKEY_Device_ProblemStatus, &type,
           reinterpret_cast<BYTE*>(&status), &bytes, 0) == CR_SUCCESS &&
       type == DEVPROP_TYPE_NTSTATUS && bytes == sizeof(status)) {
     LOG_WARN("VDD: {} failed to load, problem={}, status=0x{:08X}",
@@ -1063,7 +1130,7 @@ bool DeviceAddFailed(std::wstring& instance) {
 
 VddDisplay::~VddDisplay() {
   if (lease_ != INVALID_HANDLE_VALUE) CloseHandle(lease_);
-  if (device_) SwDeviceClose(device_);
+  if (device_) CloseSwDevice(device_);
 }
 
 bool VddDisplay::WaitForTarget(bool for_privacy, const std::atomic<bool>& cancelled,
@@ -1149,9 +1216,14 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   DEVPROP_BOOLEAN no_connect_sound = DEVPROP_TRUE;
   const DEVPROPERTY sound{{DEVPKEY_Device_NoConnectSound, DEVPROP_STORE_SYSTEM, nullptr},
                           DEVPROP_TYPE_BOOLEAN, sizeof(no_connect_sound), &no_connect_sound};
-  const HRESULT hr = SwDeviceCreate(L"CrossDeskVDD", L"HTREE\\ROOT\\0", &info,
-                                    1, &sound,
-                                    DeviceCreation::Complete, &creation, &device_);
+  const auto create_sw_device = ResolveSwDeviceCreate();
+  if (!create_sw_device || !ResolveSwDeviceClose()) {
+    SetError(error, "vdd_unsupported_os");
+    return false;
+  }
+  const HRESULT hr = create_sw_device(L"CrossDeskVDD", L"HTREE\\ROOT\\0", &info,
+                                      1, &sound,
+                                      DeviceCreation::Complete, &creation, &device_);
   if (FAILED(hr)) {
     SetError(error, "vdd_create_failed:" + std::to_string(hr));
     return false;
@@ -1159,7 +1231,7 @@ bool VddDisplay::Create(const VirtualDisplaySettings& settings, bool for_privacy
   const DWORD wait = WaitForSingleObject(creation.ready, 8000);
   if (wait != WAIT_OBJECT_0 || FAILED(creation.result) || creation.instance.empty()) {
     // Closing drains the callback before its stack context goes out of scope.
-    SwDeviceClose(device_);
+    CloseSwDevice(device_);
     device_ = nullptr;
     SetError(error, wait == WAIT_OBJECT_0 ? "vdd_enumeration_failed:" + std::to_string(creation.result)
                                          : "vdd_enumeration_timeout");
@@ -1207,7 +1279,7 @@ bool VddDisplay::Release(std::string* error) {
         LOG_DEBUG("VDD: device eject declined (result={}, veto={}), closing handle",
                   result, static_cast<int>(veto));
     }
-    SwDeviceClose(device_);
+    CloseSwDevice(device_);
     device_ = nullptr;
   }
   // PnP removal is asynchronous. Do not race the guard's topology restore,

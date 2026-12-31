@@ -16,3 +16,14 @@ xcuserdata/
 
 # CLI npm dependencies
 node_modules/
+
+# YY-Thunks distribution: only the Win7 x64 thunk object is tracked (needed by
+# the CROSSDESK_WIN7 build). Fetch the full release from
+# https://github.com/Chuyu-Team/YY-Thunks/releases for the rest.
+deps/thirdparty/yy-thunks/*
+!deps/thirdparty/yy-thunks/LICENSE
+!deps/thirdparty/yy-thunks/objs
+deps/thirdparty/yy-thunks/objs/*
+!deps/thirdparty/yy-thunks/objs/x64
+deps/thirdparty/yy-thunks/objs/x64/*
+!deps/thirdparty/yy-thunks/objs/x64/YY_Thunks_for_Win7.obj

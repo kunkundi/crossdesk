@@ -204,10 +204,21 @@ struct DriverFile {
     std::vector<BYTE> bytes(info.nFileSizeLow);
     DWORD read = 0;
     BYTE digest[32]{};
-    if (!ReadFile(handle, bytes.data(), info.nFileSizeLow, &read, nullptr) ||
-        read != info.nFileSizeLow ||
-        !BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, bytes.data(), read,
-                                   digest, sizeof(digest)))) return {};
+    // Use the explicit SHA-256 provider sequence instead of BCryptHash
+    // (Windows 10+) so Windows 7 can load bcrypt.dll without missing imports.
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    const bool hashed =
+        ReadFile(handle, bytes.data(), info.nFileSizeLow, &read, nullptr) &&
+        read == info.nFileSizeLow &&
+        BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM,
+                                                   nullptr, 0)) &&
+        BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0)) &&
+        BCRYPT_SUCCESS(BCryptHashData(hash, bytes.data(), read, 0)) &&
+        BCRYPT_SUCCESS(BCryptFinishHash(hash, digest, sizeof(digest), 0));
+    if (hash) BCryptDestroyHash(hash);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    if (!hashed) return {};
     constexpr char hex[] = "0123456789abcdef";
     std::string result;
     for (const auto byte : digest) {
@@ -419,7 +430,14 @@ std::wstring IdleLegacyPackage(std::wstring id) {
   wchar_t inf[MAX_PATH]{};
   DEVPROPTYPE type;
   ULONG bytes = sizeof(inf) - sizeof(wchar_t);
-  if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_DriverInfPath, &type,
+  const auto get_devnode_property = []() -> decltype(&CM_Get_DevNode_PropertyW) {
+    const HMODULE module = GetModuleHandleW(L"cfgmgr32.dll");
+    return module ? reinterpret_cast<decltype(&CM_Get_DevNode_PropertyW)>(
+                        GetProcAddress(module, "CM_Get_DevNode_PropertyW"))
+                  : nullptr;
+  }();
+  if (!get_devnode_property ||
+      get_devnode_property(node, &DEVPKEY_Device_DriverInfPath, &type,
           reinterpret_cast<BYTE*>(inf), &bytes, 0) != CR_SUCCESS ||
       type != DEVPROP_TYPE_STRING || !OriginalLegacyPackage(inf)) return {};
   return inf;
@@ -571,7 +589,14 @@ bool VddBindingMatches(std::wstring instance) {
   wchar_t inf[MAX_PATH]{};
   DEVPROPTYPE type;
   ULONG bytes = sizeof(inf) - sizeof(wchar_t);
-  if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_DriverInfPath, &type,
+  const auto get_devnode_property = []() -> decltype(&CM_Get_DevNode_PropertyW) {
+    const HMODULE module = GetModuleHandleW(L"cfgmgr32.dll");
+    return module ? reinterpret_cast<decltype(&CM_Get_DevNode_PropertyW)>(
+                        GetProcAddress(module, "CM_Get_DevNode_PropertyW"))
+                  : nullptr;
+  }();
+  if (!get_devnode_property ||
+      get_devnode_property(node, &DEVPKEY_Device_DriverInfPath, &type,
           reinterpret_cast<BYTE*>(inf), &bytes, 0) != CR_SUCCESS || type != DEVPROP_TYPE_STRING ||
       !IsOemInf(inf) || DriverFile(windows / L"INF" / inf, GENERIC_READ).Digest() != packages->win10.inf)
     return false;

@@ -47,6 +47,27 @@ function setup_platform_settings()
             "Imm32", "iphlpapi", "d3d11", "dxgi")
         add_cxflags("/WX")
         set_runtimes("MT")
+        if is_config("CROSSDESK_WIN7", true) then
+            -- Shim Win8/Win10+ system APIs (ProcessPrng, WaitOnAddress,
+            -- SystemParametersInfoForDpi, ...) for Windows 7 x64 targets.
+            local thunk_obj = path.join(os.projectdir(),
+                "deps/thirdparty/yy-thunks/objs/x64/YY_Thunks_for_Win7.obj")
+            if not os.isfile(thunk_obj) then
+                raise("YY-Thunks object not found: " .. thunk_obj ..
+                    "; download YY-Thunks-Objs.zip from Chuyu-Team/YY-Thunks releases")
+            end
+            add_ldflags(thunk_obj, {force = true})
+            -- Delay loading keeps Win8+/Win10-only system DLLs resolvable at
+            -- startup; the code paths using them are disabled on Win7.
+            add_syslinks("delayimp")
+            add_ldflags(
+                "/DELAYLOAD:d3d11.dll",
+                "/DELAYLOAD:dxgi.dll",
+                "/DELAYLOAD:mfplat.dll",
+                "/DELAYLOAD:mfreadwrite.dll",
+                "/DELAYLOAD:d3dcompiler_47.dll",
+                {force = true})
+        end
     elseif is_os("linux") then
         -- MiniRTC carries its own static GLib/GIO. System GTK and AT-SPI must
         -- keep using the system runtime, including its separate GType registry.

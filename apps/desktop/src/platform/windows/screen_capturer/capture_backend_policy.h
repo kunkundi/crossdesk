@@ -36,11 +36,19 @@ inline constexpr CaptureStallAction CheckCaptureStall(
 
 inline constexpr std::array<ScreenCaptureMethod, 3> WindowsCaptureBackendOrder(
     bool prefer_gdi = false) {
+#ifdef CROSSDESK_WIN7
+  // WGC needs Windows 10 1903+ and DXGI Desktop Duplication needs Windows 8+.
+  // GDI is the only capture backend available on Windows 7.
+  (void)prefer_gdi;
+  return {ScreenCaptureMethod::Gdi, ScreenCaptureMethod::Gdi,
+          ScreenCaptureMethod::Gdi};
+#else
   if (prefer_gdi)
     return {ScreenCaptureMethod::Gdi, ScreenCaptureMethod::Dxgi,
             ScreenCaptureMethod::Wgc};
   return {ScreenCaptureMethod::Dxgi, ScreenCaptureMethod::Wgc,
           ScreenCaptureMethod::Gdi};
+#endif
 }
 
 }  // namespace crossdesk

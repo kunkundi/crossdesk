@@ -114,7 +114,11 @@ void GuiRuntime::InitializeLan() {
     // Direct initialization must not depend on cloud login/configuration having
     // successfully populated the managed peer's MiniRtcParams snapshot.
     MiniRtcParams params{};
+#ifdef CROSSDESK_WIN7
+    params.hardware_acceleration = false;
+#else
     params.hardware_acceleration = true;
+#endif
 #if !defined(__OHOS__)
     params.native_video_output = true;
 #endif

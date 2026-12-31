@@ -74,6 +74,11 @@ std::optional<ConfigCenter::VIDEO_ENCODE_FORMAT> VideoFormatFromSetting(long val
   using Format = ConfigCenter::VIDEO_ENCODE_FORMAT;
   switch (value) {
     case 0:  // Combined H.264/H.265 in the previous release.
+#ifdef CROSSDESK_WIN7
+      return Format::H264;
+#else
+      return Format::H265;
+#endif
     case static_cast<long>(Format::H265):
       return Format::H265;
     case static_cast<long>(Format::H264):
@@ -207,7 +212,11 @@ int ConfigCenter::Load(LoadMode mode) {
     persist_config_migration = true;
   }
   const long codec = ini_->GetLongValue(section_, "video_encode_format", 0);
+#ifdef CROSSDESK_WIN7
+  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H264);
+#else
   video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H265);
+#endif
   if (codec != static_cast<long>(video_encode_format_)) {
     ini_->SetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
     persist_config_migration = true;
@@ -1530,7 +1539,11 @@ MiniRtcVideoCodec ConfigCenter::GetPreferredVideoCodec() const {
     case VIDEO_ENCODE_FORMAT::AV1: return MiniRtcVideoCodecAV1;
     case VIDEO_ENCODE_FORMAT::H265: return MiniRtcVideoCodecH265;
   }
+#ifdef CROSSDESK_WIN7
+  return MiniRtcVideoCodecH264Only;
+#else
   return MiniRtcVideoCodecH265;
+#endif
 }
 
 ConfigCenter::TURN_MODE ConfigCenter::GetTurnMode() const {

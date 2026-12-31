@@ -15,7 +15,9 @@
 #include "captured_cursor_state.h"
 #include "cursor_draw.h"
 #include "display_label.h"
+#ifndef CROSSDESK_WIN7
 #include "dxgi_nv12_frames.h"
+#endif
 #include "libyuv.h"
 #include "rd_log.h"
 #include "windows_thread_dpi.h"
@@ -23,7 +25,9 @@
 
 namespace crossdesk {
 namespace {
+#ifndef CROSSDESK_WIN7
 using Microsoft::WRL::ComPtr;
+#endif
 
 bool CopyDesktop(HDC target, HDC screen, const DisplayInfo& display, int width,
                  int height, bool show_cursor, bool& cursor_embedded) {
@@ -38,6 +42,7 @@ bool CopyDesktop(HDC target, HDC screen, const DisplayInfo& display, int width,
   return GdiFlush() != FALSE;
 }
 
+#ifndef CROSSDESK_WIN7
 class GdiGpuSurface {
  public:
   static std::unique_ptr<GdiGpuSurface> Create(int width, int height) {
@@ -121,6 +126,7 @@ class GdiGpuSurface {
   ComPtr<WmfCaptureDemand> demand_;
   std::unique_ptr<DxgiNv12Frames> frames_;
 };
+#endif  // !CROSSDESK_WIN7
 }  // namespace
 
 ScreenCapturerGdi::ScreenCapturerGdi(const std::atomic<int>* live_frame_rate)
@@ -256,8 +262,10 @@ void ScreenCapturerGdi::CaptureLoop() {
   CaptureFramePacer::Clock::time_point next_display_check{};
   auto displays = GetDisplayInfoList();
   CaptureDib surface;
+#ifndef CROSSDESK_WIN7
   std::unique_ptr<GdiGpuSurface> gpu;
   int gpu_monitor = -1;
+#endif
   HDC screen_dc = nullptr;
   bool dc_error_logged = false;
   bool capture_error_logged = false;
@@ -278,8 +286,10 @@ void ScreenCapturerGdi::CaptureLoop() {
         if (screen_dc) ReleaseDC(nullptr, screen_dc);
         screen_dc = nullptr;
         surface.Reset();
+#ifndef CROSSDESK_WIN7
         gpu.reset();
         gpu_monitor = -1;
+#endif
         callback_(nullptr, kDisplayTopologyChanged, 0, 0, "", nullptr);
       }
     }
@@ -319,18 +329,20 @@ void ScreenCapturerGdi::CaptureLoop() {
       continue;
     }
 
+    const bool show_cursor = show_cursor_.load(std::memory_order_relaxed);
+    bool cursor_embedded = false;
+    const int nv12_size = width * height * 3 / 2;
+#ifndef CROSSDESK_WIN7
     if (gpu_monitor != idx) {
       gpu = GdiGpuSurface::Create(width, height);
       gpu_monitor = idx;
     }
-    const bool show_cursor = show_cursor_.load(std::memory_order_relaxed);
-    bool cursor_embedded = false;
     ComPtr<DxgiNv12Frame> native;
     if (gpu)
       native = gpu->Capture(screen_dc, di, width, height, show_cursor,
                             cursor_embedded);
-    const int nv12_size = width * height * 3 / 2;
     if (!native) {
+#endif
       if (!surface.EnsureSize(width, height, screen_dc)) {
         LOG_WARN("GDI: frame buffer allocation failed ({}x{}), error={}", width,
                  height, GetLastError());
@@ -355,13 +367,20 @@ void ScreenCapturerGdi::CaptureLoop() {
       }
       libyuv::ARGBToNV12(surface.bits(), width * 4, nv12_frame_, width,
                          nv12_frame_ + width * height, width, width, height);
+#ifndef CROSSDESK_WIN7
     }
+#endif
     capture_error_logged = false;
     if (callback_) {
       CapturedFrameScope frame_scope({cursor_embedded, false, "GDI"});
       const std::string stream_id = MakeDisplayStreamId(idx);
+#ifdef CROSSDESK_WIN7
+      callback_(nv12_frame_, nv12_size, width, height, stream_id.c_str(),
+                nullptr);
+#else
       callback_(native ? nullptr : nv12_frame_, nv12_size, width, height,
                 stream_id.c_str(), native ? native->Descriptor() : nullptr);
+#endif
     }
   }
   if (screen_dc) ReleaseDC(nullptr, screen_dc);

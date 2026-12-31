@@ -177,6 +177,19 @@ package("slint")
             if rustflags == nil then
                 rustflags = table.concat((os.getenv("RUSTFLAGS") or ""):split("%s+"), "\31")
             end
+            -- Link YY-Thunks into slint_cpp.dll and its Rust binaries so the
+            -- Win8/Win10+ imports from rust std / winit resolve on Windows 7.
+            -- Do not set /SUBSYSTEM here: console binaries would then
+            -- require WinMain and fail to link.
+            if is_config("CROSSDESK_WIN7", true) then
+                local thunk_obj = path.join(os.projectdir(),
+                    "deps/thirdparty/yy-thunks/objs/x64/YY_Thunks_for_Win7.obj")
+                assert(os.isfile(thunk_obj),
+                    "YY-Thunks object not found: " .. thunk_obj)
+                local encoded = {thunk_obj:gsub("\\", "/")}
+                local link_args = "-Clink-arg=" .. encoded[1]
+                rustflags = (rustflags ~= "" and rustflags .. "\31" or "") .. link_args
+            end
             envs.CARGO_ENCODED_RUSTFLAGS = (rustflags ~= "" and rustflags .. "\31" or "") ..
                 "-Ctarget-feature=+crt-static"
         elseif package:is_plat("macosx") then
@@ -188,6 +201,34 @@ package("slint")
             envs.CARGO_PROFILE_DEV_STRIP = "none"
         end
         cmake.install(package, configs, {envs = envs})
+        if is_config("CROSSDESK_WIN7", true) then
+            -- The Rust windows crate uses raw-dylib imports from combase.dll
+            -- for CoCreateFreeThreadedMarshaler/CoTaskMemAlloc. Both live in
+            -- ole32.dll since Windows 2000; combase.dll does not exist on
+            -- Windows 7. Rewriting the import DLL name keeps the same symbols
+            -- resolving from ole32.
+            local dll = path.join(package:installdir(), "lib", "slint_cpp.dll")
+            if os.isfile(dll) then
+                local file = io.open(dll, "rb")
+                local data = file:read("*a")
+                file:close()
+                local needle, repl = "combase.dll\0", "ole32.dll\0\0"
+                if data:find(needle, 1, true) then
+                    local parts, pos = {}, 1
+                    while true do
+                        local hit = data:find(needle, pos, true)
+                        if not hit then break end
+                        table.insert(parts, data:sub(pos, hit - 1) .. repl)
+                        pos = hit + #needle
+                    end
+                    table.insert(parts, data:sub(pos))
+                    file = io.open(dll, "wb")
+                    file:write(table.concat(parts))
+                    file:close()
+                    print("patched combase.dll import to ole32.dll: " .. dll)
+                end
+            end
+        end
     end)
 
     on_test(function(package)

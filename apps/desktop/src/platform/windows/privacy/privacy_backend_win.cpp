@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../screen_capturer/dxgi_cursor_state.h"
+#include "../service/interactive_desktop.h"
 #include "../windows_thread_dpi.h"
 #include "privacy_backend.h"
 #include "privacy_band_guard.h"
@@ -544,7 +545,9 @@ bool CheckPrivacyDesktop(PrivacyDesktopUse use, bool* locked) {
   const auto info = reinterpret_cast<WTSINFOEXW*>(buffer);
   const bool active = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
                       info->Data.WTSInfoExLevel1.SessionState == WTSActive;
-  const auto flags = active ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
+  const auto flags = active ? static_cast<LONG>(NormalizeWtsSessionFlags(
+                                  info->Data.WTSInfoExLevel1.SessionFlags))
+                            : WTS_SESSIONSTATE_UNKNOWN;
   WTSFreeMemory(buffer);
   if (locked) *locked = flags == WTS_SESSIONSTATE_LOCK;
   if (flags == WTS_SESSIONSTATE_LOCK) return use != PrivacyDesktopUse::cover;

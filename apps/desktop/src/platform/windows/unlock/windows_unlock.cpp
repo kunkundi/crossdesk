@@ -1,3 +1,4 @@
+#include "../service/interactive_desktop.h"
 #include "windows_unlock.h"
 
 #include <sddl.h>
@@ -129,7 +130,8 @@ bool ConsoleLocked() {
   const bool locked = info && bytes >= sizeof(*info) && info->Level == 1 &&
       info->Data.WTSInfoExLevel1.SessionId == session &&
       info->Data.WTSInfoExLevel1.SessionState == WTSActive &&
-      info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK &&
+      static_cast<LONG>(NormalizeWtsSessionFlags(
+          info->Data.WTSInfoExLevel1.SessionFlags)) == WTS_SESSIONSTATE_LOCK &&
       info->Data.WTSInfoExLevel1.UserName[0];
   WTSFreeMemory(data);
   return locked;
