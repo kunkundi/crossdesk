@@ -409,13 +409,14 @@ supported hardware; the simulator can only verify the feedback trigger.
 Modifiers are selected locally and applied to the next key, then cleared. A
 whole chord is queued as one RTC task and releases modifiers in reverse order.
 
-The panel reuses the last measured native keyboard height for the current
-window width and orientation. On iPad it reserves enough height for the
-key rows, gaps, toolbar, page tabs when present and bottom safe area, even
-when the system keyboard is floating or a hardware keyboard is attached.
-On iPhone, before the first landscape measurement, the panel uses a
-161-point keybed plus the bottom safe area and the 44-point toolbar.
-Both keyboards stay docked to the bottom of the screen.
+On iPad, the computer keyboard and the More panel use the same compact
+height for a given window width and bottom safe area. The height includes
+the key rows, gaps, toolbar and any page tabs. Switching the system keyboard
+between floating and docked leaves that height unchanged.
+On iPhone, the panels reuse the last measured system keyboard height for
+the current window width and orientation. Before the first landscape
+measurement they use a 161-point keybed plus the bottom safe area and the
+44-point toolbar. Both replacement panels stay docked at the bottom.
 Closing the keyboard, switching keyboards, disconnecting or entering the
 background discards unfinished composition and pending callbacks. Already sent
 text remains on the remote computer.
@@ -628,8 +629,9 @@ In automatic pan mode at 1×, the app lifts the entire desktop above the keyboar
 when it fits. If space is limited or the view is zoomed in, the app keeps the
 last clicked or tapped point visible, leaving room for a line of text. At 1×
 with no previous tap, it prioritizes the bottom row.
-Native touch uses the same automatic adjustment for the system
-keyboard because finger gestures control the remote app. Pinching while the keyboard is open
+In native touch mode, finger gestures control the remote app. Even with
+the picture fixed, automatic adjustment applies to the system keyboard
+and, on iPad, the computer keyboard. Pinching while the keyboard is open
 keeps the gesture under the fingers, then reveals the input row again at the
 new zoom level. Closing the keyboard removes this temporary lift from the
 zoomed view. A manual pan while zoomed in keeps the chosen position.
@@ -707,6 +709,15 @@ a data-channel problem:
    remote Windows service is available. If the service is unavailable, the
    keyboard displays a hint. Clipboard, control and transfer feedback are shown
    separately and cleared when the session ends.
+7. **iPad keyboard switching.** In portrait and landscape, start with the
+   floating system keyboard, tap a field near the bottom of the desktop,
+   and switch to the computer keyboard. Return to the system keyboard, dock
+   it, then repeat with it docked and floating again. Check that the computer
+   panel returns to the same height and the input line stays visible in
+   automatic pan mode. Repeat with native touch and a fixed picture. Tap and
+   drag a visible target just above the panel to check alignment. At 1×,
+   dismissing the keyboard should recenter the desktop. When zoomed in,
+   dismissing it should preserve the zoom and any deliberate pan.
 
 Network status samples and caches displayed measurements once per second while
 the panel is open. Incoming frames of the same size update only the video view.

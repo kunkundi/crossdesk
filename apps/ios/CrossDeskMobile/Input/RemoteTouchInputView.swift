@@ -90,58 +90,10 @@ enum RemoteVideoGeometry {
         return CGRect(origin: first, size: CGSize(width: last.x - first.x, height: last.y - first.y))
     }
 
-    private static func inputRowY(above top: CGFloat) -> CGFloat {
-        // Leave room for a line of text, even when the tap is just above the toolbar.
-        top - min(32, top / 2)
-    }
-
-    private static func keyboardTop(over video: CGRect, coveredFrames: [CGRect]) -> CGFloat? {
-        coveredFrames.filter {
-            $0.maxY > video.minY && $0.maxX > video.minX && $0.minX < video.maxX
-        }.map(\.minY).min()
-    }
-
-    static func fittedKeyboardPanLimit(video: CGRect, coveredFrames: [CGRect]) -> CGFloat {
-        guard let top = keyboardTop(over: video, coveredFrames: coveredFrames) else { return 0 }
-        return max(0, video.maxY - inputRowY(above: top))
-    }
-
-    static func keyboardLift(anchor: CGPoint, video: CGRect, surfaceSize: CGSize,
-                             coveredFrames: [CGRect], atFit: Bool) -> CGFloat {
-        // Use the top margin to reveal the entire fitted desktop, even after a tap
-        // near the top. Give up the text margin before clipping the first row.
-        if atFit, let top = keyboardTop(over: video, coveredFrames: coveredFrames), video.height <= top {
-            return max(0, min(video.minY, video.maxY - inputRowY(above: top)))
-        }
-
-        let x = video.minX + anchor.x * video.width
-        let y = video.minY + anchor.y * video.height
-        var visibleY = y
-        // Walk upwards through adjacent obstacles, e.g. the IME and its toolbar.
-        for frame in coveredFrames.sorted(by: { $0.minY > $1.minY }) {
-            // A zoomed desktop can extend past the screen. A bottom-docked keyboard
-            // hides all rows below its top, including rows beyond the screen edge.
-            let spansWidth = frame.minX <= 1 && frame.maxX >= surfaceSize.width - 1
-            let reachesBottom = frame.maxY >= surfaceSize.height - 1
-            let targetY = inputRowY(above: frame.minY)
-            guard spansWidth || (frame.minX <= x && x <= frame.maxX),
-                  visibleY > targetY, reachesBottom || visibleY <= frame.maxY else { continue }
-            visibleY = targetY
-        }
-        return y - visibleY
-    }
-
     static func pointerPan(position: CGFloat, length: CGFloat) -> CGFloat {
         let margin = min(pointerInset, length / 2)
         return min(max(position, margin), length - margin) - position
     }
-}
-
-enum KeyboardViewport {
-    case holdLift(CGFloat)
-    case followInput(CGPoint?)
-    case panAtFit(hiddenVideoFraction: CGFloat)
-    case keepViewport
 }
 
 struct RemoteViewportState: Equatable {

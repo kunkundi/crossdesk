@@ -231,7 +231,7 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     }
 
     func rememberKeyboardHeight() {
-        guard acceptingInput, editor.isFirstResponder else { return }
+        guard acceptingInput, editor.isFirstResponder, UIDevice.current.userInterfaceIdiom != .pad else { return }
         let keyboard = view.keyboardLayoutGuide.layoutFrame
         // Ignore hidden, floating and split keyboards: they do not define a
         // full-width docked panel that the computer keyboard can replace.
@@ -268,8 +268,8 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     }
 }
 
-/// Retain the last native height for each window width and orientation, even
-/// after the text field resigns first responder during a keyboard switch.
+/// Retain the iPhone keyboard height across switches. On both device types,
+/// track the current obstruction in touch-surface coordinates.
 final class RemoteKeyboardGeometry: ObservableObject {
     private var heights: [String: CGFloat] = [:]
     weak var systemInputBar: UIView?
@@ -293,9 +293,10 @@ final class RemoteKeyboardGeometry: ObservableObject {
     }
 
     func refreshCoveredFrames() {
-        guard !frameUpdatePending, (inputSurface.map(frames(in:)) ?? []) != coveredFrames else { return }
+        guard !frameUpdatePending else { return }
         frameUpdatePending = true
-        // UIKit and SwiftUI can lay out the keyboard and video in either order.
+        // SwiftUI can report the new panel before UIKit attaches, resizes or
+        // removes its view. Compare frames only after the current layout pass.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.frameUpdatePending = false
@@ -345,14 +346,34 @@ final class RemoteKeyboardGeometry: ObservableObject {
 struct RemoteKeyboardPanelFrame: UIViewRepresentable {
     let geometry: RemoteKeyboardGeometry
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    final class PanelView: UIView {
+        weak var geometry: RemoteKeyboardGeometry?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let geometry else { return }
+            if window != nil {
+                geometry.computerPanel = self
+            } else if geometry.computerPanel === self {
+                geometry.computerPanel = nil
+            }
+            geometry.refreshCoveredFrames()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            geometry?.refreshCoveredFrames()
+        }
+    }
+
+    func makeUIView(context: Context) -> PanelView {
+        let view = PanelView()
         view.isUserInteractionEnabled = false
-        geometry.computerPanel = view
+        view.geometry = geometry
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {}
+    func updateUIView(_ view: PanelView, context: Context) {}
 }
 
 private final class RemoteKeyboardHostView: UIView {
@@ -449,7 +470,7 @@ struct RemoteKeyboardDismissButton: UIViewRepresentable {
 }
 
 final class RemoteKeyboardInputBar: UIView {
-    static let barHeight: CGFloat = 44
+    static let barHeight = RemoteKeyboardMetrics.barHeight
     static let keyboardBackground = UIColor { traits in
         traits.userInterfaceStyle == .dark ? .secondarySystemBackground : .systemGray4
     }
