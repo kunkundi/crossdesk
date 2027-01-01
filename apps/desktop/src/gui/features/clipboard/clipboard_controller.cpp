@@ -135,6 +135,15 @@ void ClipboardController::Initialize(bool sync_enabled) {
   if (!Clipboard::ChangeCount() && !sdl_clipboard_changes_.load() &&
       SDL_AddEventWatch(WatchClipboard, &sdl_clipboard_changes_))
     ++sdl_clipboard_changes_;
+  if (Clipboard::UseWaylandClipboard()) {
+    Clipboard::SetWaylandChangeCallback([this] {
+      if (event_type_ != 0) {
+        SDL_Event event{};
+        event.type = event_type_;
+        SDL_PushEvent(&event);
+      }
+    });
+  }
 #endif
   ResetLocalSamples(sync_enabled);
   sync_generation_.store(sync_enabled ? ++next_sync_generation_ : 0);
@@ -226,6 +235,9 @@ void ClipboardController::Shutdown() {
   sync_generation_.store(0);
   events_enabled_.store(false, std::memory_order_release);
 #if defined(__linux__) && !defined(__OHOS__)
+  if (Clipboard::UseWaylandClipboard()) {
+    Clipboard::SetWaylandChangeCallback(nullptr);
+  }
   if (sdl_clipboard_changes_.load()) {
     SDL_RemoveEventWatch(WatchClipboard, &sdl_clipboard_changes_);
     sdl_clipboard_changes_.store(0);
@@ -549,6 +561,17 @@ void ClipboardController::ApplyPendingRemoteText() {
   if (!reads.empty()) {
 #if defined(_WIN32) || defined(__OHOS__)
     const auto text = Clipboard::TryGetText();
+#elif defined(__linux__)
+    const auto text = [&]() -> std::optional<std::string> {
+      if (Clipboard::UseWaylandClipboard()) {
+        return Clipboard::TryGetWaylandText();
+      }
+      char* value = SDL_GetClipboardText();
+      std::optional<std::string> result =
+          value ? std::optional<std::string>{value} : std::nullopt;
+      SDL_free(value);
+      return result;
+    }();
 #else
     char* value = SDL_GetClipboardText();
     const std::optional<std::string> text = value ? std::optional<std::string>{value} : std::nullopt;
@@ -608,8 +631,15 @@ void ClipboardController::ApplyPendingWrite() {
     LOG_ERROR("Failed to write Windows clipboard text");
   }
 #else
-  const bool written = write->local.change == LocalChangeCount() &&
-                       SetLocalTextWithoutSync(std::move(write->text));
+  const auto current_change = LocalChangeCount();
+  const bool change_matches = write->local.change == current_change;
+  const bool written = change_matches && SetLocalTextWithoutSync(std::move(write->text));
+#if defined(__linux__) && !defined(__OHOS__)
+  if (Clipboard::UseWaylandClipboard()) {
+    LOG_DEBUG("Wayland clipboard apply remote text: written={} change_matches={} local_change={} current_change={}",
+             written, change_matches, write->local.change, current_change);
+  }
+#endif
 #endif
   if (written && source) pending_text_devices_ = TextViewerDevices(source->device_preference_key_);
   if (write->complete) write->complete(written);
@@ -622,16 +652,30 @@ bool ClipboardController::SetLocalTextWithoutSync(std::string text) {
   if (Clipboard::TrySetText(text, std::nullopt, &sequence) != Clipboard::TextWriteResult::Written)
     return false;
 #else
+#if defined(__linux__) && !defined(__OHOS__)
+  if (Clipboard::UseWaylandClipboard()) {
+    if (!Clipboard::TrySetWaylandText(text)) {
+      LOG_ERROR("Failed to write Wayland clipboard text via wl-copy");
+      return false;
+    }
+    sequence = LocalChangeCount();
+  } else {
+    if (!SDL_SetClipboardText(text.c_str())) {
+      LOG_ERROR("Failed to write clipboard text: {}", SDL_GetError());
+      return false;
+    }
+    // SDL may still have the XSetSelectionOwner request buffered. Flush its
+    // connection before sampling the sequence on the independent X11 display.
+    if (!sdl_clipboard_changes_.load()) SDL_PumpEvents();
+    sequence = LocalChangeCount();
+  }
+#else
   if (!SDL_SetClipboardText(text.c_str())) {
     LOG_ERROR("Failed to write clipboard text: {}", SDL_GetError());
     return false;
   }
-#if defined(__linux__) && !defined(__OHOS__)
-  // SDL may still have the XSetSelectionOwner request buffered. Flush its
-  // connection before sampling the sequence on the independent X11 display.
-  if (!sdl_clipboard_changes_.load()) SDL_PumpEvents();
-#endif
   sequence = LocalChangeCount();
+#endif
 #endif
   RecordLocalText(std::move(text), sequence);
   return true;
@@ -742,7 +786,13 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   std::erase_if(expired_reads_, [change](const auto& item) { return item.second != change; });
 #endif
   const bool poll_contents = !change || kPollClipboardContents;
+#if defined(__linux__) && !defined(__OHOS__)
+  const auto poll_interval = (poll_contents && !Clipboard::UseWaylandClipboard())
+                                 ? std::chrono::seconds(2)
+                                 : std::chrono::milliseconds(250);
+#else
   const auto poll_interval = poll_contents ? std::chrono::seconds(2) : std::chrono::milliseconds(250);
+#endif
   next_poll_ = now + poll_interval;
   if (!poll_contents && sampled_change_ == change) {
     paused_text_ = {};
@@ -849,7 +899,16 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   }
   text = *clipboard_text;
 #else
+  std::optional<std::string> wayland_text;
   std::unique_ptr<char, decltype(&SDL_free)> clipboard_text(nullptr, SDL_free);
+#if defined(__linux__) && !defined(__OHOS__)
+  if (Clipboard::UseWaylandClipboard()) {
+    wayland_text = Clipboard::TryGetWaylandText();
+    if (wayland_text) {
+      text = *wayland_text;
+    }
+  } else
+#endif
   if (SDL_HasClipboardText()) {
     clipboard_text.reset(SDL_GetClipboardText());
     if (!clipboard_text) {
@@ -926,9 +985,17 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   // connected controller must not receive text that predates its connection.
   if (baseline) return;
   for (const auto& id : owner_.ConnectedControllers()) {
-    if (owner_.IsAuthorizedController(id) && SendToController(id, last_text_) != 0) {
-      ProtectUnsentText(id);
-      ReportTextError(last_text_.size(), 0);
+    if (owner_.IsAuthorizedController(id)) {
+      const int rc = SendToController(id, last_text_);
+#if defined(__linux__) && !defined(__OHOS__)
+      if (Clipboard::UseWaylandClipboard()) {
+        LOG_DEBUG("Wayland clipboard send to controller {}: bytes={} rc={}", id, last_text_.size(), rc);
+      }
+#endif
+      if (rc != 0) {
+        ProtectUnsentText(id);
+        ReportTextError(last_text_.size(), 0);
+      }
     }
   }
 }
@@ -970,6 +1037,12 @@ void ClipboardController::SendPendingViewerText() {
     }
     const bool expired = !first && now > retry + std::chrono::milliseconds(200);
     const auto result = expired ? SendResult::Failed : SendToViewer(*session, last_text_);
+#if defined(__linux__) && !defined(__OHOS__)
+    if (Clipboard::UseWaylandClipboard()) {
+      LOG_DEBUG("Wayland clipboard send to viewer {}: bytes={} result={}",
+               session->remote_id_, last_text_.size(), static_cast<int>(result));
+    }
+#endif
     if (result == SendResult::Sent) {
       pending_text_devices_.erase(pending);
     } else if (first && result == SendResult::Failed) {
