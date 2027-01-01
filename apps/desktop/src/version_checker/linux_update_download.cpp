@@ -1,7 +1,8 @@
 #include "linux_update_download.h"
 
-#include <fstream>
 #include <nlohmann/json.hpp>
+
+#include "updater/update_package_names.h"
 
 namespace crossdesk {
 
@@ -15,24 +16,17 @@ std::string LinuxUpdateDownloadUrl(const nlohmann::json& manifest,
     return fallback;
   }
 
-  std::string package_name = "crossdesk";
-  const auto marker = executable_dir / "package-name";
-  std::error_code error;
-  const bool has_marker = std::filesystem::exists(marker, error);
-  if (error) return fallback;
-  if (has_marker) {
-    std::ifstream file(marker);
-    if (!std::getline(file, package_name)) return fallback;
-  }
-  std::string key = "linux-" + architecture;
-  if (package_name == "crossdesk-virtual-desktop-xfce") {
-    key += "-virtual-desktop-xfce";
-  } else if (package_name != "crossdesk") {
+  const std::string platform = updater::LinuxPlatformKey(executable_dir, architecture);
+  if (platform.empty()) return fallback;
+  std::string filename;
+  try {
+    filename = updater::PackageFilename(platform, latest.version);
+  } catch (const std::exception&) {
     return fallback;
   }
 
   try {
-    const auto& download = manifest.at("downloads").at(key);
+    const auto& download = manifest.at("downloads").at(platform);
     const auto version = ParseVersionInfoJSON(download.dump());
     // A partial release can leave older downloads in the merged manifest.
     if (!version || version->version != latest.version ||
@@ -40,10 +34,9 @@ std::string LinuxUpdateDownloadUrl(const nlohmann::json& manifest,
                                    latest.release_date, latest.patch)) {
       return fallback;
     }
-    const std::string filename = package_name + "-linux-" + architecture +
-                                 "-v" + latest.version + ".deb";
-    const std::string url = "https://downloads.crossdesk.cn/" + filename;
-    // Verify the variant in the asset name too, not just the manifest key.
+    const std::string url = std::string(updater::kDownloadOrigin) + "/" + filename;
+    // Verify the variant and package format in the asset name too, not just
+    // the manifest key.
     if (download.at("filename") == filename && download.at("url") == url) {
       return url;
     }

@@ -1,6 +1,11 @@
 #include "version_checker.h"
+#include "linux_update_download.h"
+#include "updater/update_package_names.h"
 
 #include <nlohmann/json.hpp>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -156,6 +161,94 @@ int main() {
       crossdesk::CheckPlatformAppUpdate("1.6.0-2",
           R"({"downloads":{"android-arm64":{"version":"1.6.0","patch":3}}})",
           "android-arm64") == "1.6.0-3", true);
+
+  {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+        ("crossdesk-linux-platform-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root);
+    const auto write_marker = [&](const char* name, const std::string& value) {
+      std::ofstream(root / name) << value << "\n";
+    };
+    const auto clear_markers = [&]() {
+      std::error_code ignored;
+      fs::remove(root / "package-name", ignored);
+      fs::remove(root / "package-format", ignored);
+    };
+    const std::string version = "1.7.10-20261211";
+    const auto fallback = std::string("https://github.com/kunkundi/crossdesk/releases");
+    const auto latest = crossdesk::ParseVersionInfoJSON(
+        R"({"version":"1.7.10-20261211","releaseDate":"2026-12-11","patch":0})");
+    ok &= ExpectEqual("test release metadata parses", latest.has_value(), true);
+    const nlohmann::json arch_manifest = nlohmann::json::parse(R"({"downloads":{
+      "linux-amd64-arch":{"version":"1.7.10-20261211","releaseDate":"2026-12-11",
+        "filename":"crossdesk-linux-amd64-v1.7.10-20261211.pkg.tar.zst",
+        "url":"https://downloads.crossdesk.cn/crossdesk-linux-amd64-v1.7.10-20261211.pkg.tar.zst"},
+      "linux-amd64-virtual-desktop-xfce-arch":{"version":"1.7.10-20261211","releaseDate":"2026-12-11",
+        "filename":"crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.10-20261211.pkg.tar.zst",
+        "url":"https://downloads.crossdesk.cn/crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.10-20261211.pkg.tar.zst"},
+      "linux-amd64":{"version":"1.7.10-20261211","releaseDate":"2026-12-11",
+        "filename":"crossdesk-linux-amd64-v1.7.10-20261211.deb",
+        "url":"https://downloads.crossdesk.cn/crossdesk-linux-amd64-v1.7.10-20261211.deb"}}})");
+
+    clear_markers();
+    write_marker("package-name", "crossdesk");
+    ok &= ExpectEqual("legacy DEB marker keeps platform key",
+        crossdesk::updater::LinuxPlatformKey(root, "amd64") == "linux-amd64", true);
+    ok &= ExpectEqual("DEB filename",
+        crossdesk::updater::PackageFilename("linux-amd64", version) ==
+            "crossdesk-linux-amd64-v1.7.10-20261211.deb", true);
+    if (latest) {
+      ok &= ExpectEqual("DEB download URL",
+          crossdesk::LinuxUpdateDownloadUrl(arch_manifest, *latest, "amd64", root) ==
+              "https://downloads.crossdesk.cn/crossdesk-linux-amd64-v1.7.10-20261211.deb", true);
+    }
+
+    write_marker("package-format", "arch");
+    ok &= ExpectEqual("Arch package key",
+        crossdesk::updater::LinuxPlatformKey(root, "amd64") == "linux-amd64-arch", true);
+    ok &= ExpectEqual("Arch package filename",
+        crossdesk::updater::PackageFilename("linux-amd64-arch", version) ==
+            "crossdesk-linux-amd64-v1.7.10-20261211.pkg.tar.zst", true);
+    ok &= ExpectEqual("Arch arm64 package filename",
+        crossdesk::updater::PackageFilename("linux-arm64-arch", version) ==
+            "crossdesk-linux-arm64-v1.7.10-20261211.pkg.tar.zst", true);
+    if (latest) {
+      ok &= ExpectEqual("Arch download URL",
+          crossdesk::LinuxUpdateDownloadUrl(arch_manifest, *latest, "amd64", root) ==
+              "https://downloads.crossdesk.cn/crossdesk-linux-amd64-v1.7.10-20261211.pkg.tar.zst", true);
+      clear_markers();
+      write_marker("package-name", "crossdesk");
+      write_marker("package-format", "rpm");
+      ok &= ExpectEqual("unknown package format has no platform key",
+          crossdesk::updater::LinuxPlatformKey(root, "amd64").empty(), true);
+      ok &= ExpectEqual("unknown package format opens release list",
+          crossdesk::LinuxUpdateDownloadUrl(arch_manifest, *latest, "amd64", root) == fallback, true);
+    }
+
+    clear_markers();
+    write_marker("package-name", "crossdesk-virtual-desktop-xfce");
+    write_marker("package-format", "arch");
+    ok &= ExpectEqual("Arch virtual desktop key",
+        crossdesk::updater::LinuxPlatformKey(root, "amd64") ==
+            "linux-amd64-virtual-desktop-xfce-arch", true);
+    ok &= ExpectEqual("Arch virtual desktop filename",
+        crossdesk::updater::PackageFilename("linux-amd64-virtual-desktop-xfce-arch", version) ==
+            "crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.10-20261211.pkg.tar.zst", true);
+    if (latest) {
+      ok &= ExpectEqual("Arch virtual desktop download URL",
+          crossdesk::LinuxUpdateDownloadUrl(arch_manifest, *latest, "amd64", root) ==
+              "https://downloads.crossdesk.cn/crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.10-20261211.pkg.tar.zst", true);
+    }
+    clear_markers();
+    write_marker("package-name", "crossdesk");
+    ok &= ExpectEqual("DEB virtual desktop filename",
+        crossdesk::updater::PackageFilename("linux-amd64-virtual-desktop-xfce", version) ==
+            "crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.10-20261211.deb", true);
+    std::error_code ignored;
+    fs::remove_all(root, ignored);
+  }
 
   return ok ? 0 : 1;
 }

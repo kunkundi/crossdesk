@@ -28,6 +28,10 @@ ARTIFACTS = {
     "linux-arm64": ("linux-arm64", "deb"),
     "linux-amd64-virtual-desktop-xfce": ("virtual-desktop-xfce-linux-amd64", "deb"),
     "linux-arm64-virtual-desktop-xfce": ("virtual-desktop-xfce-linux-arm64", "deb"),
+    "linux-amd64-arch": ("linux-amd64", "pkg.tar.zst"),
+    "linux-arm64-arch": ("linux-arm64", "pkg.tar.zst"),
+    "linux-amd64-virtual-desktop-xfce-arch": ("virtual-desktop-xfce-linux-amd64", "pkg.tar.zst"),
+    "linux-arm64-virtual-desktop-xfce-arch": ("virtual-desktop-xfce-linux-arm64", "pkg.tar.zst"),
     "ios-arm64": ("ios-arm64-unsigned", "zip"),
     "android-arm64": ("android-arm64(?:-unsigned)?", "apk"),
 }
@@ -109,7 +113,8 @@ def artifact_downloads(directory):
         if not path.is_file():
             continue
         for key, (prefix, extension) in ARTIFACTS.items():
-            match = re.fullmatch(rf"crossdesk-{prefix}-v([0-9][0-9.\-]*)\.{extension}", path.name)
+            match = re.fullmatch(rf"crossdesk-{prefix}-v([0-9][0-9.\-]*)\.{re.escape(extension)}",
+                                 path.name)
             if not match:
                 continue
             metadata = version_info(match[1])

@@ -114,6 +114,31 @@ class ManifestTest(unittest.TestCase):
             self.files("crossdesk-android-arm64-unsigned-v1.6.0-20261001.apk",
                        "crossdesk-android-arm64-v1.6.0-20261002.apk")
 
+    def test_arch_packages_are_recognized_separately_from_deb(self):
+        name = "v1.6.0-20260930"
+        downloads = self.files(
+            f"crossdesk-linux-amd64-{name}.deb",
+            f"crossdesk-linux-amd64-{name}.pkg.tar.zst",
+            f"crossdesk-linux-arm64-{name}.pkg.tar.zst",
+            f"crossdesk-virtual-desktop-xfce-linux-amd64-{name}.deb",
+            f"crossdesk-virtual-desktop-xfce-linux-amd64-{name}.pkg.tar.zst",
+        )
+        self.assertEqual(downloads["linux-amd64"]["filename"], f"crossdesk-linux-amd64-{name}.deb")
+        self.assertEqual(downloads["linux-amd64-arch"]["filename"],
+                         f"crossdesk-linux-amd64-{name}.pkg.tar.zst")
+        self.assertEqual(downloads["linux-amd64-arch"]["version"], "1.6.0-20260930")
+        self.assertEqual(downloads["linux-amd64-arch"]["url"],
+                         f"https://downloads.crossdesk.cn/crossdesk-linux-amd64-{name}.pkg.tar.zst")
+        self.assertEqual(downloads["linux-arm64-arch"]["filename"],
+                         f"crossdesk-linux-arm64-{name}.pkg.tar.zst")
+        self.assertEqual(downloads["linux-amd64-virtual-desktop-xfce"]["filename"],
+                         f"crossdesk-virtual-desktop-xfce-linux-amd64-{name}.deb")
+        self.assertEqual(downloads["linux-amd64-virtual-desktop-xfce-arch"]["filename"],
+                         f"crossdesk-virtual-desktop-xfce-linux-amd64-{name}.pkg.tar.zst")
+        result = self.merge("v1.6.0-20260930", downloads)
+        self.assertIn("linux-amd64-arch", result["downloads"])
+        self.assertIn("linux-amd64-virtual-desktop-xfce-arch", result["downloads"])
+
     def test_invalid_current_manifest_is_rejected(self):
         downloads = self.files("crossdesk-android-arm64-unsigned-v1.6.0-20261002.apk")
         for current in ([], {}, {"downloads": []}):

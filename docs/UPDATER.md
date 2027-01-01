@@ -57,7 +57,7 @@ macOS / Linux 在准备阶段取消授权会保留原程序和连接。下载或
 | Windows 安装版 | 使用完整安装包更新主程序、服务及辅助程序；需要管理员授权 |
 | Windows 便携版 | 下载并解压完整便携包；若注册过服务，还需更新服务指向的目录，见 [服务管理](USER_GUIDE.md#windows-service-development-update) |
 | macOS | `/Applications/CrossDesk.app` 支持自动下载，安装需手动确认并授权。其他位置使用 PKG 手动安装 |
-| Linux | DEB 安装版支持自动下载，安装需手动确认。系统需有授权组件和可用的包管理器，更新会按已安装类型选择普通包或虚拟桌面包 |
+| Linux | DEB 和 Arch 安装版都支持自动下载，安装需手动确认。DEB 使用 `pkexec` + APT，Arch 使用 `pkexec` + pacman；更新会按已安装类型和包格式选择普通包或虚拟桌面包 |
 | iOS / iPadOS | 从 App Store 更新；自行签名的应用按原签名方式重新安装 |
 | Android | 在 **设置 → 关于 CrossDesk** 下载更新，在 Android 系统界面确认覆盖安装。首次使用需授权 CrossDesk 安装未知应用 |
 | HarmonyOS | 按应用或发布页面提供的入口下载，沿用兼容的签名方式安装 |
@@ -76,7 +76,7 @@ Linux 自行配置了 systemd 或其他进程守护时，先停止相应服务�
 | Windows 安装器返回 43 | 文件替换未完成。关闭其他会话中的 CrossDesk 和其他安装程序，检查系统盘和安装盘的可用空间后重试 |
 | Windows 安装器返回 44 | 文件恢复未完成。请保留安装目录中的 `.crossdesk-update-*` 目录，用同架构的完整安装包覆盖安装到原目录 |
 | macOS 提示无法确认安装完整性，已停止自动重启 | 保留 `/Applications/.crossdesk-update-*` 中的恢复文件，用同架构的完整 PKG 重新安装 |
-| Linux 提示无法确认安装完整性，已停止自动重启 | 检查系统包管理器报告的错误，修复未完成的安装，再用同类型的完整 DEB 重新安装 |
+| Linux 提示无法确认安装完整性，已停止自动重启 | 检查系统包管理器报告的错误，修复未完成的安装，再用同类型、同包格式的完整安装包（DEB 或 `.pkg.tar.zst`）重新安装 |
 | 更新后锁屏输入不可用 | 确认 Windows 主程序、服务和会话辅助程序来自同一版本 |
 | 仅构建日期不同却不提示更新 | 更新按数字版本及补丁号比较，仅日期变化不会触发升级 |
 
@@ -217,8 +217,12 @@ xmake b crossdesk
   `/usr/sbin/installer` 安装 PKG。其他安装位置使用手动下载。
   升级器只能依赖系统动态库，打包时验证这一点。
 - Linux：支持 `/usr/lib/crossdesk/crossdesk-bin`，根据 `package-name`
-  选择普通包或虚拟桌面包。使用 `pkexec` 授权和 `apt-get install`
-  安装本地 DEB；禁止包管理器自动删除依赖。需要可用的授权代理。
+  选择普通包或虚拟桌面包，根据 `package-format`（缺失时按 `deb` 处理）
+  选择包格式。DEB 安装使用 `pkexec` 授权和 `apt-get install` 安装本地
+  DEB；Arch 安装使用 `pkexec` 授权和 `pacman -U --noconfirm` 安装本地
+  `.pkg.tar.zst`。两条路径都禁止包管理器自动删除依赖，需要可用的授权代理。
+  使用 pacman 时需要本机允许安装未签名本地包（默认的 LocalFileSigLevel
+  允许；若改为 Required 则更新会失败）。
   重启时恢复原来的 `--headless`、`--no-headless`、`--headless-display`、
   `--headless-size` 和 `--headless-session` 参数，包括安装失败后允许的重启；
   内部运行模式参数不会重放。
@@ -255,13 +259,15 @@ macOS 和 Linux 应用内更新继续使用系统安装器。主程序退出后�
   校验版本、主程序、升级器和整包代码签名。PKG 报错或新版校验失败时，
   如果原版已无法通过校验，或已被替换，就用备份整包恢复并再次校验。
   恢复失败时保留恢复目录。此操作不回滚虚拟麦克风驱动、系统安装收据和用户配置。
-- Linux 检查普通版或虚拟桌面版的包名、版本和 dpkg 配置状态，核对包文件校验和、
-  启动脚本、主程序、升级器和 Slint 动态库。文件修复由包管理器处理。
+- Linux 检查普通版或虚拟桌面版的包名、版本和包管理器安装状态：DEB 使用
+  dpkg 配置状态和 `dpkg --verify`，Arch 使用 `pacman -Q` 版本和
+  `pacman -Qkk` 文件校验；同时核对启动脚本、主程序、升级器和 Slint
+  动态库。文件修复由包管理器处理。
 
 安装器报错但原版已恢复或安装文件通过检查时，升级器会重启程序，更新结果仍记为失败。
 安装状态不明或恢复不完整时，升级器跳过自动重启，在 `result.json` 中记录修复提示，
 并尝试通过系统弹窗或桌面通知提醒用户。Linux 上的提示依赖 Zenity 或 `notify-send`。
-直接运行 PKG 或 DEB 时，由系统安装器处理失败。
+直接运行 PKG、DEB 或 Arch 安装包时，由系统安装器处理失败。
 
 ```sh
 xmake b update_checker_test version_checker_test

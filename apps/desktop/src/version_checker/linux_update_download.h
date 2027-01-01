@@ -16,9 +16,10 @@
 
 namespace crossdesk {
 
-// Uses package-name beside the executable, so source builds cannot inherit an
-// unrelated system installation's variant. Missing/invalid downloads open the
-// release list rather than silently offering a different package or old release.
+// Uses package-name/package-format beside the executable, so source builds
+// cannot inherit an unrelated system installation's variant or package format.
+// Missing/invalid downloads open the release list rather than silently offering
+// a different package or old release.
 std::string LinuxUpdateDownloadUrl(const nlohmann::json& manifest,
                                    const VersionInfo& latest,
                                    const std::string& architecture,

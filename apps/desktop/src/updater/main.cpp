@@ -252,6 +252,7 @@ int Coordinate(const fs::path& job) {
     std::error_code ignored;
     for (const auto& entry : fs::directory_iterator(job)) {
       if (entry.path().extension() == ".pkg" || entry.path().extension() == ".deb" ||
+          entry.path().extension() == ".zst" ||
           (entry.path().extension() == ".exe" && entry.path() != ExecutablePath()))
         fs::remove(entry.path(), ignored);
     }
