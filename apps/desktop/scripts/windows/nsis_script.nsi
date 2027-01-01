@@ -713,7 +713,7 @@ unregister_with_sc:
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "$(StopFailed)$\r$\n$(MUI_UNTEXT_ABORT_TITLE)"
+        MessageBox MB_ICONSTOP|MB_OK "$(StopFailed)$\r$\n$(MUI_UNTEXT_ABORT_TITLE)" /SD IDOK
         Abort
     ${EndIf}
     Sleep 1500
@@ -721,7 +721,7 @@ unregister_with_sc:
     ExecWait '"$SYSDIR\sc.exe" delete ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
-        MessageBox MB_ICONSTOP|MB_OK "$(RemoveFailed)$\r$\n$(MUI_UNTEXT_ABORT_TITLE)"
+        MessageBox MB_ICONSTOP|MB_OK "$(RemoveFailed)$\r$\n$(MUI_UNTEXT_ABORT_TITLE)" /SD IDOK
         Abort
     ${EndIf}
 FunctionEnd
