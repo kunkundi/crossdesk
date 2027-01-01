@@ -583,7 +583,8 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* java_vm, void*) {
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nGenerateTrustKey)(JNIEnv* env, jclass) {
   try {
     auto seed = mobile_controller::DeviceTrustIdentity::GeneratePrivateKey();
-    auto result = NewJavaStringFromUtf8(env, seed);
+    // The seed is ASCII hex. Avoid a UTF-16 copy that ClearSecret cannot wipe.
+    auto result = env->NewStringUTF(seed.c_str());
     mobile_controller::DeviceTrustIdentity::ClearSecret(seed);
     return result;
   } catch (const std::exception&) { return nullptr; }
