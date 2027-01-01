@@ -775,7 +775,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         auto layout_mode = KeyboardLayoutMode::Physical;
         if (remote_action.i.supports_text_input) {
           layout_mode = KeyboardLayoutMode::PhysicalWithText;
-          if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
+          if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Ime;
 #if defined(__linux__) && !defined(__OHOS__)
           // Sending '?' as text bypasses the Windows IME. Forward Shift+/
           // so the host can choose between full-width and ASCII punctuation.
