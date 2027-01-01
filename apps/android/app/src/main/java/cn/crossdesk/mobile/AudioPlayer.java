@@ -111,9 +111,13 @@ final class AudioPlayer implements AutoCloseable {
                     playing = true;
                 }
                 int offset = 0;
+                boolean failed = false;
                 while (offset < data.length && current == generation) {
                     int written = track.write(data, offset, data.length - offset, AudioTrack.WRITE_NON_BLOCKING);
-                    if (written < 0) break;
+                    if (written < 0) {
+                        failed = true;
+                        break;
+                    }
                     if (written == 0) {
                         synchronized (this) {
                             if (current == generation) wait(5);
@@ -121,13 +125,19 @@ final class AudioPlayer implements AutoCloseable {
                     }
                     offset += written;
                 }
+                if (failed) break;
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
-        } catch (IllegalArgumentException | IllegalStateException ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // An unavailable output must not end the remote session.
         } finally {
-            if (track != null) track.release();
+            if (track != null) {
+                try {
+                    track.release();
+                } catch (RuntimeException ignored) {
+                }
+            }
         }
     }
 

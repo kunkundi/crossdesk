@@ -395,7 +395,8 @@ final class GamePadView extends FrameLayout {
         private void stick(float x, float y) {
             Control c = stickControl();
             if (c == null) return;
-            float travel = 46 * c.size / 100f;
+            int baseSize = c.size > 0 ? c.size : 100;
+            float travel = 46 * baseSize / 100f;
             float dx = (x - c.x) / travel, dy = (y - c.y) / travel, len = Math.max(1, (float) Math.hypot(dx, dy));
             if (stickX == dx / len && stickY == dy / len)
                 return;
@@ -587,8 +588,9 @@ final class GamePadView extends FrameLayout {
             canvas.scale(density, density);
             for (Control c : controls) {
                 boolean selected = editing && selectedId == c.id;
-                int percent = selected && pinchSize > 0 ? pinchSize : c.size;
-                float r = c.radius * percent / c.size, scale = percent / 100f;
+                int baseSize = c.size > 0 ? c.size : 100;
+                int percent = selected && pinchSize > 0 ? pinchSize : baseSize;
+                float r = c.radius * percent / baseSize, scale = percent / 100f;
                 float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(selected ? 0xe0202020 : owners.indexOfKey(c.id) >= 0 ? 0xbe335d79 : 0x88404448);
@@ -616,11 +618,12 @@ final class GamePadView extends FrameLayout {
             }
             Control c = editing ? selectedControl() : null;
             if (c != null) {
-                int percent = pinchSize > 0 ? pinchSize : c.size;
+                int baseSize = c.size > 0 ? c.size : 100;
+                int percent = pinchSize > 0 ? pinchSize : baseSize;
                 float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
                 float left = Math.max(controlInsets.left / density,
                         Math.min((getWidth() - controlInsets.right) / density - 48, x - 24));
-                float radius = c.radius * percent / c.size;
+                float radius = c.radius * percent / baseSize;
                 float top = y - radius - 20;
                 if (top < controlInsets.top / density)
                     top = Math.min((getHeight() - controlInsets.bottom) / density - 20, y + radius);
