@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -710,9 +711,12 @@ bool RemoteAction::FromJson(const std::string& json_string,
   bool owns_host_info = false;
   try {
     const json object = json::parse(json_string);
+    // The switch below rejects unknown action types.
+    int64_t type;
+    if (!ReadInteger(object, "type", 0, INT_MAX, type)) return false;
     output.display_resolutions.clear();
     output.preferred_display_resolutions.clear();
-    output.type = static_cast<ControlType>(object.at("type").get<int>());
+    output.type = static_cast<ControlType>(type);
     output.display_updates_version = 0;
     output.display_bindings.clear();
     output.display_revision = output.binding = output.view_epoch = output.selection_request = 0;
@@ -853,16 +857,19 @@ bool RemoteAction::FromJson(const std::string& json_string,
         if (output.text.empty() || output.text.size() > kMaxTextInputBytes ||
             output.text.find('\0') != std::string::npos) return false;
         break;
-      case ControlType::keyboard:
-        output.k.key_value =
-            object.at("keyboard").at("key_value").get<std::size_t>();
-        output.k.scan_code = object.at("keyboard").value("scan_code", 0u);
-        output.k.extended = object.at("keyboard").value("extended", false);
-        output.k.flag = static_cast<KeyFlag>(
-            object.at("keyboard").at("flag").get<int>());
+      case ControlType::keyboard: {
+        const auto& keyboard = object.at("keyboard");
+        int64_t flag;
+        if (!ReadInteger(keyboard, "flag", KeyFlag::key_down, KeyFlag::key_up, flag))
+          return false;
+        output.k.key_value = keyboard.at("key_value").get<std::size_t>();
+        output.k.scan_code = keyboard.value("scan_code", 0u);
+        output.k.extended = keyboard.value("extended", false);
+        output.k.flag = static_cast<KeyFlag>(flag);
         output.drag_escape = output.k.key_value == 0x1b &&
-                             object.at("keyboard").value("drag_escape", false);
+                             keyboard.value("drag_escape", false);
         break;
+      }
       case ControlType::keyboard_state: {
         const auto& keyboard_state_object = object.at("keyboard_state");
         output.keyboard_locks = {};
@@ -1076,10 +1083,14 @@ bool RemoteAction::FromJson(const std::string& json_string,
             '\0';
         break;
       }
-      case ControlType::service_command:
-        output.c.flag = static_cast<ServiceCommandFlag>(
-            object.at("service_command").at("flag").get<int>());
+      case ControlType::service_command: {
+        int64_t flag;
+        if (!ReadInteger(object.at("service_command"), "flag", ServiceCommandFlag::send_sas,
+                         ServiceCommandFlag::lock_workstation, flag))
+          return false;
+        output.c.flag = static_cast<ServiceCommandFlag>(flag);
         break;
+      }
       case ControlType::privacy_command: {
         const auto& command = object.at("privacy_command");
         const int flag = command.at("flag").get<int>();
