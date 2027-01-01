@@ -15,6 +15,7 @@
 #include <array>
 #include <atomic>
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -60,6 +61,77 @@ std::string String(JNIEnv* env, jstring value) {
   std::string result = bytes ? bytes : "";
   if (bytes) env->ReleaseStringUTFChars(value, bytes);
   return result;
+}
+// Decode standard UTF-8 to UTF-16 so supplementary characters and
+// embedded NUL bytes do not trigger ART Modified UTF-8 aborts.
+jstring NewJavaStringFromUtf8(JNIEnv* env, const char* data, size_t len) {
+  if (!env) return nullptr;
+  if (!data || len == 0) {
+    const jchar empty = 0;
+    return env->NewString(&empty, 0);
+  }
+  const auto* bytes = reinterpret_cast<const uint8_t*>(data);
+  std::vector<jchar> utf16;
+  utf16.reserve(len);
+  size_t i = 0;
+  while (i < len) {
+    const uint8_t lead = bytes[i];
+    if (lead < 0x80) {
+      utf16.push_back(static_cast<jchar>(lead));
+      ++i;
+      continue;
+    }
+    if (lead >= 0xC2 && lead <= 0xDF) {
+      if (i + 1 < len && (bytes[i + 1] & 0xC0) == 0x80) {
+        const uint32_t cp =
+            (static_cast<uint32_t>(lead & 0x1F) << 6) |
+            static_cast<uint32_t>(bytes[i + 1] & 0x3F);
+        utf16.push_back(static_cast<jchar>(cp));
+        i += 2;
+        continue;
+      }
+    } else if (lead >= 0xE0 && lead <= 0xEF) {
+      if (i + 2 < len && (bytes[i + 1] & 0xC0) == 0x80 &&
+          (bytes[i + 2] & 0xC0) == 0x80) {
+        const uint32_t cp =
+            (static_cast<uint32_t>(lead & 0x0F) << 12) |
+            (static_cast<uint32_t>(bytes[i + 1] & 0x3F) << 6) |
+            static_cast<uint32_t>(bytes[i + 2] & 0x3F);
+        if (cp >= 0x800 && (cp < 0xD800 || cp > 0xDFFF)) {
+          utf16.push_back(static_cast<jchar>(cp));
+          i += 3;
+          continue;
+        }
+      }
+    } else if (lead >= 0xF0 && lead <= 0xF4) {
+      if (i + 3 < len && (bytes[i + 1] & 0xC0) == 0x80 &&
+          (bytes[i + 2] & 0xC0) == 0x80 &&
+          (bytes[i + 3] & 0xC0) == 0x80) {
+        const uint32_t cp =
+            (static_cast<uint32_t>(lead & 0x07) << 18) |
+            (static_cast<uint32_t>(bytes[i + 1] & 0x3F) << 12) |
+            (static_cast<uint32_t>(bytes[i + 2] & 0x3F) << 6) |
+            static_cast<uint32_t>(bytes[i + 3] & 0x3F);
+        if (cp >= 0x10000 && cp <= 0x10FFFF) {
+          const uint32_t adjusted = cp - 0x10000;
+          utf16.push_back(static_cast<jchar>(0xD800 + (adjusted >> 10)));
+          utf16.push_back(static_cast<jchar>(0xDC00 + (adjusted & 0x3FF)));
+          i += 4;
+          continue;
+        }
+      }
+    }
+    utf16.push_back(0xFFFD);
+    ++i;
+  }
+  return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
+jstring NewJavaStringFromUtf8(JNIEnv* env, const char* value) {
+  if (!value) return NewJavaStringFromUtf8(env, "", 0);
+  return NewJavaStringFromUtf8(env, value, std::strlen(value));
+}
+jstring NewJavaStringFromUtf8(JNIEnv* env, const std::string& value) {
+  return NewJavaStringFromUtf8(env, value.data(), value.size());
 }
 struct Session;
 using android_controller::VideoPicture;
@@ -511,7 +583,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* java_vm, void*) {
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nGenerateTrustKey)(JNIEnv* env, jclass) {
   try {
     auto seed = mobile_controller::DeviceTrustIdentity::GeneratePrivateKey();
-    auto result = env->NewStringUTF(seed.c_str());
+    auto result = NewJavaStringFromUtf8(env, seed);
     mobile_controller::DeviceTrustIdentity::ClearSecret(seed);
     return result;
   } catch (const std::exception&) { return nullptr; }
@@ -525,7 +597,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nTrustInfo)(
     mobile_controller::DeviceTrustIdentity trust(seed);
     const auto info = json{{"pairing", trust.PairingInfo(String(env, device_id), "CrossDesk Android")},
                            {"fingerprint", trust.Fingerprint()}}.dump();
-    return env->NewStringUTF(info.c_str());
+    return NewJavaStringFromUtf8(env, info);
   } catch (const std::exception&) { return nullptr; }
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nValidAppVersion)(
@@ -554,7 +626,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nCheckMobileUpdate)(
   if (env->ExceptionCheck()) return nullptr;
   const auto result = crossdesk::CheckPlatformAppUpdate(
       String(env, version), data, "android-arm64");
-  return result ? env->NewStringUTF(result->c_str()) : nullptr;
+  return result ? NewJavaStringFromUtf8(env, *result) : nullptr;
 }
 extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     JNIEnv* env, jclass, jobject owner, jstring host, jint port, jstring identity,
@@ -618,7 +690,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(diagnosticReport)(
   char report[2048]{};
   MiniRtcReadDiagnosticReport(String(env, directory).c_str(), String(env, host).c_str(),
                               port, failure, report, sizeof(report));
-  return env->NewStringUTF(report);
+  return NewJavaStringFromUtf8(env, report);
 }
 
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input, jboolean full) {
@@ -626,11 +698,11 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jcl
   char url[MiniRtcSignalingProxyCapacity];
   const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
   if (normalize(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
-  return env->NewStringUTF(url);
+  return NewJavaStringFromUtf8(env, url);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(directEndpoint)(JNIEnv* env, jclass, jstring input) {
   auto endpoint = mobile_controller::DirectConnection::Endpoint(String(env, input));
-  return env->NewStringUTF(endpoint.c_str());
+  return NewJavaStringFromUtf8(env, endpoint);
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(isDomainEndpoint)(JNIEnv* env, jclass, jstring input) {
   return mobile_controller::DirectConnection::IsDomain(String(env, input));
@@ -730,7 +802,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass,
   std::string bytes(env->GetArrayLength(request), '\0');
   env->GetByteArrayRegion(request, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
   if (env->ExceptionCheck()) return nullptr;
-  return env->NewStringUTF(mobile_controller::UpdateGameLayout(bytes).c_str());
+  return NewJavaStringFromUtf8(env, mobile_controller::UpdateGameLayout(bytes));
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
     JNIEnv*, jclass, jlong handle, jint control, jfloat x, jfloat y, jint binding, jboolean relative) {
@@ -750,12 +822,12 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(matchDisplayResolution)(JNIEnv* env, jclass, jstring request) {
   const auto result = mobile_controller::MatchDisplayResolution(String(env, request));
-  return env->NewStringUTF(result.c_str());
+  return NewJavaStringFromUtf8(env, result);
 }
 
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(keyboardMapping)(JNIEnv* env, jclass, jstring request) {
   const auto result = mobile_controller::UpdateKeyboardMapping(String(env, request));
-  return env->NewStringUTF(result.c_str());
+  return NewJavaStringFromUtf8(env, result);
 }
 
 static void SendKey(Session* s, int key, bool down) {
@@ -923,7 +995,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nWake)(
       s ? s->trust.get() : nullptr, [s](const std::string& bytes) {
         return s && s->identity && MiniRtcSendSignalMessage(s->identity, bytes.data(), bytes.size()) == 0;
       });
-  return env->NewStringUTF(result.c_str());
+  return NewJavaStringFromUtf8(env, result);
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPresenceRequest)(
     JNIEnv* env, jclass, jlong handle, jbyteArray data) {
