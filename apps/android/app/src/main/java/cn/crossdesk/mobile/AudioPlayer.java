@@ -14,12 +14,17 @@ final class AudioPlayer implements AutoCloseable {
     private static final int BYTES_PER_FRAME = 2 * Short.BYTES;
     private static final int START_FRAMES = SAMPLE_RATE * 40 / 1000;
     private static final int MAX_QUEUED_BYTES = SAMPLE_RATE * BYTES_PER_FRAME / 5;
+    private static final long OUTPUT_RETRY_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private int queuedBytes;
     private boolean enabled;
     private volatile boolean closed;
     private volatile long generation;
     private final Thread thread = new Thread(this::play, "CrossDesk audio");
+
+    // Only the playback thread touches the output.
+    private AudioTrack track;
+    private boolean playing;
 
     AudioPlayer(boolean enabled) {
         this.enabled = enabled;
@@ -81,63 +86,92 @@ final class AudioPlayer implements AutoCloseable {
         return data;
     }
 
+    private void releaseTrack() {
+        if (track == null) return;
+        try {
+            track.release();
+        } catch (RuntimeException ignored) {
+            // An unavailable output must not end the remote session.
+        }
+        track = null;
+        playing = false;
+    }
+
+    private boolean write(byte[] data, long current) throws InterruptedException {
+        int offset = 0;
+        boolean retried = false;
+        while (offset < data.length && current == generation) {
+            if (track == null) {
+                track = createTrack();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    track.setStartThresholdInFrames(START_FRAMES);
+                }
+                if (current != generation) break;
+            }
+            if (!playing) {
+                track.play();
+                playing = true;
+                if (current != generation) break;
+            }
+            int written = track.write(data, offset, data.length - offset, AudioTrack.WRITE_NON_BLOCKING);
+            if (written > 0) {
+                offset += written;
+                continue;
+            }
+            if (written < 0) {
+                if (retried) return false;
+                retried = true;
+                if (written == AudioTrack.ERROR_DEAD_OBJECT) {
+                    // The replacement track needs only the unwritten part of this buffer.
+                    releaseTrack();
+                    continue;
+                }
+                if (written != AudioTrack.ERROR) return false;
+            }
+            synchronized (this) {
+                if (current == generation) wait(5);
+            }
+        }
+        return true;
+    }
+
     private void play() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        AudioTrack track = null;
+        long current = generation;
+        long retryAt = System.nanoTime();
         try {
-            track = createTrack();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                track.setStartThresholdInFrames(START_FRAMES);
-            }
-            long current = 0;
-            boolean playing = false;
             while (true) {
                 byte[] data = take(current, playing);
-                if (closed || current != generation) {
-                    track.pause();
-                    track.flush();
-                    if (closed) break;
-                    playing = false;
-                    current = generation;
-                    continue;
-                }
-                if (data == null) {
-                    track.stop();
-                    playing = false;
-                    continue;
-                }
-                if (!playing) {
-                    track.play();
-                    playing = true;
-                }
-                int offset = 0;
-                boolean failed = false;
-                while (offset < data.length && current == generation) {
-                    int written = track.write(data, offset, data.length - offset, AudioTrack.WRITE_NON_BLOCKING);
-                    if (written < 0) {
-                        failed = true;
-                        break;
-                    }
-                    if (written == 0) {
-                        synchronized (this) {
-                            if (current == generation) wait(5);
+                try {
+                    if (closed || current != generation) {
+                        if (track != null) {
+                            track.pause();
+                            track.flush();
+                            playing = false;
                         }
+                        if (closed) break;
+                        current = generation;
+                        retryAt = System.nanoTime();
+                        continue;
                     }
-                    offset += written;
+                    if (data == null) {
+                        track.stop();
+                        playing = false;
+                        continue;
+                    }
+                    // Drop live audio while the output is unavailable instead of replaying stale PCM.
+                    if (track == null && System.nanoTime() - retryAt < 0) continue;
+                    if (write(data, current)) continue;
+                } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ignored) {
+                    // The device may become available again during this session.
                 }
-                if (failed) break;
+                releaseTrack();
+                retryAt = System.nanoTime() + OUTPUT_RETRY_NANOS;
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
-        } catch (RuntimeException | LinkageError ignored) {
-            // An unavailable output must not end the remote session.
         } finally {
-            if (track != null) {
-                try {
-                    track.release();
-                } catch (RuntimeException ignored) {
-                }
-            }
+            releaseTrack();
         }
     }
 
