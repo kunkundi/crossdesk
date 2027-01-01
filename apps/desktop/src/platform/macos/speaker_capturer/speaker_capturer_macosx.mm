@@ -15,9 +15,9 @@
 #include <utility>
 #include <vector>
 
-#include "muted_audio_tap.h"
 #include "rd_log.h"
 #include "speaker_capturer_macosx.h"
+#include "system_audio_tap.h"
 
 namespace {
 constexpr auto kCaptureTimeout = std::chrono::seconds(2);
@@ -176,11 +176,22 @@ void DeliverPcm(AudioCallbackState& state, const AudioBuffer* buffers,
 }
 @end
 
+namespace {
+void StopAudioStream(SCStream* stream, SpeakerCaptureDelegate* output,
+                     std::shared_ptr<CaptureReply<StreamReply>> reply = {}) {
+  [stream stopCaptureWithCompletionHandler:^(NSError* error) {
+    // Keep both outputs alive until SCK stops, even if the caller timed out.
+    (void)output;
+    if (reply) reply->Complete({error});
+  }];
+}
+}  // namespace
+
 namespace crossdesk {
 class SpeakerCapturerMacosx::Impl {
  public:
   speaker_data_cb callback;
-  MutedAudioTap muted_tap;
+  SystemAudioTap tap;
   SCStream* stream = nil;
   SpeakerCaptureDelegate* delegate = nil;
   dispatch_queue_t queue = nil;
@@ -195,8 +206,6 @@ SpeakerCapturerMacosx::~SpeakerCapturerMacosx() {
 
 int SpeakerCapturerMacosx::Init(speaker_data_cb cb) {
   impl_->callback = std::move(cb);
-  if (!impl_->queue)
-    impl_->queue = dispatch_queue_create("SpeakerAudio.Queue", DISPATCH_QUEUE_SERIAL);
   return 0;
 }
 
@@ -206,7 +215,17 @@ int SpeakerCapturerMacosx::Start() {
     if (IsRunning()) return 0;
     if (Stop() != 0) return -1;
 
-    if (mute_local_output_) return impl_->muted_tap.Start(impl_->callback) ? 0 : -1;
+    // A Core Audio tap captures system sound without starting a second display stream.
+    if (@available(macOS 14.2, *)) {
+      if (impl_->tap.Start(impl_->callback, mute_local_output_)) {
+        LOG_INFO("Started system audio capture with Core Audio tap");
+        return 0;
+      }
+      impl_->tap.Stop();
+      if (!mute_local_output_) LOG_WARN("System audio tap unavailable, falling back to ScreenCaptureKit");
+    }
+    // ScreenCaptureKit cannot honor controller-only playback.
+    if (mute_local_output_) return -1;
 
     // A cached SCDisplay becomes invalid after hotplug, sleep or a display
     // reconfiguration. Obtain a fresh snapshot on every start/reconnection.
@@ -241,6 +260,12 @@ int SpeakerCapturerMacosx::Start() {
     LOG_INFO("Starting system audio capture with current display {}", display.displayID);
 
     SCStreamConfiguration* config = [[SCStreamConfiguration alloc] init];
+    // SCK produces video even for audio capture. Drain tiny, infrequent frames
+    // through the delegate's non-audio fast path instead of dropping them in SCK.
+    config.width = 2;
+    config.height = 2;
+    config.minimumFrameInterval = CMTimeMake(1, 1);
+    config.showsCursor = NO;
     config.capturesAudio = YES;
     // Keep audio written to the virtual microphone out of the desktop return stream.
     config.excludesCurrentProcessAudio = YES;
@@ -250,18 +275,22 @@ int SpeakerCapturerMacosx::Start() {
                                                       excludingWindows:@[]];
     impl_->state = std::make_shared<AudioCallbackState>();
     impl_->state->callback = impl_->callback;
-    impl_->delegate = [[SpeakerCaptureDelegate alloc] initWithState:impl_->state];
+    if (!impl_->queue)
+      impl_->queue = dispatch_queue_create("SpeakerAudio.Queue", DISPATCH_QUEUE_SERIAL);
+    SpeakerCaptureDelegate* output = [[SpeakerCaptureDelegate alloc] initWithState:impl_->state];
+    impl_->delegate = output;
     impl_->stream = [[SCStream alloc] initWithFilter:filter
                                        configuration:config
-                                            delegate:impl_->delegate];
-    NSError* output_error = nil;
-    if (!impl_->stream || ![impl_->stream addStreamOutput:impl_->delegate
-                                                     type:SCStreamOutputTypeAudio
-                                       sampleHandlerQueue:impl_->queue
-                                                    error:&output_error]) {
-      LOG_ERROR("Failed to attach system audio output: {}", NSErrorToString(output_error));
-      Stop();
-      return -1;
+                                            delegate:output];
+    for (auto type : {SCStreamOutputTypeAudio, SCStreamOutputTypeScreen}) {
+      NSError* output_error = nil;
+      if (![impl_->stream addStreamOutput:output type:type sampleHandlerQueue:impl_->queue
+                                     error:&output_error]) {
+        LOG_ERROR("Failed to attach {} output for system audio capture: {}",
+                  type == SCStreamOutputTypeAudio ? "audio" : "screen", NSErrorToString(output_error));
+        Stop();
+        return -1;
+      }
     }
 
     auto start_reply = std::make_shared<CaptureReply<StreamReply>>();
@@ -269,7 +298,7 @@ int SpeakerCapturerMacosx::Start() {
     impl_->state->running = true;
     [stream startCaptureWithCompletionHandler:^(NSError* error) {
       if (!start_reply->Complete({error}) && !error) {
-        [stream stopCaptureWithCompletionHandler:nil];
+        StopAudioStream(stream, output);
       }
     }];
     StreamReply started;
@@ -289,20 +318,19 @@ int SpeakerCapturerMacosx::Start() {
 
 int SpeakerCapturerMacosx::Stop() {
   @autoreleasepool {
-    impl_->muted_tap.Stop();
+    impl_->tap.Stop();
     if (auto state = std::exchange(impl_->state, {})) {
       std::lock_guard<std::mutex> lock(state->mutex);
       state->running = false;
       state->callback = nullptr;
     }
     SCStream* stream = impl_->stream;
+    SpeakerCaptureDelegate* output = impl_->delegate;
     impl_->stream = nil;
     impl_->delegate = nil;
     if (!stream) return 0;
     auto stop_reply = std::make_shared<CaptureReply<StreamReply>>();
-    [stream stopCaptureWithCompletionHandler:^(NSError* error) {
-      stop_reply->Complete({error});
-    }];
+    StopAudioStream(stream, output, stop_reply);
     StreamReply stopped;
     if (!stop_reply->Wait(stopped)) {
       LOG_ERROR("Timed out stopping system audio capture; callbacks revoked");
@@ -316,7 +344,7 @@ int SpeakerCapturerMacosx::Stop() {
 }
 
 bool SpeakerCapturerMacosx::IsRunning() const {
-  return mute_local_output_ ? impl_->muted_tap.IsRunning() : impl_->state && impl_->state->running;
+  return impl_->state ? impl_->state->running.load() : impl_->tap.IsRunning();
 }
 
 int SpeakerCapturerMacosx::Destroy() {

@@ -1,4 +1,4 @@
-#import "muted_audio_tap.h"
+#import "system_audio_tap.h"
 
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
@@ -16,14 +16,14 @@ namespace crossdesk {
 namespace {
 bool Succeeded(OSStatus status, const char* operation) {
   if (status == noErr) return true;
-  LOG_WARN("Local audio suppression failed during {}: {}", operation, status);
+  LOG_WARN("System audio tap failed during {}: {}", operation, status);
   return false;
 }
 }  // namespace
 
-MutedAudioTap::~MutedAudioTap() { Stop(); }
+SystemAudioTap::~SystemAudioTap() { Stop(); }
 
-bool MutedAudioTap::Start(SpeakerCapturer::speaker_data_cb callback) {
+bool SystemAudioTap::Start(SpeakerCapturer::speaker_data_cb callback, bool mute_local_output) {
   if (@available(macOS 14.2, *)) {
     const pid_t pid = getpid();
     AudioObjectID process = kAudioObjectUnknown;
@@ -36,7 +36,7 @@ bool MutedAudioTap::Start(SpeakerCapturer::speaker_data_cb callback) {
     CATapDescription* desc = [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[@(process)]];
     desc.name = @"CrossDesk remote audio";
     desc.privateTap = YES;
-    desc.muteBehavior = CATapMutedWhenTapped;
+    desc.muteBehavior = mute_local_output ? CATapMutedWhenTapped : CATapUnmuted;
     if (!Succeeded(AudioHardwareCreateProcessTap(desc, &tap_), "create tap")) return false;
 
     NSString* uid = NSUUID.UUID.UUIDString;
@@ -67,7 +67,10 @@ bool MutedAudioTap::Start(SpeakerCapturer::speaker_data_cb callback) {
                               static_cast<int>(format.mSampleRate)};
     const SDL_AudioSpec output{SDL_AUDIO_S16, system_audio::kChannels, system_audio::kSampleRate};
     pcm_ = SDL_CreateAudioStream(&input, &output);
-    if (!pcm_) return false;
+    if (!pcm_) {
+      LOG_WARN("Failed to create system audio converter: {}", SDL_GetError());
+      return false;
+    }
     callback_ = std::move(callback);
     // Keep transport delivery off the HAL I/O thread. Only enqueue tap samples here.
     // Bound the backlog to 250 ms of float PCM if the network stalls.
@@ -111,7 +114,7 @@ bool MutedAudioTap::Start(SpeakerCapturer::speaker_data_cb callback) {
   return false;
 }
 
-void MutedAudioTap::Deliver() {
+void SystemAudioTap::Deliver() {
   int16_t frame[system_audio::kSamplesPerPacket * system_audio::kChannels];
   while (running_) {
     if (SDL_GetAudioStreamAvailable(pcm_) >= static_cast<int>(sizeof(frame)) &&
@@ -123,7 +126,7 @@ void MutedAudioTap::Deliver() {
   }
 }
 
-bool MutedAudioTap::IsRunning() const {
+bool SystemAudioTap::IsRunning() const {
   if (!running_) return false;
   const AudioObjectPropertyAddress address{kAudioDevicePropertyDeviceIsAlive,
       kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
@@ -131,7 +134,7 @@ bool MutedAudioTap::IsRunning() const {
   return AudioObjectGetPropertyData(aggregate_, &address, 0, nullptr, &size, &alive) == noErr && alive;
 }
 
-void MutedAudioTap::Stop() {
+void SystemAudioTap::Stop() {
   running_ = false;
   if (io_) {
     AudioDeviceStop(aggregate_, io_);

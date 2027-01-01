@@ -4,8 +4,8 @@
  * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
  */
 
-#ifndef _MUTED_AUDIO_TAP_H_
-#define _MUTED_AUDIO_TAP_H_
+#ifndef _SYSTEM_AUDIO_TAP_H_
+#define _SYSTEM_AUDIO_TAP_H_
 
 #include <atomic>
 #include <thread>
@@ -17,10 +17,10 @@ struct SDL_AudioStream;
 
 namespace crossdesk {
 
-class MutedAudioTap {
+class SystemAudioTap {
  public:
-  ~MutedAudioTap();
-  bool Start(SpeakerCapturer::speaker_data_cb callback);
+  ~SystemAudioTap();
+  bool Start(SpeakerCapturer::speaker_data_cb callback, bool mute_local_output);
   void Stop();
   bool IsRunning() const;
 
