@@ -63,8 +63,8 @@ WindowsInputRoute SelectWindowsInputRoute(
 // count and preserves the failure code in the calling thread's last-error value.
 UINT SendInputOnUserDesktop(const INPUT& input);
 
-// Synchronously injects one ordered batch. The caller owns the buffer until
-// this function returns, including while the worker is using it.
+// Queues one ordered batch. A directly posted text character counts as both
+// INPUT edges. The caller owns the buffer until the worker returns.
 UINT SendInputOnUserDesktop(INPUT* inputs, UINT count);
 
 }  // namespace crossdesk

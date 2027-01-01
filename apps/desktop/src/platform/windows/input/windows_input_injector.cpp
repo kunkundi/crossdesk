@@ -16,6 +16,7 @@
 #include "rd_log.h"
 #include "screen_capturer/display_label.h"
 #include "unattended_security.h"
+#include "windows_input_marker.h"
 #include "windows_thread_dpi.h"
 
 namespace crossdesk {
@@ -121,6 +122,76 @@ struct InputResult {
   bool requires_worker = false;
 };
 
+// Only complete printable ASCII commits from BuildWindowsTextInputs qualify.
+// In particular a forwarded VK_PACKET edge, Tab and Enter remain real keys.
+bool IsAsciiCommit(const INPUT* inputs, UINT count) {
+  // Each character needs a posted message. Leave room in the foreground
+  // thread's queue (normally 10,000 messages) for the application itself.
+  constexpr UINT kMaxPostedCharacters = 4096;
+  if (count < 2 || count % 2 || count / 2 > kMaxPostedCharacters) return false;
+  for (UINT i = 0; i < count; ++i) {
+    const auto& input = inputs[i];
+    if (input.type != INPUT_KEYBOARD || input.ki.wVk != 0 ||
+        input.ki.dwExtraInfo != kInjectedKeyboardInputMarker ||
+        input.ki.dwFlags != (KEYEVENTF_UNICODE | (i % 2 ? KEYEVENTF_KEYUP : 0)) ||
+        input.ki.wScan < 0x20 || input.ki.wScan > 0x7e ||
+        (i % 2 && input.ki.wScan != inputs[i - 1].ki.wScan)) return false;
+  }
+  return true;
+}
+
+HWND ForegroundTextFocus() {
+  GUITHREADINFO gui{sizeof(gui)};
+  if (!GetGUIThreadInfo(0, &gui) || !gui.hwndFocus || !gui.hwndActive ||
+      gui.hwndActive != GetForegroundWindow() ||
+      (gui.flags & (GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE |
+                    GUI_INMOVESIZE))) return nullptr;
+  return gui.hwndFocus;
+}
+
+// Chinese IMEs can consume VK_PACKET as new composition input. Deliver the
+// resulting WM_CHAR directly only to controls known to accept it on its own.
+// TSF profiles can report a Chinese layout even when ImmIsIME returns false.
+bool AcceptsDirectCharacters(HWND focus) {
+  const DWORD thread = GetWindowThreadProcessId(focus, nullptr);
+  if (!thread || PRIMARYLANGID(LOWORD(GetKeyboardLayout(thread))) != LANG_CHINESE ||
+      !IsWindowUnicode(focus)) return false;
+  for (int key : {VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN}) {
+    if (GetAsyncKeyState(key) < 0) return false;
+  }
+  wchar_t name[64]{};
+  if (!RealGetWindowClassW(focus, name, 64)) return false;
+  if (_wcsicmp(name, L"Chrome_WidgetWin_1") == 0) return true;
+  if (_wcsicmp(name, L"Edit") != 0 && _wcsicmp(name, L"RichEdit20W") != 0 &&
+      _wcsicmp(name, L"RichEdit50W") != 0 && _wcsicmp(name, L"RichEditD2DPT") != 0)
+    return false;
+  const LONG style = GetWindowLongW(focus, GWL_STYLE);
+  return style && !(style & ES_PASSWORD);
+}
+
+std::optional<InputResult> PostAsciiCommit(const ScopedInteractiveDesktop& desktop,
+                                           const INPUT* inputs, UINT count) {
+  if (!IsAsciiCommit(inputs, count)) return {};
+  const HWND focus = ForegroundTextFocus();
+  if (!focus || !AcceptsDirectCharacters(focus)) return {};
+  for (UINT i = 0; i < count; i += 2) {
+    // Never split one commit across windows or replay a posted prefix. Each
+    // WM_CHAR accounts for both edges in the caller's SendInput count.
+    if (!desktop.IsReceivingInput() || ForegroundTextFocus() != focus)
+      return InputResult{i, ERROR_CANCELLED};
+    if (!PostMessageW(focus, WM_CHAR, inputs[i].ki.wScan, 1)) {
+      const DWORD error = GetLastError();
+      if (i) return InputResult{i, error ? error : ERROR_GEN_FAILURE};
+      // Fall back to SendInput only if nothing was queued and the original
+      // target is still active. Cancellation must not trigger a service retry.
+      if (!desktop.IsReceivingInput() || ForegroundTextFocus() != focus)
+        return InputResult{0, ERROR_CANCELLED};
+      return {};
+    }
+  }
+  return InputResult{count, ERROR_SUCCESS};
+}
+
 InputResult InjectOnUserDesktop(INPUT* inputs, UINT count) {
   if (!IsCurrentSessionUnlocked()) {
     return {0, ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION};
@@ -140,6 +211,7 @@ InputResult InjectOnUserDesktop(INPUT* inputs, UINT count) {
   if (_wcsicmp(desktop.name().c_str(), L"Default") != 0) {
     return {0, ERROR_ACCESS_DENIED};
   }
+  if (auto posted = PostAsciiCommit(desktop, inputs, count)) return *posted;
   SetLastError(ERROR_SUCCESS);
   const UINT sent = SendInput(count, inputs, sizeof(INPUT));
   if (sent == count) return {sent, ERROR_SUCCESS};
