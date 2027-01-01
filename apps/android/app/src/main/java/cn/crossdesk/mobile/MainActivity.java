@@ -511,6 +511,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             else if(signalState==1)toast(L10n.tr("已连接 ")+serverKey());
             else {stopSignaling();ensureSignaling();}
         });renderSignaling();toolbar.addView(signalBadge,ui.size(-2,34));toolbar.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        TextView testMapping = text("按键试用", 14, true);
+        testMapping.setTextColor(ui.blue);
+        testMapping.setGravity(Gravity.CENTER);
+        testMapping.setPadding(dp(6),0,dp(6),0);
+        testMapping.setOnClickListener(v -> startActivity(new Intent(this, MapPreview.class)));
+        toolbar.addView(testMapping,ui.size(-2,44));
         FrameLayout announcementButton=(FrameLayout)ui.iconButton("envelope",L10n.tr("通知公告"),this::announcements);announcementButton.setClipChildren(false);toolbar.setClipChildren(false);toolbar.setClipToPadding(false);
         announcementBadge=text("",10,true);announcementBadge.setTextColor(Color.WHITE);announcementBadge.setGravity(Gravity.CENTER);announcementBadge.setMinWidth(dp(16));announcementBadge.setPadding(dp(4),0,dp(4),0);announcementBadge.setBackground(ui.background(DANGER_FILL,12));announcementBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams badgePosition=new FrameLayout.LayoutParams(-2,dp(16),Gravity.TOP|Gravity.END);badgePosition.topMargin=-dp(3);badgePosition.setMarginEnd(-dp(5));announcementButton.addView(announcementBadge,badgePosition);renderAnnouncements();
@@ -1002,7 +1008,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Video, cursor and touch input share the same session coordinates.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
-            public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
+            public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}
+            public void cycleDisplay(int direction){cycleRemoteDisplay(direction);}
+            public void clipboard(){MainActivity.this.clipboard();}
             public void sendFile(){chooseFile();}public void saveFile(java.io.File file){saveReceivedFile(file);}public void secureAttention(){MainActivity.this.secureAttention();}
             public boolean layoutTextEnabled(){
                 return useLayoutText() && !session.prefersImeKeys() && !physicalKeyboard.hasShortcutModifier();
@@ -1618,27 +1626,59 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         session.chord(code, RemoteShortcuts.normalize(modifiers));
     }
     private void shortcut(int code){sendKeyChord(code, hostPlatform.equals("macos") ? 0x5B : 0x11);}
+    private void cycleRemoteDisplay(int direction) {
+        if (!ready || session == null || session.isClosed() || displays.length() == 0) {
+            toast("等待远端屏幕信息");
+            return;
+        }
+        if (session.displayFixed) {
+            toast("当前会话已固定显示器");
+            return;
+        }
+        java.util.List<Integer> slots = ScreenCycle.slots(displays, "linux".equals(hostPlatform));
+        if (slots.size() < 2) {
+            toast(slots.isEmpty() ? "等待远端屏幕信息" : "远端只有一台可用显示器");
+            return;
+        }
+        int slot = ScreenCycle.next(slots, selectedDisplay, direction);
+        if (slot >= 0) switchRemoteDisplay(slot);
+    }
+
+    private void switchRemoteDisplay(int slot) {
+        if (!ready
+                || session == null
+                || session.isClosed()
+                || session.displayFixed
+                || slot < 0
+                || slot >= displays.length()) return;
+        if (controls != null) controls.cancelMouseInput();
+        releaseKeys();
+        session.control(4, slot);
+        if (session.displayUpdates) return;
+        showDisplay(slot);
+        JSONObject info = displays.optJSONObject(slot);
+        String name = info == null ? "" : info.optString("name", "").trim();
+        toast("显示器 " + (slot + 1) + (name.isEmpty() ? "" : "  ·  " + name));
+    }
+
     private void selectDisplay() {
         if (!ready || session == null || session.displayFixed) return;
         NativeSession current = session;
         JSONArray outputs = displays;
-        java.util.List<Integer> slots = new java.util.ArrayList<>();
-        java.util.List<String> labels = new java.util.ArrayList<>();
-        for (int i = 0; i < Math.min(outputs.length(), 32); ++i) {
-            JSONObject output = outputs.optJSONObject(i);
-            if (output == null || !output.optBoolean("available", true)) continue;
-            if ("linux".equals(hostPlatform) && (output.optInt("right") <= output.optInt("left")
-                    || output.optInt("bottom") <= output.optInt("top"))) continue;
-            slots.add(i);
-            labels.add((i + 1) + " · " + output.optString("name", L10n.tr("显示器")));
-        }
+        java.util.List<Integer> slots=ScreenCycle.slots(outputs,"linux".equals(hostPlatform));
+        java.util.List<String> labels=new java.util.ArrayList<>();
+        for (int i : slots)
+            labels.add(
+                    (i == selectedDisplay ? "✓  " : "")
+                            + (i + 1)
+                            + " · "
+                            + outputs.optJSONObject(i).optString("name", L10n.tr("显示器")));
         if (slots.isEmpty()) { toast(L10n.tr("等待远端屏幕信息")); return; }
         new AlertDialog.Builder(this).setTitle(L10n.tr("显示器"))
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                     if (session != current || current.displayFixed || displays != outputs) return;
                     int slot = slots.get(which);
-                    current.control(4, slot);
-                    if (!current.displayUpdates) showDisplay(slot);
+                    switchRemoteDisplay(slot);
                 }).show();
     }
     private void showDisplay(int slot) {
@@ -2010,6 +2050,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap, boolean positionUpdate) {
         if (video == null || session == null) return;
         video.setCursor(shape, bitmap);
+        if (controls != null) controls.refreshMappingPointer();
         if (positionUpdate) video.setHostCursor(session.cursorDisplay, session.cursorX, session.cursorY);
     }
     @Override public void data(JSONObject message){
@@ -2302,9 +2343,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void back() {
         if (session != null && ready) {
-            if (controls != null && !controls.dismissPanelOnBack() && isAndroidTv() &&
+            if (controls != null && !controls.dismissPanelOnBack() &&
                     !pictureInPictureUi && !isInPictureInPictureMode()) {
-                controls.showControlsMenu();
+                if (controls.systemBackExit()) {
+                    controls.cancelMouseInput();
+                    releaseKeys();
+                    confirmDisconnect();
+                } else if (isAndroidTv()) controls.showControlsMenu();
             }
             return;
         }

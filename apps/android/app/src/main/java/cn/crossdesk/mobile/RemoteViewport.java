@@ -156,6 +156,20 @@ final class RemoteViewport {
         return true;
     }
 
+    // A keyboard may cover half of an unzoomed desktop. Lift only the picture,
+    // leaving the cursor in host coordinates, and undo the lift on IME dismissal.
+    void revealTypingPointer(float normalizedY) {
+        if (fixedPicture
+                || keyboardInset <= 0
+                || visibleHeight() <= 0
+                || height() <= 0
+                || !Float.isFinite(normalizedY)) return;
+        float y = top() + normalizedY * height();
+        float visible = visibleHeight();
+        float margin = Math.min(visible / 3, keyboardMargin);
+        keyboardMouseOffset += clamp(y, margin, visible - margin) - y;
+    }
+
     void panForPointer(float nextX, float nextY, float inset) {
         if (!canPanForPointer() || baseHeight == 0) return;
         int visibleHeight = visibleHeight();

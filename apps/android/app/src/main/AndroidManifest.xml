@@ -24,6 +24,9 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Maintain a user-started remote desktop RTC/control session when picture-in-picture is unavailable. Background rendering and audio are suspended; the user can return or disconnect from the notification." />
         </service>
+        <activity android:name=".MapPreview" android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
