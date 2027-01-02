@@ -1,0 +1,19 @@
+# Plumber reads its built-in defaults and applies only the lines below.
+extends: plumber:default
+
+github:
+  controls:
+    githubActionMustComeFromAuthorizedSources:
+      includePlumberDefaults: true
+      # Third-party actions the workflows already use.
+      trustedGithubActions:
+        - xmake-io/github-action-setup-xmake
+        - dtolnay/rust-toolchain
+        - burnett01/rsync-deployments
+        - softprops/action-gh-release
+    # Repository settings a pull request cannot change: delete these two
+    # entries once dev and the release tags have rulesets.
+    branchMustBeProtected:
+      enabled: false
+    tagMustBeProtected:
+      enabled: false
