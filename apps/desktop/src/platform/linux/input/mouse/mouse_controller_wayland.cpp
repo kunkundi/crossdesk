@@ -91,6 +91,36 @@ constexpr uint32_t kPointerPressed = 1u;
 
 constexpr uint32_t kPointerAxisVertical = 0u;
 constexpr uint32_t kPointerAxisHorizontal = 1u;
+constexpr int32_t kKdePortalWheelUnitsPerNotch = 15;
+
+bool IsKdeWaylandSession() {
+  static const bool is_kde = [] {
+    if (const char* full = std::getenv("KDE_FULL_SESSION");
+        full && full[0] != '\0') {
+      return true;
+    }
+    const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
+    if (!desktop || desktop[0] == '\0') return false;
+    return std::strstr(desktop, "KDE") != nullptr;
+  }();
+  return is_kde;
+}
+
+int32_t ScaleWaylandWheelSteps(int32_t steps, int32_t wheel_delta) {
+  if (steps != 0) {
+    return IsKdeWaylandSession() ? steps * kKdePortalWheelUnitsPerNotch : steps;
+  }
+  if (wheel_delta != 0) {
+    const double units = IsKdeWaylandSession()
+                             ? static_cast<double>(wheel_delta) *
+                                   (static_cast<double>(kKdePortalWheelUnitsPerNotch) / 120.0)
+                             : static_cast<double>(wheel_delta) / 120.0;
+    const int32_t rounded = static_cast<int32_t>(std::lround(units));
+    if (rounded != 0) return rounded;
+    return wheel_delta > 0 ? 1 : -1;
+  }
+  return 0;
+}
 
 constexpr std::array<int, kMouseButtonCount> kWaylandButtons{
     BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA};
@@ -886,21 +916,21 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
       return 0;
     }
     case MouseFlag::wheel_vertical: {
-      if (mouse.s == 0) {
+      const int32_t steps = ScaleWaylandWheelSteps(mouse.s, mouse.wheel_delta);
+      if (steps == 0) {
         return 0;
       }
-      if (!NotifyWaylandPointerAxisDiscrete(kPointerAxisVertical,
-                                            mouse.s)) {
+      if (!NotifyWaylandPointerAxisDiscrete(kPointerAxisVertical, steps)) {
         return -3;
       }
       break;
     }
     case MouseFlag::wheel_horizontal: {
-      if (mouse.s == 0) {
+      const int32_t steps = ScaleWaylandWheelSteps(mouse.s, mouse.wheel_delta);
+      if (steps == 0) {
         return 0;
       }
-      if (!NotifyWaylandPointerAxisDiscrete(kPointerAxisHorizontal,
-                                            mouse.s)) {
+      if (!NotifyWaylandPointerAxisDiscrete(kPointerAxisHorizontal, steps)) {
         return -3;
       }
       break;
