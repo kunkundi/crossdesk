@@ -144,6 +144,8 @@ Click **DeskHub** at the top left of the main window to open a separate window. 
 3. **Enlarge and control.** Click a preview to open a read-only enlarged view. Switch devices with the thumbnails above it, and drag the divider to resize the two areas. Click **Control** to send keyboard and mouse input. When controlling one device, switching to another app pauses input. Return to DeskHub to resume. Click **Release**, use the release shortcut (**Ctrl / ⌘ + Shift + Esc** by default), or switch devices to end control.
 4. **Apply batch actions.** Click **Select**, choose devices or **Select all**, and connect, disconnect with **Close**, or use **More** to mute / unmute or send a file. **Select all** includes every page in the current group; switching groups clears the selection.
 
+**Single-device actions.** In the standard grid, tap **⋯** in the top-right corner of a card. With a keyboard, press **Tab** to focus **More actions**, then **Enter** or **Space** to open the menu. Use **↑ / ↓** to choose an action, **Enter** to run it, or **Esc** to close the menu. Hovering over a card still shows its shortcut toolbar.
+
 The grid, thumbnails and enlarged read-only view show each computer’s pointer. When you take control, the pointer in the enlarged view follows your mouse. Release control to follow the remote mouse again.
 
 <p align="center">
@@ -298,7 +300,7 @@ When sharing stops or the controller disconnects, CrossDesk removes the devices 
 
 ### Browse directories and transfer files
 
-**Transfer files without opening a remote desktop.** Click the folder on an outgoing card in **Recent connections**, or hover over a device in DeskHub and click its folder. After authentication, the two-pane file window opens directly. Both device ID and direct IP connections support this mode. A standalone file session carries no video, audio, keyboard or mouse input. Both computers need a compatible version. If the other computer needs an update, CrossDesk shows a message and stops the connection.
+**Transfer files without opening a remote desktop.** Click the folder on an outgoing card in **Recent connections**, or choose **⋯ → File transfers** on a DeskHub card. After authentication, the two-pane file window opens directly. Both device ID and direct IP connections support this mode. A standalone file session carries no video, audio, keyboard or mouse input. Both computers need a compatible version. If the other computer needs an update, CrossDesk shows a message and stops the connection.
 
 When you close a standalone file transfer window on either computer, choose **Disconnect** to end the connection immediately and cancel all active and queued transfers. Choose **Cancel** or press Esc to keep transferring. Select **Don’t ask again** and confirm to disconnect automatically the next time you close a standalone file window on this computer. To restore the prompt, turn on **Settings → General → Confirm before closing standalone file transfers**.
 

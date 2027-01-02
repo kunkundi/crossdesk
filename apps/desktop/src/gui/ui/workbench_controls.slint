@@ -113,6 +113,11 @@ export component WorkbenchButton inherits FlatSurface {
     opacity: root.enabled ? 1 : 0.45;
     animate background, outline-color { duration: 120ms; }
     forward-focus: button-focus;
+    // Dialogs that wrap Tab themselves move focus programmatically.
+    public function focus-from-keyboard() {
+        button-focus.focus();
+        root.keyboard-focus = true;
+    }
     accessible-role: button;
     accessible-label: root.tooltip != "" ? root.tooltip : root.text;
     accessible-enabled: root.enabled;

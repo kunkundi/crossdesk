@@ -44,10 +44,11 @@ component GalleryMenuPanel inherits FlatSurface {
             + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
         width: parent.width - root.menu-padding * 2; height: root.row-height;
         border-radius: UiRadius.control;
-        background: item.enabled && index == root.current-index
+        background: index == root.current-index
             ? (self.destructive ? (item-touch.pressed ? UiTheme.pick(#f6babb, #63383f) : UiTheme.error-fill(#fbe0e0))
-                : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
+                : item.enabled && item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
         accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
+        accessible-item-selected: index == root.current-index;
         accessible-description: item.enabled ? "" : item.disabled-reason;
         accessible-expandable: self.has-submenu;
         accessible-expanded: self.has-submenu && root.submenu-open;
@@ -65,6 +66,7 @@ component GalleryMenuPanel inherits FlatSurface {
             x: root.compact-menu ? 8px : 10px;
             width: root.compact-menu ? 12px : 14px; height: parent.height;
             text: item.icon; color: parent.foreground;
+            accessible-role: none;
             font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: root.compact-menu ? 10px : 11px;
             horizontal-alignment: center; vertical-alignment: center;
         }
@@ -72,6 +74,7 @@ component GalleryMenuPanel inherits FlatSurface {
             x: parent.has-icon ? (root.compact-menu ? 28px : 34px) : 10px;
             width: parent.width - self.x - (parent.has-submenu ? 22px : 10px); height: parent.height;
             text: item.label; color: parent.foreground; overflow: elide;
+            accessible-role: none;
             font-size: root.compact-menu ? 11px : 12px; vertical-alignment: center;
         }
         if self.has-submenu: Text {
@@ -87,7 +90,7 @@ component GalleryMenuPanel inherits FlatSurface {
             changed has-hover => { if self.has-hover { root.hovered(index); } }
             clicked => { root.selected(index); }
         }
-        if item-touch.has-hover && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
+        if index == root.current-index && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
             x: 0px;
             // Include the space above the submenu when placing a multiline hint.
             y: root.y + parent.y >= self.height + self.anchor-gap ? -self.height - self.anchor-gap : parent.height + self.anchor-gap;
@@ -231,6 +234,7 @@ export component GalleryMenuButton inherits Rectangle {
             hovered: more-touch.has-hover;
             pressed: more-touch.pressed || popup.is-open;
             focused: trigger-focus.has-focus;
+            outline-focused: trigger-focus.has-focus;
             animate background, outline-color { duration: 120ms; }
             for dot in 3: Rectangle {
                 x: parent.width / 2 - 6px + dot * 5px;
