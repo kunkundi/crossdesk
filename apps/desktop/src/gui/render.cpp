@@ -14,7 +14,9 @@ Render::Render(std::unique_ptr<ConfigCenter> config)
 
 Render::~Render() = default;
 
-int Render::Run(bool login_launch) { return application_->Run(login_launch); }
+int Render::Run(bool login_launch, const std::string& shortcut_token) {
+  return application_->Run(login_launch, shortcut_token);
+}
 #if defined(__linux__) && !defined(__OHOS__)
 int Render::RunX11Login(const X11Greeter& greeter) {
   return application_->RunX11Login(greeter);

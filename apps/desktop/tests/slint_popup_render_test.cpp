@@ -286,6 +286,64 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   return Check(!main->get_about_open(), "Escape must dismiss About");
 }
 
+bool VerifyRecentShortcuts(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  const float width = main->get_minimum_window_width();
+  const float height = main->get_minimum_window_height();
+  main->window().set_size(slint::LogicalSize({width, height}));
+  main->show();
+  int connections = 0;
+  std::vector<std::string> shortcuts;
+  main->on_recent_connect([&](slint::SharedString) { ++connections; });
+  main->on_recent_create_shortcut([&](slint::SharedString id) { shortcuts.emplace_back(id); });
+  crossdesk::ui::RecentConnection device{};
+  device.display_name = "Office";
+  device.remote_id = "987654321";
+  device.shortcut_available = true;
+  auto show_card = [&] {
+    main->set_recent_connections(
+        std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>(std::vector{device}));
+    screen.Settle();
+  };
+  show_card();
+  const slint::LogicalPosition preview({100, 344});
+  main->window().dispatch_pointer_move_event(preview);
+  main->window().dispatch_pointer_press_event(preview, slint::PointerEventButton::Right);
+  main->window().dispatch_pointer_release_event(preview, slint::PointerEventButton::Right);
+  screen.Settle();
+  // Both outgoing menus are shifted up to fit the window. The shortcut is
+  // immediately above the divider and the final delete row.
+  const float menu_x = main->get_recent_preview_width() - 50;
+  const float trigger_x = main->get_recent_preview_width() + 3;
+  screen.Click(menu_x, height - 44);
+  if (!Check(shortcuts == std::vector<std::string>{"987654321"} && !connections && !main->get_delete_open(),
+             "Right-clicking a recent ID must allow creating a shortcut without connecting")) return false;
+  device.lan = true;
+  device.remote_id = "lan-record";
+  device.endpoint = "192.0.2.7:52888";
+  show_card();
+  screen.Click(trigger_x, 312);
+  screen.Click(menu_x, height - 44);
+  if (!Check(shortcuts.size() == 2 && shortcuts.back() == "lan-record" && !connections,
+             "The IP card menu must pass its local record ID")) return false;
+  // On unsupported or incoming cards, keyboard navigation must still reach
+  // Delete at its original index. An extra shortcut row would intercept it.
+  for (bool incoming : {false, true}) {
+    device.incoming = incoming;
+    device.shortcut_available = incoming;  // The incoming menu always wins.
+    show_card();
+    screen.Click(trigger_x, 312);
+    for (int i = 0; i < (incoming ? 1 : 5); ++i)
+      screen.Key(slint::platform::key_codes::DownArrow);
+    screen.Key(slint::platform::key_codes::Return);
+    if (!Check(main->get_delete_open() && shortcuts.size() == 2 && !connections,
+               "Only supported outgoing cards can expose a shortcut action")) return false;
+    main->set_delete_open(false);
+  }
+  return true;
+}
+
 bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -508,6 +566,7 @@ int main() {
   slint::platform::set_platform(std::move(platform));
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
+  if (!VerifyRecentShortcuts(*backend)) return 8;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;

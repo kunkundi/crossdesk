@@ -41,7 +41,7 @@ public:
   explicit GuiApplication(std::unique_ptr<ConfigCenter> config = nullptr);
   ~GuiApplication();
 
-  int Run(bool login_launch = false);
+  int Run(bool login_launch = false, const std::string& shortcut_token = {});
 #if defined(__linux__) && !defined(__OHOS__)
   int RunX11Login(const X11Greeter& greeter);
   int ServeX11LoginProfile();
@@ -113,6 +113,7 @@ private:
 #ifdef _WIN32
   bool stop_service_on_tray_exit_ = false;
   void TickLocalHost();
+  void TickRecentShortcut();
   struct HostTrustUpdate {
     nlohmann::json command;
     std::string controller;

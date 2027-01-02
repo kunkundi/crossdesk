@@ -1,6 +1,7 @@
 #include "thumbnail.h"
 
 #include "credential_store.h"
+#include "recent_shortcut.h"
 #include "windows_unlock_credentials.h"
 #include "../network/lan/lan_identity.h"
 
@@ -322,6 +323,75 @@ std::string Thumbnail::CredentialTarget(const std::string& id) const {
   return "CrossDesk/Connection/" + Digest(scope);
 }
 
+bool Thumbnail::SupportsShortcut(const RecentConnection& record) {
+  if (!record.controller_id.empty()) return false;
+  if (record.lan.address.empty()) return IsRemoteId(record.remote_id);
+  return IsLanRecordId(record.remote_id) && lan::IsIpAddress(record.lan.address) &&
+         record.lan.port && record.lan.port <= 65535;
+}
+
+std::string Thumbnail::ShortcutToken(const RecentConnection& record) const {
+  if (!shortcut::ValidToken(record.shortcut_nonce) || !SupportsShortcut(record)) return {};
+  // CredentialTarget scopes the ID to this profile and signaling endpoint.
+  // Also bind the endpoint explicitly for legacy LAN IDs based on device ID.
+  const auto endpoint = record.lan.address.empty() ? std::string{} :
+      LanRecordId(record.lan.address, record.lan.port);
+  return Digest("shortcut/v1/" + CredentialTarget(record.remote_id) + "/" +
+                endpoint + "/" + record.shortcut_nonce).substr(0, 32);
+}
+
+std::string Thumbnail::CreateShortcutToken(RecentConnection& record) try {
+  if (!available_ || !SupportsShortcut(record)) return {};
+  std::lock_guard lock(mutex_);
+  const auto path = std::filesystem::path(save_path_) / (record.remote_id + ".json");
+  RecentConnection current;
+  if (!ReadRecord(path, &current, ReadMode::Edit) ||
+      current.lan.address != record.lan.address || current.lan.port != record.lan.port ||
+      current.shortcut_nonce != record.shortcut_nonce) return {};
+  if (current.shortcut_nonce.empty()) {
+    // Keep the existing credential state, preview and history order intact.
+    std::ifstream input(path, std::ios::binary);
+    auto metadata = nlohmann::json::parse(input, nullptr, false);
+    input.close();
+    if (!metadata.is_object()) return {};
+    current.shortcut_nonce = lan::RandomHex(16);
+    metadata["shortcut_nonce"] = current.shortcut_nonce;
+    if (!WriteMetadata(path, metadata, std::filesystem::last_write_time(path))) return {};
+    record.shortcut_nonce = current.shortcut_nonce;
+  }
+  return ShortcutToken(current);
+} catch (const std::exception&) {
+  return {};
+}
+
+std::string Thumbnail::ResolveShortcut(const std::string& token,
+    const std::vector<std::pair<std::string, RecentConnection>>& history) try {
+  if (!available_ || !shortcut::ValidToken(token)) return {};
+  const RecentConnection* match = nullptr;
+  for (const auto& [_, row] : history) {
+    if (ShortcutToken(row) != token) continue;
+    if (match) return {};
+    match = &row;
+  }
+  if (!match) return {};
+  // LAN autofill looks up the endpoint. Fail closed if a legacy device-based
+  // record and an address-based one could select different credentials.
+  if (!match->lan.address.empty()) {
+    for (const auto& [_, other] : history)
+      if (&other != match && other.lan.address == match->lan.address &&
+          other.lan.port == match->lan.port) return {};
+  }
+  // The UI can still show a deleted row until outstanding preview writes drain.
+  // Read metadata without loading any credential or accepting a delete marker.
+  std::lock_guard lock(mutex_);
+  RecentConnection current;
+  const auto path = std::filesystem::path(save_path_) / (match->remote_id + ".json");
+  if (!ReadRecord(path, &current, ReadMode::Edit) || ShortcutToken(current) != token) return {};
+  return current.remote_id;
+} catch (const std::exception&) {
+  return {};
+}
+
 std::string Thumbnail::UnlockHistoryKey(const std::string& id) const {
   // Keep offline edits linked to credentials saved by Windows-only releases.
   return "CrossDesk/WindowsUnlock/history/" + Digest(CredentialTarget(id));
@@ -441,6 +511,8 @@ bool Thumbnail::WriteRecord(const RecentConnection& connection, std::optional<Fi
     record["connected_at"] = connection.connected_at;
     return WriteMetadata(path, record, modified, connection.connected_at);
   }
+  if (mode != WriteMode::Import && shortcut::ValidToken(connection.shortcut_nonce))
+    record["shortcut_nonce"] = connection.shortcut_nonce;
   record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
   record["lan"] = {{"address", connection.lan.address}, {"port", connection.lan.port}};
   if (connection.remember_password) {
@@ -535,6 +607,10 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         return false;
     } else if (kind != "cloud_id" || !IsRemoteId(connection->remote_id))
       return false;
+    const auto nonce = record.find("shortcut_nonce");
+    if (nonce != record.end() && nonce->is_string() &&
+        shortcut::ValidToken(nonce->get_ref<const std::string&>()))
+      connection->shortcut_nonce = *nonce;
     const bool domain = lan::IsDnsName(connection->lan.address);
     const bool metadata_only = mode == ReadMode::Metadata || mode == ReadMode::Edit;
     const auto store = record.value("credential_store", "");

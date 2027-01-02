@@ -31,6 +31,10 @@ class InstanceActivationReceiver {
   // The caller must hold this application's client single-instance lease.
   bool Start(std::string& error);
   bool TakeRequest(std::string* activation_token = nullptr);
+#ifdef _WIN32
+  // Poll only when the GUI is ready to consume the request.
+  std::string TakeShortcutRequest();
+#endif
 
  private:
   std::string application_;
@@ -41,6 +45,9 @@ class InstanceActivationReceiver {
   HWND window_ = nullptr;
   UINT activation_message_ = 0;
   bool requested_ = false;
+  HANDLE shortcut_pipe_ = INVALID_HANDLE_VALUE;
+  ULONGLONG shortcut_deadline_ = 0;
+  bool shortcut_replied_ = false;
 #else
   int socket_ = -1;
   std::string socket_path_;
@@ -53,6 +60,12 @@ class InstanceActivationReceiver {
 // child. Waits briefly for startup/restart, without waiting on its UI thread.
 bool RequestInstanceActivation(std::string& error,
                                const std::string& application = "CrossDesk");
+
+#ifdef _WIN32
+// Waits for the current user's GUI to receive a single opaque record token.
+bool RequestShortcutActivation(const std::string& token, std::string& error,
+                               const std::string& application = "CrossDesk");
+#endif
 
 }  // namespace crossdesk::platform
 

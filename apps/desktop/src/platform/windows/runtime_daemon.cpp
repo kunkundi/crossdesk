@@ -131,6 +131,10 @@ void WindowsRuntimeDaemon::Initialize() {
     executable_.clear();
     return;
   }
+  // A shortcut is one interactive request. Do not give it to the supervisor
+  // or connect a second time when it restarts the GUI after a crash.
+  if (arguments.count == 3 && std::wcscmp(arguments.values[1], L"--recent-shortcut") == 0)
+    return;
   for (int i = 1; i < arguments.count; ++i)
     arguments_.emplace_back(arguments.values[i]);
 }
