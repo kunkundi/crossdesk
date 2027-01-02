@@ -41,6 +41,13 @@ class Clipboard {
                                     uint64_t* written_sequence = nullptr);
 #endif
 
+#if defined(__linux__) && !defined(__OHOS__)
+  static bool UseWaylandClipboard();
+  static std::optional<std::string> TryGetWaylandText();
+  static bool TrySetWaylandText(const std::string& text);
+  static void SetWaylandChangeCallback(std::function<void()> callback);
+#endif
+
   static bool SetText(const std::string& text);
 
   static bool HasText();
