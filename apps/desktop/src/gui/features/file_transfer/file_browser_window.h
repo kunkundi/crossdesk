@@ -84,7 +84,7 @@ class FileBrowserWindow {
                      const std::string& destination);
   void Transfer(bool download);
   using FileInfo = FileTransferManager::FileTransferState::FileTransferInfo;
-  ui::BrowserTask TaskRow(const FileInfo& task) const;
+  ui::BrowserTask TaskRow(const FileInfo& task, size_t interrupted = 0) const;
   void UpdateTasks(std::chrono::steady_clock::time_point now);
   void Notice(const std::string& message, bool error);
   std::string Error(const std::string& code) const;

@@ -35,6 +35,26 @@ inline constexpr size_t kLargeWindow = 6 * 1024 * 1024;
 inline constexpr auto kDesktopTimeout = std::chrono::seconds(90);
 inline constexpr char kIncomingLimitFailure[] = "incoming_limit";
 
+// Negotiated desktop transfers only. The legacy chunk and ACK layouts stay intact.
+inline constexpr uint32_t kFileTimeoutAck = 8;
+inline constexpr uint32_t kFileVerificationFailedAck = 16;
+inline constexpr uint32_t kFileVerifyingAck = 32;
+
+struct Verification {
+  std::string token, digest;
+  uint64_t total = 0;
+};
+
+// Process-local state, never deserialized from a peer. The adapter checks the
+// peer, source and prefix before handing a retained file back to the session.
+struct ResumePoint {
+  std::filesystem::path partial, directory;
+  std::string name, token, digest;
+  uint64_t total = 0, offset = 0;
+  uint32_t id = 0;
+  std::shared_ptr<std::atomic<bool>> cancelled{};
+};
+
 // UI, RTC peers and platform permissions stay in the adapters. Only mobile
 // adapters transfer ownership of disposable picker copies to this engine.
 struct Options {
@@ -51,6 +71,7 @@ struct SendState {
   uint64_t total = 0, acknowledged = 0;
   Status status = Status::Idle;
   const char* failure = "";
+  bool verifying = false;
 };
 
 enum class ReceiveStatus { Receiving, Completed, Failed, Cancelled };
@@ -60,6 +81,7 @@ struct ReceiveState {
   uint64_t total = 0, received = 0;
   ReceiveStatus status = ReceiveStatus::Receiving;
   const char* failure = "";
+  bool verifying = false;
 };
 
 class Session {
@@ -105,6 +127,66 @@ class Session {
     std::lock_guard<std::mutex> lock(mutex_);
     directory_ = std::move(directory);
   }
+  // Retain transfers ownership on success and must not reenter the session.
+  // Verify may read the whole file and runs outside the session lock.
+  using ResumeCallback = std::function<bool(const ResumePoint&)>;
+  void SetResumeCallbacks(ResumeCallback retain, ResumeCallback verify) {
+    std::lock_guard lock(mutex_);
+    retain_ = std::move(retain);
+    verify_ = std::move(verify);
+  }
+  // A successful dispatcher must keep this session alive through exactly one
+  // invocation of its task, including when the connection closes meanwhile.
+  using VerificationDispatcher = std::function<bool(std::function<void()>)>;
+  void SetVerificationDispatcher(VerificationDispatcher post) {
+    std::lock_guard lock(mutex_);
+    dispatch_ = std::move(post);
+  }
+  bool ExpectVerified(uint32_t id, Verification verification, std::filesystem::path* directory = nullptr) {
+    std::lock_guard lock(mutex_);
+    auto it = destinations_.find(id);
+    if (it == destinations_.end() || it->second.verification || !CanVerify(verification))
+      return false;
+    if (directory) *directory = it->second.directory;
+    it->second.verification = std::move(verification);
+    return true;
+  }
+  bool ReserveVerified(uint32_t id, const std::filesystem::path& directory,
+                       const std::string& name, Verification verification) {
+    std::lock_guard lock(mutex_);
+    if (!CanVerify(verification) || directory.empty() || !IsSafeName(name) || !id ||
+        incoming_.count(id) || cancelled_incoming_.count(id) || destinations_.size() >= 8192)
+      return false;
+    return destinations_.emplace(id, Reservation{directory, name, {}, std::move(verification)}).second;
+  }
+  bool ResumeReceive(uint32_t id, const ResumePoint& point, Clock::time_point now = Clock::now()) {
+    std::lock_guard lock(mutex_);
+    Verification verification{point.token, point.digest, point.total};
+    if (!CanVerify(verification) || !id || destinations_.count(id) || incoming_.count(id) ||
+        cancelled_incoming_.count(id) || (options_.max_incoming && incoming_.size() >= options_.max_incoming) ||
+        !point.offset || point.offset >= point.total || !IsSafeName(point.name) ||
+        !ValidPartial(point, true)) return false;
+    for (const auto& entry : incoming_)
+      if (entry.second.partial == point.partial) return false;
+    Incoming file;
+    file.name = point.name;
+    file.directory = point.directory;
+    file.partial = point.partial;
+    file.folder = point.partial.parent_path();
+    file.path = file.folder / NamePath(file.name);
+    file.verification = std::move(verification);
+    file.total = point.total;
+    file.first = true;
+    file.received = file.write_offset = point.offset;
+    file.ranges.emplace(0, point.offset);
+    file.updated = now;
+    // in|out requires an existing file and preserves the verified prefix.
+    file.output.open(file.partial, std::ios::binary | std::ios::in);
+    file.output.seekp(static_cast<std::streamoff>(point.offset));
+    if (!file.output) return false;
+    incoming_.emplace(id, std::move(file));
+    return true;
+  }
   // A browser destination belongs to one wire ID, never to the whole peer.
   // Keep reservations until consumed: other queued files may take hours.
   bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
@@ -143,25 +225,29 @@ class Session {
       Remove(active->second);
       incoming_.erase(active);
     } else return;
-    cancelled_incoming_[id] = Clock::now();
+    cancelled_incoming_[id] = {Clock::now()};
   }
   bool Start(const std::filesystem::path& path, const std::string& name,
-             Clock::time_point now = Clock::now(), uint32_t id = 0) {
+             Clock::time_point now = Clock::now(), uint32_t id = 0,
+             uint64_t offset = 0, bool verified = false) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (closed_ || outgoing_ || !send_ || name.empty() || name.size() > UINT16_MAX) return false;
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return false;
     const auto size = std::filesystem::file_size(path, ec);
-    if (ec || size > INT64_MAX) return false;
+    if (ec || size > INT64_MAX || (offset && offset >= size)) return false;
     Outgoing file;
     file.input.open(path, std::ios::binary);
+    if (offset) file.input.seekg(static_cast<std::streamoff>(offset));
     if (!file.input) return false;
     file.id = id ? id : NextFileId();
     file.name = name; file.path = path; file.total = size; file.updated = now;
     if (options_.large_window) file.window = 4 * kFileChunkSize;
-    state_ = {file.id, size, 0, Status::Sending};
+    file.sent = file.acked = offset;
+    file.verified = verified || offset != 0;
+    state_ = {file.id, size, offset, Status::Sending};
     outgoing_ = std::move(file);
-    Notify(outgoing_->id, name, 0, true, "");
+    Notify(outgoing_->id, name, offset ? static_cast<double>(offset) / size : 0, true, "");
     return true;
   }
 
@@ -175,18 +261,22 @@ class Session {
       if (closed_) return false;
       retry.swap(pending_acks_);
       for (auto it = cancelled_incoming_.begin(); it != cancelled_incoming_.end();) {
-        if (now - it->second >= timeout_) it = cancelled_incoming_.erase(it);
+        if (now - it->second.closed >= timeout_) it = cancelled_incoming_.erase(it);
         else ++it;
       }
       for (auto it = incoming_.begin(); it != incoming_.end();) {
-        if (now - it->second.updated < timeout_) { ++it; continue; }
-        expired.push_back({kFileAckMagic, it->first, it->second.received, it->second.total, 2});
-        cancelled_incoming_[it->first] = now;  // Ignore late data still draining from KCP.
+        if (it->second.verifying || now - it->second.updated < timeout_) { ++it; continue; }
+        const bool retained = Retain(it->first, it->second);
+        expired.push_back({kFileAckMagic, it->first, it->second.received, it->second.total,
+                           it->second.verification ? kFileTimeoutAck : 2u});
+        cancelled_incoming_[it->first] = {now, expired.back()};
         NotifyReceive(it->first, it->second, ReceiveStatus::Failed, "data_timeout");
         Notify(it->first, it->second.name, -1, false, "");
-        Remove(it->second); it = incoming_.erase(it);
+        if (!retained) Remove(it->second);
+        it = incoming_.erase(it);
       }
-      if (outgoing_ && now - outgoing_->updated >= timeout_) {
+      if (outgoing_ && now - outgoing_->updated >=
+          (state_.verifying ? std::chrono::minutes(15) : timeout_)) {
         state_.failure = "ack_timeout";
         FinishSend(false);
       }
@@ -233,6 +323,18 @@ class Session {
       if (options_.large_window) file.max_window = kLargeWindow;
       return;
     }
+    if (file.verified) {
+      if (ack.flags == kFileTimeoutAck || ack.flags == kFileVerificationFailedAck) {
+        state_.failure = ack.flags == kFileTimeoutAck ? "data_timeout" : "verification";
+        FinishSend(false);
+        return;
+      }
+      if (ack.flags == kFileVerifyingAck && file.last && ack.acked_offset == file.total) {
+        state_.verifying = true;
+        file.updated = now;
+        return;
+      }
+    }
     if (ack.flags & ~3u) return;
     if (ack.flags & 2) {
       state_.failure = ack.flags == kFileIncomingLimitAck ? kIncomingLimitFailure : "peer_rejected";
@@ -273,10 +375,17 @@ class Session {
     FileChunkView chunk;
     if (!DecodeFileChunk(data, size, &chunk)) return false;
     FileTransferAck ack;
+    std::optional<ResumePoint> point;
+    ResumeCallback verify;
+    VerificationDispatcher post;
     {
-      std::lock_guard<std::mutex> lock(mutex_);
+      std::lock_guard lock(mutex_);
       if (closed_) return false;
-      ack = ReceiveLocked(chunk, size, now);
+      ack = ReceiveLocked(chunk, size, now, point);
+      if (point) {
+        verify = verify_;
+        post = dispatch_;
+      }
     }
     // Older senders ignore the capability ACK and still receive ordinary
     // progress. Older receivers never advertise, retaining the 1 MiB limit.
@@ -287,7 +396,15 @@ class Session {
       SendAck(capacity, now + timeout_);
     }
     SendAck(ack, now + timeout_);
-    return (ack.flags & 2) == 0;
+    if (point) {
+      auto task = [this, point = *point, verify = std::move(verify)] {
+        const bool valid = !*point.cancelled && verify && ValidPartial(point, true) && verify(point);
+        return FinishVerification(point, valid);
+      };
+      if (!post) return task();
+      if (!post(std::move(task))) return FinishVerification(*point, false);
+    }
+    return ack.flags == 0 || ack.flags == 1 || ack.flags == kFileVerifyingAck;
   }
   bool Sending() const { return Snapshot().status == Status::Sending; }
   bool HasPendingAck() const {
@@ -323,19 +440,41 @@ class Session {
     Receive(packet.data(), packet.size());
   }
   // A cancelled connection cannot be restarted by a late data callback.
-  void Cancel() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    closed_ = true;
-    if (outgoing_) {
-      state_.failure = "disconnected";
-      FinishSend(false);
-    }
-    for (const auto& [id, file] : incoming_)
-      NotifyReceive(id, file, ReceiveStatus::Failed, "disconnected");
-    Clear();
+  void Cancel() { Close(false); }
+  void Interrupt() { Close(true); }
+  // A resume reply can fail after the prefix has been reopened. Return just
+  // this file to the cache without cancelling other transfers on the peer.
+  void InterruptReceive(uint32_t id) {
+    std::lock_guard lock(mutex_);
+    const auto active = incoming_.find(id);
+    if (active == incoming_.end() || !active->second.verification) return;
+    if (!Retain(id, active->second)) Remove(active->second);
+    NotifyReceive(id, active->second, ReceiveStatus::Failed, "disconnected");
+    incoming_.erase(active);
+    cancelled_incoming_[id] = {Clock::now()};
   }
 
  private:
+  void Close(bool interrupted) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    closed_ = true;
+    if (outgoing_) {
+      state_.failure = interrupted && outgoing_->verified ? "interrupted" : "disconnected";
+      FinishSend(false);
+    }
+    for (auto& [id, file] : incoming_) {
+      if (!interrupted || !Retain(id, file)) Remove(file);
+      NotifyReceive(id, file, ReceiveStatus::Failed, "disconnected");
+    }
+    if (receive_progress_) {
+      for (const auto& [id, pending] : destinations_)
+        if (pending.verification)
+          receive_progress_({id, pending.name, pending.verification->total, 0,
+                             ReceiveStatus::Failed, "disconnected"});
+    }
+    incoming_.clear();
+    Clear();
+  }
   struct Outgoing {
     uint32_t id = 0;
     std::string name;
@@ -345,7 +484,7 @@ class Session {
     uint64_t total = 0, sent = 0, acked = 0;
     std::chrono::milliseconds horizon{100};
     uint64_t window = kLegacyWindow, max_window = kLegacyWindow;
-    bool last = false;
+    bool last = false, verified = false;
     int percent = -1;
     Clock::time_point updated;
   };
@@ -377,6 +516,8 @@ class Session {
   struct Incoming {
     std::string name, expected_name, transfer;
     std::filesystem::path path, partial, folder, directory;
+    std::optional<Verification> verification;
+    std::shared_ptr<std::atomic<bool>> verifying;
     // The stream may retain this storage until it closes, including after a move.
     std::unique_ptr<char[]> buffer;
     std::ofstream output;
@@ -387,25 +528,74 @@ class Session {
     int percent = -1;
     Clock::time_point updated;
   };
+  bool CanVerify(const Verification& verification) const {
+    return !closed_ && !options_.receive_subdirectory && verify_ && !verification.token.empty() &&
+           !verification.digest.empty() && verification.total <= INT64_MAX;
+  }
+  static ResumePoint Point(uint32_t id, const Incoming& file) {
+    return {file.partial, file.directory, file.name, file.verification->token,
+            file.verification->digest, file.total, file.received, id, file.verifying};
+  }
+  // Only reopen our own staging file. In particular, never resize a link or
+  // infer a checkpoint from the length of a file containing out-of-order data.
+  static bool ValidPartial(const ResumePoint& point, bool exact) {
+    namespace fs = std::filesystem;
+    const auto folder = point.partial.parent_path();
+    std::error_code ec;
+    if (point.directory.empty() || point.partial.filename() != ".partial" ||
+        folder != point.directory / folder.filename() ||
+        fs::canonical(point.directory, ec) != point.directory || ec ||
+        folder.filename().u8string().find(u8".crossdesk-") != 0 ||
+        !fs::is_directory(fs::symlink_status(point.directory, ec)) ||
+        !fs::is_directory(fs::symlink_status(folder, ec)) ||
+        !fs::is_regular_file(fs::symlink_status(point.partial, ec)) ||
+        fs::hard_link_count(point.partial, ec) != 1) return false;
+    const auto size = fs::file_size(point.partial, ec);
+    return !ec && (exact ? size == point.offset : size >= point.offset);
+  }
+  bool Retain(uint32_t id, Incoming& file) {
+    if (!file.verification || !retain_ || !file.first || !file.received || file.received >= file.total)
+      return false;
+    file.output.flush();
+    file.output.close();
+    const auto point = Point(id, file);
+    if (file.output.fail() || !ValidPartial(point, false)) return false;
+    std::error_code ec;
+    std::filesystem::resize_file(file.partial, file.received, ec);
+    return !ec && retain_(point);
+  }
   void NotifyReceive(uint32_t id, const Incoming& file, ReceiveStatus status, const char* failure = "") {
     if (receive_progress_)
-      receive_progress_({id, file.name, file.total, file.received, status, failure});
+      receive_progress_({id, file.name, file.total, file.received, status, failure,
+                         status == ReceiveStatus::Receiving && file.verifying != nullptr});
   }
-  FileTransferAck ReceiveLocked(const FileChunkView& chunk, size_t size, Clock::time_point now) {
+  FileTransferAck ReceiveLocked(const FileChunkView& chunk, size_t size, Clock::time_point now,
+                                std::optional<ResumePoint>& point) {
     const auto& h = chunk.header;
     auto it = incoming_.find(h.file_id);
+    // Reordered data must neither recreate the staging file nor turn an
+    // outstanding completion ACK into a rejection during transport backpressure.
+    const auto ended = cancelled_incoming_.find(h.file_id);
+    if (ended != cancelled_incoming_.end()) {
+      if (ended->second.terminal.magic) return ended->second.terminal;
+      return {kFileAckMagic, h.file_id, 0, h.total_size, 2};
+    }
     if (h.flags == kFileCancelFlag) {
       const FileTransferAck ack{kFileAckMagic, h.file_id, 0, h.total_size, 2};
       if (size != sizeof(FileChunkHeader) || h.offset || h.name_len ||
           h.chunk_size || h.total_size > INT64_MAX ||
           (it != incoming_.end() && h.total_size != it->second.total))
         return ack;
-      cancelled_incoming_[h.file_id] = now;
+      cancelled_incoming_[h.file_id] = {now};
       const auto pending = destinations_.find(h.file_id);
       if (pending != destinations_.end()) {
         if (!pending->second.transfer.empty()) Notify(h.file_id, pending->second.name, -1, false, "");
-        if (it == incoming_.end() && receive_progress_)
-          receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
+        if (it == incoming_.end() && receive_progress_) {
+          const auto& reservation = pending->second;
+          receive_progress_({h.file_id, reservation.name,
+                             reservation.verification ? reservation.verification->total : h.total_size,
+                             0, ReceiveStatus::Cancelled});
+        }
         destinations_.erase(pending);
       }
       if (it != incoming_.end()) {
@@ -416,11 +606,13 @@ class Session {
       }
       return ack;
     }
-    // KCP receive callbacks can be reordered. Do not recreate a cancelled
-    // staging file or a second notification when an in-flight chunk arrives.
-    if (cancelled_incoming_.count(h.file_id))
-      return {kFileAckMagic, h.file_id, 0, h.total_size, 2};
+    if (it != incoming_.end() && it->second.verifying)
+      return {kFileAckMagic, h.file_id, it->second.total, it->second.total, kFileVerifyingAck};
     auto reject = [&](const char* failure = "invalid_chunk", uint32_t flags = 2) {
+      const auto reservation = destinations_.find(h.file_id);
+      if ((reservation != destinations_.end() && reservation->second.verification) ||
+          (it != incoming_.end() && it->second.verification))
+        cancelled_incoming_[h.file_id] = {now, {kFileAckMagic, h.file_id, h.offset, h.total_size, flags}};
       destinations_.erase(h.file_id);
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Failed, failure);
@@ -448,9 +640,11 @@ class Session {
       if (const auto destination = destinations_.find(h.file_id); destination != destinations_.end()) {
         file.expected_name = std::move(destination->second.name);
         file.transfer = std::move(destination->second.transfer);
+        file.verification = std::move(destination->second.verification);
+        if (file.verification && file.verification->total != file.total)
+          return reject("verification", kFileVerificationFailedAck);
         if (!first && !file.transfer.empty()) file.name = SafeName(file.expected_name);
         file.directory = std::move(destination->second.directory);
-        destinations_.erase(destination);
       }
       std::error_code ec;
       std::filesystem::create_directories(file.directory, ec);
@@ -473,6 +667,7 @@ class Session {
       }
       file.output.open(file.partial, std::ios::binary | std::ios::trunc);
       if (!file.output) { Remove(file); return reject("open"); }
+      destinations_.erase(h.file_id);
       it = incoming_.emplace(h.file_id, std::move(file)).first;
     }
     auto& file = it->second;
@@ -492,15 +687,52 @@ class Session {
     file.write_offset = h.offset + chunk.payload_size;
     if (complete) { file.output.flush(); file.output.close(); }
     if (file.output.fail()) return reject("write");
-    if (complete && !Publish(file)) return reject("publish");
     file.updated = now;
-    const FileTransferAck ack{kFileAckMagic, h.file_id, file.received, file.total, complete ? 1u : 0u};
-    NotifyReceive(h.file_id, file, complete ? ReceiveStatus::Completed : ReceiveStatus::Receiving);
-    if (complete) {
+    if (complete && file.verification) {
+      file.verifying = std::make_shared<std::atomic<bool>>(false);
+      point = Point(h.file_id, file);
+      NotifyReceive(h.file_id, file, ReceiveStatus::Receiving);
+      return {kFileAckMagic, h.file_id, file.total, file.total, kFileVerifyingAck};
+    }
+    if (complete) return FinishReceive(h.file_id, file, now, true);
+    NotifyReceive(h.file_id, file, ReceiveStatus::Receiving);
+    Report(h.file_id, file.name, file.received, file.total, false, file.percent);
+    return {kFileAckMagic, h.file_id, file.received, file.total, 0};
+  }
+  bool FinishVerification(const ResumePoint& point, bool valid) {
+    FileTransferAck ack;
+    {
+      std::lock_guard lock(mutex_);
+      // A cancellation may have already released this ID. Only the reader
+      // still owns its staging path until the digest callback has returned.
+      const auto active = incoming_.find(point.id);
+      if (active == incoming_.end() || active->second.verifying != point.cancelled) {
+        RemovePartial(point.partial);
+        return false;
+      }
+      active->second.verifying.reset();
+      ack = FinishReceive(point.id, active->second, Clock::now(),
+                          valid && !*point.cancelled && ValidPartial(point, true));
+    }
+    SendAck(ack, Clock::now() + timeout_);
+    return ack.flags == 1;
+  }
+  FileTransferAck FinishReceive(uint32_t id, Incoming& file, Clock::time_point now, bool valid) {
+    const bool published = valid && Publish(file);
+    const auto total = file.total;
+    const FileTransferAck ack{kFileAckMagic, id, total, total,
+                              published ? 1u : valid ? 2u : kFileVerificationFailedAck};
+    if (file.verification) cancelled_incoming_[id] = {now, ack};
+    if (published) {
+      NotifyReceive(id, file, ReceiveStatus::Completed);
       const auto path = file.path.u8string();
-      Notify(h.file_id, file.name, 1, false, std::string(path.begin(), path.end()));
-      incoming_.erase(it);
-    } else Report(h.file_id, file.name, file.received, file.total, false, file.percent);
+      Notify(id, file.name, 1, false, std::string(path.begin(), path.end()));
+    } else {
+      NotifyReceive(id, file, ReceiveStatus::Failed, valid ? "publish" : "verification");
+      Notify(id, file.name, -1, false, "");
+      Remove(file);
+    }
+    incoming_.erase(id);
     return ack;
   }
   bool Publish(Incoming& file) {
@@ -642,16 +874,29 @@ class Session {
     return (digit.size() == 1 && digit[0] >= '1' && digit[0] <= '9') ||
            digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
   }
-  static void Remove(Incoming& file) {
-    if (file.output.is_open()) file.output.close();
+  static void RemovePartial(const std::filesystem::path& partial) {
     std::error_code ec;
-    std::filesystem::remove(file.partial, ec);
-    std::filesystem::remove(file.folder, ec);
+    const auto folder = partial.parent_path();
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(folder, ec))) return;
+    std::filesystem::remove(partial, ec);
+    std::filesystem::remove(folder, ec);
+  }
+  static void Remove(Incoming& file) {
+    if (file.verifying) {
+      *file.verifying = true;
+      return;
+    }
+    if (file.output.is_open()) file.output.close();
+    RemovePartial(file.partial);
   }
   struct PendingAck {
     FileTransferAck ack;
     Clock::time_point deadline;
   };
+  static uint32_t AckPriority(uint32_t flags) {
+    if (flags == kFileVerifyingAck) return 1;
+    return flags ? flags + 1 : 0;
+  }
   void SendAck(const FileTransferAck& ack, Clock::time_point deadline) {
     if (!send_) return;
     const auto packet = EncodeFileTransferAck(ack);
@@ -662,9 +907,11 @@ class Session {
     std::lock_guard lock(mutex_);
     if (closed_) return;
     auto it = pending_acks_.find(ack.file_id);
-    if (it != pending_acks_.end() &&
-        (it->second.ack.flags > ack.flags ||
-         (it->second.ack.flags == ack.flags && it->second.ack.acked_offset > ack.acked_offset))) return;
+    if (it != pending_acks_.end()) {
+      const auto& pending = it->second.ack;
+      if (AckPriority(pending.flags) > AckPriority(ack.flags) ||
+          (pending.flags == ack.flags && pending.acked_offset > ack.acked_offset)) return;
+    }
     if (result == kRetryLater) {
       if (it != pending_acks_.end() || pending_acks_.size() < 8192)
         pending_acks_.insert_or_assign(ack.file_id, PendingAck{ack, deadline});
@@ -689,6 +936,7 @@ class Session {
     outgoing_.reset();
   }
   void FinishSend(bool success, bool cancelled = false) {
+    state_.verifying = false;
     state_.status = success ? Status::Completed
         : cancelled ? Status::Cancelled : Status::Failed;
     Notify(outgoing_->id, outgoing_->name, success ? 1 : -1, true, "");
@@ -706,6 +954,8 @@ class Session {
   Send send_;
   ProgressWithId progress_;
   ReceiveProgress receive_progress_;
+  ResumeCallback retain_, verify_;
+  VerificationDispatcher dispatch_;
   Options options_;
   const std::chrono::seconds timeout_ = options_.large_window ? kDesktopTimeout : std::chrono::seconds(30);
   bool closed_ = false;
@@ -713,10 +963,18 @@ class Session {
   std::filesystem::path directory_;
   std::optional<Outgoing> outgoing_;
   std::map<uint32_t, Incoming> incoming_;
-  struct Reservation { std::filesystem::path directory; std::string name, transfer; };
+  struct Reservation {
+    std::filesystem::path directory;
+    std::string name, transfer;
+    std::optional<Verification> verification = std::nullopt;
+  };
   std::map<uint32_t, Reservation> destinations_;
   std::map<uint32_t, PendingAck> pending_acks_;
-  std::map<uint32_t, Clock::time_point> cancelled_incoming_;
+  struct Tombstone {
+    Clock::time_point closed;
+    FileTransferAck terminal{};
+  };
+  std::map<uint32_t, Tombstone> cancelled_incoming_;
 };
 
 }  // namespace crossdesk::file_transfer

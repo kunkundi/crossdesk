@@ -316,11 +316,15 @@ Opening File transfers on the controller lets the host browse the controller’s
 
 Files in the same direction transfer one at a time. The **Transfers** heading counts individual files even when the list is collapsed. For example, when the first of five files starts uploading, the heading shows **5 files · 1 active · 4 queued**. Click **Expand** beside a batch to see file names, check which files are queued or cancel an individual file.
 
+**Resume after a lost connection.** Both computers must have a desktop version that supports resuming. Keep CrossDesk running on both computers, reconnect to the same device and reopen the dual-pane file browser. Under **Transfers**, expand the batch and click **Resume** beside the file. CrossDesk checks the source and the saved data, then continues from the end of the verified portion. The file appears in the destination folder only after the entire file passes verification.
+
+The receiving computer keeps up to 10 GiB of temporary data across all interrupted transfers for up to one hour after each interruption. If the source changes, the saved data expires or the cache limit is reached, click **Start over** or select the file again. Click **Discard** to give up the saved progress for one file. Cancelling a transfer, restarting either app or using an older version requires a fresh transfer. Only transfers in the dual-pane file browser support resuming.
+
 Each batch shows its overall progress, current speed and estimated time remaining. On a shared desktop connection, the notification in the lower right shows the queued file count, speed and time estimate after you close the file window.
 
 Current speed updates about once a second. CrossDesk estimates time remaining from the bytes transferred, elapsed time and bytes left. It adjusts to sustained changes in speed and keeps the last estimate during brief pauses. The estimate reads `--:--` at startup or after about three seconds without progress, until enough new data arrives.
 
-Click **Clear completed** to remove completed records. Paths, filenames, and completion states in the image are illustrative.
+Click **Clear completed** to remove finished records. Files that can resume, need a restart or are being verified stay in the list. Paths, filenames, and completion states in the image are illustrative.
 
 <p align="center">
   <img src="images/desktop-files-en.png" width="960" alt="File transfer window with local and remote file lists, transfer direction, and task status; all data is illustrative" />

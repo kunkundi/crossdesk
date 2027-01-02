@@ -233,6 +233,34 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("file_transfer_resume_core_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("crossdesk_wire")
+        add_includedirs("libs/controller/include")
+        add_files("apps/desktop/tests/file_transfer_resume_core_test.cpp")
+
+    target("file_digest_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_packages("openssl3")
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/file_digest_test.cpp",
+            "apps/desktop/src/gui/features/file_transfer/file_digest.cpp")
+
+    target("transfer_resume_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_packages("openssl3", "nlohmann_json")
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui", "libs/controller/include")
+        add_files("apps/desktop/tests/transfer_resume_test.cpp",
+            "apps/desktop/src/gui/features/file_transfer/file_digest.cpp",
+            "apps/desktop/src/gui/features/file_transfer/transfer_resume.cpp")
+
     target("disconnect_lock_policy_test")
         set_kind("binary")
         set_default(false)

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "file_transfer.h"
+#include "transfer_resume.h"
 #include <file_browser.h>
 #include "runtime/remote_session.h"
 
@@ -41,6 +42,10 @@ class FileTransferManager {
   void Receive(const char* data, size_t size, PeerEventHandler* handler, const std::string& remote);
   void Connected(PeerEventHandler* handler, const std::string& remote);
   void Cancel(PeerEventHandler* handler, const std::string& remote = "");
+  void Interrupt(PeerEventHandler* handler, const std::string& remote);
+  void AdvertiseResume(HostInfo& info) const;
+  bool ResumeTransfer(const std::string& remote, uint32_t file_id, bool restart = false);
+  void DiscardTransfer(const std::string& remote, uint32_t file_id);
   bool CancelSend(uint32_t file_id);
   void ArchiveSession(const std::shared_ptr<RemoteSession>& session);
   void Poll();
@@ -49,7 +54,7 @@ class FileTransferManager {
   uint32_t ListBrowserDirectory(const std::string& remote, const std::string& path, bool local);
   bool OpenBrowser(const std::string& remote);
   void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported,
-                         HostPlatform platform, bool drag_sources);
+                         HostPlatform platform, bool drag_sources, const std::string& run = {});
   bool SupportsDragSources(const std::string& remote);
   enum class BrowserStatus { Unavailable, Available, Requested, Open };
   BrowserStatus BrowserStatusFor(const std::string& remote);
@@ -71,6 +76,22 @@ class FileTransferManager {
   void CancelBrowserTransfer(const std::string& remote, uint32_t file_id);
 
  private:
+  using Entry = file_transfer::ResumeCache::Entry;
+  using Json = FileBrowser::Json;
+  using QueuedFile = FileTransferState::QueuedFile;
+  void CloseTransfers(PeerEventHandler* handler, const std::string& remote, bool interrupted);
+  std::string ResumePeer(const std::string& remote, PeerEventHandler* expected = nullptr);
+  void ConfigureVerification(const std::shared_ptr<FileReceiver>& receiver,
+                             const std::string& remote, const std::string& peer);
+  bool PostVerification(std::function<void()> task);
+  bool EnqueueResume(const std::string& remote, const Entry& item, bool restart);
+  void HandleResume(const std::string& remote, const std::shared_ptr<PeerEventHandler>& events,
+                    const Json& message, bool opened);
+  void AcceptResume(const std::string& remote, const std::shared_ptr<PeerEventHandler>& events,
+                    const Json& message, Entry item);
+  bool PrepareVerifiedSend(const QueuedFile& file, PeerEventHandler* events,
+                           const std::function<bool()>& stopped, Entry& item);
+  void AnnotateSuspended(const std::string& remote, std::vector<FileTransferState::FileTransferInfo>& files);
   bool ReserveFile(const std::string& remote, uint32_t id, const std::filesystem::path& directory,
                    const std::string& name);
   void DisconnectBrowser(const std::string& remote);
@@ -126,8 +147,23 @@ class FileTransferManager {
     bool refresh_pending = false;
   };
   std::map<std::string, BrowserAccess> browser_access_;
-  struct BrowserCapabilities { bool supported; HostPlatform platform; bool drag_sources; };
+  struct BrowserCapabilities {
+    bool supported;
+    HostPlatform platform;
+    bool drag_sources;
+    std::string resume_peer;
+  };
   std::map<std::string, BrowserCapabilities> browser_capabilities_;
+  const std::string run_id_ = file_transfer::RandomToken();
+  file_transfer::ResumeCache suspended_;
+  struct PendingReply {
+    std::string peer, token, phase;
+    Json reply;
+  };
+  std::mutex replies_mutex_;
+  std::condition_variable reply_ready_;
+  std::map<uint32_t, PendingReply> replies_;
+  std::atomic<unsigned> checking_{0};
   FileBrowser browser_;
 
   struct IncomingChunk {

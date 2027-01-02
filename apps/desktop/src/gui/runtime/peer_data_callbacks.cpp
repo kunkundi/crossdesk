@@ -667,7 +667,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
       if (files_only) {
         runtime->transfers_.SetBrowserSupport(handler, remote_id,
-            remote_action.i.supports_file_browser, remote_action.i.platform, false);
+            remote_action.i.supports_file_browser, remote_action.i.platform, false, remote_action.i.file_resume_id);
         const std::string name(remote_action.i.host_name, remote_action.i.host_name_size);
         if (viewer) {
           std::lock_guard lock(viewer->remote_version_mutex_);
@@ -699,7 +699,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
       handler->ClipboardText().SetSupport(remote_id, info.supports_chunked_clipboard_text,
                                           info.supports_clipboard_write_ack, manual);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
-          remote_action.i.supports_file_browser, remote_action.i.platform, remote_action.i.supports_file_drag_out);
+          remote_action.i.supports_file_browser, remote_action.i.platform, remote_action.i.supports_file_drag_out,
+          remote_action.i.file_resume_id);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
           remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2,
           info.supports_clipboard_folders,

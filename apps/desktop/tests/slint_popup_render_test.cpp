@@ -464,6 +464,77 @@ bool VerifyUpdateRecovery(RenderTestPlatform& platform) {
                "An unavailable automatic retry must retain the primary manual download action");
 }
 
+bool VerifyInterruptedTransfers(RenderTestPlatform& platform) {
+  auto files = crossdesk::ui::FileBrowserWindow::create();
+  auto& screen = *platform.adapter;
+  auto tasks = std::make_shared<slint::VectorModel<crossdesk::ui::BrowserTask>>();
+  files->set_tasks(tasks);
+  files->set_tasks_expanded(true);
+  int resumed = 0, restarted = 0, discarded = 0, expanded = 0, cancelled = 0;
+  files->on_resume_task([&](int id, bool restart) { (restart ? restarted : resumed) = id; });
+  files->on_discard_task([&](int id) { discarded = id; });
+  files->on_toggle_task([&](int id) { expanded = id; });
+  files->on_cancel_task([&](int id) { cancelled = id; });
+  files->show();
+  for (const bool chinese : {false, true}) {
+    const float width = chinese ? 900 : 760, height = chinese ? 620 : 500;
+    files->window().set_size(slint::LogicalSize({width, height}));
+    files->set_chinese(chinese);
+    crossdesk::ui::BrowserTask row{};
+    row.id = chinese ? 41 : 31;
+    row.child = true;
+    row.name = "example-with-a-very-long-file-name-that-must-leave-room-for-both-actions.zip";
+    row.size = "8.0 GB";
+    row.status = chinese ? "可续传" : "Interrupted";
+    row.detail = chinese ? "已传输 4.0 GB · 最多保留 1 小时" : "Transferred 4.0 GB · Saved up to 1 h";
+    row.progress = 0.5f;
+    row.can_resume = true;
+    tasks->set_vector({row});
+    screen.Settle();
+    const float action = width - 156, discard = width - 80, y = height - 44;
+    screen.Click(action, y);
+    if (!Check(resumed == row.id && !restarted && !discarded,
+               "Resume must target the interrupted file without restarting")) return false;
+    files->set_connected(false);
+    resumed = 0;
+    screen.Click(action, y);
+    screen.Click(discard, y);
+    if (!Check(!resumed && !restarted && discarded == row.id,
+               "Only discard should remain available without a connection")) return false;
+    files->set_connected(true);
+    discarded = 0;
+    ++row.id;
+    row.child = false;
+    row.can_resume = false;
+    row.can_restart = true;
+    tasks->set_row_data(0, row);
+    screen.Settle();
+    screen.Click(action, y);
+    if (!Check(!resumed && restarted == row.id && !discarded,
+               "Start over must explicitly request a new transfer for the current row")) return false;
+    restarted = 0;
+    ++row.id;
+    row.group = true;
+    tasks->set_row_data(0, row);
+    screen.Settle();
+    screen.Click(action, y);
+    screen.Click(discard, y);
+    if (!Check(expanded == row.id && !resumed && !restarted && !discarded,
+               "Batch headers should only expand, never restart or discard files")) return false;
+    ++row.id;
+    row.group = row.can_restart = false;
+    row.active = row.can_cancel = true;
+    row.status = chinese ? "校验中" : "Verifying";
+    files->set_cancel_text(chinese ? "取消" : "Cancel");
+    tasks->set_row_data(0, row);
+    screen.Settle();
+    screen.Click(discard, y);
+    if (!Check(cancelled == row.id && !resumed && !restarted && !discarded,
+               "Verification during a transfer must still allow cancellation")) return false;
+  }
+  return true;
+}
+
 bool VerifyServerPanel(RenderTestPlatform& platform) {
   auto panel = crossdesk::ui::ServerWindow::create();
   auto& screen = *platform.adapter;
@@ -510,6 +581,7 @@ int main() {
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;
+  if (!VerifyInterruptedTransfers(*backend)) return 10;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
   if (!VerifyFeedbackContrast(*backend)) return 7;

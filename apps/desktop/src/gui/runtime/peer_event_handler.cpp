@@ -89,6 +89,19 @@ void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, in
   owner_.QueueIncomingHistory(history);
 }
 
+std::string PeerEventHandler::FileTransferDevice(const std::string& remote) const {
+  if (!IsDirect()) {
+    // A cloud controller gets a new @ suffix on each admission.
+    return nlohmann::json::array({"signal", owner_.config_center_->GetSignalServerHost(),
+        owner_.config_center_->GetSignalServerPort(), remote.substr(0, remote.find('@'))}).dump();
+  }
+  const auto session = direct_.lock();
+  if (!session || !session->channel) return {};
+  // Never key a cached transfer by the random per-connection LAN route.
+  if (session->incoming) return HistoryControllerId(remote);
+  return session->channel->peer_fingerprint;
+}
+
 std::string PeerEventHandler::UnlockChannelBinding() const {
   const auto session = direct_.lock();
   return session && session->channel ? session->channel->unlock_channel_binding : std::string{};
@@ -551,7 +564,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
   if (status == MiniRtcConnectionConnected)
     runtime->transfers_.Connected(handler, remote_id);
   else if (disconnected)
-    runtime->transfers_.Cancel(handler, remote_id);
+    runtime->transfers_.Interrupt(handler, remote_id);
 
   if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
   bool files_only = false;
@@ -961,6 +974,7 @@ bool GuiRuntime::SupportsClipboardWriteAck() const {
 nlohmann::json GuiRuntime::FileHostInformation(bool viewer) {
   auto action = MakeHostInformation(GetHostName(), {}, false, CROSSDESK_VERSION, ClientPlatform());
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  if (action.i.supports_file_browser) transfers_.AdvertiseResume(action.i);
   auto message = wire::ActionJson(action);
   FreeRemoteAction(action);
   if (viewer) message["device_trust_version"] = 1;
@@ -1017,6 +1031,7 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_deskhub_fps15 = true;
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  if (action.i.supports_file_browser) transfers_.AdvertiseResume(action.i);
   action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
   action.i.supports_clipboard_write_ack = SupportsClipboardWriteAck();
 #ifndef __OHOS__

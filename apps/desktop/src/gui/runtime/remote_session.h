@@ -74,6 +74,10 @@ struct FileTransferState {
     std::string remote_id;
     uint32_t file_id = 0;
     std::string requested_transfer;
+    bool browser_file = false;
+    std::string resume_token;
+    bool restart = false;
+    uint64_t generation = 0;
   };
   std::queue<QueuedFile> file_send_queue_;
   std::mutex file_queue_mutex_;
@@ -106,6 +110,7 @@ struct FileTransferState {
     uint32_t parent_id = 0;
     bool notify_locally = true;
     bool receiver_at_limit = false;
+    bool resumable = false, can_restart = false, verifying = false, resume_limit = false;
     std::optional<BatchProgress> batch;
 
     bool Transferring() const {
