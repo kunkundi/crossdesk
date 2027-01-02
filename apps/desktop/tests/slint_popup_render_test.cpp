@@ -27,6 +27,42 @@ auto CreateMainWindow() {
   return main;
 }
 
+bool VerifyResolutionMenu(RenderTestPlatform& platform) {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  auto& screen = *platform.adapter;
+  crossdesk::ui_localization::ApplyStreamWindowStrings(stream, 1);
+  stream->window().set_size(slint::LogicalSize({1280, 720}));
+  stream->set_video_settings_enabled(true);
+  stream->set_remote_resolution_enabled(true);
+  stream->set_remote_resolution_visible(true);
+  stream->set_remote_resolutions(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector<slint::SharedString>{"2560 × 1440 pt", "1680 × 1050 pt"}));
+  stream->set_remote_resolution_index(-1);
+  stream->set_remote_resolution_text("1536 × 960 pt");
+  stream->set_remote_resolution_pixels("3072 × 1920 px");
+  stream->set_remote_resolution_virtual(true);
+  stream->set_follow_controller_window(true);
+  int selected = -1;
+  stream->on_change_remote_resolution([&](int index) { selected = index; });
+  stream->show();
+  screen.Settle();
+  const int top = int(stream->get_video_area_top());
+  screen.Click(19, top + 19);
+  screen.Click(217, top + 19);
+  const auto pixels = screen.Region(406, top + 52, 105, 20);
+  stream->set_remote_resolution_pixels("1536 × 960 px");
+  screen.Settle();
+  if (!Check(pixels != screen.Region(406, top + 52, 105, 20),
+             "Changing backing pixels alone must refresh the resolution header")) return false;
+  // The temporary size is shown only in the closed selector. The first
+  // option still belongs to the original display, even while following.
+  screen.Click(250, top + 90);
+  screen.Click(250, top + 124);
+  return Check(selected == 0 && stream->get_remote_resolution_index() == -1 &&
+                   stream->get_follow_controller_window(),
+               "Choosing a fixed mode must wait for the host before replacing the virtual size");
+}
+
 bool VerifyStreamPopups(RenderTestPlatform& platform) {
   auto stream = crossdesk::ui::StreamWindow::create();
   auto& screen = *platform.adapter;
@@ -507,6 +543,7 @@ int main() {
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
   if (!VerifyStreamPopups(*backend)) return 1;
+  if (!VerifyResolutionMenu(*backend)) return 11;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;

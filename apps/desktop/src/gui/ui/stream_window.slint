@@ -48,7 +48,10 @@ export global StreamStrings {
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> global-keyboard-hook: "Forward system shortcuts";
     in-out property <string> follow-controller-window: "Match window";
-    in-out property <string> remote-resolution: "Resolution";
+    in-out property <string> remote-resolution: "Current resolution";
+    in-out property <string> virtual-resolution: "Current resolution · Virtual display";
+    in-out property <string> fixed-resolution-hint: "Only fixed sizes for this display are listed. Turn on matching for other sizes.";
+    in-out property <string> follow-resolution-hint: "Choosing a fixed size for the original display turns off window matching.";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
     in-out property <string> frame-rate: "Capture frame rate";
@@ -301,6 +304,7 @@ component ControlBarButton inherits Rectangle {
 
 global StreamSettingsStyle {
     out property <length> control-height: 27px;
+    out property <length> resolution-hint-height: 32px;
     out property <length> toggle-row-height: 28px;
     out property <length> row-spacing: 8px;
     out property <length> item-spacing: 4px;
@@ -1529,6 +1533,8 @@ export component StreamWindow inherits Window {
     in property <bool> remote-resolution-visible: false;
     in property <int> remote-resolution-index: -1;
     in property <string> remote-resolution-text;
+    in property <string> remote-resolution-pixels;
+    in property <bool> remote-resolution-virtual;
     in property <bool> follow-controller-window;
     in property <bool> remote-resolution-enabled: false;
     in property <string> remote-resolution-feedback: "";
@@ -1729,7 +1735,8 @@ export component StreamWindow inherits Window {
         2 * 10px + StreamSettingsStyle.labeled-row-height
         + 4 * (StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing)
         + (root.remote-resolution-visible ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing
-            + StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.item-spacing : 0px)
+            + StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.resolution-hint-height
+            + 2 * StreamSettingsStyle.item-spacing : 0px)
         + (root.remote-scale-options.length > 1 ? StreamSettingsStyle.labeled-row-height + StreamSettingsStyle.row-spacing : 0px)
         + (1 + (root.global-keyboard-hook-visible ? 1 : 0))
             * (StreamSettingsStyle.toggle-row-height + StreamSettingsStyle.row-spacing)
@@ -3255,8 +3262,11 @@ export component StreamWindow inherits Window {
                         padding: 10px; spacing: StreamSettingsStyle.row-spacing;
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
                         if root.remote-resolution-visible: StreamSettingRow {
-                            label: StreamStrings.remote-resolution;
+                            label: root.remote-resolution-virtual ? StreamStrings.virtual-resolution
+                                : StreamStrings.remote-resolution;
+                            value-text: root.remote-resolution-pixels;
                             SettingsSelect {
+                                accessible-label: parent.label;
                                 height: StreamSettingsStyle.control-height;
                                 width: parent.width;
                                 maximum-popup-height: 240px;
@@ -3275,6 +3285,13 @@ export component StreamWindow inherits Window {
                                 checked: root.follow-controller-window;
                                 enabled: root.remote-resolution-enabled;
                                 toggled(enabled) => { root.change-follow-controller-window(enabled); }
+                            }
+                            Text {
+                                text: root.follow-controller-window ? StreamStrings.follow-resolution-hint
+                                    : StreamStrings.fixed-resolution-hint;
+                                height: StreamSettingsStyle.resolution-hint-height;
+                                wrap: word-wrap; font-size: 11px;
+                                color: UiTheme.secondary-text(#5c626c);
                             }
                         }
                         if root.remote-scale-options.length > 1: PercentSliderRow {

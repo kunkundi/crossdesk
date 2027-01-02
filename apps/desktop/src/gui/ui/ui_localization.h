@@ -432,7 +432,12 @@ inline int ApplyStreamWindowStrings(
   strings.set_video_quality(Text(localization::video_quality[language]));
   strings.set_frame_rate(Text(localization::video_frame_rate[language]));
   strings.set_follow_controller_window(Text(localization::follow_controller_resolution[language]));
-  strings.set_remote_resolution(Text(localization::resolution[language]));
+  strings.set_remote_resolution(Text(localization::Literal("当前分辨率", language)));
+  strings.set_virtual_resolution(Text(localization::Literal("当前分辨率 · 虚拟屏", language)));
+  strings.set_fixed_resolution_hint(Text(localization::Literal(
+      "列表仅含显示器的固定档。其他尺寸可尝试开启跟随。", language)));
+  strings.set_follow_resolution_hint(Text(localization::Literal(
+      "选择原显示器的固定分辨率后，将停止跟随。", language)));
   strings.set_adaptation_policy(
       Text(localization::video_adaptation_policy[language]));
   strings.set_quality_low(Text(localization::video_quality_low[language]));
