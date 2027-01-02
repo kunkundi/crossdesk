@@ -185,6 +185,11 @@ inline int ApplyMainWindowStrings(
   strings.set_roughtime(Text(localization::roughtime[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
   strings.set_proxy_credential_hint(Text(localization::proxy_credential_hint[language]));
+  strings.set_settings_session_hint(Text(localization::settings_session_hint[language]));
+  strings.set_settings_switch_hint(Text(localization::settings_switch_hint[language]));
+  strings.set_settings_ip_only_hint(Text(localization::settings_ip_only_hint[language]));
+  strings.set_proxy_system_time_hint(Text(localization::proxy_system_time_hint[language]));
+  strings.set_proxy_requires_relay_hint(Text(localization::proxy_requires_relay_hint[language]));
   strings.set_proxy_host_pending(Text(localization::proxy_host_pending[language]));
   strings.set_network_proxy(Text(localization::network_proxy[language]));
   strings.set_proxy_off(Text(localization::proxy_off[language]));
@@ -207,6 +212,7 @@ inline int ApplyMainWindowStrings(
   strings.set_self_hosted(
       Text(localization::self_hosted_server_config[language]));
   strings.set_autostart(Text(localization::enable_autostart[language]));
+  strings.set_autostart_unavailable_hint(Text(localization::autostart_unavailable_hint[language]));
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   strings.set_keep_awake(Text(localization::keep_awake[language]));
   strings.set_keep_awake_hint(Text(localization::keep_awake_hint[language]));

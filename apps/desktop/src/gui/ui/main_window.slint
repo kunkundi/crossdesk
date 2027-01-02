@@ -17,7 +17,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHint, SettingsHintArea, SettingsHintToggleRow, SettingsLockHint } from "settings_controls.slint";
 import { ShortcutBinding, ShortcutSettings } from "shortcut_settings.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
@@ -212,6 +212,11 @@ export global UiStrings {
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> proxy-credential-hint: "Use proxy credentials only on a trusted network.";
+    in-out property <string> settings-session-hint: "Locked during remote sessions. End all sessions, then make and save changes on this device under Settings → General.";
+    in-out property <string> settings-switch-hint: "Wait for the server switch to finish before making changes.";
+    in-out property <string> settings-ip-only-hint: "Unavailable in IP direct only mode. Choose a connection mode that supports ID connections.";
+    in-out property <string> proxy-system-time-hint: "CrossDesk uses the system clock when a proxy is enabled.";
+    in-out property <string> proxy-requires-relay-hint: "This proxy mode requires a relay connection.";
     in-out property <string> proxy-host-pending: "Waiting for the background host to confirm settings";
     in-out property <string> roughtime: "Use third-party network time";
     in-out property <string> force-relay: "Force relay";
@@ -235,6 +240,7 @@ export global UiStrings {
     in-out property <string> server-reuse;
     in-out property <string> self-hosted: "Self-hosted server";
     in-out property <string> autostart: "Start with system";
+    in-out property <string> autostart-unavailable-hint: "Auto Start requires the installed Windows release. Portable and debug builds do not support it.";
     in-out property <string> keep-awake: "Keep computer awake";
     in-out property <string> keep-awake-hint;
     in-out property <string> daemon: "Run in background";
@@ -1256,20 +1262,15 @@ export component MainWindow inherits Window {
         root.shortcut-error = 0;
     }
     private property <length> settings-scroll-y: 0px;
-    private property <string> settings-toggle-hint;
-    function update-toggle-hint(hint: string, visible: bool, px: length, py: length) {
-        if (visible || root.settings-toggle-hint == hint) {
-            root.settings-toggle-hint = hint;
-            root.settings-toggle-hint-visible = visible;
-            root.settings-toggle-hint-x = px;
-            root.settings-toggle-hint-y = py;
-        }
-    }
-    private property <bool> settings-toggle-hint-visible: false;
-    private property <length> settings-toggle-hint-x: 0px;
-    private property <length> settings-toggle-hint-y: 0px;
-    changed settings-tab => { root.stop-recording(); root.settings-toggle-hint-visible = false; }
-    changed settings-scroll-y => { root.settings-toggle-hint-visible = false; }
+    // The application sets settings-session-active for both sessions and server switches.
+    private property <string> settings-lock-hint: !root.settings-session-active ? ""
+        : root.server-switching ? UiStrings.settings-switch-hint : UiStrings.settings-session-hint;
+    private property <string> network-lock-hint: root.ip-only-draft
+        ? UiStrings.settings-ip-only-hint : root.settings-lock-hint;
+    out property <string> settings-hint-text: root.window-active && root.settings-open && root.settings-tab == 0
+        ? SettingsHint.text : "";
+    changed settings-tab => { root.stop-recording(); SettingsHint.text = ""; }
+    changed settings-scroll-y => { SettingsHint.text = ""; }
     in-out property <bool> self-host-settings-open: false;
     changed self-host-settings-open => {
         root.confirm-remove-server = false;
@@ -1457,7 +1458,7 @@ export component MainWindow inherits Window {
     changed settings-open => {
         root.stop-recording();
         root.clear-proxy-check();
-        root.settings-toggle-hint-visible = false;
+        SettingsHint.text = "";
         if root.settings-open {
             root.settings-tab = 0;
             root.settings-scroll-y = 0px;
@@ -3906,14 +3907,10 @@ export component MainWindow inherits Window {
                                 label: UiStrings.immersive-fullscreen;
                                 divider: root.slint-backend-options.length > 0;
                                 checked <=> root.immersive-fullscreen;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.immersive-fullscreen-hint, show, px, py);
-                                }
+                                hint: UiStrings.immersive-fullscreen-hint;
                             }
                             if root.slint-backend-options.length > 0: SettingsHintArea {
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.slint-backend-hint, show, px, py);
-                                }
+                                hint: UiStrings.slint-backend-hint;
                                 SettingsRow {
                                     width: parent.width; label: UiStrings.slint-backend; divider: false;
                                     label-reserve: backend-select.width + 28px;
@@ -3932,10 +3929,11 @@ export component MainWindow inherits Window {
                             rows: 3 + (root.auto-virtual-display-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.codec; enabled: !root.settings-session-active;
+                                disabled-hint: root.settings-lock-hint;
                                 label-reserve: codec-select.width + 28px;
                                 codec-select := SettingsSelect {
                                     x: parent.width - self.width - 12px; y: 4px; width: 104px;
-                                    enabled: !root.settings-session-active;
+                                    enabled: parent.enabled;
                                     model: ["H.264", "H.265", "AV1"];
                                     current-index <=> root.codec-index;
                                 }
@@ -3943,17 +3941,13 @@ export component MainWindow inherits Window {
                             SettingsHintToggleRow {
                                 label: UiStrings.desktop-rate-control;
                                 checked <=> root.desktop-realtime-rate-control;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.desktop-rate-control-hint, show, px, py);
-                                }
+                                hint: UiStrings.desktop-rate-control-hint;
                             }
                             SettingsHintToggleRow {
                                 label: UiStrings.pause-video-when-minimized;
                                 divider: root.auto-virtual-display-available;
                                 checked <=> root.pause-video-when-minimized;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.pause-video-when-minimized-hint, show, px, py);
-                                }
+                                hint: UiStrings.pause-video-when-minimized-hint;
                             }
                             if root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;
@@ -3982,26 +3976,34 @@ export component MainWindow inherits Window {
                             }
                             SettingsToggleRow {
                                 label: UiStrings.roughtime;
+                                disabled-hint: root.host-proxy-save-pending ? UiStrings.proxy-host-pending
+                                    : root.ip-only-draft ? UiStrings.settings-ip-only-hint
+                                    : root.proxy-mode-index != 0 ? UiStrings.proxy-system-time-hint : root.settings-lock-hint;
                                 checked <=> root.roughtime-enabled;
                                 enabled: !root.settings-session-active && !root.ip-only-draft && root.proxy-mode-index == 0 && !root.host-proxy-save-pending;
                             }
                             if root.proxy-mode-index == 0 || root.proxy-mode-index == 3: SettingsToggleRow {
                                 label: UiStrings.force-relay;
                                 checked <=> root.force-relay-enabled;
+                                disabled-hint: root.network-lock-hint;
                                 enabled: !root.settings-session-active && !root.ip-only-draft;
                             }
                             if root.proxy-mode-index == 1 || root.proxy-mode-index == 2: SettingsToggleRow {
                                 label: UiStrings.force-relay;
+                                disabled-hint: root.ip-only-draft ? UiStrings.settings-ip-only-hint : UiStrings.proxy-requires-relay-hint;
                                 checked: true;
                                 enabled: false;
                             }
                             SettingsRow {
                                 label: UiStrings.signal-server-label; label-reserve: 236px;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                                disabled-hint: root.network-lock-hint;
+                                hint-width: server-manage.x;
                                 SettingsSelect {
                                     x: server-manage.x - self.width - 8px; y: 4px;
                                     width: server-manage.x - 128px; maximum-popup-height: 230px;
                                     model: root.server-options; current-index <=> root.server-index;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    enabled: parent.enabled;
                                     selected(index) => { root.select-server(index); }
                                 }
                                 server-manage := SettingsButton {
@@ -4013,9 +4015,11 @@ export component MainWindow inherits Window {
                             }
                             SettingsRow {
                                 label: UiStrings.network-proxy; label-reserve: 208px;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                                disabled-hint: root.network-lock-hint;
                                 SettingsSelect {
                                     x: parent.width - self.width - 12px; y: 4px; width: 180px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    enabled: parent.enabled;
                                     model: root.legacy-proxy-available ? [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual, UiStrings.proxy-legacy] : [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual];
                                     current-index <=> root.proxy-mode-index;
                                 }
@@ -4024,14 +4028,17 @@ export component MainWindow inherits Window {
                                 visible: root.proxy-mode-index != 0;
                                 private property <bool> editable: root.proxy-mode-index >= 2 && !root.settings-session-active && !root.ip-only-draft;
                                 private property <length> field-width: max(180px, proxy-hint-metrics.preferred-width + 24px);
-                                private property <bool> stacked: proxy-label.preferred-width + self.field-width + 36px > self.width;
+                                private property <bool> stacked: proxy-label.preferred-width + proxy-lock.label-inset + self.field-width + 36px > self.width;
                                 height: !self.visible ? 0px : self.stacked ? 72px : 36px;
                                 proxy-label := Text {
-                                    x: 12px; y: parent.stacked ? 6px : 0px;
-                                    width: parent.width - 24px - (parent.stacked ? 0px : parent.field-width + 12px);
+                                    x: 12px + proxy-lock.label-inset; y: parent.stacked ? 6px : 0px;
+                                    accessible-description: proxy-lock.hint;
+                                    width: parent.width - 24px - proxy-lock.label-inset - (parent.stacked ? 0px : parent.field-width + 12px);
                                     height: parent.stacked ? 22px : parent.height;
                                     text: UiStrings.proxy-address; font-size: 12px;
-                                    color: parent.editable ? UiTheme.primary-text(#34445a) : UiTheme.inactive-text(#9ba5b3); vertical-alignment: center;
+                                    color: parent.editable ? UiTheme.primary-text(#34445a)
+                                        : proxy-lock.enabled ? WorkbenchStyle.muted-text : UiTheme.inactive-text(#9ba5b3);
+                                    vertical-alignment: center;
                                 }
                                 proxy-hint-metrics := Text {
                                     visible: false; accessible-role: none;
@@ -4050,17 +4057,25 @@ export component MainWindow inherits Window {
                                     text <=> root.signaling-proxy; enabled: parent.editable;
                                     placeholder-text: root.proxy-mode-index == 3 ? "http://proxy:8080" : "socks5://proxy:1080";
                                 }
+                                proxy-lock := SettingsLockHint {
+                                    height: parent.height;
+                                    hint: root.proxy-mode-index >= 2 ? root.network-lock-hint : "";
+                                }
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
                                 label: UiStrings.proxy-user; label-reserve: 180px;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                                disabled-hint: root.network-lock-hint;
                                 RoundedLineEdit { x: parent.width - 172px; y: 4px; width: 160px; height: 28px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    enabled: parent.enabled;
                                     text <=> root.proxy-username; }
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
                                 label: UiStrings.proxy-password; label-reserve: 180px;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                                disabled-hint: root.network-lock-hint;
                                 RoundedLineEdit { x: parent.width - 172px; y: 4px; width: 160px; height: 28px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    enabled: parent.enabled;
                                     placeholder-text: root.proxy-has-password ? "••••••••" : "";
                                     input-type: InputType.password; text <=> root.proxy-password; }
                             }
@@ -4096,24 +4111,18 @@ export component MainWindow inherits Window {
                             SettingsHintToggleRow {
                                 label: UiStrings.clipboard-sync;
                                 checked <=> root.clipboard-sync-enabled;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
-                                }
+                                hint: UiStrings.clipboard-sync-hint;
                             }
                             if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
                             if root.capture-all-audio-outputs-available: SettingsHintToggleRow {
                                 label: UiStrings.capture-all-audio-outputs;
                                 checked <=> root.capture-all-audio-outputs;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.capture-all-audio-outputs-hint, show, px, py);
-                                }
+                                hint: UiStrings.capture-all-audio-outputs-hint;
                             }
                             if root.auto-switch-microphone-input-available: SettingsHintToggleRow {
                                 label: UiStrings.auto-switch-microphone-input;
                                 checked <=> root.auto-switch-microphone-input;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.auto-switch-microphone-input-hint, show, px, py);
-                                }
+                                hint: UiStrings.auto-switch-microphone-input-hint;
                             }
                             if root.vb-cable-setup-visible: SettingsRow {
                                 label: UiStrings.receive-microphone;
@@ -4188,7 +4197,8 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.confirm-file-transfer-close; checked <=> root.confirm-file-transfer-close; }
                             SettingsRow {
                                 label: UiStrings.file-save-path; enabled: !root.settings-session-active; divider: false;
-                                SettingsButton { x: parent.width - 116px; y: 4px; width: 104px; height: 28px; text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path; enabled: !root.settings-session-active; clicked => { root.browse-save-path(); } }
+                                disabled-hint: root.settings-lock-hint;
+                                SettingsButton { x: parent.width - 116px; y: 4px; width: 104px; height: 28px; text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path; enabled: parent.enabled; clicked => { root.browse-save-path(); } }
                             }
                         }
                         SettingsGroup {
@@ -4197,9 +4207,7 @@ export component MainWindow inherits Window {
                                 + (root.auto-download-updates-supported ? 1 : 0)
                                 + (root.auto-install-updates-supported ? 1 : 0);
                             if root.keep-awake-options.length > 0: SettingsHintArea {
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.keep-awake-hint, show, px, py);
-                                }
+                                hint: UiStrings.keep-awake-hint;
                                 SettingsRow {
                                     width: parent.width; label: UiStrings.keep-awake;
                                     label-reserve: awake-select.width + 28px;
@@ -4212,29 +4220,33 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            if !root.autostart-system-managed: SettingsToggleRow { label: UiStrings.autostart; checked <=> root.autostart-enabled; enabled: root.autostart-available && !root.settings-session-active; }
+                            if !root.autostart-system-managed: SettingsToggleRow {
+                                label: UiStrings.autostart; checked <=> root.autostart-enabled;
+                                enabled: root.autostart-available && !root.settings-session-active;
+                                disabled-hint: root.autostart-available ? root.settings-lock-hint : UiStrings.autostart-unavailable-hint;
+                            }
                             if root.autostart-system-managed: SettingsToggleRow {
                                 label: UiStrings.autostart;
                                 checked: root.autostart-status == AutostartStatus.enabled;
                                 toggle-on-click: false;
                                 clicked => { root.autostart-guide-open = true; }
                             }
-                            SettingsToggleRow { label: UiStrings.daemon; checked <=> root.daemon-enabled; enabled: !root.settings-session-active; divider: root.auto-download-updates-supported; }
+                            SettingsToggleRow {
+                                label: UiStrings.daemon; checked <=> root.daemon-enabled;
+                                enabled: !root.settings-session-active; divider: root.auto-download-updates-supported;
+                                disabled-hint: root.settings-lock-hint;
+                            }
                             if root.auto-download-updates-supported: SettingsHintToggleRow {
                                 label: UiStrings.auto-download-updates;
                                 checked <=> root.auto-download-updates;
                                 divider: root.auto-install-updates-supported;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.auto-download-updates-hint, show, px, py);
-                                }
+                                hint: UiStrings.auto-download-updates-hint;
                             }
                             if root.auto-install-updates-supported: SettingsHintToggleRow {
                                 label: UiStrings.auto-install-updates;
                                 checked <=> root.auto-install-updates;
                                 divider: false;
-                                hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.auto-install-updates-hint, show, px, py);
-                                }
+                                hint: UiStrings.auto-install-updates-hint;
                             }
                         }
                         if root.service-autostart-hint != "": Text {
@@ -4349,21 +4361,22 @@ export component MainWindow inherits Window {
                     clicked => { if root.save-settings() { root.settings-open = false; root.self-host-settings-open = false; } }
                 }
             }
-            if root.window-active && root.settings-tab == 0 && root.settings-toggle-hint-visible: Rectangle {
+            if root.settings-hint-text != "": Rectangle {
                 // Keep the immediate hint outside ScrollView's clipping area.
                 width: min(260px, parent.width - 16px);
-                height: max(28px, settings-toggle-hint-text.preferred-height + 12px);
-                x: clamp(root.settings-toggle-hint-x - settings-dialog.absolute-position.x,
+                height: max(28px, hint-text.preferred-height + 12px);
+                x: clamp(SettingsHint.pointer-x - settings-dialog.absolute-position.x,
                     8px, parent.width - self.width - 8px);
-                private property <length> pointer-y: root.settings-toggle-hint-y - settings-dialog.absolute-position.y;
-                y: self.pointer-y + 8px + self.height <= parent.height - 8px
-                    ? self.pointer-y + 8px : self.pointer-y - self.height - 8px;
+                // Keep the hovered row and the Save/Cancel buttons clear.
+                private property <length> below: SettingsHint.row-bottom - settings-dialog.absolute-position.y + 4px;
+                y: self.below + self.height <= parent.height - 64px ? self.below
+                    : max(8px, SettingsHint.row-top - settings-dialog.absolute-position.y - self.height - 4px);
                 background: #24324a;
                 border-radius: UiRadius.control; z: 20;
-                settings-toggle-hint-text := Text {
+                hint-text := Text {
                     x: 10px; y: 6px;
                     width: parent.width - 20px; height: parent.height - 12px;
-                    text: root.settings-toggle-hint;
+                    text: root.settings-hint-text;
                     font-size: 12px; font-weight: 400; color: white; wrap: word-wrap;
                     horizontal-alignment: left; vertical-alignment: center;
                 }
