@@ -20416,6 +20416,22 @@
       "vi": "Khóa màn hình khi mọi máy điều khiển ngắt kết nối",
       "ar": "يُقفل عند انقطاع اتصال جميع أجهزة التحكم"
     },
+    "此选择按设备保存，直接关闭普通会话窗口时也会沿用。": {
+      "zh-Hans": "此选择按设备保存，直接关闭普通会话窗口时也会沿用。",
+      "en": "This choice is saved per device and also applies when you close a regular session window.",
+      "ru": "Выбор сохраняется для каждого устройства и действует при закрытии окна обычного сеанса.",
+      "zh-Hant": "此選擇會依裝置儲存，直接關閉一般工作階段視窗時也會套用。",
+      "ja": "この設定は端末ごとに保存され、通常のセッションウィンドウを直接閉じたときにも適用されます。",
+      "ko": "이 선택은 기기별로 저장되며 일반 세션 창을 바로 닫을 때도 적용됩니다.",
+      "de": "Diese Auswahl wird pro Gerät gespeichert und gilt auch beim Schließen eines normalen Sitzungsfensters.",
+      "fr": "Ce choix est enregistré pour chaque appareil et s’applique aussi à la fermeture d’une fenêtre de session normale.",
+      "es": "Esta elección se guarda por dispositivo y también se aplica al cerrar la ventana de una sesión normal.",
+      "pt-BR": "Essa escolha é salva por dispositivo e também se aplica ao fechar a janela de uma sessão normal.",
+      "tr": "Seçiminiz her cihaz için ayrı kaydedilir ve normal oturum penceresini kapattığınızda da geçerli olur.",
+      "he": "הבחירה נשמרת לכל מכשיר בנפרד וחלה גם בסגירת חלון של הפעלה רגילה.",
+      "vi": "Lựa chọn này được lưu riêng cho từng thiết bị và cũng áp dụng khi bạn đóng cửa sổ phiên thông thường.",
+      "ar": "يُحفظ هذا الخيار لكل جهاز على حدة ويسري أيضًا عند إغلاق نافذة جلسة عادية."
+    },
     "锁屏并断开": {
       "zh-Hans": "锁屏并断开",
       "en": "Lock and disconnect",
@@ -24399,6 +24415,7 @@
     "microphone_windows_remote_error": "在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。",
     "vb_cable_restart": "请重启 Windows",
     "stream_automatic_lock": "所有控制端断开后锁屏",
+    "stream_lock_preference_hint": "此选择按设备保存，直接关闭普通会话窗口时也会沿用。",
     "stream_lock_and_disconnect": "锁屏并断开",
     "stream_other_controllers": "其他控制端正在使用此设备",
     "stream_requesting_lock": "正在请求锁屏…",
@@ -25596,6 +25613,7 @@
       "安装失败，重试",
       "请重启 Windows",
       "所有控制端断开后锁屏",
+      "此选择按设备保存，直接关闭普通会话窗口时也会沿用。",
       "锁屏并断开",
       "其他控制端正在使用此设备",
       "正在请求锁屏…",

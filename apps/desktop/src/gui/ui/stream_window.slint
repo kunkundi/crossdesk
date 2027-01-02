@@ -91,6 +91,7 @@ export global StreamStrings {
     in-out property <string> disconnect: "Disconnect";
     in-out property <string> automatic-lock-description: "Locks when all controllers disconnect";
     in-out property <string> lock-remote: "Lock remote device";
+    in-out property <string> lock-preference-hint: "This choice is saved per device and also applies when you close a regular session window.";
     in-out property <string> lock-and-disconnect: "Lock and disconnect";
     in-out property <string> other-controllers: "Other controllers are using this device";
     in-out property <string> requesting-lock: "Requesting screen lock…";
@@ -3138,7 +3139,7 @@ export component StreamWindow inherits Window {
                             : root.disconnect-lock-failed ? StreamStrings.lock-unconfirmed
                             : root.automatic-disconnect-lock ? StreamStrings.automatic-lock-description
                             : root.manual-disconnect-lock && root.other-controllers-connected ? StreamStrings.other-controllers
-                            : root.manual-disconnect-lock ? ""
+                            : root.manual-disconnect-lock ? StreamStrings.lock-preference-hint
                             : StreamStrings.disconnect-description;
                         color: root.disconnect-lock-failed ? UiTheme.danger-text : UiTheme.secondary-text(#667085);
                         font-size: 12px; wrap: word-wrap;
