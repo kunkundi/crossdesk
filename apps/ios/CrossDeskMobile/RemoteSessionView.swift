@@ -14,33 +14,6 @@ private enum RemoteKeyboardPalette {
     static let keyShadow = Color.black.opacity(0.3)
 }
 
-private enum RemoteKeyboardMetrics {
-    static let keySpacing: CGFloat = 5
-    static let rowSpacing: CGFloat = 6
-    static let cornerRadius: CGFloat = 7
-    static let panelPadding: CGFloat = 6
-    static let tabHeight: CGFloat = 36
-
-    // Allow 44 points per key in the 16-unit PC layout and room for
-    // Esc and F1–F12 between the two ends of the toolbar.
-    static let fullKeyboardWidth: CGFloat = 820
-
-    static func minimumPadHeight(width: CGFloat, bottomInset: CGFloat) -> CGFloat {
-        // Leave room for both legends on a number key. The paged layout
-        // also needs tabs and a second row of function keys.
-        let full = width >= fullKeyboardWidth
-        let rows: CGFloat = full ? 5 : 6
-        let keybed = rows * 40 + (rows - 1) * rowSpacing + 2 * panelPadding
-        return RemoteKeyboardInputBar.barHeight + (full ? 0 : tabHeight) + keybed + bottomInset
-    }
-}
-
-private enum RemoteKeyboardMode: String {
-    case system
-    case computer
-    case shortcuts
-}
-
 private extension EnvironmentValues {
     var hasVerticalSystemBar: Bool {
         // The vertical bar environment value ships with the iOS 27.1 SDK.
@@ -375,7 +348,7 @@ struct RemoteSessionView: View {
                             shortcuts: shortcutStore.pinned(platform: session.remotePlatform.rawValue),
                             sendShortcut: session.sendShortcut,
                             showShortcuts: { previousKeyboardMode = .shortcuts; keyboardMode = .shortcuts },
-                            switchKeyboard: { keyboardMode = .computer },
+                            switchKeyboard: { switchTypingKeyboard(to: .computer) },
                             dismiss: { keyboardInputVisible = false })
                     }
                     if keyboardMode != .system || waitingForSystemKeyboard {
@@ -900,28 +873,15 @@ struct RemoteSessionView: View {
 
     private var fittedKeyboardPanLimit: CGFloat {
         guard keyboardInputVisible, viewport.scale == 1, let rect = viewportVideoRect else { return 0 }
-        return RemoteVideoGeometry.fittedKeyboardPanLimit(video: rect, coveredFrames: keyboardGeometry.coveredFrames)
+        return KeyboardViewport.fittedPanLimit(video: rect, coveredFrames: keyboardGeometry.coveredFrames)
     }
 
     private var keyboardLift: CGFloat {
-        guard keyboardInputVisible else { return 0 }
-        switch keyboardViewport {
-        case .keepViewport: return 0
-        case .holdLift(let lift): return lift
-        case .panAtFit(let hiddenVideoFraction):
-            guard let rect = viewportVideoRect else { return 0 }
-            return max(0, fittedKeyboardPanLimit - hiddenVideoFraction * rect.height)
-        case .followInput(let anchor):
-            // Native touch sends all finger gestures to the host, including three-finger pans.
-            guard !session.preferences.fixedPicture || (session.nativeTouchEnabled && keyboardMode == .system),
-                  !keyboardGeometry.coveredFrames.isEmpty, let rect = viewportVideoRect else { return 0 }
-            // A host app may already have focus before the first tap. At fit scale its
-            // bottom row is reachable without jumping to a different part of a zoomed desktop.
-            guard anchor != nil || viewport.scale == 1 else { return 0 }
-            return RemoteVideoGeometry.keyboardLift(anchor: anchor ?? CGPoint(x: 0.5, y: 1), video: rect,
-                surfaceSize: surfaceFrame.size, coveredFrames: keyboardGeometry.coveredFrames,
-                atFit: viewport.scale == 1)
-        }
+        guard keyboardInputVisible, let rect = viewportVideoRect else { return 0 }
+        let followsInput = keyboardMode.followsInput(isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            fixedPicture: session.preferences.fixedPicture, nativeTouch: session.nativeTouchEnabled)
+        return keyboardViewport.lift(video: rect, surfaceSize: surfaceFrame.size,
+            coveredFrames: keyboardGeometry.coveredFrames, atFit: viewport.scale == 1, followsInput: followsInput)
     }
 
     private var fixedMousePointer: Bool { !gameActive && session.preferences.fixedMousePointer }
@@ -1004,11 +964,18 @@ struct RemoteSessionView: View {
         .ignoresSafeArea(.keyboard)
     }
 
+    private func switchTypingKeyboard(to mode: RemoteKeyboardMode) {
+        if UIDevice.current.userInterfaceIdiom == .pad && keyboardMode != .shortcuts {
+            keyboardViewport.updateInputForSwitch(mouseInput.lastPrimaryInput)
+        }
+        keyboardMode = mode
+    }
+
     private func returnToSystemKeyboard() {
         previousKeyboardMode = keyboardMode
         animateSystemKeyboardPresentation = false
         waitingForSystemKeyboard = true
-        keyboardMode = .system
+        switchTypingKeyboard(to: .system)
     }
 
     private func remoteKeyboardPanel(bottomInset: CGFloat, fullKeyboard: Bool) -> some View {
@@ -1039,14 +1006,9 @@ struct RemoteSessionView: View {
     private func keyboardPanelSize(in containerSize: CGSize,
                                    bottomInset: CGFloat = 0,
                                    windowSize: CGSize? = nil) -> CGSize {
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let width = isPad ? containerSize.width : min(780, containerSize.width)
-        let nativeHeight = keyboardGeometry.panelHeight(in: windowSize ?? containerSize,
-                                                        bottomInset: bottomInset)
-        // A floating or hardware keyboard can leave us with no docked height,
-        // or only a small accessory bar. Never squeeze the iPad rows to fit it.
-        let minimum = isPad ? RemoteKeyboardMetrics.minimumPadHeight(width: width, bottomInset: bottomInset) : 0
-        return CGSize(width: max(0, width), height: min(containerSize.height, max(nativeHeight, minimum)))
+        RemoteKeyboardMetrics.panelSize(in: containerSize, bottomInset: bottomInset,
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            nativeHeight: keyboardGeometry.panelHeight(in: windowSize ?? containerSize, bottomInset: bottomInset))
     }
 
     private func keyboardCenter(in containerSize: CGSize,
